@@ -1765,6 +1765,56 @@ private slots:
         QVERIFY(!second->loaded);
         QVERIFY(!temporary->loaded);
     }
+
+    // A hidden tab group loads its current page when it is shown, not when
+    // the profile is cleared.
+    void profileClearedWhileHidden()
+    {
+        QTemporaryDir folder;
+        QVERIFY(folder.isValid());
+        ProfileManager manager(folder.path());
+        PageServices local = servicesWith({&manager, nullptr, nullptr, nullptr});
+        model.reset(modelData(pagesTabGroup(2)));
+        TabGroupView view(local, tabGroupId);
+        view.show();
+        view.hide();
+        HeavyView *first = heavy(view.viewOf(pageId(1)));
+        QVERIFY(first->loaded);
+        const QString profile = profiles::ofItem(model, pageId(1));
+        emit manager.profileClearing(profile);
+        QVERIFY(!first->loaded);
+        emit manager.profileCleared(profile);
+        QVERIFY(!first->loaded);
+        view.show();
+        QVERIFY(first->loaded);
+    }
+
+    // A removed profile's temporary tabs close; items' tabs stay, and are
+    // made again when the workspace changes their profile.
+    void profileRemovedClosesItsTemporaryTabs()
+    {
+        QTemporaryDir folder;
+        QVERIFY(folder.isValid());
+        ProfileManager manager(folder.path());
+        PageServices local = servicesWith({&manager, nullptr, nullptr, nullptr});
+        model.reset(profilesData());
+        TabGroupView view(local, tabGroupId);
+        TabStrip *strip = view.strip();
+        heavy(view.viewOf(webId))->context.openTemporaryTab(QUrl(QStringLiteral("https://example.com/home")));
+        QPointer<ItemView> inHome = view.currentView();
+        view.setCurrentItem(noteId);
+        view.openTemporaryTab(QUrl(QStringLiteral("https://example.com/work")));
+        QPointer<ItemView> inWork = view.currentView();
+        QCOMPARE(view.temporaryCount(), 2);
+
+        emit manager.profileRemoved(QStringLiteral("home"));
+        QCOMPARE(view.temporaryCount(), 1);
+        QVERIFY(inHome.isNull());
+        QVERIFY(!inWork.isNull());
+        QCOMPARE(view.viewOf(strip->itemAt(2)), inWork.data());
+        QCOMPARE(itemIds(model.tabGroup(tabGroupId)), (QStringList{webId, noteId, pdfId}));
+        QVERIFY(view.viewOf(webId));
+    }
 };
 
 MP_WEB_TEST_MAIN(TestTabGroupView)

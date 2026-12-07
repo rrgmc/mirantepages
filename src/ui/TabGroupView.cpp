@@ -736,11 +736,25 @@ struct TabGroupView::Private : TabHost {
         }
     }
 
+    // Only a shown view loads: a hidden one loads when it is shown.
     void profileCleared(const QString &profileId)
     {
         const Tab tab = tabs.value(currentTab);
-        if (tab.profile == profileId && tab.view && tab.view->isHeavy() && !tab.view->isLoaded())
+        if (q->isVisible() && tab.profile == profileId && tab.view && tab.view->isHeavy() && !tab.view->isLoaded())
             tab.view->load();
+    }
+
+    // A removed profile's temporary tabs close. Items' views are made again
+    // by the sync that follows the workspace's change of their profile.
+    void profileRemoved(const QString &profileId)
+    {
+        QStringList gone;
+        for (auto it = tabs.cbegin(); it != tabs.cend(); ++it) {
+            if (TabStrip::isTemporaryId(it.key()) && it->profile == profileId)
+                gone << it.key();
+        }
+        for (const QString &id : std::as_const(gone))
+            closeTab(strip->indexOfItem(id));
     }
 
     // Commands.
@@ -997,6 +1011,7 @@ TabGroupView::TabGroupView(PageServices &services, const QString &tabGroupId, QW
         connect(profiles, &ProfileManager::profileClearing, this,
                 [this](const QString &id) { d->profileClearing(id); });
         connect(profiles, &ProfileManager::profileCleared, this, [this](const QString &id) { d->profileCleared(id); });
+        connect(profiles, &ProfileManager::profileRemoved, this, [this](const QString &id) { d->profileRemoved(id); });
     }
 
     d->sync();
