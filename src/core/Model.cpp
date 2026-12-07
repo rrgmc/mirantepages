@@ -1,7 +1,10 @@
 // Adapted from mirante-core src/core/Model.cpp.
 #include "core/Model.h"
 
+#include "core/Edits.h"
+
 #include <QHash>
+#include <QSet>
 #include <QStringList>
 
 #include <algorithm>
@@ -50,6 +53,18 @@ const TabGroup *findTabGroupOfItem(const Task &task, const QString &itemId)
     return nullptr;
 }
 
+// The ids of the tab groups and items of task.
+QSet<QString> idsOf(const Task &task)
+{
+    QSet<QString> ids;
+    for (const TabGroup &tabGroup : task.tabGroups) {
+        ids.insert(tabGroup.id);
+        for (const Item &item : tabGroup.items)
+            ids.insert(item.id);
+    }
+    return ids;
+}
+
 const Item *findItem(const TabGroup &tabGroup, const QString &id)
 {
     for (const Item &item : tabGroup.items) {
@@ -80,30 +95,33 @@ struct Model::Private
         profiles = workspace.profiles.empty() ? defaultProfiles() : workspace.profiles;
     }
 
-    // Maps each tab group and item of task to the task, unless another task
-    // holds it first.
-    void indexTask(const Task &task)
+    // Maps each tab group and item of task to the task. When another task
+    // holds the same id, the first holder keeps it, unless takeOver is true:
+    // then the task given last takes it.
+    void indexTask(const Task &task, bool takeOver)
     {
         for (const TabGroup &tabGroup : task.tabGroups) {
-            if (!taskIdOfTabGroup.contains(tabGroup.id))
+            if (takeOver || !taskIdOfTabGroup.contains(tabGroup.id))
                 taskIdOfTabGroup.insert(tabGroup.id, task.id);
             for (const Item &item : tabGroup.items) {
-                if (!taskIdOfItem.contains(item.id))
+                if (takeOver || !taskIdOfItem.contains(item.id))
                     taskIdOfItem.insert(item.id, task.id);
             }
         }
     }
 
-    // Removes the tab groups and items of task from the indexes. An id that a
-    // task in tasks also holds is mapped to that task instead.
-    void unindexTask(const Task &task)
+    // Removes the tab groups and items of old, a value of the task taskId
+    // that is gone or replaced, from the indexes, except the ids in keep. An
+    // id still mapped to taskId is mapped to another task in tasks that holds
+    // it, the first by id, or dropped.
+    void unindexTask(const QString &taskId, const Task &old, const QSet<QString> &keep = {})
     {
-        for (const TabGroup &tabGroup : task.tabGroups) {
+        for (const TabGroup &tabGroup : old.tabGroups) {
             const auto it = taskIdOfTabGroup.find(tabGroup.id);
-            if (it != taskIdOfTabGroup.end() && it.value() == task.id) {
+            if (!keep.contains(tabGroup.id) && it != taskIdOfTabGroup.end() && it.value() == taskId) {
                 taskIdOfTabGroup.erase(it);
                 for (const auto &[otherId, other] : tasks) {
-                    if (findTabGroup(other, tabGroup.id)) {
+                    if (otherId != taskId && findTabGroup(other, tabGroup.id)) {
                         taskIdOfTabGroup.insert(tabGroup.id, otherId);
                         break;
                     }
@@ -111,11 +129,11 @@ struct Model::Private
             }
             for (const Item &item : tabGroup.items) {
                 const auto itemIt = taskIdOfItem.find(item.id);
-                if (itemIt == taskIdOfItem.end() || itemIt.value() != task.id)
+                if (keep.contains(item.id) || itemIt == taskIdOfItem.end() || itemIt.value() != taskId)
                     continue;
                 taskIdOfItem.erase(itemIt);
                 for (const auto &[otherId, other] : tasks) {
-                    if (findTabGroupOfItem(other, item.id)) {
+                    if (otherId != taskId && findTabGroupOfItem(other, item.id)) {
                         taskIdOfItem.insert(item.id, otherId);
                         break;
                     }
@@ -156,7 +174,7 @@ void Model::reset(ModelData data)
         fresh->inbox.try_emplace(id, std::move(entry));
     }
     for (const auto &entry : fresh->tasks)
-        fresh->indexTask(entry.second);
+        fresh->indexTask(entry.second, false);
     d = std::move(fresh);
     emit modelReset();
 }
@@ -298,16 +316,17 @@ void Model::setTask(const Task &task)
     const QString id = task.id;
     const auto it = d->tasks.find(id);
     if (it == d->tasks.end()) {
-        d->indexTask(d->tasks.emplace(id, task).first->second);
+        d->indexTask(d->tasks.emplace(id, task).first->second, true);
         emit taskAdded(id);
         return;
     }
     if (it->second == task)
         return;
-    // Replaced first, so unindexing maps a shared id to the new value.
+    // The task set last takes every id it holds. An id it no longer holds
+    // goes back to another holder, if any.
     const Task old = std::exchange(it->second, task);
-    d->unindexTask(old);
-    d->indexTask(it->second);
+    d->unindexTask(id, old, idsOf(it->second));
+    d->indexTask(it->second, true);
     emit taskChanged(id);
 }
 
@@ -404,7 +423,7 @@ void Model::removeTask(const QString &taskId)
     // Erased first, so unindexing maps a shared id to another task only.
     const Task removed = std::move(it->second);
     d->tasks.erase(it);
-    d->unindexTask(removed);
+    d->unindexTask(id, removed);
     emit taskRemoved(id);
 }
 
@@ -416,12 +435,79 @@ void Model::removeInboxEntry(const QString &entryId)
     emit inboxEntryRemoved(id);
 }
 
-// T0 stubs. Task T2 implements these.
-std::vector<const Project *> Model::projects() const { return {}; }
-std::vector<const Task *> Model::tasks() const { return {}; }
-void Model::moveTabGroup(const QString &, const QString &, int) {}
-void Model::moveItem(const QString &, const QString &, int) {}
-void Model::removeTabGroup(const QString &) {}
-void Model::removeItem(const QString &) {}
+std::vector<const Project *> Model::projects() const
+{
+    std::vector<const Project *> result;
+    result.reserve(d->projects.size());
+    for (const auto &entry : d->projects)
+        result.push_back(&entry.second);
+    return result;
+}
+
+std::vector<const Task *> Model::tasks() const
+{
+    std::vector<const Task *> result;
+    result.reserve(d->tasks.size());
+    for (const auto &entry : d->tasks)
+        result.push_back(&entry.second);
+    return result;
+}
+
+// The destination is written first, then the source is looked up again, since
+// a slot connected to taskChanged may have changed it.
+void Model::moveTabGroup(const QString &tabGroupId, const QString &toTaskId, int index)
+{
+    const QString id = tabGroupId;
+    const QString toId = toTaskId;
+    const Task *from = taskOfTabGroup(id);
+    const Task *to = task(toId);
+    if (!from || !to)
+        return;
+    const QString fromId = from->id;
+    const TabGroup moved = *findTabGroup(*from, id);
+    setTask(edits::insertTabGroup(*to, moved, index));
+    if (fromId == toId)
+        return;
+    if (const Task *source = task(fromId))
+        setTask(edits::removeTabGroup(*source, id));
+}
+
+void Model::moveItem(const QString &itemId, const QString &toTabGroupId, int index)
+{
+    const QString id = itemId;
+    const QString toGroupId = toTabGroupId;
+    const auto fromIt = d->taskIdOfItem.constFind(id);
+    if (fromIt == d->taskIdOfItem.constEnd())
+        return;
+    const QString fromId = fromIt.value();
+    const Item *stored = item(id);
+    const Task *to = taskOfTabGroup(toGroupId);
+    if (!stored || !to)
+        return;
+    const Item moved = *stored;
+    const QString toId = to->id;
+    setTask(edits::insertItem(*to, toGroupId, moved, index));
+    if (fromId == toId)
+        return;
+    if (const Task *source = task(fromId))
+        setTask(edits::removeItem(*source, id));
+}
+
+void Model::removeTabGroup(const QString &tabGroupId)
+{
+    const QString id = tabGroupId;
+    if (const Task *t = taskOfTabGroup(id))
+        setTask(edits::removeTabGroup(*t, id));
+}
+
+void Model::removeItem(const QString &itemId)
+{
+    const QString id = itemId;
+    const auto it = d->taskIdOfItem.constFind(id);
+    if (it == d->taskIdOfItem.constEnd())
+        return;
+    if (const Task *t = task(it.value()))
+        setTask(edits::removeItem(*t, id));
+}
 
 } // namespace mirantepages

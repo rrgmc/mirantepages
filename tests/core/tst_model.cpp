@@ -2,7 +2,8 @@
 //
 // Tests Model: the default profile, reset, lookups, children, the tab group
 // and item indexes, the trash, the setters and removers and their signals,
-// and the order of the Inbox.
+// the order of the Inbox, all projects and tasks, moving and removing tab
+// groups and items, and duplicate ids during a reload.
 #include "core/Model.h"
 
 #include <QSignalSpy>
@@ -146,6 +147,20 @@ private slots:
     void inboxOrder();
     void unknownIdsAreIgnored();
     void pointersStayValid();
+    void allProjectsAndTasks();
+    void moveTabGroupWithinATask();
+    void moveTabGroupAcrossTasks();
+    void moveTabGroupIgnoresUnknownIds();
+    void moveItemWithinATabGroup();
+    void moveItemAcrossTabGroupsOfATask();
+    void moveItemAcrossTasks();
+    void moveItemIgnoresUnknownIds();
+    void removeTabGroup();
+    void removeItem();
+    void duplicateIdsTaskSetLastWins();
+    void duplicateIdsGoBackWhenDropped();
+    void duplicateItemsTaskSetLastWins();
+    void addedTaskTakesSharedIds();
 };
 
 void TestModel::emptyModelHasOneProfile()
@@ -450,8 +465,8 @@ void TestModel::setTaskUpdatesIndexes()
     t2.tabGroups.push_back(t1.tabGroups.at(1));
     t1.tabGroups.pop_back();
     model.setTask(t2);
-    // While both hold it, the first holder keeps it.
-    QCOMPARE(model.taskOfTabGroup(QStringLiteral("tg2"))->id, QStringLiteral("t1"));
+    // While both hold it, the task set last has it.
+    QCOMPARE(model.taskOfTabGroup(QStringLiteral("tg2"))->id, QStringLiteral("t2"));
     model.setTask(t1);
     QCOMPARE(model.taskOfTabGroup(QStringLiteral("tg2"))->id, QStringLiteral("t2"));
     QCOMPARE(model.tabGroupOfItem(QStringLiteral("i3")), &model.task(QStringLiteral("t2"))->tabGroups.at(1));
@@ -681,6 +696,332 @@ void TestModel::pointersStayValid()
     QCOMPARE(model.tabGroup(QStringLiteral("tg1")), tabGroup);
     QCOMPARE(model.item(QStringLiteral("i1")), item);
     QCOMPARE(item->id, QStringLiteral("i1"));
+}
+
+namespace {
+
+QStringList tabGroupIds(const Task *task)
+{
+    QStringList result;
+    if (task) {
+        for (const TabGroup &tabGroup : task->tabGroups)
+            result.append(tabGroup.id);
+    }
+    return result;
+}
+
+QStringList itemIds(const TabGroup *tabGroup)
+{
+    QStringList result;
+    if (tabGroup) {
+        for (const Item &item : tabGroup->items)
+            result.append(item.id);
+    }
+    return result;
+}
+
+template <typename T>
+QStringList sortedIds(const std::vector<const T *> &list)
+{
+    QStringList result;
+    for (const T *entry : list)
+        result.append(entry->id);
+    result.sort();
+    return result;
+}
+
+} // namespace
+
+void TestModel::allProjectsAndTasks()
+{
+    Model model;
+    QVERIFY(model.projects().empty());
+    QVERIFY(model.tasks().empty());
+    fill(model);
+    Project trashed = *model.project(QStringLiteral("p2"));
+    trashed.trashedAt = QStringLiteral("2026-01-01T00:00:00Z");
+    model.setProject(trashed);
+    Task done = *model.task(QStringLiteral("t3"));
+    done.state = TaskState::Done;
+    done.trashedAt = QStringLiteral("2026-01-01T00:00:00Z");
+    model.setTask(done);
+
+    QCOMPARE(sortedIds(model.projects()),
+             (QStringList{QStringLiteral("p1"), QStringLiteral("p2"), QStringLiteral("p3")}));
+    QCOMPARE(sortedIds(model.tasks()), (QStringList{QStringLiteral("t1"), QStringLiteral("t2"), QStringLiteral("t3")}));
+    QCOMPARE(model.projects().size(), std::size_t(3));
+    QCOMPARE(model.tasks().size(), std::size_t(3));
+    for (const Task *task : model.tasks())
+        QCOMPARE(model.task(task->id), task);
+}
+
+void TestModel::moveTabGroupWithinATask()
+{
+    Model model;
+    fill(model);
+    model.setTabGroup(QStringLiteral("t1"), makeTabGroup(QStringLiteral("tg9"), {}));
+    QSignalSpy changed(&model, &Model::taskChanged);
+
+    // index counts the other tab groups: tg1 goes after tg2.
+    model.moveTabGroup(QStringLiteral("tg1"), QStringLiteral("t1"), 1);
+    QCOMPARE(spied(changed), QStringList{QStringLiteral("t1")});
+    QCOMPARE(tabGroupIds(model.task(QStringLiteral("t1"))),
+             (QStringList{QStringLiteral("tg2"), QStringLiteral("tg1"), QStringLiteral("tg9")}));
+    QCOMPARE(itemIds(model.tabGroup(QStringLiteral("tg1"))), (QStringList{QStringLiteral("i1"), QStringLiteral("i2")}));
+
+    // -1 and a large index go to the end.
+    model.moveTabGroup(QStringLiteral("tg2"), QStringLiteral("t1"), -1);
+    QCOMPARE(tabGroupIds(model.task(QStringLiteral("t1"))),
+             (QStringList{QStringLiteral("tg1"), QStringLiteral("tg9"), QStringLiteral("tg2")}));
+    model.moveTabGroup(QStringLiteral("tg1"), QStringLiteral("t1"), 99);
+    QCOMPARE(tabGroupIds(model.task(QStringLiteral("t1"))),
+             (QStringList{QStringLiteral("tg9"), QStringLiteral("tg2"), QStringLiteral("tg1")}));
+    QCOMPARE(changed.count(), 3);
+
+    // To where it already is: nothing changes.
+    model.moveTabGroup(QStringLiteral("tg1"), QStringLiteral("t1"), 2);
+    QCOMPARE(changed.count(), 3);
+}
+
+void TestModel::moveTabGroupAcrossTasks()
+{
+    Model model;
+    fill(model);
+    QSignalSpy changed(&model, &Model::taskChanged);
+    // When the destination signals, the tab group is already there.
+    QStringList seen;
+    connect(&model, &Model::taskChanged, this, [&model, &seen](const QString &id) {
+        seen.append(id + QLatin1Char(':') + model.taskOfTabGroup(QStringLiteral("tg2"))->id);
+    });
+
+    model.moveTabGroup(QStringLiteral("tg2"), QStringLiteral("t2"), 0);
+    QCOMPARE(spied(changed), (QStringList{QStringLiteral("t2"), QStringLiteral("t1")}));
+    QCOMPARE(seen, (QStringList{QStringLiteral("t2:t2"), QStringLiteral("t1:t2")}));
+    QCOMPARE(tabGroupIds(model.task(QStringLiteral("t1"))), QStringList{QStringLiteral("tg1")});
+    QCOMPARE(tabGroupIds(model.task(QStringLiteral("t2"))),
+             (QStringList{QStringLiteral("tg2"), QStringLiteral("tg3")}));
+    QCOMPARE(model.taskOfTabGroup(QStringLiteral("tg2"))->id, QStringLiteral("t2"));
+    QCOMPARE(model.tabGroupOfItem(QStringLiteral("i3")), model.tabGroup(QStringLiteral("tg2")));
+    QCOMPARE(model.item(QStringLiteral("i3")), &model.task(QStringLiteral("t2"))->tabGroups.at(0).items.at(0));
+
+    // To an empty task, at the end.
+    model.moveTabGroup(QStringLiteral("tg1"), QStringLiteral("t3"), -1);
+    QCOMPARE(spied(changed).mid(2), (QStringList{QStringLiteral("t3"), QStringLiteral("t1")}));
+    QVERIFY(model.task(QStringLiteral("t1"))->tabGroups.empty());
+    QCOMPARE(tabGroupIds(model.task(QStringLiteral("t3"))), QStringList{QStringLiteral("tg1")});
+    QCOMPARE(model.taskOfTabGroup(QStringLiteral("tg1"))->id, QStringLiteral("t3"));
+    QCOMPARE(model.tabGroupOfItem(QStringLiteral("i2"))->id, QStringLiteral("tg1"));
+}
+
+void TestModel::moveTabGroupIgnoresUnknownIds()
+{
+    Model model;
+    fill(model);
+    QSignalSpy changed(&model, &Model::taskChanged);
+    model.moveTabGroup(QStringLiteral("nope"), QStringLiteral("t1"), 0);
+    model.moveTabGroup(QStringLiteral("tg1"), QStringLiteral("nope"), 0);
+    QCOMPARE(changed.count(), 0);
+    QCOMPARE(model.taskOfTabGroup(QStringLiteral("tg1"))->id, QStringLiteral("t1"));
+}
+
+void TestModel::moveItemWithinATabGroup()
+{
+    Model model;
+    fill(model);
+    QSignalSpy changed(&model, &Model::taskChanged);
+
+    // index counts the other items.
+    model.moveItem(QStringLiteral("i1"), QStringLiteral("tg1"), 1);
+    QCOMPARE(spied(changed), QStringList{QStringLiteral("t1")});
+    QCOMPARE(itemIds(model.tabGroup(QStringLiteral("tg1"))), (QStringList{QStringLiteral("i2"), QStringLiteral("i1")}));
+    model.moveItem(QStringLiteral("i1"), QStringLiteral("tg1"), 0);
+    QCOMPARE(itemIds(model.tabGroup(QStringLiteral("tg1"))), (QStringList{QStringLiteral("i1"), QStringLiteral("i2")}));
+    model.moveItem(QStringLiteral("i1"), QStringLiteral("tg1"), -1);
+    QCOMPARE(itemIds(model.tabGroup(QStringLiteral("tg1"))), (QStringList{QStringLiteral("i2"), QStringLiteral("i1")}));
+    QCOMPARE(changed.count(), 3);
+
+    // To where it already is: nothing changes.
+    model.moveItem(QStringLiteral("i1"), QStringLiteral("tg1"), 5);
+    QCOMPARE(changed.count(), 3);
+}
+
+void TestModel::moveItemAcrossTabGroupsOfATask()
+{
+    Model model;
+    fill(model);
+    QSignalSpy changed(&model, &Model::taskChanged);
+    model.moveItem(QStringLiteral("i2"), QStringLiteral("tg2"), 0);
+    QCOMPARE(spied(changed), QStringList{QStringLiteral("t1")});
+    QCOMPARE(itemIds(model.tabGroup(QStringLiteral("tg1"))), QStringList{QStringLiteral("i1")});
+    QCOMPARE(itemIds(model.tabGroup(QStringLiteral("tg2"))), (QStringList{QStringLiteral("i2"), QStringLiteral("i3")}));
+    QCOMPARE(model.tabGroupOfItem(QStringLiteral("i2"))->id, QStringLiteral("tg2"));
+}
+
+void TestModel::moveItemAcrossTasks()
+{
+    Model model;
+    fill(model);
+    QSignalSpy changed(&model, &Model::taskChanged);
+    const Item original = *model.item(QStringLiteral("i1"));
+
+    model.moveItem(QStringLiteral("i1"), QStringLiteral("tg3"), 1);
+    QCOMPARE(spied(changed), (QStringList{QStringLiteral("t2"), QStringLiteral("t1")}));
+    QCOMPARE(itemIds(model.tabGroup(QStringLiteral("tg1"))), QStringList{QStringLiteral("i2")});
+    QCOMPARE(itemIds(model.tabGroup(QStringLiteral("tg3"))), (QStringList{QStringLiteral("i4"), QStringLiteral("i1")}));
+    QCOMPARE(model.tabGroupOfItem(QStringLiteral("i1"))->id, QStringLiteral("tg3"));
+    QCOMPARE(*model.item(QStringLiteral("i1")), original);
+}
+
+void TestModel::moveItemIgnoresUnknownIds()
+{
+    Model model;
+    fill(model);
+    QSignalSpy changed(&model, &Model::taskChanged);
+    model.moveItem(QStringLiteral("nope"), QStringLiteral("tg1"), 0);
+    model.moveItem(QStringLiteral("i1"), QStringLiteral("nope"), 0);
+    QCOMPARE(changed.count(), 0);
+    QCOMPARE(model.tabGroupOfItem(QStringLiteral("i1"))->id, QStringLiteral("tg1"));
+}
+
+void TestModel::removeTabGroup()
+{
+    Model model;
+    fill(model);
+    QSignalSpy changed(&model, &Model::taskChanged);
+    model.removeTabGroup(QStringLiteral("tg1"));
+    QCOMPARE(spied(changed), QStringList{QStringLiteral("t1")});
+    QCOMPARE(tabGroupIds(model.task(QStringLiteral("t1"))), QStringList{QStringLiteral("tg2")});
+    QCOMPARE(model.tabGroup(QStringLiteral("tg1")), nullptr);
+    QCOMPARE(model.item(QStringLiteral("i1")), nullptr);
+    QCOMPARE(model.tabGroupOfItem(QStringLiteral("i2")), nullptr);
+
+    model.removeTabGroup(QStringLiteral("tg1"));
+    model.removeTabGroup(QStringLiteral("nope"));
+    QCOMPARE(changed.count(), 1);
+}
+
+void TestModel::removeItem()
+{
+    Model model;
+    fill(model);
+    QSignalSpy changed(&model, &Model::taskChanged);
+    model.removeItem(QStringLiteral("i4"));
+    QCOMPARE(spied(changed), QStringList{QStringLiteral("t2")});
+    QVERIFY(model.tabGroup(QStringLiteral("tg3"))->items.empty());
+    QCOMPARE(model.item(QStringLiteral("i4")), nullptr);
+
+    model.removeItem(QStringLiteral("i4"));
+    model.removeItem(QStringLiteral("nope"));
+    QCOMPARE(changed.count(), 1);
+}
+
+// Another instance moved tg2 from t1 to t2 and wrote t2 first. This
+// instance reloads t2 alone: lookups find tg2 in t2, the task set last.
+void TestModel::duplicateIdsTaskSetLastWins()
+{
+    Model model;
+    fill(model);
+    Task t2 = *model.task(QStringLiteral("t2"));
+    TabGroup moved = *model.tabGroup(QStringLiteral("tg2"));
+    moved.name = QStringLiteral("Moved");
+    t2.tabGroups.push_back(moved);
+    model.setTask(t2);
+
+    QCOMPARE(model.taskOfTabGroup(QStringLiteral("tg2"))->id, QStringLiteral("t2"));
+    QCOMPARE(model.tabGroup(QStringLiteral("tg2"))->name, QStringLiteral("Moved"));
+    QCOMPARE(model.tabGroupOfItem(QStringLiteral("i3")), model.tabGroup(QStringLiteral("tg2")));
+    QCOMPARE(model.item(QStringLiteral("i3")), &model.task(QStringLiteral("t2"))->tabGroups.at(1).items.at(0));
+    // t1 still holds its copy.
+    QCOMPARE(tabGroupIds(model.task(QStringLiteral("t1"))),
+             (QStringList{QStringLiteral("tg1"), QStringLiteral("tg2")}));
+
+    // Then t1 arrives without it, and nothing changes for the lookups.
+    Task t1 = *model.task(QStringLiteral("t1"));
+    t1.tabGroups.pop_back();
+    model.setTask(t1);
+    QCOMPARE(model.taskOfTabGroup(QStringLiteral("tg2"))->id, QStringLiteral("t2"));
+    QCOMPARE(model.tabGroupOfItem(QStringLiteral("i3"))->name, QStringLiteral("Moved"));
+
+    // A change to t1 that does not touch tg2 leaves it with t2.
+    t1.title = QStringLiteral("Renamed");
+    model.setTask(t1);
+    QCOMPARE(model.taskOfTabGroup(QStringLiteral("tg2"))->id, QStringLiteral("t2"));
+}
+
+// When the task set last drops a shared id, lookups find it in the other
+// task, which still holds it.
+void TestModel::duplicateIdsGoBackWhenDropped()
+{
+    Model model;
+    fill(model);
+    Task t2 = *model.task(QStringLiteral("t2"));
+    t2.tabGroups.push_back(*model.tabGroup(QStringLiteral("tg2")));
+    model.setTask(t2);
+    QCOMPARE(model.taskOfTabGroup(QStringLiteral("tg2"))->id, QStringLiteral("t2"));
+
+    // t2 drops it again: t1 has it.
+    t2.tabGroups.pop_back();
+    model.setTask(t2);
+    QCOMPARE(model.taskOfTabGroup(QStringLiteral("tg2"))->id, QStringLiteral("t1"));
+    QCOMPARE(model.tabGroupOfItem(QStringLiteral("i3")), &model.task(QStringLiteral("t1"))->tabGroups.at(1));
+
+    // Set in t2 again, then t2 removed: t1 has it.
+    t2.tabGroups.push_back(*model.tabGroup(QStringLiteral("tg2")));
+    model.setTask(t2);
+    QCOMPARE(model.taskOfTabGroup(QStringLiteral("tg2"))->id, QStringLiteral("t2"));
+    model.removeTask(QStringLiteral("t2"));
+    QCOMPARE(model.taskOfTabGroup(QStringLiteral("tg2"))->id, QStringLiteral("t1"));
+    QCOMPARE(model.item(QStringLiteral("i3")), &model.task(QStringLiteral("t1"))->tabGroups.at(1).items.at(0));
+
+    // When no other task holds it, it is gone.
+    model.removeTabGroup(QStringLiteral("tg2"));
+    QCOMPARE(model.tabGroup(QStringLiteral("tg2")), nullptr);
+    QCOMPARE(model.item(QStringLiteral("i3")), nullptr);
+}
+
+// The same for an item that two tasks hold.
+void TestModel::duplicateItemsTaskSetLastWins()
+{
+    Model model;
+    fill(model);
+    Task t2 = *model.task(QStringLiteral("t2"));
+    Item copy = *model.item(QStringLiteral("i1"));
+    copy.title = QStringLiteral("Copy");
+    t2.tabGroups.at(0).items.push_back(copy);
+    model.setTask(t2);
+    QCOMPARE(model.tabGroupOfItem(QStringLiteral("i1"))->id, QStringLiteral("tg3"));
+    QCOMPARE(model.item(QStringLiteral("i1"))->title, QStringLiteral("Copy"));
+
+    // A move of the item moves the copy that lookups find, and t1 keeps its own.
+    model.moveItem(QStringLiteral("i1"), QStringLiteral("tg3"), 0);
+    QCOMPARE(itemIds(model.tabGroup(QStringLiteral("tg3"))), (QStringList{QStringLiteral("i1"), QStringLiteral("i4")}));
+    QCOMPARE(itemIds(model.tabGroup(QStringLiteral("tg1"))), (QStringList{QStringLiteral("i1"), QStringLiteral("i2")}));
+
+    // Removed from t2, the lookups find it in t1.
+    model.removeItem(QStringLiteral("i1"));
+    QCOMPARE(itemIds(model.tabGroup(QStringLiteral("tg3"))), QStringList{QStringLiteral("i4")});
+    QCOMPARE(model.tabGroupOfItem(QStringLiteral("i1"))->id, QStringLiteral("tg1"));
+    QCOMPARE(model.item(QStringLiteral("i1"))->title, QStringLiteral("i1"));
+}
+
+// A task added with an id another task holds takes it; reset() does not.
+void TestModel::addedTaskTakesSharedIds()
+{
+    Model model;
+    fill(model);
+    model.setTask(makeTask(QStringLiteral("t0"), QStringLiteral("p1"),
+                           {makeTabGroup(QStringLiteral("tg1"), {QStringLiteral("i1")})}));
+    QCOMPARE(model.taskOfTabGroup(QStringLiteral("tg1"))->id, QStringLiteral("t0"));
+    QCOMPARE(model.tabGroupOfItem(QStringLiteral("i1")), &model.task(QStringLiteral("t0"))->tabGroups.at(0));
+    // i2 is only in t1.
+    QCOMPARE(model.tabGroupOfItem(QStringLiteral("i2")), &model.task(QStringLiteral("t1"))->tabGroups.at(0));
+
+    // After a reset, the first holder by id wins again.
+    ModelData data = sampleData();
+    data.tasks.push_back(makeTask(QStringLiteral("t9"), QStringLiteral("p1"),
+                                  {makeTabGroup(QStringLiteral("tg1"), {QStringLiteral("i1")})}));
+    model.reset(std::move(data));
+    QCOMPARE(model.taskOfTabGroup(QStringLiteral("tg1"))->id, QStringLiteral("t1"));
 }
 
 QTEST_GUILESS_MAIN(TestModel)
