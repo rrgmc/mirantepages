@@ -132,6 +132,44 @@ private slots:
         // The default profile is kept as stored, even when it names no profile.
         QCOMPARE(info->defaultProfile, QStringLiteral("missing"));
         QVERIFY(info->extra.isEmpty());
+        // The skipped entries are kept, in the order read.
+        QCOMPARE(info->otherProfiles,
+                 parse(R"({ "a": [ "default", { "name": "No id" }, { "id": "a", "name": "Second" } ] })")
+                     .value(QStringLiteral("a")).toArray());
+    }
+
+    // Unusable profile entries are written back unchanged, after the usable
+    // ones.
+    void workspaceWritesBadProfilesBack()
+    {
+        const QJsonObject json = parse(R"({ "id": "w-1", "name": "", "defaultProfile": "",
+            "profiles": [ 7, { "id": "a", "name": "First" }, { "name": "No id", "x": [1] },
+                          { "id": "a", "name": "Second" }, { "id": "" }, null, { "id": "b", "name": "" } ] })");
+        const auto info = WorkspaceInfo::fromJson(json);
+        QVERIFY(info);
+        QCOMPARE(info->profiles.size(), std::size_t(2));
+        QCOMPARE(info->otherProfiles.size(), qsizetype(5));
+        const QJsonObject expected = parse(R"({ "id": "w-1", "name": "", "defaultProfile": "",
+            "profiles": [ { "id": "a", "name": "First" }, { "id": "b", "name": "" },
+                          7, { "name": "No id", "x": [1] }, { "id": "a", "name": "Second" }, { "id": "" },
+                          null ] })");
+        QCOMPARE(info->toJson(), expected);
+        // Reading what was written gives the same workspace.
+        const auto again = WorkspaceInfo::fromJson(info->toJson());
+        QVERIFY(again);
+        QCOMPARE(again->otherProfiles, info->otherProfiles);
+        QVERIFY(*again == *info);
+    }
+
+    // Equality compares the JSON, so it includes the unusable entries.
+    void workspaceEqualityIncludesBadProfiles()
+    {
+        const auto a = WorkspaceInfo::fromJson(parse(R"({ "id": "w-1", "profiles": [ { "id": "a" }, 1 ] })"));
+        const auto b = WorkspaceInfo::fromJson(parse(R"({ "id": "w-1", "profiles": [ { "id": "a" }, 2 ] })"));
+        const auto c = WorkspaceInfo::fromJson(parse(R"({ "id": "w-1", "profiles": [ { "id": "a" }, 1 ] })"));
+        QVERIFY(a && b && c);
+        QVERIFY(*a != *b);
+        QVERIFY(*a == *c);
     }
 
     // Group
