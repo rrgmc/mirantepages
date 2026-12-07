@@ -8,10 +8,10 @@
 // move that arrives source first keeps its view.
 //
 // Then the tabs of M3: views made again only when they should be, the +
-// button and the toolbar, temporary tabs and Keep, reorder, close with and
-// without Shift, drops and paste, the tab menu, staged loading, dimmed icons,
-// the view pool and profile clearing. Tests that need the real ViewPool or
-// BrowserOpener skip while those are still stubs.
+// button and the toolbar, temporary tabs and Keep, reorder by dragging with
+// the mouse, close with and without Shift, drops and paste, the tab menu,
+// staged loading, dimmed icons, the view pool, and profiles cleared or
+// removed.
 #include "../support/WebTestMain.h"
 
 #include "bridge/BrowserOpener.h"
@@ -1104,8 +1104,7 @@ private slots:
         Item item = *model.item(webId);
         item.profile = home.id;
         model.setItem(tabGroupId, item);
-        if (profiles::ofItem(model, webId) != home.id)
-            QSKIP("profiles::ofItem() is still a T0 stub");
+        QCOMPARE(profiles::ofItem(model, webId), home.id);
         QVERIFY(view.viewOf(webId) != web);
 
         // A note uses no profile: its view stays.
@@ -1652,9 +1651,6 @@ private slots:
             opened << url;
             return true;
         });
-        if (opener.open({QUrl(QStringLiteral("https://probe.example.com/"))}) == 0)
-            QSKIP("BrowserOpener is still a T0 stub");
-        opened.clear();
         PageServices local = servicesWith({nullptr, nullptr, nullptr, &opener});
         TabGroupView view(local, tabGroupId);
         QStringList texts = menuTexts(view, 0, opener.actionText());
@@ -1737,11 +1733,6 @@ private slots:
     void viewPoolLimitsLoading()
     {
         ViewPool pool;
-        QObject probe;
-        pool.add(&probe, {});
-        if (!pool.contains(&probe))
-            QSKIP("ViewPool is still a T0 stub");
-        pool.remove(&probe);
         pool.setLimit(1);
         PageServices local = servicesWith({nullptr, &pool, nullptr, nullptr});
         model.reset(modelData(pagesTabGroup(4)));
