@@ -1,8 +1,8 @@
 // Adapted from mirante-core tests/core/tst_device_settings.cpp.
 //
 // Tests DeviceSettings on a temporary INI file: the last workspace, the
-// recent list, the window geometry and splitter, and the sidebar state and
-// recent destinations of each workspace.
+// recent list, the window geometry and splitter, the sidebar state, recent
+// destinations and open tabs of each workspace, and the two page counts.
 #include "core/DeviceSettings.h"
 
 #include <QDir>
@@ -229,6 +229,155 @@ private slots:
         // The lists do not touch the sidebar state.
         QVERIFY(device.sidebarState(workDir).collapsed.isEmpty());
         QVERIFY(device.sidebarState(workDir).expanded.isEmpty());
+    }
+
+    void openTabsEmptyAtFirst()
+    {
+        const DeviceSettings device(iniPath());
+        const OpenTabsState state = device.openTabs(dir->filePath(QStringLiteral("work")));
+        QVERIFY(state.main.tabs.isEmpty());
+        QVERIFY(state.main.current.isEmpty());
+        QVERIFY(state.main.geometry.isEmpty());
+        QVERIFY(state.detached.empty());
+        QVERIFY(state.currentItems.isEmpty());
+        QVERIFY(device.openTabs(QString()).main.tabs.isEmpty());
+    }
+
+    void openTabsKeptWithDetachedWindowsAndCurrentItems()
+    {
+        const QString workDir = dir->filePath(QStringLiteral("work [1]"));
+        OpenTabsState state;
+        state.main.tabs = QStringList{QStringLiteral("inbox"), QStringLiteral("tg1"), QStringLiteral("trash")};
+        state.main.current = QStringLiteral("tg1");
+        WindowTabs first;
+        first.tabs = QStringList{QStringLiteral("tg2"), QStringLiteral("tg3")};
+        first.current = QStringLiteral("tg3");
+        first.geometry = QByteArray("\x01\x00geometry\xff", 11);
+        WindowTabs second;
+        second.tabs = QStringList{QStringLiteral("tg4")};
+        second.current = QStringLiteral("tg4");
+        state.detached = {first, second};
+        state.currentItems.insert(QStringLiteral("tg1"), QStringLiteral("i1"));
+        state.currentItems.insert(QStringLiteral("tg3"), QStringLiteral("i9"));
+        state.currentItems.insert(QStringLiteral("odd=id/[x]"), QStringLiteral("i2"));
+        {
+            DeviceSettings device(iniPath());
+            device.setOpenTabs(workDir, state);
+        }
+
+        const DeviceSettings device(iniPath());
+        const OpenTabsState read = device.openTabs(workDir);
+        QCOMPARE(read.main.tabs, state.main.tabs);
+        QCOMPARE(read.main.current, state.main.current);
+        QVERIFY(read.main.geometry.isEmpty());
+        QCOMPARE(read.detached.size(), size_t(2));
+        QCOMPARE(read.detached[0].tabs, first.tabs);
+        QCOMPARE(read.detached[0].current, first.current);
+        QCOMPARE(read.detached[0].geometry, first.geometry);
+        QCOMPARE(read.detached[1].tabs, second.tabs);
+        QCOMPARE(read.detached[1].current, second.current);
+        QVERIFY(read.detached[1].geometry.isEmpty());
+        QCOMPARE(read.currentItems, state.currentItems);
+
+        // Another spelling of the path finds the same tabs.
+        QCOMPARE(device.openTabs(dir->filePath(QStringLiteral("x/../work [1]/."))).main.tabs, state.main.tabs);
+    }
+
+    // Saving fewer windows and items than before leaves nothing of the old ones.
+    void openTabsReplaced()
+    {
+        const QString workDir = dir->filePath(QStringLiteral("work"));
+        DeviceSettings device(iniPath());
+        OpenTabsState many;
+        many.main.tabs = QStringList{QStringLiteral("a"), QStringLiteral("b")};
+        many.detached = {WindowTabs{QStringList{QStringLiteral("c")}, QStringLiteral("c"), QByteArray("g")},
+                         WindowTabs{QStringList{QStringLiteral("d")}, QStringLiteral("d"), {}}};
+        many.currentItems.insert(QStringLiteral("a"), QStringLiteral("i1"));
+        many.currentItems.insert(QStringLiteral("c"), QStringLiteral("i2"));
+        device.setOpenTabs(workDir, many);
+
+        OpenTabsState few;
+        few.main.tabs = QStringList{QStringLiteral("b")};
+        few.main.current = QStringLiteral("b");
+        few.currentItems.insert(QStringLiteral("b"), QStringLiteral("i3"));
+        device.setOpenTabs(workDir, few);
+
+        const OpenTabsState read = device.openTabs(workDir);
+        QCOMPARE(read.main.tabs, few.main.tabs);
+        QCOMPARE(read.main.current, few.main.current);
+        QVERIFY(read.detached.empty());
+        QCOMPARE(read.currentItems, few.currentItems);
+    }
+
+    void openTabsPerWorkspace()
+    {
+        const QString workDir = dir->filePath(QStringLiteral("work"));
+        const QString homeDir = dir->filePath(QStringLiteral("home"));
+        DeviceSettings device(iniPath());
+        OpenTabsState work;
+        work.main.tabs = QStringList{QStringLiteral("w1")};
+        OpenTabsState home;
+        home.main.tabs = QStringList{QStringLiteral("h1"), QStringLiteral("h2")};
+        home.detached = {WindowTabs{QStringList{QStringLiteral("h3")}, QStringLiteral("h3"), {}}};
+        device.setOpenTabs(workDir, work);
+        device.setOpenTabs(homeDir, home);
+        QCOMPARE(device.openTabs(workDir).main.tabs, work.main.tabs);
+        QVERIFY(device.openTabs(workDir).detached.empty());
+        QCOMPARE(device.openTabs(homeDir).main.tabs, home.main.tabs);
+        QCOMPARE(device.openTabs(homeDir).detached.size(), size_t(1));
+        QVERIFY(device.openTabs(dir->filePath(QStringLiteral("other"))).main.tabs.isEmpty());
+
+        // An empty workspace is ignored.
+        device.setOpenTabs(QString(), work);
+        QVERIFY(device.openTabs(QString()).main.tabs.isEmpty());
+    }
+
+    void pageCountsDefaults()
+    {
+        const DeviceSettings device(iniPath());
+        QCOMPARE(device.loadAtOnce(), 3);
+        QCOMPARE(device.hiddenPageLimit(), 12);
+    }
+
+    void pageCountsKept()
+    {
+        {
+            DeviceSettings device(iniPath());
+            device.setLoadAtOnce(5);
+            device.setHiddenPageLimit(0);
+            QCOMPARE(device.loadAtOnce(), 5);
+            QCOMPARE(device.hiddenPageLimit(), 0);
+        }
+        const DeviceSettings device(iniPath());
+        QCOMPARE(device.loadAtOnce(), 5);
+        QCOMPARE(device.hiddenPageLimit(), 0);
+    }
+
+    void pageCountsLimited()
+    {
+        DeviceSettings device(iniPath());
+        device.setLoadAtOnce(0);
+        QCOMPARE(device.loadAtOnce(), 1);
+        device.setLoadAtOnce(11);
+        QCOMPARE(device.loadAtOnce(), 10);
+        device.setHiddenPageLimit(-1);
+        QCOMPARE(device.hiddenPageLimit(), 0);
+        device.setHiddenPageLimit(101);
+        QCOMPARE(device.hiddenPageLimit(), 100);
+    }
+
+    // Values written by hand outside the limits, or not numbers, are read
+    // within them.
+    void pageCountsReadWithinLimits()
+    {
+        {
+            QSettings settings(iniPath(), QSettings::IniFormat);
+            settings.setValue(QStringLiteral("pages/loadAtOnce"), 50);
+            settings.setValue(QStringLiteral("pages/hiddenPageLimit"), QStringLiteral("many"));
+        }
+        const DeviceSettings device(iniPath());
+        QCOMPARE(device.loadAtOnce(), 10);
+        QCOMPARE(device.hiddenPageLimit(), 12);
     }
 };
 
