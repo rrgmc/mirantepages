@@ -227,17 +227,20 @@ std::optional<WorkspaceInfo> WorkspaceInfo::fromJson(const QJsonObject &json, QS
     if (!r.required(kId, &info.id, error))
         return std::nullopt;
     r.string(QStringLiteral("name"), &info.name);
-    // A profile that cannot be used, or that repeats an id, is skipped: the
-    // workspace stays usable with the others.
+    // A profile that cannot be used, or that repeats an id, is left out of
+    // profiles: the workspace stays usable with the others. It is kept in
+    // otherProfiles and written back unchanged.
     if (const auto value = r.take(QStringLiteral("profiles"), [](const QJsonValue &v) { return v.isArray(); })) {
         QSet<QString> seen;
         const QJsonArray array = value->toArray();
         for (const QJsonValue &element : array) {
-            if (!element.isObject())
+            std::optional<Profile> profile;
+            if (element.isObject())
+                profile = Profile::fromJson(element.toObject());
+            if (!profile || seen.contains(profile->id)) {
+                info.otherProfiles.append(element);
                 continue;
-            auto profile = Profile::fromJson(element.toObject());
-            if (!profile || seen.contains(profile->id))
-                continue;
+            }
             seen.insert(profile->id);
             info.profiles.push_back(std::move(*profile));
         }
@@ -249,10 +252,13 @@ std::optional<WorkspaceInfo> WorkspaceInfo::fromJson(const QJsonObject &json, QS
 
 QJsonObject WorkspaceInfo::toJson() const
 {
+    QJsonArray allProfiles = listToJson(profiles);
+    for (const QJsonValue &other : otherProfiles)
+        allProfiles.append(other);
     return withExtra({
         {kId, id},
         {QStringLiteral("name"), name},
-        {QStringLiteral("profiles"), listToJson(profiles)},
+        {QStringLiteral("profiles"), allProfiles},
         {QStringLiteral("defaultProfile"), defaultProfile},
     }, extra);
 }
