@@ -1,8 +1,7 @@
-// Stub from task T0. Task T4 implements it.
 #include "ui/LineIcons.h"
 
 namespace mirantepages {
 
-QIcon lineIcon(const QString &) { return {}; }
+QIcon lineIcon(const QString &name) { return QIcon(QStringLiteral(":/icons/%1.svg").arg(name)); }
 
 } // namespace mirantepages
