@@ -41,6 +41,8 @@ How these are drawn is in [look](#look).
   | Item | Open, Edit Item…, Move to…, Remove Item… |
 
   The Edit dialogs rename, recolour, and move a project to another group or a task to another project. "New Markdown Note" adds a note named "Notes" without a dialog.
+
+  "Open in Browser" and "Copy All Addresses" come with the web pages, in [M3](roadmap.md#m3-tabs-and-pages). Until then, the tab group menu does not have them.
 - `F2` on a row opens its Edit dialog. `Delete`, and `Backspace` on macOS, does what the row's delete command does.
 - **Deleting.** "Delete Project…" and "Delete Task…" move the project or task to the [trash](#trash), without a question, since it can be undone. Holding `Shift` while choosing them deletes for good, after a confirmation. "Delete Group…" asks first and names what goes with the group, such as "Delete group Work, its 2 projects and 5 tasks?". "Remove Tab Group…" and "Remove Item…" ask first, unless `Shift` is held, then show the Undo bar for ten seconds, as closing a tab does. See [decision 0016](decisions/0016-closing-a-tab-removes-the-item-after-confirmation.md).
 - **Drag and drop** reorders siblings and moves projects, tasks, tab groups and items to new parents: a project onto a group, a task onto a project, a tab group onto a task, an item onto a tab group, at the end, or between the rows of another parent at that place. Groups only reorder. A drop on the dragged row or its own children is refused. Dropping Inbox entries on a tab group files them. Dropping an item from a tab strip on a tab group in the sidebar moves the item there.
