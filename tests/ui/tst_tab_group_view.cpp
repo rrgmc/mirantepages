@@ -1,0 +1,437 @@
+// Tests TabGroupView and ItemPlaceholder on a model built by hand: tabs match
+// the items by id, views are kept across reorders and additions, the header's
+// tint follows the group colour and the palette, and the view reports the tab
+// group's changes and removal.
+#include "core/Model.h"
+#include "kinds/KindRegistry.h"
+#include "ui/ItemPlaceholder.h"
+#include "ui/TabGroupView.h"
+#include "ui/TabStrip.h"
+#include "ui/Tints.h"
+
+#include <QApplication>
+#include <QLabel>
+#include <QPalette>
+#include <QPointer>
+#include <QSignalSpy>
+#include <QStackedWidget>
+#include <QTest>
+
+#include <algorithm>
+
+using namespace mirantepages;
+
+namespace {
+
+const QString groupId = QStringLiteral("a0000000-0000-4000-8000-000000000001");
+const QString projectId = QStringLiteral("b0000000-0000-4000-8000-000000000001");
+const QString taskId = QStringLiteral("c0000000-0000-4000-8000-000000000001");
+const QString tabGroupId = QStringLiteral("d0000000-0000-4000-8000-000000000001");
+const QString otherTabGroupId = QStringLiteral("d0000000-0000-4000-8000-000000000002");
+const QString webId = QStringLiteral("e0000000-0000-4000-8000-000000000001");
+const QString noteId = QStringLiteral("e0000000-0000-4000-8000-000000000002");
+const QString pdfId = QStringLiteral("e0000000-0000-4000-8000-000000000003");
+const QString newId = QStringLiteral("e0000000-0000-4000-8000-000000000004");
+
+Item makeItem(const QString &id, const QString &kind, const QString &title, const QJsonObject &config = {})
+{
+    Item item;
+    item.id = id;
+    item.kind = kind;
+    item.title = title;
+    item.config = config;
+    return item;
+}
+
+Group group(const QString &colour)
+{
+    Group group;
+    group.id = groupId;
+    group.name = QStringLiteral("Work");
+    group.colour = colour;
+    return group;
+}
+
+TabGroup tabGroup()
+{
+    TabGroup tabGroup;
+    tabGroup.id = tabGroupId;
+    tabGroup.name = QStringLiteral("Review MR 13500");
+    tabGroup.colour = QStringLiteral("blue");
+    tabGroup.items = {
+        makeItem(webId, QStringLiteral("web"), QStringLiteral("MR !13500"),
+                 {{QStringLiteral("url"), QStringLiteral("https://gitlab.com/mr/13500")}}),
+        makeItem(noteId, QStringLiteral("markdown"), QStringLiteral("Notes"),
+                 {{QStringLiteral("text"), QStringLiteral("# Notes")}}),
+        makeItem(pdfId, QStringLiteral("pdf"), QStringLiteral("Spec"),
+                 {{QStringLiteral("path"), QStringLiteral("files/spec.pdf")}}),
+    };
+    return tabGroup;
+}
+
+Task task(std::vector<TabGroup> tabGroups)
+{
+    Task task;
+    task.id = taskId;
+    task.projectId = projectId;
+    task.title = QStringLiteral("Release 2.4");
+    task.tabGroups = std::move(tabGroups);
+    return task;
+}
+
+ModelData modelData()
+{
+    ModelData data;
+    data.workspace.id = QStringLiteral("workspace");
+    data.workspace.name = QStringLiteral("Test");
+    data.groups = {group(QStringLiteral("#3366cc"))};
+    Project project;
+    project.id = projectId;
+    project.groupId = groupId;
+    project.name = QStringLiteral("Backend");
+    data.projects = {project};
+    TabGroup other;
+    other.id = otherTabGroupId;
+    other.name = QStringLiteral("Release notes");
+    data.tasks = {task({tabGroup(), other})};
+    return data;
+}
+
+QStringList tabItems(const TabStrip *strip)
+{
+    QStringList ids;
+    for (int i = 0; i < strip->count(); ++i)
+        ids << strip->itemAt(i);
+    return ids;
+}
+
+QPalette darkPalette()
+{
+    QPalette palette;
+    palette.setColor(QPalette::Window, QColor(0x1e, 0x1e, 0x1e));
+    palette.setColor(QPalette::WindowText, QColor(0xe6, 0xe6, 0xe6));
+    palette.setColor(QPalette::Base, QColor(0x28, 0x28, 0x28));
+    palette.setColor(QPalette::Text, QColor(0xe6, 0xe6, 0xe6));
+    palette.setColor(QPalette::Button, QColor(0x32, 0x32, 0x32));
+    palette.setColor(QPalette::ButtonText, QColor(0xe6, 0xe6, 0xe6));
+    palette.setColor(QPalette::Highlight, QColor(0x2f, 0x6f, 0xd0));
+    palette.setColor(QPalette::HighlightedText, QColor(0xff, 0xff, 0xff));
+    return palette;
+}
+
+QString labelText(const QWidget *view, const QString &name)
+{
+    const auto *label = view->findChild<QLabel *>(name);
+    return label ? label->text() : QStringLiteral("<no label %1>").arg(name);
+}
+
+QColor expectedHeader(const QColor &colour)
+{
+    return tints::mix(QApplication::palette().color(QPalette::Window), colour, tints::itemStripStrength);
+}
+
+} // namespace
+
+class TestTabGroupView : public QObject {
+    Q_OBJECT
+
+private:
+    Model model;
+    KindRegistry kinds;
+    QPalette originalPalette;
+
+private slots:
+    void initTestCase()
+    {
+        registerKinds(kinds);
+        originalPalette = QApplication::palette();
+    }
+
+    void init() { model.reset(modelData()); }
+
+    void cleanup() { QApplication::setPalette(originalPalette); }
+
+    void tabsMatchItemsInOrder()
+    {
+        TabGroupView view(model, kinds, tabGroupId);
+        QCOMPARE(view.tabGroupId(), tabGroupId);
+        TabStrip *strip = view.strip();
+        QVERIFY(strip);
+        QCOMPARE(tabItems(strip), (QStringList{webId, noteId, pdfId}));
+        QCOMPARE(strip->tabText(0), QStringLiteral("MR !13500"));
+        QCOMPARE(strip->tabText(1), QStringLiteral("Notes"));
+        QCOMPARE(strip->tabText(2), QStringLiteral("Spec"));
+        for (int i = 0; i < strip->count(); ++i)
+            QVERIFY2(!strip->tabIcon(i).isNull(), qPrintable(QString::number(i)));
+        QCOMPARE(strip->indexOfItem(noteId), 1);
+        QCOMPARE(strip->indexOfItem(QStringLiteral("nope")), -1);
+        QCOMPARE(strip->indexOfItem(QString()), -1);
+        QVERIFY(!strip->tabsClosable());
+        QVERIFY(!strip->isMovable());
+    }
+
+    void onePlaceholderPerItem()
+    {
+        TabGroupView view(model, kinds, tabGroupId);
+        auto *stack = view.findChild<QStackedWidget *>();
+        QVERIFY(stack);
+        QCOMPARE(stack->count(), 3);
+        for (const QString &id : {webId, noteId, pdfId}) {
+            QWidget *placeholder = view.viewOf(id);
+            QVERIFY(placeholder);
+            QVERIFY(qobject_cast<ItemPlaceholder *>(placeholder));
+            QVERIFY(stack->indexOf(placeholder) >= 0);
+        }
+        QCOMPARE(view.viewOf(QStringLiteral("nope")), nullptr);
+    }
+
+    void placeholderText()
+    {
+        TabGroupView view(model, kinds, tabGroupId);
+        QWidget *web = view.viewOf(webId);
+        QCOMPARE(labelText(web, QStringLiteral("title")), QStringLiteral("MR !13500"));
+        QCOMPARE(labelText(web, QStringLiteral("kind")), QStringLiteral("Web page"));
+        QCOMPARE(labelText(web, QStringLiteral("address")), QStringLiteral("https://gitlab.com/mr/13500"));
+        QWidget *note = view.viewOf(noteId);
+        QCOMPARE(labelText(note, QStringLiteral("kind")), QStringLiteral("Markdown"));
+        QVERIFY(note->findChild<QLabel *>(QStringLiteral("address"))->isHidden());
+        QWidget *pdf = view.viewOf(pdfId);
+        QCOMPARE(labelText(pdf, QStringLiteral("title")), QStringLiteral("Spec"));
+        QCOMPARE(labelText(pdf, QStringLiteral("kind")),
+                 QStringLiteral("This item is of the kind 'pdf', which this version of Mirante Pages cannot show."));
+        // The item keeps its kind and config.
+        QCOMPARE(model.item(pdfId)->kind, QStringLiteral("pdf"));
+        QCOMPARE(model.item(pdfId)->config.value(QStringLiteral("path")).toString(), QStringLiteral("files/spec.pdf"));
+    }
+
+    void currentItem()
+    {
+        TabGroupView view(model, kinds, tabGroupId);
+        QCOMPARE(view.currentItemId(), webId);
+        auto *stack = view.findChild<QStackedWidget *>();
+        QCOMPARE(stack->currentWidget(), view.viewOf(webId));
+
+        QSignalSpy spy(&view, &TabGroupView::currentItemChanged);
+        view.setCurrentItem(pdfId);
+        QCOMPARE(view.currentItemId(), pdfId);
+        QCOMPARE(view.strip()->currentIndex(), 2);
+        QCOMPARE(stack->currentWidget(), view.viewOf(pdfId));
+        QCOMPARE(spy.count(), 1);
+        QCOMPARE(spy.at(0).at(0).toString(), pdfId);
+
+        // An unknown item changes nothing.
+        view.setCurrentItem(QStringLiteral("nope"));
+        QCOMPARE(view.currentItemId(), pdfId);
+        QCOMPARE(spy.count(), 1);
+
+        // A click on a tab makes its item current.
+        view.strip()->setCurrentIndex(1);
+        QCOMPARE(view.currentItemId(), noteId);
+        QCOMPARE(stack->currentWidget(), view.viewOf(noteId));
+        QCOMPARE(spy.count(), 2);
+    }
+
+    void reorderKeepsViews()
+    {
+        TabGroupView view(model, kinds, tabGroupId);
+        view.setCurrentItem(noteId);
+        QWidget *web = view.viewOf(webId);
+        QWidget *note = view.viewOf(noteId);
+        QWidget *pdf = view.viewOf(pdfId);
+
+        TabGroup changed = tabGroup();
+        std::reverse(changed.items.begin(), changed.items.end());
+        model.setTabGroup(taskId, changed);
+
+        QCOMPARE(tabItems(view.strip()), (QStringList{pdfId, noteId, webId}));
+        QCOMPARE(view.strip()->tabText(0), QStringLiteral("Spec"));
+        QCOMPARE(view.viewOf(webId), web);
+        QCOMPARE(view.viewOf(noteId), note);
+        QCOMPARE(view.viewOf(pdfId), pdf);
+        QCOMPARE(view.currentItemId(), noteId);
+        QCOMPARE(view.strip()->currentIndex(), 1);
+    }
+
+    void newItemKeepsViews()
+    {
+        TabGroupView view(model, kinds, tabGroupId);
+        QWidget *web = view.viewOf(webId);
+        QWidget *note = view.viewOf(noteId);
+        QWidget *pdf = view.viewOf(pdfId);
+
+        model.setItem(tabGroupId, makeItem(newId, QStringLiteral("web"), QStringLiteral("Jira SW-1234"),
+                                           {{QStringLiteral("url"), QStringLiteral("https://jira.example.com")}}));
+
+        QCOMPARE(tabItems(view.strip()), (QStringList{webId, noteId, pdfId, newId}));
+        QCOMPARE(view.strip()->tabText(3), QStringLiteral("Jira SW-1234"));
+        QCOMPARE(view.viewOf(webId), web);
+        QCOMPARE(view.viewOf(noteId), note);
+        QCOMPARE(view.viewOf(pdfId), pdf);
+        QVERIFY(view.viewOf(newId));
+        QCOMPARE(view.findChild<QStackedWidget *>()->count(), 4);
+        QCOMPARE(view.currentItemId(), webId);
+    }
+
+    void renamedItemUpdatesTab()
+    {
+        TabGroupView view(model, kinds, tabGroupId);
+        QWidget *note = view.viewOf(noteId);
+        Item item = *model.item(noteId);
+        item.title = QStringLiteral("Meeting notes");
+        model.setItem(tabGroupId, item);
+        QCOMPARE(view.strip()->tabText(1), QStringLiteral("Meeting notes"));
+        QCOMPARE(view.viewOf(noteId), note);
+        QCOMPARE(labelText(note, QStringLiteral("title")), QStringLiteral("Meeting notes"));
+    }
+
+    void removedItemDropsView()
+    {
+        TabGroupView view(model, kinds, tabGroupId);
+        view.setCurrentItem(noteId);
+        QPointer<QWidget> note = view.viewOf(noteId);
+        QWidget *web = view.viewOf(webId);
+        QSignalSpy spy(&view, &TabGroupView::currentItemChanged);
+
+        TabGroup changed = tabGroup();
+        changed.items.erase(changed.items.begin() + 1);
+        model.setTabGroup(taskId, changed);
+
+        QCOMPARE(tabItems(view.strip()), (QStringList{webId, pdfId}));
+        QCOMPARE(view.viewOf(noteId), nullptr);
+        QVERIFY(note.isNull());
+        QCOMPARE(view.viewOf(webId), web);
+        QCOMPARE(view.findChild<QStackedWidget *>()->count(), 2);
+        // The current item was removed, so another one is current.
+        QVERIFY(!view.currentItemId().isEmpty());
+        QVERIFY(view.currentItemId() != noteId);
+        QCOMPARE(spy.count(), 1);
+        QCOMPARE(view.findChild<QStackedWidget *>()->currentWidget(), view.viewOf(view.currentItemId()));
+    }
+
+    void otherTaskChangesAreIgnored()
+    {
+        TabGroupView view(model, kinds, tabGroupId);
+        QSignalSpy changed(&view, &TabGroupView::tabGroupChanged);
+        QSignalSpy removed(&view, &TabGroupView::tabGroupRemoved);
+        Task other;
+        other.id = QStringLiteral("c0000000-0000-4000-8000-000000000002");
+        other.projectId = projectId;
+        other.title = QStringLiteral("Other");
+        model.setTask(other);
+        QCOMPARE(changed.count(), 0);
+        QCOMPARE(removed.count(), 0);
+        QCOMPARE(view.strip()->count(), 3);
+    }
+
+    void headerTint()
+    {
+        TabGroupView view(model, kinds, tabGroupId);
+        QWidget *header = view.header();
+        QVERIFY(header);
+        QVERIFY(view.strip()->parentWidget() == header);
+        QVERIFY(header->autoFillBackground());
+        QCOMPARE(header->palette().color(QPalette::Window), expectedHeader(QColor(QStringLiteral("#3366cc"))));
+    }
+
+    void headerFollowsGroupColour()
+    {
+        TabGroupView view(model, kinds, tabGroupId);
+        model.setGroup(group(QStringLiteral("#22c55e")));
+        QCOMPARE(view.header()->palette().color(QPalette::Window),
+                 expectedHeader(QColor(QStringLiteral("#22c55e"))));
+    }
+
+    void headerFollowsDarkPalette()
+    {
+        // Qt sends the palette change to child widgets; the window holds the
+        // view as one.
+        QWidget window;
+        TabGroupView &view = *new TabGroupView(model, kinds, tabGroupId, &window);
+        const QColor light = view.header()->palette().color(QPalette::Window);
+        // Qt 6.10 delivers the change from the event loop.
+        QApplication::setPalette(darkPalette());
+        const QColor dark = tints::mix(QColor(0x1e, 0x1e, 0x1e), QColor(QStringLiteral("#3366cc")),
+                                       tints::itemStripStrength);
+        QTRY_COMPARE(view.header()->palette().color(QPalette::Window), dark);
+        QVERIFY(dark != light);
+    }
+
+    void tabGroupChanged()
+    {
+        TabGroupView view(model, kinds, tabGroupId);
+        QSignalSpy spy(&view, &TabGroupView::tabGroupChanged);
+
+        // An item's change is not the tab group's.
+        Item item = *model.item(webId);
+        item.title = QStringLiteral("Renamed page");
+        model.setItem(tabGroupId, item);
+        QCOMPARE(spy.count(), 0);
+
+        TabGroup renamed = *model.tabGroup(tabGroupId);
+        renamed.name = QStringLiteral("Review MR 13501");
+        model.setTabGroup(taskId, renamed);
+        QCOMPARE(spy.count(), 1);
+
+        renamed.colour = QStringLiteral("red");
+        model.setTabGroup(taskId, renamed);
+        QCOMPARE(spy.count(), 2);
+
+        // The names above it are in the top tab's tooltip.
+        Group work = *model.group(groupId);
+        work.name = QStringLiteral("Office");
+        model.setGroup(work);
+        QCOMPARE(spy.count(), 3);
+    }
+
+    void removedWithItsTask()
+    {
+        TabGroupView view(model, kinds, tabGroupId);
+        QSignalSpy spy(&view, &TabGroupView::tabGroupRemoved);
+        model.removeTask(taskId);
+        QCOMPARE(spy.count(), 1);
+        // Later changes do not report it again.
+        model.reset(modelData());
+        QCOMPARE(spy.count(), 1);
+    }
+
+    void removedFromItsTask()
+    {
+        TabGroupView view(model, kinds, tabGroupId);
+        QSignalSpy spy(&view, &TabGroupView::tabGroupRemoved);
+        Task changed = *model.task(taskId);
+        changed.tabGroups.erase(changed.tabGroups.begin());
+        model.setTask(changed);
+        QCOMPARE(spy.count(), 1);
+    }
+
+    void removedWithItsGroup()
+    {
+        TabGroupView view(model, kinds, tabGroupId);
+        QSignalSpy spy(&view, &TabGroupView::tabGroupRemoved);
+        model.removeGroup(groupId);
+        QCOMPARE(spy.count(), 1);
+    }
+
+    void removedByReset()
+    {
+        TabGroupView view(model, kinds, tabGroupId);
+        QSignalSpy spy(&view, &TabGroupView::tabGroupRemoved);
+        ModelData data = modelData();
+        data.tasks.front().tabGroups.erase(data.tasks.front().tabGroups.begin());
+        model.reset(data);
+        QCOMPARE(spy.count(), 1);
+    }
+
+    void keptByReset()
+    {
+        TabGroupView view(model, kinds, tabGroupId);
+        QWidget *web = view.viewOf(webId);
+        QSignalSpy spy(&view, &TabGroupView::tabGroupRemoved);
+        model.reset(modelData());
+        QCOMPARE(spy.count(), 0);
+        QCOMPARE(view.viewOf(webId), web);
+    }
+};
+
+QTEST_MAIN(TestTabGroupView)
+#include "tst_tab_group_view.moc"
