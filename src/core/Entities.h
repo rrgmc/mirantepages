@@ -1,6 +1,7 @@
 // Adapted from mirante-core src/core/Entities.h.
 #pragma once
 
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QString>
 
@@ -33,6 +34,10 @@ struct WorkspaceInfo {
     QString id;
     QString name;
     std::vector<Profile> profiles;   // stored order; bad or duplicate entries skipped
+    // The entries of "profiles" that could not be used: not an object, no
+    // id, or a repeated id. Kept in the order read, and written after the
+    // usable ones, unchanged.
+    QJsonArray otherProfiles;
     QString defaultProfile;          // as stored
     QJsonObject extra;
     static std::optional<WorkspaceInfo> fromJson(const QJsonObject &json, QString *error = nullptr);

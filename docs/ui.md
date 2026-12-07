@@ -16,7 +16,7 @@
 └───────────────┴──────────────────────────────────────────────────────────┘
 ```
 
-- **Sidebar**, on the left: the workspace name, the Inbox, then groups, projects, tasks and tab groups as a tree. A tab group shows its colour dot and its number of items.
+- **Sidebar**, on the left: the workspace name, the Inbox, the [Trash](#trash) while it holds something, then groups, projects, tasks and tab groups as a tree. A tab group shows its colour dot and its number of items.
 - **Top tab bar**: one tab per [open tab group](#open-tab-groups), with a dot in the tab group's colour. The Inbox can also be open here.
 - **Item tab strip**: the items of the current tab group, as tabs, in their order. See [tabs](#tabs).
 
@@ -28,8 +28,22 @@ How these are drawn is in [look](#look).
 - Each level can be collapsed. The state is kept on this computer.
 - Done and archived tasks are hidden. A filter button shows them, dimmed.
 - **Open a tab group**: click it, or select it and press `Enter`. If it is already open, its top tab becomes current.
-- **Context menus** create, rename, recolour, move and delete each entity. A task's menu has "New tab group". A tab group's menu has "Open", "Open in Browser", "Copy all addresses" and "Move to task…".
-- **Drag and drop** reorders siblings and moves projects, tasks and tab groups to new parents. Dropping an item from a tab strip on a tab group in the sidebar moves the item there.
+- A **`+` button** in the sidebar header offers New Group…, New Project…, New Task… and New Tab Group…. Each new entity goes in the selected row's group, project or task; an entry is disabled when the selection has none.
+- **Context menus** create, rename, recolour, move and delete each entity:
+
+  | Row | Commands |
+  |---|---|
+  | Inbox | Open |
+  | Group | New Project…, Edit Group…, Delete Group… |
+  | Project | New Task…, Edit Project…, Move to Group ▸, Delete Project… |
+  | Task | New Tab Group…, Edit Task…, State ▸ (Active, Done, Archived), Delete Task… |
+  | Tab group | Open, Open in Browser, Copy All Addresses, New Web Page…, New Markdown Note, Edit Tab Group…, Move to Task…, Remove Tab Group… |
+  | Item | Open, Edit Item…, Move to…, Remove Item… |
+
+  The Edit dialogs rename, recolour, and move a project to another group or a task to another project. "New Markdown Note" adds a note named "Notes" without a dialog.
+- `F2` on a row opens its Edit dialog. `Delete`, and `Backspace` on macOS, does what the row's delete command does.
+- **Deleting.** "Delete Project…" and "Delete Task…" move the project or task to the [trash](#trash), without a question, since it can be undone. Holding `Shift` while choosing them deletes for good, after a confirmation. "Delete Group…" asks first and names what goes with the group, such as "Delete group Work, its 2 projects and 5 tasks?". "Remove Tab Group…" and "Remove Item…" ask first, unless `Shift` is held, then show the Undo bar for ten seconds, as closing a tab does. See [decision 0016](decisions/0016-closing-a-tab-removes-the-item-after-confirmation.md).
+- **Drag and drop** reorders siblings and moves projects, tasks, tab groups and items to new parents: a project onto a group, a task onto a project, a tab group onto a task, an item onto a tab group, at the end, or between the rows of another parent at that place. Groups only reorder. A drop on the dragged row or its own children is refused. Dropping Inbox entries on a tab group files them. Dropping an item from a tab strip on a tab group in the sidebar moves the item there.
 - **Expanding a tab group** in the sidebar lists its items. Clicking an item opens its tab group and selects that tab.
 
 ## Open tab groups
@@ -84,10 +98,11 @@ A Markdown tab has an Edit and Preview switch instead. See [Markdown](item-kinds
 ## Inbox
 
 - The sidebar's Inbox entry shows the number of entries. Opening it shows a list, not tabs: title, address, the date it arrived, and the Chrome tab group it came from.
+- Several entries can be selected. A small toolbar and the context menu hold "Move to…", "New Tab Group from Selection…" and "Delete".
 - Double-clicking an entry opens it in a temporary preview tab in the Inbox's top tab.
-- **File** an entry by dragging it onto a tab group in the sidebar, or with "Move to…" (`M`), which opens the [destination picker](#destination-picker).
+- **File** entries by dragging them onto a tab group in the sidebar, or with "Move to…" (`M`), which opens the [destination picker](#destination-picker). They are added in the list's order, and leave the Inbox.
 - Selecting several entries and choosing "New tab group from selection…" asks for a task and a name. When the entries came from one Chrome tab group, its name is suggested.
-- Deleting an entry asks no question and shows an Undo bar.
+- Deleting entries, with "Delete" or the `Delete` key, asks no question and shows an Undo bar.
 
 ## Destination picker
 
@@ -97,6 +112,18 @@ A Markdown tab has an Edit and Preview switch instead. See [Markdown](item-kinds
 - Recent destinations come first.
 - The tree below lists active tasks only.
 - "New tab group in this task…" is offered on a task.
+- Moving a tab group with "Move to Task…" opens the same dialog to choose a task. It lists no tab groups and no recent destinations.
+
+## Trash
+
+Projects and tasks deleted from the sidebar go to the trash first. See [decision 0025](decisions/0025-trash-as-a-list-in-a-top-tab.md) and [data model](data-model.md#trash).
+
+- A **Trash** row after the Inbox in the sidebar shows the number of projects and tasks in the trash. It shows only while the trash holds something. Opening it shows the trash as a top tab, like the Inbox.
+- The list holds the projects in the trash, each with its tasks, then the tasks in the trash whose project is not, with where each was, such as "Work › backend", and when it was deleted.
+- **Restore** puts the selected project or task back in its place. Restoring a task whose project is in the trash restores the project too, with all its tasks.
+- **Delete Permanently…** deletes the selected project or task for good, after a confirmation.
+- **Empty Trash…** deletes everything in the trash for good, after one confirmation that names the counts, such as "Permanently delete 1 project and 6 tasks in the trash?". It is disabled when the trash is empty.
+- Nothing opens from the trash. Projects and tasks in the trash are left out of the sidebar tree, the destination picker and the project and task lists of dialogs. Tab groups of a task in the trash close.
 
 ## Switcher
 
@@ -135,3 +162,8 @@ Settings… (Mirante Pages > Settings… on macOS) holds this computer's options
 - how many pages load at once when a tab group opens;
 - the hidden page limit;
 - the browser extension: whether the native messaging host is registered, with Register and Unregister buttons, whether the extension is connected, and **Install the Extension…**, which shows the steps. See [browser extension](browser-extension.md#installing-the-extension).
+
+## Command line
+
+- `--workspace <folder>` opens that workspace instead of the last one.
+- `--settings <file>` keeps this computer's settings in that INI file instead, as Mirante does. With it, two instances on one computer keep separate settings, and can open the same workspace to check sync.

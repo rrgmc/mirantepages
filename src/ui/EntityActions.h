@@ -1,0 +1,141 @@
+// Adapted from mirante-core src/ui/EntityActions.h.
+#pragma once
+
+#include "core/Entities.h"
+#include "ui/SidebarModel.h"
+
+#include <QObject>
+#include <QString>
+#include <QStringList>
+
+#include <functional>
+#include <memory>
+
+class QDialog;
+class QMenu;
+class QWidget;
+
+namespace mirantepages {
+
+class DeviceSettings;
+class KindRegistry;
+class Model;
+
+// Every command that creates, edits, moves or deletes an entity, shared by
+// the sidebar menus, the + button, the menu bar, drops, the Inbox and the
+// trash. Each runs its dialog, then applies the result through the model's
+// setters, using edits (core/Edits.h). Store writes the files. See
+// docs/plans/m2-editing-and-sync.md#entityactions.
+//
+// Dialogs, confirmations and the keyboard modifiers can be replaced, so
+// tests run without a person.
+class EntityActions : public QObject {
+    Q_OBJECT
+public:
+    EntityActions(Model &model, DeviceSettings &settings, const KindRegistry &kinds, QWidget *dialogParent);
+    ~EntityActions() override;
+
+    void setWorkspaceDir(const QString &dir);   // for the recent destinations
+    // Runs a dialog and says whether it was accepted. The default calls
+    // exec(); tests fill the dialog in and accept it instead.
+    void setExec(std::function<bool(QDialog &dialog)> exec);
+    // Asks the user to confirm. The default shows a message box.
+    void setConfirm(std::function<bool(const QString &question)> confirm);
+    // Reads the keyboard modifiers when a command runs. The default is
+    // QGuiApplication::queryKeyboardModifiers().
+    void setModifiers(std::function<Qt::KeyboardModifiers()> modifiers);
+
+    // Creating. Each returns the new id, or empty if cancelled or the parent
+    // is unknown. The new entity comes last among its siblings, and
+    // created() is emitted.
+    QString newGroup();
+    QString newProject(const QString &groupId);
+    QString newTask(const QString &projectId);
+    QString newTabGroup(const QString &taskId);
+    // kindId is "web", through the item dialog, or "markdown", which adds a
+    // note titled with the kind's defaultTitle() without a dialog.
+    QString newItem(const QString &tabGroupId, const QString &kindId);
+
+    // Editing through the entity's dialog: rename, recolour, and for a
+    // project or task, its parent. A task moved to another project, or a
+    // project to another group, comes last there.
+    void editGroup(const QString &id);
+    void editProject(const QString &id);
+    void editTask(const QString &id);
+    void editTabGroup(const QString &id);
+    void editItem(const QString &id);
+    void setState(const QString &taskId, TaskState state);
+    // What F2 on a sidebar row does: the row's edit command.
+    void editRow(SidebarModel::Kind kind, const QString &id);
+
+    // Moving. beforeId names the sibling the entity goes before; empty, or
+    // an id that is not a sibling there, is the end. A parent of the wrong
+    // kind, or a move into the entity itself, does nothing.
+    void moveGroup(const QString &id, const QString &beforeId);
+    void moveProject(const QString &id, const QString &groupId, const QString &beforeId);
+    void moveTask(const QString &id, const QString &projectId, const QString &beforeId);
+    void moveTabGroup(const QString &id, const QString &taskId, const QString &beforeId);
+    void moveItem(const QString &id, const QString &tabGroupId, const QString &beforeId);
+    // A sidebar drop: calls the move above that fits kind.
+    void moveRow(SidebarModel::Kind kind, const QString &id, const QString &parentId, const QString &beforeId);
+    void moveTabGroupTo(const QString &id);   // "Move to Task…": the picker in Task mode
+    void moveItemTo(const QString &id);       // "Move to…": the picker; recorded as a recent destination
+
+    // The trash. Trashing sets trashedAt without asking; restoring clears it.
+    // Restoring a task whose project is in the trash restores the project too.
+    void trashProject(const QString &id);
+    void trashTask(const QString &id);
+    void restoreProject(const QString &id);
+    void restoreTask(const QString &id);
+    void emptyTrash();   // one confirmation naming the counts; nothing when empty
+    int trashedProjectCount() const;
+    int trashedTaskCount() const;   // counts the tasks of trashed projects too
+
+    // Deleting for good, after a confirmation naming what goes with it, such
+    // as "Delete group Work, its 2 projects and 5 tasks?".
+    void removeGroup(const QString &id);
+    void removeProject(const QString &id);
+    void removeTask(const QString &id);
+    // Asks first unless Shift is held, then offers Undo (decision 0016).
+    void removeTabGroup(const QString &id);
+    void removeItem(const QString &id);
+    // What Delete on a sidebar row does: trash a project or task, or delete
+    // it for good with Shift; remove the others as above.
+    void removeRow(SidebarModel::Kind kind, const QString &id);
+
+    // The Inbox. Filing adds the entries' items to the tab group, in the
+    // order of the list, before beforeId, then deletes the entries, and
+    // records the tab group as a recent destination.
+    void fileEntries(const QStringList &entryIds, const QString &tabGroupId, const QString &beforeId = {});
+    void fileEntriesTo(const QStringList &entryIds);   // "Move to…": the picker
+    // The picker in Task mode, then the tab group dialog, with the entries'
+    // suggested name. Returns the new tab group's id, or empty.
+    QString newTabGroupFromEntries(const QStringList &entryIds);
+    void removeEntries(const QStringList &entryIds);   // no question; offers Undo
+
+    // Undoes the last removal still offered: puts the tab group, the item or
+    // the Inbox entries back where they were, if their task or tab group is
+    // still there. Each new removal replaces the one offered.
+    void undo();
+
+    // The commands of a sidebar row, a TrashView row and the + button. See
+    // docs/plans/m2-editing-and-sync.md#menus.
+    void fillMenu(QMenu *menu, SidebarModel::Kind kind, const QString &id);
+    void fillTrashMenu(QMenu *menu, SidebarModel::Kind kind, const QString &id);
+    void fillAddMenu(QMenu *menu, SidebarModel::Kind selectedKind, const QString &selectedId);
+
+signals:
+    // "Removed 'title'." and the like. The window shows the Undo bar.
+    void undoOffered(const QString &text);
+    // A new entity, so the sidebar can reveal it.
+    void created(mirantepages::SidebarModel::Kind kind, const QString &id);
+    // "Open" in a menu.
+    void openTabGroupRequested(const QString &tabGroupId, const QString &itemId);
+    void openInboxRequested();
+
+private:
+    struct Private;
+    std::unique_ptr<Private> d;
+};
+
+} // namespace mirantepages

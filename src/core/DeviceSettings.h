@@ -38,6 +38,11 @@ public:
     SidebarState sidebarState(const QString &workspaceDir) const;
     void setSidebarState(const QString &workspaceDir, const SidebarState &state);
 
+    // The destination picker's recent tab groups, per workspace: ids, most
+    // recent first, at most eight.
+    QStringList recentDestinations(const QString &workspaceDir) const;
+    void addRecentDestination(const QString &workspaceDir, const QString &tabGroupId);  // moves it first
+
 private:
     struct Private;
     std::unique_ptr<Private> d;

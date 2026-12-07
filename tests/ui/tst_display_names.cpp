@@ -19,6 +19,10 @@ public:
     QString name() const override { return m_name; }
     QString iconName() const override { return QStringLiteral("unknown"); }
     QString address(const QJsonObject &config) const override { return config.value(QStringLiteral("url")).toString(); }
+    bool acceptsUrl(const QUrl &) const override { return false; }
+    QJsonObject configFromUrl(const QUrl &) const override { return {}; }
+    QJsonObject newConfig() const override { return {}; }
+    QString defaultTitle(const QJsonObject &) const override { return {}; }
 
 private:
     QString m_name;

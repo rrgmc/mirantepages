@@ -20,6 +20,10 @@ public:
     {
         return config.value(QStringLiteral("path")).toString();
     }
+    bool acceptsUrl(const QUrl &) const override { return false; }
+    QJsonObject configFromUrl(const QUrl &) const override { return {}; }
+    QJsonObject newConfig() const override { return {}; }
+    QString defaultTitle(const QJsonObject &) const override { return {}; }
 };
 
 } // namespace

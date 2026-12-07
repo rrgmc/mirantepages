@@ -368,4 +368,10 @@ void Sidebar::changeEvent(QEvent *event)
     }
 }
 
+// T0 stubs. Task T6 implements these.
+void Sidebar::setMenuFiller(MenuFiller) {}
+void Sidebar::setAddMenuFiller(MenuFiller) {}
+SidebarModel::Kind Sidebar::currentKind() const { return SidebarModel::Kind::Inbox; }
+QString Sidebar::currentId() const { return {}; }
+
 } // namespace mirantepages

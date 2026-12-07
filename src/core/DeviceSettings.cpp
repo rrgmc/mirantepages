@@ -141,4 +141,8 @@ void DeviceSettings::setSidebarState(const QString &workspaceDir, const SidebarS
     settings.endGroup();
 }
 
+// T0 stubs. Task T2 implements these.
+QStringList DeviceSettings::recentDestinations(const QString &) const { return {}; }
+void DeviceSettings::addRecentDestination(const QString &, const QString &) {}
+
 } // namespace mirantepages

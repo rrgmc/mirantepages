@@ -48,6 +48,8 @@ public:
     std::vector<const Project *> projectsOfGroup(const QString &groupId) const;
     std::vector<const Task *> tasksOfProject(const QString &projectId) const;
     std::vector<const InboxEntry *> inboxEntries() const;                   // by addedAt, then id
+    std::vector<const Project *> projects() const;   // all, trashed included, unsorted
+    std::vector<const Task *> tasks() const;         // all, trashed included, unsorted
 
     // True when the task, or its project, is in the trash.
     bool taskInTrash(const QString &taskId) const;
@@ -63,6 +65,26 @@ public:
     void removeProject(const QString &id);     // removes its tasks first
     void removeTask(const QString &id);
     void removeInboxEntry(const QString &id);
+
+    // Moves a tab group to index in the task toTaskId, within its task or to
+    // another. index counts the destination's tab groups without the moved
+    // one, clamped; -1 is the end. Emits taskChanged(toTaskId), then
+    // taskChanged(from) when the tasks differ, so Store writes the new file
+    // first (docs/data-model.md#tab-group). Nothing happens for an unknown id
+    // or task.
+    void moveTabGroup(const QString &tabGroupId, const QString &toTaskId, int index);
+    // The same for an item, to index in the tab group toTabGroupId, in its
+    // task or another.
+    void moveItem(const QString &itemId, const QString &toTabGroupId, int index);
+    void removeTabGroup(const QString &id);   // then taskChanged
+    void removeItem(const QString &id);       // then taskChanged
+
+    // Duplicate ids. While a reload of a move made elsewhere has read only
+    // the new task file, two tasks hold the same tab group. setTask() accepts
+    // this: lookups by id then find the tab group, and its items, in the task
+    // set last. When that task drops it, lookups find it in the other task,
+    // if that still holds it. reset() keeps the rule that the first holder
+    // wins.
 
 signals:
     void modelReset();

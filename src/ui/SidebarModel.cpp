@@ -322,6 +322,9 @@ QVariant SidebarModel::data(const QModelIndex &index, int role) const
         if (role == Qt::ToolTipRole)
             return tr("Pages not yet filed into a tab group");
         return {};
+    case Kind::Trash:
+        // T0 stub: no Trash row is made yet. Task T6 adds it.
+        return {};
     case Kind::Group: {
         const Group *group = d->model.group(node->id);
         if (!group)
@@ -412,5 +415,16 @@ Qt::ItemFlags SidebarModel::flags(const QModelIndex &index) const
         flags |= Qt::ItemNeverHasChildren;
     return flags;
 }
+
+// T0 stubs. Task T6 implements these.
+Qt::DropActions SidebarModel::supportedDragActions() const { return Qt::MoveAction; }
+Qt::DropActions SidebarModel::supportedDropActions() const { return Qt::MoveAction; }
+QStringList SidebarModel::mimeTypes() const { return {}; }
+QMimeData *SidebarModel::mimeData(const QModelIndexList &) const { return nullptr; }
+bool SidebarModel::canDropMimeData(const QMimeData *, Qt::DropAction, int, int, const QModelIndex &) const
+{
+    return false;
+}
+bool SidebarModel::dropMimeData(const QMimeData *, Qt::DropAction, int, int, const QModelIndex &) { return false; }
 
 } // namespace mirantepages

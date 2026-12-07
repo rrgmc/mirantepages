@@ -14,6 +14,7 @@ Each kind implements `ItemKind` (in `src/kinds/ItemKind.h`):
 | `defaultTitle(config)` | A title for a new item, such as the host name of an address |
 | `acceptsUrl(url)` | Whether a pasted or dropped address can make an item of this kind |
 | `configFromUrl(url)` | The configuration for such an item |
+| `newConfig()` | The configuration of a new item made without an address, such as a new Markdown note |
 | `createView(ItemContext&)` | Makes the tab's widget |
 | `createEditor(...)` | Optional. Extra fields for the item dialog |
 | `viewKeys()` | Config keys the view saves itself. A change to only these keys does not make the view again, as in Mirante's [decision 0081](https://github.com/rrgmc/mirante-core/blob/master/docs/decisions/0081-views-that-keep-their-own-keys.md). |

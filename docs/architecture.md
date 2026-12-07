@@ -30,10 +30,16 @@ docs/
 |---|---|---|
 | `Model` | core | Holds groups, projects, tasks, tab groups, items and Inbox entries. Emits a signal per change. The UI reads only from it. |
 | `Store` | core | Loads the workspace into `Model`, writes changed entities with `QSaveFile`, watches the folder, reports conflict copies. |
+| `FileWriter` | core | Writes files with `QSaveFile` after 500 ms of quiet, in the order changed, and remembers its own writes. |
+| `FolderWatcher` | core | Watches the workspace folder with `QFileSystemWatcher` and reports changed and removed files, and conflict copies, after 300 ms of quiet. |
 | `KindRegistry` | kinds | Maps a kind id to its `ItemKind`. |
 | `ProfileManager` | web | Owns one `QWebEngineProfile` per profile, made on first use. |
 | `ViewPool` | web | Counts hidden pages and unloads the oldest above the limit. |
 | `MainWindow` | ui | Sidebar, top tab bar, the current `TabGroupView`, warning bar. |
+| `EntityActions` | ui | Every command that creates, edits, moves or deletes an entity, for menus, drops, the Inbox and the trash. Runs the dialogs, then calls `Model`. |
+| `DestinationPicker` | ui | The "Move to…" dialog: search, recent destinations, the tree of tab groups or tasks. |
+| `ConflictBar` | ui | Lists conflict copies with Keep current, Use other and Compare. |
+| `TrashView` | ui | The trash as a list in a top tab. |
 | `TabGroupView` | ui | One open tab group: its `TabStrip` and a stack of the item views, including temporary tabs. |
 | `ExtensionServer` | bridge | The `QLocalServer`. Parses messages, checks them, calls `Model`, sends `openTabs`. |
 | `BrowserOpener` | bridge | Opens addresses in the browser: through `ExtensionServer` when the extension is connected, else with `QDesktopServices::openUrl()`. |
@@ -74,11 +80,11 @@ Not copied: the layout tree and dashboards, the module system and manifests, set
 
 ## Tests
 
-- **core**: JSON conversion, unknown fields kept, migrations, `Store` writes and reloads, conflict copies, moving a tab group between task files, Inbox filing.
+- **core**: JSON conversion, unknown fields kept, migrations, the pure edits, `FileWriter`, `FolderWatcher`, `Store` writes and reloads, conflict copies, moving a tab group between task files, Inbox filing, two stores on one folder.
 - **kinds**: each kind's `acceptsUrl`, `configFromUrl`, default title, and the Markdown save rules.
 - **bridge**: every protocol message against a `Model` with fixture data, including the checks (bad schemes, too many items, unknown ids, protocol version), with a fake socket. `BrowserOpener` with a fake extension connection and a fake URL handler.
 - **host**: framing of the 32-bit length messages, relaying in both directions, reconnecting, with a fake app server.
-- **ui**: opening and closing tab groups, temporary tabs and Keep, the saved address buttons, drag reordering, restoring open tab groups.
+- **ui**: the commands of `EntityActions`, the dialogs, the destination picker, sidebar drops, the Inbox and Trash lists, the conflict and Undo bars, opening and closing tab groups, temporary tabs and Keep, the saved address buttons, drag reordering, restoring open tab groups.
 - **extension**: choosing what to send, the waiting queue, reconnecting, `openTabs` making a Chrome tab group, the import page.
 
 Tests run on Linux, macOS and Windows in GitHub Actions, on the offscreen platform where they can.

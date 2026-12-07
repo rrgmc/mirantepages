@@ -29,6 +29,10 @@ These changes are made in the commit of task T0, after the user approves this pl
 - **[Architecture](../architecture.md#main-classes)**: add `EntityActions`, `FileWriter`, `FolderWatcher`, `ConflictBar`, `DestinationPicker` and `TrashView` to the classes, and the M2 test files to [Tests](../architecture.md#tests).
 - **[Item kinds](../item-kinds.md#the-kind-interface)**: `newConfig()` is added beside `configFromUrl()`, for a kind that has no address, such as Markdown.
 
+## Headers
+
+The headers that task T0 commits are the reference. Where they differ from the declarations below, such as small additions for tests, the headers are right.
+
 ## Source layout
 
 New files, in the existing libraries. The globbing of M1 picks them up, so no `CMakeLists.txt` changes.
@@ -480,7 +484,7 @@ public:
 
 ### UndoBar
 
-`src/ui/UndoBar.{h,cpp}`. Dark text on amber, with no frame, as [ui](../ui.md#look) says: the text, an **Undo** button and a close button. `show(text)` shows it for ten seconds, restarting the time. Undo emits `undoRequested()` and hides the bar. `setTimeout(int ms)` is for tests.
+`src/ui/UndoBar.{h,cpp}`. Dark text on amber, with no frame, as [ui](../ui.md#look) says: the text, an **Undo** button and a close button. `showMessage(text)` shows it for ten seconds, restarting the time. Undo emits `undoRequested()` and hides the bar. `setTimeout(int ms)` is for tests.
 
 ### TabGroupView
 
@@ -537,7 +541,7 @@ As in M1 and Mirante's [decision 0017](https://github.com/rrgmc/mirante-core/blo
 | T1 | `m2-store` | Profile entries kept, `FileWriter`, `FolderWatcher`, `Store` writing, reloading and conflicts, and their tests. | `src/core/{Entities,FileWriter,FolderWatcher,Store}.cpp`, `tests/core/tst_{entities,file_writer,folder_watcher,store_write,store_reload,two_stores}.cpp`, `tests/data/` | T0 | high |
 | T2 | `m2-model` | `Model` additions, `Edits`, `DeviceSettings`, the kinds' new members, and their tests. | `src/core/{Model,Edits,DeviceSettings}.cpp`, `src/kinds/**/*.cpp`, `tests/core/tst_{model,edits,device_settings}.cpp`, `tests/kinds/` | T0 | high |
 | T3 | `m2-dialogs` | The dialogs, both colour choosers, `DestinationPicker`, and their tests. | `src/ui/{ColourChooser,TabGroupColourChooser,GroupDialog,ProjectDialog,TaskDialog,TabGroupDialog,ItemDialog,DestinationPicker}.cpp`, `tests/ui/tst_{dialogs,destination_picker}.cpp` | T0 | medium |
-| T4 | `m2-bars` | `ConflictBar`, `UndoBar`, `DragData`, `InboxView`, `TrashView`, and their tests. | `src/ui/{ConflictBar,UndoBar,DragData,InboxView,TrashView}.cpp`, `tests/ui/tst_{conflict_bar,undo_bar,inbox_view,trash_view}.cpp` | T0 | medium |
+| T4 | `m2-bars` | `ConflictBar`, `UndoBar`, `DragData`, `InboxView`, `TrashView`, and their tests. | `src/ui/{ConflictBar,UndoBar,DragData,InboxView,TrashView}.cpp`, `tests/ui/tst_{conflict_bar,undo_bar,inbox_view,trash_view}.cpp` | T0 | high: the conflict copies |
 | T5 | `m2-actions` | `EntityActions` and its tests. | `src/ui/EntityActions.cpp`, `tests/ui/tst_entity_actions.cpp` | T2, T3 | high |
 | T6 | `m2-sidebar` | `SidebarModel` and `Sidebar` changes, and their tests. | `src/ui/Sidebar*.cpp`, `tests/ui/tst_sidebar*.cpp` | T2, T4 | high |
 | T7 | `m2-window` | `TabGroupView`, `MainWindow`, `main.cpp`, and their tests. | `src/ui/{TabGroupView,MainWindow}.cpp`, `src/main.cpp`, `tests/ui/tst_{tab_group_view,main_window}.cpp` | T1, T5, T6 | high |

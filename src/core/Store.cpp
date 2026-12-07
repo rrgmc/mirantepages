@@ -73,7 +73,7 @@ const QRegularExpression &saveFileTemporary()
 
 // Files that belong to the system, a sync tool or an editor rather than to
 // the workspace: hidden files, lock files and files still being written.
-bool isIgnored(const QString &name)
+bool ignoredName(const QString &name)
 {
     if (name.startsWith(QLatin1Char('.')) || name.startsWith(QLatin1Char('~')))
         return true;
@@ -98,14 +98,14 @@ QStringList fileNames(const QString &folderPath)
     QStringList names;
     const QStringList all = folder.entryList(QDir::Files, QDir::Name);
     for (const QString &name : all) {
-        if (!isIgnored(name))
+        if (!ignoredName(name))
             names << name;
     }
     return names;
 }
 
 // Whether name is an entity file of a subfolder: "*.json" and not a conflict copy.
-bool isEntityFile(const QString &name)
+bool entityFileName(const QString &name)
 {
     return name.endsWith(kJson, Qt::CaseInsensitive) && conflicts::originalOf(name).isEmpty();
 }
@@ -168,7 +168,7 @@ std::vector<EntityFile> readFolder(const QString &dir, const Subfolder &subfolde
     std::vector<EntityFile> files;
     const QString folderPath = filePath(dir, subfolder.name);
     for (const QString &name : fileNames(folderPath)) {
-        if (!isEntityFile(name))
+        if (!entityFileName(name))
             continue;
         const QString path = subfolder.name + QLatin1Char('/') + name;
         QFile file(folderPath + QLatin1Char('/') + name);
@@ -276,6 +276,13 @@ namespace store {
 
 QString workspaceFileName() { return kWorkspaceFile; }
 
+bool isIgnored(const QString &fileName) { return ignoredName(fileName); }
+
+bool isEntityFile(const QString &fileName) { return entityFileName(fileName); }
+
+// T0 stub. Task T1 implements it.
+std::optional<QJsonObject> fileFor(const Model &, const QString &) { return std::nullopt; }
+
 bool isWorkspace(const QString &dir)
 {
     return !dir.isEmpty() && QFileInfo(filePath(dir, kWorkspaceFile)).isFile();
@@ -289,7 +296,7 @@ QStringList newerFiles(const QString &dir)
     for (const Subfolder &subfolder : subfolders()) {
         const QString folderPath = filePath(dir, subfolder.name);
         for (const QString &name : fileNames(folderPath)) {
-            if (isEntityFile(name) && isNewer(folderPath + QLatin1Char('/') + name))
+            if (entityFileName(name) && isNewer(folderPath + QLatin1Char('/') + name))
                 found << subfolder.name + QLatin1Char('/') + name;
         }
     }
@@ -396,7 +403,7 @@ struct Store::Private {
     Model &model;
     QString dir;
     LoadResult lastResult;
-    // M2: the FileWriter, the FolderWatcher and the conflicts.
+    // T1: the FileWriter, the FolderWatcher and the conflicts.
 };
 
 Store::Store(Model &model, QObject *parent) : QObject(parent), d(std::make_unique<Private>(model)) {}
@@ -435,9 +442,18 @@ void Store::close()
 
 QString Store::dir() const { return d->dir; }
 
-// M1 writes nothing. From M2, a dir starting with ":" (the sample) stays read-only.
+// T0 stub: writes nothing yet. Task T1 implements writing.
 bool Store::isReadOnly() const { return true; }
 
 const LoadResult &Store::lastResult() const { return d->lastResult; }
+
+// T0 stubs. Task T1 implements these.
+void Store::flush() {}
+void Store::setWriteDelay(int) {}
+void Store::setReloadDelay(int) {}
+std::vector<LoadProblem> Store::problems() const { return d->lastResult.problems; }
+std::vector<Store::Conflict> Store::conflicts() const { return {}; }
+void Store::keepCurrent(const Conflict &) {}
+void Store::useCopy(const Conflict &) {}
 
 } // namespace mirantepages

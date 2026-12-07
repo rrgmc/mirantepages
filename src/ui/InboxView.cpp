@@ -87,4 +87,8 @@ InboxView::~InboxView() = default;
 
 int InboxView::rowCount() const { return d->list->topLevelItemCount(); }
 
+// T0 stubs. Task T4 implements these.
+QStringList InboxView::selectedIds() const { return {}; }
+void InboxView::setSelectedIds(const QStringList &) {}
+
 } // namespace mirantepages

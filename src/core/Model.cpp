@@ -416,4 +416,12 @@ void Model::removeInboxEntry(const QString &entryId)
     emit inboxEntryRemoved(id);
 }
 
+// T0 stubs. Task T2 implements these.
+std::vector<const Project *> Model::projects() const { return {}; }
+std::vector<const Task *> Model::tasks() const { return {}; }
+void Model::moveTabGroup(const QString &, const QString &, int) {}
+void Model::moveItem(const QString &, const QString &, int) {}
+void Model::removeTabGroup(const QString &) {}
+void Model::removeItem(const QString &) {}
+
 } // namespace mirantepages

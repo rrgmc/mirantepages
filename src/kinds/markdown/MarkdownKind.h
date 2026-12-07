@@ -12,6 +12,10 @@ public:
     QString name() const override;
     QString iconName() const override;
     QString address(const QJsonObject &config) const override;
+    bool acceptsUrl(const QUrl &url) const override;
+    QJsonObject configFromUrl(const QUrl &url) const override;
+    QJsonObject newConfig() const override;
+    QString defaultTitle(const QJsonObject &config) const override;
 };
 
 } // namespace mirantepages
