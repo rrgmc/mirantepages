@@ -96,8 +96,8 @@ void removeFolderSoon(QObject *owner, const QString &path, int attemptsLeft, std
             done(removed);
         return;
     }
-    QTimer::singleShot(kRemoveIntervalMs, owner, [owner, path, attemptsLeft, done = std::move(done)]() mutable {
-        removeFolderSoon(owner, path, attemptsLeft - 1, std::move(done));
+    QTimer::singleShot(kRemoveIntervalMs, owner, [owner, path, attemptsLeft, next = std::move(done)]() mutable {
+        removeFolderSoon(owner, path, attemptsLeft - 1, std::move(next));
     });
 }
 
@@ -187,10 +187,10 @@ struct ProfileManager::Private {
         pendingFolders.append(path);
         // Once the folder is gone, it can be removed again later, such as a
         // profile cleared twice.
-        auto finished = [this, path, done = std::move(done)](bool removed) {
+        auto finished = [this, path, then = std::move(done)](bool removed) {
             pendingFolders.removeAll(path);
-            if (done)
-                done(removed);
+            if (then)
+                then(removed);
         };
 
         QWebEngineProfile *profile = profiles.take(path);
@@ -200,8 +200,8 @@ struct ProfileManager::Private {
         }
         // A loaded profile: clear what can be cleared now, then release it.
         // Its folder is removed once the profile is gone.
-        QObject::connect(profile, &QObject::destroyed, q, [this, path, finished = std::move(finished)] {
-            removeFolderSoon(q, path, kRemoveAttempts, finished);
+        QObject::connect(profile, &QObject::destroyed, q, [this, path, whenGone = std::move(finished)] {
+            removeFolderSoon(q, path, kRemoveAttempts, whenGone);
         });
         released.emplace_back(profile);
         // The profile is deleted only once its cache is cleared, see

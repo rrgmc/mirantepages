@@ -65,7 +65,7 @@ QString closeVoidElements(const QString &markdown)
                 while (i + ticks < line.size() && line.at(i + ticks) == QLatin1Char('`'))
                     ++ticks;
                 const QString run(ticks, QLatin1Char('`'));
-                const int close = line.indexOf(run, i + ticks);
+                const int close = int(line.indexOf(run, i + ticks));
                 const int end = close < 0 ? i + ticks : close + ticks;
                 result += line.mid(i, end - i);
                 i = end;

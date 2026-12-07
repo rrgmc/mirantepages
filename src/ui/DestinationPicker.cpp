@@ -180,9 +180,9 @@ struct DestinationPicker::Private
                     }
                     QTreeWidgetItem *add = row(taskRow, DestinationPicker::tr("New tab group in this task…"),
                                                NewTabGroup, task->id, taskPath);
-                    QFont font = add->font(0);
-                    font.setItalic(true);
-                    add->setFont(0, font);
+                    QFont italic = add->font(0);
+                    italic.setItalic(true);
+                    add->setFont(0, italic);
                 }
                 if (projectRow->childCount() == 0)
                     delete projectRow;
