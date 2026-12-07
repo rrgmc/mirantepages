@@ -7,6 +7,7 @@
 #include "kinds/KindRegistry.h"
 #include "ui/ColourDot.h"
 #include "ui/DisplayNames.h"
+#include "ui/DragData.h"
 #include "ui/LineIcons.h"
 #include "ui/Tints.h"
 
@@ -15,9 +16,12 @@
 #include <QFont>
 #include <QHash>
 #include <QIcon>
+#include <QMimeData>
 #include <QPalette>
 
+#include <algorithm>
 #include <cstddef>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -81,12 +85,31 @@ int addNode(Tree &tree, SidebarModel::Kind kind, const QString &id, int parent)
     return index;
 }
 
-// The Inbox first, then groups, projects and tasks, sorted, then the tab
-// groups and items of each task in their stored order.
+// The number of projects and tasks in the trash. A task of a trashed project
+// is in the trash too, so it counts.
+int trashCount(const Model &model)
+{
+    int count = 0;
+    for (const Project *project : model.projects()) {
+        if (project->isTrashed())
+            ++count;
+    }
+    for (const Task *task : model.tasks()) {
+        if (model.taskInTrash(task->id))
+            ++count;
+    }
+    return count;
+}
+
+// The Inbox first, then the Trash while it holds something, then groups,
+// projects and tasks, sorted, then the tab groups and items of each task in
+// their stored order.
 Tree buildTree(const Model &model, bool showClosedTasks)
 {
     Tree tree;
     addNode(tree, SidebarModel::Kind::Inbox, kInboxId, -1);
+    if (trashCount(model) > 0)
+        addNode(tree, SidebarModel::Kind::Trash, kTrashId, -1);
     for (const Group *group : sorting::sortedGroups(model.groups())) {
         const int groupNode = addNode(tree, SidebarModel::Kind::Group, group->id, -1);
         for (const Project *project : sorting::sortedProjects(model.projectsOfGroup(group->id))) {
@@ -106,6 +129,38 @@ Tree buildTree(const Model &model, bool showClosedTasks)
     }
     return tree;
 }
+
+// The kind of row that holds rows of the given kind, or nullopt for groups,
+// which sit at the top level.
+std::optional<SidebarModel::Kind> parentKind(SidebarModel::Kind kind)
+{
+    switch (kind) {
+    case SidebarModel::Kind::Project:
+        return SidebarModel::Kind::Group;
+    case SidebarModel::Kind::Task:
+        return SidebarModel::Kind::Project;
+    case SidebarModel::Kind::TabGroup:
+        return SidebarModel::Kind::Task;
+    case SidebarModel::Kind::Item:
+        return SidebarModel::Kind::TabGroup;
+    default:
+        return std::nullopt;
+    }
+}
+
+bool isDraggable(SidebarModel::Kind kind)
+{
+    return kind != SidebarModel::Kind::Inbox && kind != SidebarModel::Kind::Trash;
+}
+
+// What a drop asks for: a row moved, or Inbox entries filed.
+struct Drop {
+    SidebarModel::Kind kind = SidebarModel::Kind::Group;
+    QString id;                 // the moved row; empty when filing
+    QStringList entryIds;       // the filed entries; empty when moving
+    QString parentId;           // empty for a group
+    QString beforeId;           // empty for the end
+};
 
 // Repaints a row and every row under it.
 void emitChanged(SidebarModel *model, const QModelIndex &parent)
@@ -170,7 +225,79 @@ struct SidebarModel::Private {
         const Group *group = model.group(groupId);
         return group ? QVariant(QColor(groupcolours::of(*group))) : QVariant();
     }
+
+    std::optional<Drop> drop(const QMimeData *data, int row, const QModelIndex &parent) const;
 };
+
+// The drop of data at row under parent, as QAbstractItemView reports it, or
+// nullopt if it is refused. A row of -1 is a drop on parent itself, which
+// puts the entry at its end; any other row is a drop between parent's
+// children, before the child at row. See the table in
+// docs/plans/m2-editing-and-sync.md#sidebar.
+std::optional<Drop> SidebarModel::Private::drop(const QMimeData *data, int row, const QModelIndex &parent) const
+{
+    if (!data)
+        return std::nullopt;
+    Drop result;
+    int moved = -1;   // the node of the moved row
+    if (const std::optional<dragdata::Row> dragged = dragdata::readRow(data)) {
+        const auto it = tree.byId.constFind(dragged->id);
+        if (it == tree.byId.constEnd() || tree.nodes[std::size_t(*it)].kind != dragged->kind
+            || !isDraggable(dragged->kind))
+            return std::nullopt;
+        moved = *it;
+        result.kind = dragged->kind;
+        result.id = dragged->id;
+    } else {
+        result.entryIds = dragdata::readInbox(data);
+        if (result.entryIds.isEmpty())
+            return std::nullopt;
+        result.kind = Kind::Item;   // filed entries become items
+    }
+
+    if (parent.isValid() && !node(parent))
+        return std::nullopt;
+    const int parentNode = parent.isValid() ? int(parent.internalId()) : -1;
+
+    // The parent must be of the kind that holds the dragged kind; groups go
+    // only between groups at the top level.
+    const std::optional<Kind> wanted = parentKind(result.kind);
+    if (parentNode < 0) {
+        if (wanted)
+            return std::nullopt;
+    } else {
+        if (!wanted || tree.nodes[std::size_t(parentNode)].kind != *wanted)
+            return std::nullopt;
+        result.parentId = tree.nodes[std::size_t(parentNode)].id;
+    }
+
+    // Never on the dragged row itself or under it.
+    for (int up = parentNode; up >= 0; up = tree.nodes[std::size_t(up)].parent) {
+        if (up == moved)
+            return std::nullopt;
+    }
+
+    // Between rows: before the row after the drop point, which must be of
+    // the dragged kind, as the Inbox and the Trash are not. A drop just above
+    // or below the dragged row would leave it in place, so it is refused:
+    // naming the next row, or the end, could move it past hidden siblings.
+    if (row >= 0) {
+        const std::vector<int> &children = parentNode < 0 ? tree.roots : tree.nodes[std::size_t(parentNode)].children;
+        const std::size_t next = std::size_t(std::min(row, int(children.size())));
+        if (moved >= 0 && tree.nodes[std::size_t(moved)].parent == parentNode) {
+            const std::size_t at = std::size_t(tree.nodes[std::size_t(moved)].row);
+            if (next == at || next == at + 1)
+                return std::nullopt;
+        }
+        if (next < children.size()) {
+            const Node &before = tree.nodes[std::size_t(children[next])];
+            if (before.kind != result.kind)
+                return std::nullopt;
+            result.beforeId = before.id;
+        }
+    }
+    return result;
+}
 
 SidebarModel::SidebarModel(const Model &model, const KindRegistry &kinds, QObject *parent)
     : QAbstractItemModel(parent), d(std::make_unique<Private>(model, kinds))
@@ -183,9 +310,19 @@ SidebarModel::SidebarModel(const Model &model, const KindRegistry &kinds, QObjec
         endResetModel();
     });
 
+    // The Trash row's count can change while the rows stay, as when a task
+    // of a trashed project is deleted for good, so it is repainted after
+    // every change of a project or task. The row itself comes and goes with
+    // the rebuild.
+    const auto trashChanged = [this] {
+        const QModelIndex trash = indexOf(kTrashId);
+        if (trash.isValid())
+            emit dataChanged(trash, trash);
+    };
+
     // A change that moves, hides or adds rows resets the tree. Otherwise the
     // task, its tab groups and their items are only repainted.
-    connect(&model, &Model::taskChanged, this, [this](const QString &taskId) {
+    connect(&model, &Model::taskChanged, this, [this, trashChanged](const QString &taskId) {
         Tree tree = buildTree(d->model, d->showClosedTasks);
         if (!tree.sameShape(d->tree)) {
             beginResetModel();
@@ -197,11 +334,12 @@ SidebarModel::SidebarModel(const Model &model, const KindRegistry &kinds, QObjec
         const QModelIndex task = indexOf(taskId);
         if (task.isValid())
             emitChanged(this, task);
+        trashChanged();
     });
 
     // The same for added and removed tasks, and for groups and projects,
     // whose change repaints only their row.
-    const auto rebuild = [this](const QString &id) {
+    const auto rebuild = [this, trashChanged](const QString &id) {
         Tree tree = buildTree(d->model, d->showClosedTasks);
         if (!tree.sameShape(d->tree)) {
             beginResetModel();
@@ -213,6 +351,7 @@ SidebarModel::SidebarModel(const Model &model, const KindRegistry &kinds, QObjec
         const QModelIndex index = indexOf(id);
         if (index.isValid())
             emit dataChanged(index, index);
+        trashChanged();
     };
     for (const auto signal : {&Model::groupAdded, &Model::groupChanged, &Model::groupRemoved, &Model::projectAdded,
                               &Model::projectChanged, &Model::projectRemoved, &Model::taskAdded, &Model::taskRemoved})
@@ -323,7 +462,14 @@ QVariant SidebarModel::data(const QModelIndex &index, int role) const
             return tr("Pages not yet filed into a tab group");
         return {};
     case Kind::Trash:
-        // T0 stub: no Trash row is made yet. Task T6 adds it.
+        if (role == Qt::DisplayRole)
+            return tr("Trash");
+        // There is no trash line icon in resources/icons yet; the row shows
+        // none until one is drawn.
+        if (role == CountRole)
+            return trashCount(d->model);
+        if (role == Qt::ToolTipRole)
+            return tr("Deleted projects and tasks, which can be restored");
         return {};
     case Kind::Group: {
         const Group *group = d->model.group(node->id);
@@ -405,26 +551,72 @@ QVariant SidebarModel::data(const QModelIndex &index, int role) const
     return {};
 }
 
+// Every row but the Inbox and the Trash is dragged. Rows that hold other
+// rows take drops on them, and the top level takes groups between groups.
 Qt::ItemFlags SidebarModel::flags(const QModelIndex &index) const
 {
+    if (!index.isValid())
+        return Qt::ItemIsDropEnabled;
     const Node *node = d->node(index);
     if (!node)
         return Qt::NoItemFlags;
     Qt::ItemFlags flags = Qt::ItemIsEnabled | Qt::ItemIsSelectable;
-    if (node->kind == Kind::Inbox || node->kind == Kind::Item)
+    switch (node->kind) {
+    case Kind::Inbox:
+    case Kind::Trash:
         flags |= Qt::ItemNeverHasChildren;
+        break;
+    case Kind::Item:
+        flags |= Qt::ItemIsDragEnabled | Qt::ItemNeverHasChildren;
+        break;
+    case Kind::Group:
+    case Kind::Project:
+    case Kind::Task:
+    case Kind::TabGroup:
+        flags |= Qt::ItemIsDragEnabled | Qt::ItemIsDropEnabled;
+        break;
+    }
     return flags;
 }
 
-// T0 stubs. Task T6 implements these.
 Qt::DropActions SidebarModel::supportedDragActions() const { return Qt::MoveAction; }
+
 Qt::DropActions SidebarModel::supportedDropActions() const { return Qt::MoveAction; }
-QStringList SidebarModel::mimeTypes() const { return {}; }
-QMimeData *SidebarModel::mimeData(const QModelIndexList &) const { return nullptr; }
-bool SidebarModel::canDropMimeData(const QMimeData *, Qt::DropAction, int, int, const QModelIndex &) const
+
+QStringList SidebarModel::mimeTypes() const { return {dragdata::rowMimeType(), dragdata::inboxMimeType()}; }
+
+// A drag carries one row: the first draggable one among the indexes.
+QMimeData *SidebarModel::mimeData(const QModelIndexList &indexes) const
 {
+    for (const QModelIndex &index : indexes) {
+        const Node *node = d->node(index);
+        if (node && isDraggable(node->kind))
+            return dragdata::makeRow({node->kind, node->id});
+    }
+    return nullptr;
+}
+
+bool SidebarModel::canDropMimeData(const QMimeData *data, Qt::DropAction action, int row, int /*column*/,
+                                   const QModelIndex &parent) const
+{
+    return action == Qt::MoveAction && d->drop(data, row, parent).has_value();
+}
+
+// Asks for the move or the filing and returns false, so the view removes
+// nothing: the model's change rebuilds the tree.
+bool SidebarModel::dropMimeData(const QMimeData *data, Qt::DropAction action, int row, int /*column*/,
+                                const QModelIndex &parent)
+{
+    if (action != Qt::MoveAction)
+        return false;
+    const std::optional<Drop> drop = d->drop(data, row, parent);
+    if (!drop)
+        return false;
+    if (drop->id.isEmpty())
+        emit fileRequested(drop->entryIds, drop->parentId, drop->beforeId);
+    else
+        emit moveRequested(drop->kind, drop->id, drop->parentId, drop->beforeId);
     return false;
 }
-bool SidebarModel::dropMimeData(const QMimeData *, Qt::DropAction, int, int, const QModelIndex &) { return false; }
 
 } // namespace mirantepages
