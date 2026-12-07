@@ -254,3 +254,20 @@ As in M1 to M3, with M1's [rules](m1-app-skeleton.md#rules), [roles](m1-app-skel
 - Install the Extension… in Settings, and the packages that carry the built extension: M5.
 - Browsers other than Chrome (decision 0017).
 - Signing the host, which comes with the app's signing in M5.
+
+## Changes during implementation
+
+These were decided while M4 was built.
+
+- **Error answers carry a `message`** for people, through `tr()`, in the app and in the host.
+- **The server name** keeps ASCII letters and digits only, so the app and the host build the same name from any user name.
+- **The host passes messages from Chrome on unchanged**, byte for byte; only a message holding a raw newline is written again as compact JSON. A second `startApp` while the app starts waits for the same start.
+- **`listDestinations` without a workspace** answers empty `groups` and `recent`; `hello` says there is no workspace. `openInApp` answers `noWorkspace`.
+- **Tab groups in the trash** are unknown to `openInApp` and to the `tabGroupId` target. A tab group of a done or archived task still takes items, as the [errors](../browser-extension.md#errors) say.
+- **`addItems` checks** in this order, and changes nothing until all pass: field types, the item count, the workspace, a read-only store, the destination, then `Store::canChange()`. Titles and names are trimmed before they are cut. An `id` may be text or a number and is echoed as given.
+- **`openTabs()`** sends nothing when no extension is connected or the list is empty, and sends `grey` for a colour Chrome does not know.
+- **Settings** acts on Register and Unregister at once; the setting that remembers Unregister changes only when the action succeeds. On Linux the manifest folder follows `XDG_CONFIG_HOME`.
+- **Open in app** of a tab group open in a detached window raises that window, not the main window.
+- **The extension** has a `connecting` state until the app answers `hello`, shown as "Connecting…" over the cached tree. An `appNotRunning` answer marks the app as not running. A waiting Inbox send stays in the queue after `appNotRunning`, a closed port, a time-out, `noWorkspace`, `readOnly` or `protocolMismatch`, and is dropped after other errors, so one bad request cannot block the queue. The queue is also sent again on `workspaceChanged`.
+- **Links from the context menu** have no title, since Chrome gives no link text; the app then uses the address's host.
+- **The popup hides the tree** while the app is not running, the helper is missing or the protocols differ; Send to Inbox and Start Mirante Pages stay.

@@ -56,7 +56,7 @@ The toolbar button opens a popup. See [decision 0013](decisions/0013-destination
 - **Import Tab Groups…**, at the bottom, opens the [import page](#importing-chromes-tab-groups).
 - After sending, the popup shows "Sent 6 pages to Review MR 13500" with **Open in app**, and closes after two seconds.
 - The tree comes from the app each time the popup opens. The last copy is kept in `chrome.storage.session` so the popup draws at once, and is replaced when the answer arrives.
-- **When the app is not running**, the popup says so, with **Start Mirante Pages**, and still offers **Send to Inbox**. Pages sent to the Inbox while the app cannot be reached wait in `chrome.storage.local` and are sent when it can. The badge on the button shows how many wait.
+- **When the app is not running**, the popup says so, with **Start Mirante Pages**, and still offers **Send to Inbox**. Pages sent to the Inbox while the app cannot be reached wait in `chrome.storage.local` and are sent when it can, in order. The badge on the button shows how many wait. A waiting send leaves the queue when the app answers it; one the app refuses for good, such as a bad request, is dropped so it cannot block the others.
 
 ## Importing Chrome's tab groups
 
