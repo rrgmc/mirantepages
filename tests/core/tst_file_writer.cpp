@@ -1,7 +1,8 @@
 // Adapted from mirante-core tests/core/tst_file_writer.cpp.
 //
 // Tests FileWriter: the delay, replacing and deleting, the order of writes,
-// own writes, and failed writes that are retried.
+// own writes, failed writes that are retried and hold back the writes after
+// them, and discarding a write.
 #include "core/FileWriter.h"
 
 #include <QDir>
@@ -44,6 +45,8 @@ private slots:
     void deletes();
     void ownWrites();
     void failedWriteIsRetried();
+    void failedWriteHoldsBackLaterWrites();
+    void discardDropsAndForgets();
 };
 
 void TestFileWriter::zeroDelayWritesOnNextTurn()
@@ -230,15 +233,13 @@ void TestFileWriter::failedWriteIsRetried()
     const QString relPath = QStringLiteral("tasks/a.json");
 
     writer.schedule(relPath, QByteArray("one"));
-    writer.schedule(QStringLiteral("b.json"), QByteArray("other"));
     writer.flush();
     QCOMPARE(failed.count(), 1);
     QCOMPARE(failed.at(0).at(0).toString(), relPath);
     QVERIFY(!failed.at(0).at(1).toString().isEmpty());
-    // Other writes are not held up by the failure.
-    QCOMPARE(written.count(), 1);
-    QCOMPARE(written.at(0).at(0).toString(), QStringLiteral("b.json"));
+    QCOMPARE(written.count(), 0);
     QVERIFY(writer.pending());
+    QVERIFY(writer.isPending(relPath));
     QVERIFY(!writer.isOwnWrite(relPath, QByteArray("one")));
 
     // Failing again is not reported again.
@@ -249,9 +250,10 @@ void TestFileWriter::failedWriteIsRetried()
     // Once the cause is fixed, the next flush writes it.
     QVERIFY(QFile::remove(blocker));
     writer.flush();
-    QCOMPARE(written.count(), 2);
-    QCOMPARE(written.at(1).at(0).toString(), relPath);
+    QCOMPARE(written.count(), 1);
+    QCOMPARE(written.at(0).at(0).toString(), relPath);
     QVERIFY(!writer.pending());
+    QVERIFY(!writer.isPending(relPath));
     QCOMPARE(readFile(dir.filePath(relPath)), QByteArray("one"));
     QVERIFY(writer.isOwnWrite(relPath, QByteArray("one")));
 
@@ -261,6 +263,109 @@ void TestFileWriter::failedWriteIsRetried()
     writer.schedule(relPath, QByteArray("two"));
     writer.flush();
     QCOMPARE(failed.count(), 2);
+}
+
+// A move of a tab group writes the new task file, then the old one. If the
+// new one fails, the old one must not be written without the tab group: a
+// failure stops the flush, and the writes after it wait, in order.
+void TestFileWriter::failedWriteHoldsBackLaterWrites()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    // The new task's path is a folder, so its write fails.
+    const QString to = QStringLiteral("tasks/to.json");
+    const QString from = QStringLiteral("tasks/from.json");
+    const QString entry = QStringLiteral("inbox/entry.json");
+    const QString later = QStringLiteral("later.json");
+    QVERIFY(QDir(dir.path()).mkpath(to));
+    QVERIFY(QDir(dir.path()).mkpath(QStringLiteral("inbox")));
+    QVERIFY(writeFile(dir.filePath(entry), "entry"));
+    FileWriter writer(dir.path());
+    QSignalSpy written(&writer, &FileWriter::written);
+    QSignalSpy failed(&writer, &FileWriter::writeFailed);
+
+    writer.schedule(to, QByteArray("to, with the tab group"));
+    writer.schedule(from, QByteArray("from, without it"));
+    writer.schedule(entry, std::nullopt);
+    writer.flush();
+    QCOMPARE(failed.count(), 1);
+    QCOMPARE(failed.at(0).at(0).toString(), to);
+    QCOMPARE(written.count(), 0);
+    QVERIFY(writer.isPending(to));
+    QVERIFY(writer.isPending(from));
+    QVERIFY(writer.isPending(entry));
+    QVERIFY(!QFile::exists(dir.filePath(from)));
+    QVERIFY(QFile::exists(dir.filePath(entry)));
+
+    // A write scheduled later goes after the held-back ones.
+    writer.schedule(later, QByteArray("later"));
+    writer.flush();
+    QCOMPARE(failed.count(), 1);
+    QCOMPARE(written.count(), 0);
+    QVERIFY(!QFile::exists(dir.filePath(later)));
+
+    // Fixed: everything is written, in the order scheduled.
+    QVERIFY(QDir(dir.filePath(to)).removeRecursively());
+    writer.flush();
+    QStringList order;
+    for (const QList<QVariant> &arguments : std::as_const(written))
+        order << arguments.at(0).toString();
+    QCOMPARE(order, (QStringList{to, from, entry, later}));
+    QVERIFY(!writer.pending());
+    QCOMPARE(readFile(dir.filePath(to)), QByteArray("to, with the tab group"));
+    QCOMPARE(readFile(dir.filePath(from)), QByteArray("from, without it"));
+    QVERIFY(!QFile::exists(dir.filePath(entry)));
+}
+
+void TestFileWriter::discardDropsAndForgets()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    FileWriter writer(dir.path());
+    writer.setDelay(0);
+    QSignalSpy written(&writer, &FileWriter::written);
+    QSignalSpy failed(&writer, &FileWriter::writeFailed);
+    const QString a = QStringLiteral("a.json");
+    const QString b = QStringLiteral("b.json");
+
+    // A pending write is dropped; the others stay.
+    writer.schedule(a, QByteArray("one"));
+    writer.schedule(b, QByteArray("two"));
+    writer.discard(a);
+    QVERIFY(!writer.isPending(a));
+    QVERIFY(writer.isPending(b));
+    QTRY_COMPARE(written.count(), 1);
+    QCOMPARE(written.at(0).at(0).toString(), b);
+    QVERIFY(!QFile::exists(dir.filePath(a)));
+
+    // What was last written is forgotten.
+    QVERIFY(writer.isOwnWrite(b, QByteArray("two")));
+    writer.discard(b);
+    QVERIFY(!writer.isOwnWrite(b, QByteArray("two")));
+    QVERIFY(!writer.pending());
+
+    // A deletion too.
+    writer.schedule(b, std::nullopt);
+    writer.flush();
+    QVERIFY(writer.isOwnWrite(b, QByteArray()));
+    writer.discard(b);
+    QVERIFY(!writer.isOwnWrite(b, QByteArray()));
+
+    // A discarded write that failed is reported again when it fails again.
+    const QString blocked = QStringLiteral("tasks/c.json");
+    QVERIFY(QDir(dir.path()).mkpath(blocked));
+    writer.schedule(blocked, QByteArray("three"));
+    writer.flush();
+    QCOMPARE(failed.count(), 1);
+    writer.discard(blocked);
+    QVERIFY(!writer.pending());
+    writer.schedule(blocked, QByteArray("four"));
+    writer.flush();
+    QCOMPARE(failed.count(), 2);
+
+    // Discarding a path with nothing pending or written is harmless.
+    writer.discard(QStringLiteral("none.json"));
+    QVERIFY(writer.pending());
 }
 
 QTEST_GUILESS_MAIN(TestFileWriter)

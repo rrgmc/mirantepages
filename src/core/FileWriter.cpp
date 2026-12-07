@@ -11,7 +11,9 @@
 #include <QTimer>
 
 #include <algorithm>
+#include <iterator>
 #include <map>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -114,26 +116,29 @@ void FileWriter::flush()
     work.swap(d->pending);
 
     std::vector<QString> succeeded;
-    std::vector<std::pair<QString, QString>> failed;
-    for (Write &write : work) {
-        const QString path = d->dir.filePath(write.relPath);
-        const QString error = write.content ? writeFile(path, *write.content) : deleteFile(path);
-        if (error.isEmpty()) {
-            d->hashes[write.relPath] = hashOf(write.content.value_or(QByteArray()));
-            d->reported.remove(write.relPath);
-            succeeded.push_back(write.relPath);
-        } else {
-            if (!d->reported.contains(write.relPath)) {
-                d->reported.insert(write.relPath);
-                failed.emplace_back(write.relPath, error);
+    std::optional<std::pair<QString, QString>> failed;
+    auto next = work.begin();
+    for (; next != work.end(); ++next) {
+        const QString path = d->dir.filePath(next->relPath);
+        const QString error = next->content ? writeFile(path, *next->content) : deleteFile(path);
+        if (!error.isEmpty()) {
+            if (!d->reported.contains(next->relPath)) {
+                d->reported.insert(next->relPath);
+                failed.emplace(next->relPath, error);
             }
-            // Kept for the next flush, in its place.
-            d->pending.push_back(std::move(write));
+            break;
         }
+        d->hashes[next->relPath] = hashOf(next->content.value_or(QByteArray()));
+        d->reported.remove(next->relPath);
+        succeeded.push_back(next->relPath);
     }
+    // A failure stops the flush: the failed write and every write after it
+    // stay pending, in order, so a later write never lands before an
+    // earlier one.
+    d->pending.insert(d->pending.end(), std::make_move_iterator(next), std::make_move_iterator(work.end()));
 
-    for (const auto &[relPath, message] : failed)
-        emit writeFailed(relPath, message);
+    if (failed)
+        emit writeFailed(failed->first, failed->second);
     for (const QString &relPath : succeeded)
         emit written(relPath);
 }
@@ -149,8 +154,21 @@ bool FileWriter::isOwnWrite(const QString &relPath, const QByteArray &content) c
     return it != d->hashes.end() && it->second == hashOf(content);
 }
 
-// Review stubs. The core fix task implements these.
-bool FileWriter::isPending(const QString &) const { return false; }
-void FileWriter::discard(const QString &) {}
+bool FileWriter::isPending(const QString &relPath) const
+{
+    return std::any_of(d->pending.begin(), d->pending.end(),
+                       [&relPath](const Write &write) { return write.relPath == relPath; });
+}
+
+void FileWriter::discard(const QString &relPath)
+{
+    d->pending.erase(std::remove_if(d->pending.begin(), d->pending.end(),
+                                    [&relPath](const Write &write) { return write.relPath == relPath; }),
+                     d->pending.end());
+    if (d->pending.empty())
+        d->timer.stop();
+    d->hashes.erase(relPath);
+    d->reported.remove(relPath);
+}
 
 } // namespace mirantepages
