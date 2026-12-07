@@ -61,4 +61,4 @@ Do the checks once in light mode and once in dark mode (System Settings > Appear
 
 ## CI
 
-- [ ] After the push you allow, CI passes on macOS, Windows and Linux.
+- [x] After the push you allow, CI passes on macOS, Windows and Linux.

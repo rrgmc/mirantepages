@@ -12,7 +12,7 @@ The milestones are in order. Each one ends in a working app and passing CI on ma
 The base of the app, reading a fixed workspace. Nothing is written and there are no web pages.
 
 - [x] CMake project with Qt 6.10, presets and a `Taskfile.yml`.
-- [ ] GitHub Actions builds and tests on macOS, Windows and Linux.
+- [x] GitHub Actions builds and tests on macOS, Windows and Linux.
 - [x] `Model` and the JSON conversion of every entity, with `schemaVersion` and unknown fields kept.
 - [x] `Store` loads a workspace folder. File > Open Workspace and the recent list work.
 - [ ] `AppStyle` and the [look](ui.md#look) from Mirante: tabs, tool buttons, sidebar, icons, attached dialogs on macOS, in light and dark modes.
