@@ -111,7 +111,7 @@ Logins themselves stay on each computer. See [web views](web-views.md#profiles) 
 
 ## Trash
 
-A project or task with a `trashedAt` value is in the trash, as in Mirante. A project in the trash takes its tasks with it. Emptying the trash deletes the files. Tab groups and items do not go to the trash; removing one shows an Undo bar instead. See [open question 2](overview.md#open-questions).
+A project or task with a `trashedAt` value is in the trash, as in Mirante. A project in the trash takes its tasks with it. Emptying the trash deletes the files. Tab groups and items do not go to the trash. Removing one asks for confirmation, unless Shift is held, and then shows an Undo bar. See [decision 0016](decisions/0016-closing-a-tab-removes-the-item-after-confirmation.md).
 
 ## Files
 
@@ -143,7 +143,6 @@ Settings that belong to one computer are kept with `QSettings`, outside the work
 - the window's place and size, and the sidebar width;
 - the open tab groups, the current one, the current tab in each, and detached windows;
 - the hidden page limit of the [memory policy](web-views.md#memory-policy);
-- the recent destinations of the extension's picker;
-- the path of Chrome, when the user sets it by hand.
+- the recent destinations of the extension's picker.
 
 Web logins and the page cache are kept in the app's local data folder, under `profiles/<workspace id>/p-<profile id>`, never in the workspace.

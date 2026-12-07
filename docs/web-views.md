@@ -15,7 +15,7 @@ Each [profile](data-model.md#profile) of the open workspace has its own `QWebEng
 
 ### Known risk: sign-in in an embedded browser
 
-Some identity providers, Google in particular, refuse to sign in inside an embedded browser. Workarounds: sign in with email and password or an email code, or use [Open in Chrome](#opening-pages-in-chrome) for that site. M3 tests sign-in to the sites the user needs before more is built.
+Some identity providers, Google in particular, refuse to sign in inside an embedded browser. Workarounds: sign in with email and password or an email code, or use [Open in Browser](#opening-pages-in-the-browser) for that site. M3 tests sign-in to the sites the user needs before more is built.
 
 ## Views
 
@@ -42,16 +42,13 @@ A heavy page uses a few hundred MB, and a tab group can hold many pages.
 - **A page that stops**, for example because its process crashed, shows "The page stopped" and a Reload button.
 - **Keys.** App shortcuts come first, also while a page has focus, except editing keys in a text field.
 
-## Opening pages in Chrome
+## Opening pages in the browser
 
-The user can open the current page, or all web pages of a tab group, in Chrome. See [decision 0014](decisions/0014-open-in-chrome-through-the-extension.md).
+The user can open the current page, or all web pages of a tab group, in the browser. See [decision 0014](decisions/0014-open-in-browser-through-the-extension.md).
 
-1. **Through the extension**, when it is connected. The app sends `openTabs` to the extension (see [the protocol](browser-extension.md#protocol)). Chrome opens the pages in the last focused window and brings it to the front. A whole tab group opens as a new Chrome tab group with the same name and colour.
-2. **By starting Chrome**, when the extension is not connected. The app runs Chrome with the addresses as arguments. Chrome opens them in a new window of its last used profile, without a tab group.
-   - macOS: `open -a "Google Chrome" <url>…`.
-   - Windows: `chrome.exe <url>…`, found under `App Paths` in the registry.
-   - Linux: `google-chrome <url>…`, or `chromium`, found on `PATH`.
-   - The path can be set by hand in [settings](ui.md#settings).
-3. **The system's default browser**, with `QDesktopServices::openUrl()`, when Chrome is not found. A message says so once.
+1. **Through the extension**, when it is connected. The app sends `openTabs` to the extension (see [the protocol](browser-extension.md#protocol)). Chrome opens the pages in its last focused window and brings it to the front. A whole tab group opens as a new Chrome tab group with the same name and colour.
+2. **In the system's default browser**, when the extension is not connected. The app calls `QDesktopServices::openUrl()` once per address. The browser opens each as a tab, without a tab group. The app needs no code to find a browser.
 
-Only `http` and `https` addresses are sent. The page opens without its state: Chrome has its own logins, so a page that needs a login asks for it there.
+When the default browser is not Chrome, the two paths open pages in different browsers. The menu entry says which: "Open in Browser" when the extension is connected shows "(Chrome)" after it.
+
+Only `http` and `https` addresses are sent. The page opens without its state: the browser has its own logins, so a page that needs a login asks for it there.

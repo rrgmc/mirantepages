@@ -3,9 +3,11 @@
 The Chrome extension connects Chrome to the app in both directions:
 
 - **Chrome to the app:** send the current tab, the selected tabs or a whole Chrome tab group to a tab group, or to the Inbox.
-- **The app to Chrome:** open pages in Chrome, as a Chrome tab group when the app sends a whole tab group. See [opening pages in Chrome](web-views.md#opening-pages-in-chrome).
+- **The app to Chrome:** open pages in Chrome, as a Chrome tab group when the app sends a whole tab group. See [opening pages in the browser](web-views.md#opening-pages-in-the-browser).
 
 It is a Manifest V3 extension in TypeScript, kept in `extension/` in this repository. It talks to the app through Chrome's native messaging. See [decision 0010](decisions/0010-native-messaging-for-the-extension.md).
+
+It is made for Google Chrome only. Other Chromium browsers, such as Edge and Brave, would need their own host registration; the code keeps the registration paths in one table per system so they can be added later. See [decision 0017](decisions/0017-extension-for-chrome-only.md).
 
 ```
 Chrome extension ──stdin/stdout──▶ mirantepages-host ──local socket──▶ Mirante Pages
@@ -51,9 +53,20 @@ The toolbar button opens a popup. See [decision 0013](decisions/0013-destination
 - **What to send.** The choices that apply are shown: this tab; the selected tabs, when there are several; the current tab's Chrome tab group, when it is in one. The default is the tab group when the tab is in one, else the selected tabs, else this tab.
 - **Where to send it.** A search field, recent destinations, then the tree of groups, projects, active tasks and tab groups. Clicking a tab group sends at once. "New tab group…" under a task asks for a name. When a Chrome tab group is being sent, its name and colour are filled in.
 - **Send to Inbox** sends without choosing.
+- **Import Tab Groups…**, at the bottom, opens the [import page](#importing-chromes-tab-groups).
 - After sending, the popup shows "Sent 6 pages to Review MR 13500" with **Open in app**, and closes after two seconds.
 - The tree comes from the app each time the popup opens. The last copy is kept in `chrome.storage.session` so the popup draws at once, and is replaced when the answer arrives.
 - **When the app is not running**, the popup says so, with **Start Mirante Pages**, and still offers **Send to Inbox**. Pages sent to the Inbox while the app cannot be reached wait in `chrome.storage.local` and are sent when it can. The badge on the button shows how many wait.
+
+## Importing Chrome's tab groups
+
+The popup's **Import Tab Groups…** link opens the extension's import page in a tab. See [decision 0019](decisions/0019-import-chrome-open-tab-groups.md).
+
+- The page lists every tab group open in Chrome, in all windows, with `chrome.tabGroups.query({})`: its colour, name, number of tabs and window.
+- Each row has a check box and a destination: the Inbox, or a task, where it becomes a new tab group with the same name and colour. A row whose name matches a tab group in the app says so.
+- **Import** sends each checked group with `addItems`, one request per group, and marks each row when it is done.
+- Chrome's API sees only tab groups that are open in a window. A saved tab group that is closed must be opened in Chrome first. The page says so at the top.
+- Importing copies. It never closes or changes Chrome's tab groups.
 
 ## Other ways to send
 
@@ -69,6 +82,8 @@ The toolbar button opens a popup. See [decision 0013](decisions/0013-destination
 | `tabGroups` | To read a Chrome tab group's name and colour, and to make a tab group when the app opens pages |
 | `contextMenus` | For the context menu entries |
 | `storage` | For the cached tree and the waiting pages |
+
+The `tabGroups` permission also lets the import page list all open Chrome tab groups.
 
 The extension reads no page content and injects no scripts.
 
@@ -104,8 +119,27 @@ Chrome finds the host through a manifest file:
 | Windows | Any file; the registry key `HKCU\Software\Google\Chrome\NativeMessagingHosts\com.rrgmc.mirantepages` has its path as default value |
 
 - The app writes the manifest at start, and again when its own path changed, for example after an update moved it. Settings shows the state and has Register and Unregister buttons. The code is in `src/platform/`.
-- `allowed_origins` names the extension's id. The extension's `manifest.json` carries a fixed `key`, so the id is the same for an unpacked development copy on every computer. A Chrome Web Store copy has its own id, and both ids are listed. See [open question 6](overview.md#open-questions).
+- `allowed_origins` names the extension's id. The extension's `manifest.json` carries a fixed `key`, so the unpacked copy has the same id on every computer.
 - The Linux `.deb` installs into `/opt`, so the manifest's `path` points there.
+
+## Installing the extension
+
+The extension is not in the Chrome Web Store. The app's packages carry the built extension in a folder named `extension`, and the user loads it once. See [decision 0018](decisions/0018-extension-loaded-unpacked-from-the-app.md).
+
+| System | Folder |
+|---|---|
+| macOS | `Mirante Pages.app/Contents/Resources/extension` |
+| Windows | `extension` next to `mirantepages.exe` |
+| Linux | `/opt/mirantepages/extension` |
+
+Settings > **Install the Extension…** shows the steps, with a button that shows the folder and one that copies `chrome://extensions`:
+
+1. Open `chrome://extensions` and turn on **Developer mode**.
+2. Choose **Load unpacked** and pick the folder.
+
+- Chrome loads an unpacked extension from that folder each time it starts, so an update of the app updates the extension too. Chrome may show a reminder that developer mode extensions are on.
+- On macOS, Chrome reads the folder inside the app bundle. If the user moves the app, the extension must be loaded again, and the host manifest is rewritten at the next start.
+- When the app and the extension report different versions in `hello`, Settings and the popup say "Reload the extension at chrome://extensions".
 
 ## Protocol
 

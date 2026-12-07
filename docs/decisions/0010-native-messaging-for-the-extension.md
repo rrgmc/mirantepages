@@ -5,7 +5,7 @@
 
 ## Context
 
-The extension must list destinations from the app and send pages to it. The app must be able to open pages in Chrome.
+The extension must list destinations from the app and send pages to it. The app must be able to open pages in Chrome, as Chrome tab groups.
 
 ## Decision
 

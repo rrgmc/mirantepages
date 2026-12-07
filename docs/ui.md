@@ -8,7 +8,7 @@
 │ ▸ Inbox (3)   ├──────────────────────────────────────────────────────────┤
 │ ▾ Work        │ [MR !13500 ×] [Jira SW-1234 ×] [Notes ×] [+]             │  items as tabs
 │   ▾ backend   ├──────────────────────────────────────────────────────────┤
-│     ▾ SW-1234 │ ← → ⟳  gitlab.com/…/merge_requests/13500   ★  ⧉ Chrome   │  page toolbar
+│     ▾ SW-1234 │ ← → ⟳  gitlab.com/…/merge_requests/13500   ★  ⧉ Browser  │  page toolbar
 │       ● Review│                                                          │
 │       ● Logs  │                    (the page)                            │
 │     ▸ SW-1250 │                                                          │
@@ -26,7 +26,7 @@
 - Each level can be collapsed. The state is kept on this computer.
 - Done and archived tasks are hidden. A filter button shows them, dimmed.
 - **Open a tab group**: click it, or select it and press `Enter`. If it is already open, its top tab becomes current.
-- **Context menus** create, rename, recolour, move and delete each entity. A task's menu has "New tab group". A tab group's menu has "Open", "Open in Chrome", "Copy all addresses" and "Move to task…".
+- **Context menus** create, rename, recolour, move and delete each entity. A task's menu has "New tab group". A tab group's menu has "Open", "Open in Browser", "Copy all addresses" and "Move to task…".
 - **Drag and drop** reorders siblings and moves projects, tasks and tab groups to new parents. Dropping an item from a tab strip on a tab group in the sidebar moves the item there.
 - **Expanding a tab group** in the sidebar lists its items. Clicking an item opens its tab group and selects that tab.
 
@@ -35,7 +35,7 @@
 Several tab groups can be open at once, as tabs of the top tab bar. See [decision 0006](decisions/0006-several-open-tab-groups-as-top-tabs.md).
 
 - Opening a tab group adds its top tab after the current one and makes it current.
-- **Loading.** The tab that becomes current loads at once. The others load a few at a time after it (three by default), so a group of twenty pages does not start twenty loads at once. See [open question 4](overview.md#open-questions).
+- **Loading.** The tab that becomes current loads at once. The others load a few at a time after it (three by default), so a group of twenty pages does not start twenty loads at once. See [open question 2](overview.md#open-questions).
 - Closing a top tab closes the tab group: its pages are dropped. Nothing in the workspace changes.
 - A top tab can be dragged out to its own window, or moved there with "Move to new window". A window shows one or more open tab groups, with the same layout as the main window but without the sidebar.
 - The open tab groups, and the current tab in each, are restored at the next start. Pages load again as described above.
@@ -50,8 +50,8 @@ Each item of the open tab group is one tab, in the tab group's order.
 - **Move** a tab to another open tab group by dragging it onto that top tab, or to any tab group with "Move to…".
 - **Add** with the `+` button or `Ctrl+T`. A web tab starts with the address field focused. "New Markdown note" is in the `+` menu.
 - **Paste** an address onto the tab strip, or drop a link from another program, to add a web page item.
-- **Close** with `×`, middle click or `Ctrl+W`. This removes the item from the tab group, and a bar shows "Removed 'title'. Undo" for ten seconds. See [open question 2](overview.md#open-questions).
-- **Duplicate**, **Rename**, **Copy address** and **Open in Chrome** are in the tab's context menu.
+- **Close** with `×`, middle click or `Ctrl+W`. This removes the item from the tab group. A dialog asks first: "Remove 'title' from 'tab group'?", with Remove and Cancel. Holding Shift, with a click on `×`, a middle click or `Ctrl+Shift+W`, removes without asking. After a removal, a bar shows "Removed 'title'. Undo" for ten seconds. A temporary tab closes without asking, since it is not saved. See [decision 0016](decisions/0016-closing-a-tab-removes-the-item-after-confirmation.md).
+- **Duplicate**, **Rename**, **Copy address** and **Open in Browser** are in the tab's context menu.
 - `Ctrl+Tab` and `Ctrl+Shift+Tab` move between tabs. `Ctrl+1` to `Ctrl+9` select a tab.
 
 ### Temporary tabs
@@ -70,14 +70,14 @@ A web page tab has a toolbar:
 - **Back**, **Forward**, **Reload**.
 - **Address**: the page's current address. Typing a new address and pressing `Enter` loads it, but does not change the saved address.
 - **Saved address marker.** When the current address differs from the item's [saved address](item-kinds.md#saved-address), the toolbar shows two buttons: **Save this page**, which makes the current address the saved one, and **Back to saved**, which loads the saved address. See [decision 0007](decisions/0007-saved-address-changes-only-on-request.md).
-- **Open in Chrome** (`Ctrl+Shift+O`): opens the current address in Chrome. See [opening pages in Chrome](web-views.md#opening-pages-in-chrome).
+- **Open in Browser** (`Ctrl+Shift+O`): opens the current address in the browser. See [opening pages in the browser](web-views.md#opening-pages-in-the-browser).
 - **Find in page** (`Ctrl+F`) and **zoom** (`Ctrl++`, `Ctrl+-`, `Ctrl+0`) work as in Chrome.
 
 A Markdown tab has an Edit and Preview switch instead. See [Markdown](item-kinds.md#markdown).
 
-## Opening a tab group in Chrome
+## Opening a tab group in the browser
 
-"Open in Chrome" on a tab group, in the sidebar or on its top tab, opens all its web page items in Chrome. When the extension is connected, they open in a new Chrome tab group with the same name and colour. See [opening pages in Chrome](web-views.md#opening-pages-in-chrome).
+"Open in Browser" on a tab group, in the sidebar or on its top tab, opens all its web page items in the browser. When the extension is connected, they open in a new Chrome tab group with the same name and colour. See [opening pages in the browser](web-views.md#opening-pages-in-the-browser).
 
 ## Inbox
 
@@ -110,5 +110,4 @@ Settings… (Mirante Pages > Settings… on macOS) holds this computer's options
 
 - how many pages load at once when a tab group opens;
 - the hidden page limit;
-- the path of Chrome, if it is not found by itself;
-- the browser extension: whether the native messaging host is registered, with Register and Unregister buttons. See [browser extension](browser-extension.md#installing-the-host).
+- the browser extension: whether the native messaging host is registered, with Register and Unregister buttons, whether the extension is connected, and **Install the Extension…**, which shows the steps. See [browser extension](browser-extension.md#installing-the-extension).

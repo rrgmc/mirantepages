@@ -2,8 +2,6 @@
 
 Mirante Pages is a personal desktop app that keeps web pages organised by work, and opens them as tabs, as Chrome does. It is a sibling of [Mirante](https://github.com/rrgmc/mirante), built the same way, but without dashboards. Start with the [overview](overview.md).
 
-The name "Mirante Pages" is a working name. See [open questions](overview.md#open-questions).
-
 ## Documents
 
 | Document | Contents |
@@ -12,7 +10,7 @@ The name "Mirante Pages" is a working name. See [open questions](overview.md#ope
 | [Data model](data-model.md) | Entities, fields, files on disk and sync |
 | [User interface](ui.md) | Main window, sidebar, open tab groups, tabs, Inbox |
 | [Item kinds](item-kinds.md) | Web page, Markdown, and how to add a kind |
-| [Web views](web-views.md) | Login profiles, memory, page behaviour, opening in Chrome |
+| [Web views](web-views.md) | Login profiles, memory, page behaviour, opening in the browser |
 | [Browser extension](browser-extension.md) | The Chrome extension, the native messaging host and the protocol |
 | [Architecture](architecture.md) | Source layout, main classes, what is copied from Mirante, build and tests |
 | [Roadmap](roadmap.md) | Milestones with acceptance criteria |
@@ -44,6 +42,6 @@ The name "Mirante Pages" is a working name. See [open questions](overview.md#ope
 
 **Profile.** A named set of web logins (cookies and site data), such as "Work" or "Personal". Each group chooses one; a tab group or an item may choose its own. Logins stay on each computer and are never synced.
 
-**Browser extension.** The Chrome extension that sends the current tab, the selected tabs or a Chrome tab group to the app, and opens pages in Chrome for the app.
+**Browser extension.** The Chrome extension that sends the current tab, the selected tabs or a Chrome tab group to the app, and opens pages in Chrome for the app, as Chrome tab groups when asked.
 
 **Native messaging host.** A small program, `mirantepages-host`, that Chrome starts for the extension. It relays messages between the extension and the running app.

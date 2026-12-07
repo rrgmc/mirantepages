@@ -21,7 +21,12 @@ Each file records one design decision: what was decided, what else was considere
 | [0011](0011-english-only-first.md) | English only in the first version | Accepted |
 | [0012](0012-extension-sends-tabs-selections-and-chrome-groups.md) | The extension sends the current tab, the selected tabs or a Chrome tab group | Accepted |
 | [0013](0013-destination-picker-and-inbox.md) | A destination picker, and an Inbox | Accepted |
-| [0014](0014-open-in-chrome-through-the-extension.md) | Open in Chrome through the extension, else by starting Chrome | Proposed |
+| [0014](0014-open-in-browser-through-the-extension.md) | Open in the browser through the extension, else the default browser | Accepted |
+| [0015](0015-name-mirante-pages.md) | Name the app Mirante Pages | Accepted |
+| [0016](0016-closing-a-tab-removes-the-item-after-confirmation.md) | Closing a tab removes the item, after confirmation | Accepted |
+| [0017](0017-extension-for-chrome-only.md) | The extension is for Chrome only | Accepted |
+| [0018](0018-extension-loaded-unpacked-from-the-app.md) | The extension is loaded unpacked from the app's folder | Accepted |
+| [0019](0019-import-chrome-open-tab-groups.md) | Import Chrome's open tab groups through the extension | Accepted |
 
 ## Template
 

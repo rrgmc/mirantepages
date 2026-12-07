@@ -16,7 +16,7 @@ The usual way to use it:
 
 1. Select a tab group in the sidebar.
 2. Its items open as tabs in the app's own browser view, as in Chrome. A web page tab shows its page. A Markdown tab shows an editable note.
-3. Browse, read and edit. Open any page in Chrome when needed.
+3. Browse, read and edit. Open any page, or the whole tab group, in the browser when needed.
 4. In Chrome, press the extension's button to send the current page, the selected tabs or a whole Chrome tab group to a tab group in the app, or to its Inbox.
 
 See [the glossary](README.md#glossary) for exact definitions.
@@ -50,9 +50,9 @@ Mirante Pages is a separate repository and a separate app. It copies and simplif
 - Two item kinds: Web page and Markdown.
 - Several tab groups open at once, each as a tab of the main window, with its items as a second row of tabs. A tab group can be detached into its own window.
 - Login profiles, as in Mirante.
-- Open the current page, or a whole tab group, in Chrome.
+- Open the current page, or a whole tab group, in the browser: through the extension when it is connected, else in the system's default browser.
 - An Inbox for pages not yet filed.
-- The Chrome extension: send the current tab, the selected tabs or a Chrome tab group, to a tab group chosen in a picker or to the Inbox.
+- The Chrome extension, loaded unpacked from the app's folder: send the current tab, the selected tabs or a Chrome tab group, to a tab group chosen in a picker or to the Inbox, and import any of Chrome's open tab groups.
 - A `Ctrl+K` switcher to find any tab group or item by name or address.
 
 The order of work is in the [roadmap](roadmap.md).
@@ -62,7 +62,7 @@ The order of work is in the [roadmap](roadmap.md).
 - **No dashboards.** Items show only as tabs. There are no splits, cells or root dashboards.
 - **No central server.** Sync uses a folder that another tool keeps in step.
 - **No API integrations or tokens** in the first version.
-- **No two-way sync with Chrome tab groups.** The extension sends a Chrome tab group to the app once. Later changes in Chrome do not follow, and the app does not change Chrome's groups, except when it is asked to open pages there.
+- **No two-way sync with Chrome tab groups.** The extension sends or imports a Chrome tab group once. Later changes in Chrome do not follow, and the app does not change Chrome's groups, except when it is asked to open pages there.
 - **No full browser.** There are no bookmarks bar, history page, extensions inside the app, or saved passwords. Chrome stays the main browser.
 - **No team features.** The app is for one person.
 
@@ -70,10 +70,7 @@ The order of work is in the [roadmap](roadmap.md).
 
 These are not decided yet. Each one is answered before the milestone that needs it.
 
-1. **Name.** "Mirante Pages" and the workspace file `workspace.mirantepages` are working names.
-2. **Closing a tab.** This plan says that closing an item's tab removes the item from its tab group, with an Undo bar, as Chrome does with a saved group. The alternative is that closing only unloads the page and keeps the item. Needed by M3.
-3. **Priority and Focus.** Mirante gives projects and tasks a priority and has a Focus view. This plan leaves both out. Needed by M2.
-4. **Loading.** This plan loads the active tab first and the others a few at a time after it. The alternative is to load each tab only when it is first shown. Needed by M3.
-5. **Other browsers.** The extension could also work in Edge, Brave and other Chromium browsers, which need their own host registration. "Open in Chrome" would then be "Open in browser" with a choice. Needed by M4.
-6. **Extension delivery.** Publish in the Chrome Web Store, or load it unpacked from the app's folder. Needed by M5.
-7. **Import.** Import web page items from a Mirante workspace, or Chrome's saved tab groups or bookmarks. Not needed by any milestone yet.
+1. **Priority and Focus.** Mirante gives projects and tasks a priority and has a Focus view. This plan leaves both out. Needed by M2.
+2. **Loading.** This plan loads the active tab first and the others a few at a time after it. The alternative is to load each tab only when it is first shown. Needed by M3.
+
+Answered on 2026-12-07: the name ([0015](decisions/0015-name-mirante-pages.md)), closing a tab ([0016](decisions/0016-closing-a-tab-removes-the-item-after-confirmation.md)), other browsers ([0014](decisions/0014-open-in-browser-through-the-extension.md) and [0017](decisions/0017-extension-for-chrome-only.md)), extension delivery ([0018](decisions/0018-extension-loaded-unpacked-from-the-app.md)) and import ([0019](decisions/0019-import-chrome-open-tab-groups.md)).

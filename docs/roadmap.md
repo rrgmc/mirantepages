@@ -5,7 +5,8 @@ The milestones are in order. Each one ends in a working app and passing CI on ma
 ## M0: Design documents
 
 - [ ] The documents in this folder are written, reviewed by the user and committed.
-- [ ] The open questions needed by M1 and M2 are answered.
+- [x] The open questions on name, closing tabs, other browsers, delivery and import are answered.
+- [ ] The open questions on priority and loading are answered.
 
 ## M1: App skeleton
 
@@ -35,10 +36,10 @@ The base of the app, reading a fixed workspace. Nothing is written and there are
 - [ ] The Web page kind: page toolbar, saved address with Save this page and Back to saved, title and icon from the page, find and zoom.
 - [ ] The Markdown kind, with Edit and Preview.
 - [ ] Several open tab groups as top tabs, staged loading, restore at start, detaching to a window.
-- [ ] Tab strip: reorder, add, paste or drop an address, close with Undo, move to another tab group.
+- [ ] Tab strip: reorder, add, paste or drop an address, close with confirmation (Shift skips it) and Undo, move to another tab group.
 - [ ] Temporary tabs and Keep. Sign-in popups in a dialog.
 - [ ] `ViewPool` unloads hidden pages above the limit.
-- [ ] Open in Chrome by starting Chrome, or the default browser.
+- [ ] Open in Browser with the system's default browser.
 - [ ] Sign-in works for the sites the user needs (to be listed), in a release build, on macOS and Windows.
 
 ## M4: Browser extension
@@ -47,7 +48,8 @@ The base of the app, reading a fixed workspace. Nothing is written and there are
 - [ ] `mirantepages-host`, built and placed next to the app, with registration of its manifest from Settings and at start, on each system.
 - [ ] The extension: connection, popup with what to send and where, Send to Inbox, recent destinations, context menus, keyboard shortcut, waiting queue while the app is closed, Start Mirante Pages.
 - [ ] A Chrome tab group arrives as a new tab group with its name and colour.
-- [ ] Open in Chrome goes through the extension when it is connected, and a whole tab group opens as a Chrome tab group.
+- [ ] Open in Browser goes through the extension when it is connected, and a whole tab group opens as a Chrome tab group.
+- [ ] The import page lists Chrome's open tab groups and sends the chosen ones.
 - [ ] Tested by hand in Chrome on macOS, Windows and Linux.
 
 ## M5: Finishing and release
@@ -55,5 +57,5 @@ The base of the app, reading a fixed workspace. Nothing is written and there are
 - [ ] `Ctrl+K` switcher and the keyboard shortcuts in [ui](ui.md).
 - [ ] Freezing pages while the app is hidden.
 - [ ] Packages: signed and notarised macOS `.dmg`, Windows setup, Ubuntu `.deb`, each with the host. A release workflow on version tags.
-- [ ] The extension is delivered as decided in [open question 6](overview.md#open-questions).
+- [ ] The packages carry the built extension, and Settings > Install the Extension… shows the steps.
 - [ ] README with installation and first steps.

@@ -12,8 +12,8 @@ src/
     markdown/  the Markdown kind
   web/         ProfileManager, WebPage, ViewPool, PageFreezer, popups, permission bar
   ui/          MainWindow, Sidebar, TabGroupView, TabStrip, PageToolbar, InboxView, dialogs, Switcher
-  bridge/      ExtensionServer (QLocalServer), Protocol, ChromeLauncher
-  platform/    code that differs per system: host registration, finding Chrome, single instance
+  bridge/      ExtensionServer (QLocalServer), Protocol, BrowserOpener
+  platform/    code that differs per system: host registration, single instance
 host/          mirantepages-host (Qt Core and Qt Network only)
 extension/     the Chrome extension (TypeScript, built with esbuild)
 tests/         Qt Test, one executable per area
@@ -32,7 +32,7 @@ docs/
 | `MainWindow` | ui | Sidebar, top tab bar, the current `TabGroupView`, warning bar. |
 | `TabGroupView` | ui | One open tab group: its `TabStrip` and a stack of the item views, including temporary tabs. |
 | `ExtensionServer` | bridge | The `QLocalServer`. Parses messages, checks them, calls `Model`, sends `openTabs`. |
-| `ChromeLauncher` | bridge | Opens addresses in Chrome: through `ExtensionServer` when the extension is connected, else by starting Chrome, else the default browser. |
+| `BrowserOpener` | bridge | Opens addresses in the browser: through `ExtensionServer` when the extension is connected, else with `QDesktopServices::openUrl()`. |
 
 ## Data flow
 
@@ -61,15 +61,15 @@ Not copied: the layout tree and dashboards, the module system and manifests, set
 - CMake, with presets for `dev`, `release` and `ci`, and a `Taskfile.yml` for common commands, as in Mirante.
 - Qt 6.8 LTS: Widgets, WebEngineWidgets, WebChannel and Network. No qtkeychain, since nothing is a secret yet.
 - `mirantepages-host` is a second executable target. It is placed next to the app: inside `Contents/MacOS/` of the macOS bundle, so it is signed and notarised with the app; next to the `.exe` on Windows; in `/opt/mirantepages` on Linux.
-- The extension builds with `npm run build` in `extension/`, with esbuild and TypeScript. CI builds it and zips it. Its tests use Vitest with a fake `chrome` object.
+- The extension builds with `npm run build` in `extension/`, with esbuild and TypeScript. CI builds it, and the app's packages carry the built extension in an `extension` folder. Its tests use Vitest with a fake `chrome` object.
 
 ## Tests
 
 - **core**: JSON conversion, unknown fields kept, migrations, `Store` writes and reloads, conflict copies, moving a tab group between task files, Inbox filing.
 - **kinds**: each kind's `acceptsUrl`, `configFromUrl`, default title, and the Markdown save rules.
-- **bridge**: every protocol message against a `Model` with fixture data, including the checks (bad schemes, too many items, unknown ids, protocol version), with a fake socket. `ChromeLauncher` with fake launchers.
+- **bridge**: every protocol message against a `Model` with fixture data, including the checks (bad schemes, too many items, unknown ids, protocol version), with a fake socket. `BrowserOpener` with a fake extension connection and a fake URL handler.
 - **host**: framing of the 32-bit length messages, relaying in both directions, reconnecting, with a fake app server.
 - **ui**: opening and closing tab groups, temporary tabs and Keep, the saved address buttons, drag reordering, restoring open tab groups.
-- **extension**: choosing what to send, the waiting queue, reconnecting, `openTabs` making a Chrome tab group.
+- **extension**: choosing what to send, the waiting queue, reconnecting, `openTabs` making a Chrome tab group, the import page.
 
 Tests run on Linux, macOS and Windows in GitHub Actions, on the offscreen platform where they can.

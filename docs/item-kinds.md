@@ -18,7 +18,7 @@ Each kind implements `ItemKind` (in `src/kinds/ItemKind.h`):
 | `createEditor(...)` | Optional. Extra fields for the item dialog |
 | `viewKeys()` | Config keys the view saves itself. A change to only these keys does not make the view again, as in Mirante's [decision 0081](https://github.com/rrgmc/mirante-core/blob/master/docs/decisions/0081-views-that-keep-their-own-keys.md). |
 
-`ItemContext` gives the view what it may use: the item's configuration, `updateConfig()`, `onConfigChanged()`, the effective profile, `setTitle()`, `setIcon()`, and `openInChrome(url)`.
+`ItemContext` gives the view what it may use: the item's configuration, `updateConfig()`, `onConfigChanged()`, the effective profile, `setTitle()`, `setIcon()`, and `openInBrowser(urls)`.
 
 `KindRegistry` holds the kinds. `src/kinds/registerKinds.cpp` adds each kind to it at start. Adding a kind means writing its class, adding one line there, and adding its tests.
 

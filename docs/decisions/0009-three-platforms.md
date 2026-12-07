@@ -9,5 +9,5 @@ Build, test and package for macOS, Windows and Linux, as Mirante does. Code that
 
 ## Consequences
 
-- The native messaging host must be registered three ways, and Chrome found three ways.
+- The native messaging host must be registered three ways.
 - Packaging and signing follow Mirante's workflows.
