@@ -40,4 +40,9 @@ ItemView *createItemView(PageServices &services, const QString &itemId, TabHost 
 // request.
 ItemView *createTemporaryView(PageServices &services, const QUrl &url, const QString &profileId, TabHost &host);
 
+// Makes a temporary tab's view the view of the item itemId, as Keep does,
+// without making it again: its context reads and writes that item from now
+// on. Nothing happens for a view made otherwise.
+void adoptTemporaryView(ItemView *view, const QString &itemId);
+
 } // namespace mirantepages

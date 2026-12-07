@@ -22,6 +22,9 @@ public:
     explicit TabLoader(QObject *parent = nullptr);
     ~TabLoader() override;
     void setAtOnce(int pages);   // 3 by default; at least 1
+    // How long a load may hold its slot without reporting loadFinished():
+    // 30 seconds by default. Tests shorten it.
+    void setTimeLimit(int ms);
     void setFull(std::function<bool()> full);
     // Replaces any loading still going on with these views.
     void start(const QList<ItemView *> &views);

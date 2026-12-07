@@ -183,13 +183,12 @@ private slots:
         QCOMPARE(finished.count(), 2);
     }
 
-    // The limit is 30 seconds; the test shortens it through the loader's
-    // "timeLimit" property, in milliseconds.
+    // The limit is 30 seconds; the test shortens it.
     void givesUpOnAViewThatNeverFinishes()
     {
         const QList<ItemView *> views = makePages(2);
         TabLoader loader;
-        loader.setProperty("timeLimit", 50);
+        loader.setTimeLimit(50);
         loader.setAtOnce(1);
         loader.start(views);
         QCOMPARE(loads, QStringList{QStringLiteral("p1")});

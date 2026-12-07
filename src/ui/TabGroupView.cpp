@@ -493,9 +493,7 @@ struct TabGroupView::Private : TabHost {
         tab.kind = item.kind;
         tab.profile = profileOfItem(item.id);
         tab.config = item.config;
-        if (QObject *context = tab.view->findChild<QObject *>(QStringLiteral("mirantepagesItemContext"),
-                                                               Qt::FindDirectChildrenOnly))
-            context->setProperty("itemId", item.id);
+        adoptTemporaryView(tab.view, item.id);
         tabs.insert(item.id, tab);
         strip->setTabData(index, item.id);
         strip->setKeepButton(index, false);

@@ -27,9 +27,9 @@ const QString webKind = QStringLiteral("web");
 // empty. It is a QObject child of its view, so it lives as long as the view.
 //
 // Keep turns a temporary tab into an item without making its view again:
-// TabGroupView then sets the dynamic property "itemId" on this object, found
-// as the view's child named "mirantepagesItemContext", and the context reads
-// and writes the item from then on.
+// adoptTemporaryView() finds this object as the view's child named
+// "mirantepagesItemContext" and sets its dynamic property "itemId", and the
+// context reads and writes the item from then on.
 class TabContext : public QObject, public ItemContext {
 public:
     TabContext(PageServices &services, TabHost &host, const QString &itemId, const QUrl &url, const QString &profileId)
@@ -154,6 +154,15 @@ ItemView *createTemporaryView(PageServices &services, const QUrl &url, const QSt
     if (!kind)
         return nullptr;
     return makeView(*kind, new TabContext(services, host, QString(), url, profileId));
+}
+
+void adoptTemporaryView(ItemView *view, const QString &itemId)
+{
+    if (!view)
+        return;
+    if (QObject *context = view->findChild<QObject *>(QStringLiteral("mirantepagesItemContext"),
+                                                      Qt::FindDirectChildrenOnly))
+        context->setProperty("itemId", itemId);
 }
 
 } // namespace mirantepages

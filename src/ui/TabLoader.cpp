@@ -15,9 +15,6 @@ namespace {
 // How long a load may hold its slot without reporting loadFinished().
 constexpr int defaultTimeLimit = 30000;
 
-// Tests set this dynamic property to a shorter time limit, in milliseconds.
-const char *const timeLimitProperty = "timeLimit";
-
 } // namespace
 
 struct TabLoader::Private {
@@ -31,6 +28,7 @@ struct TabLoader::Private {
 
     TabLoader *q;
     int atOnce = 3;
+    int timeLimitMs = defaultTimeLimit;
     std::function<bool()> full;
     QList<QPointer<ItemView>> queue;
     QList<Loading> loading;
@@ -42,12 +40,7 @@ struct TabLoader::Private {
     {
     }
 
-    int timeLimit() const
-    {
-        bool ok = false;
-        const int value = q->property(timeLimitProperty).toInt(&ok);
-        return ok && value > 0 ? value : defaultTimeLimit;
-    }
+    int timeLimit() const { return timeLimitMs; }
 
     void release(Loading &entry)
     {
@@ -141,6 +134,8 @@ TabLoader::TabLoader(QObject *parent)
 }
 
 TabLoader::~TabLoader() { d->clear(); }
+
+void TabLoader::setTimeLimit(int ms) { d->timeLimitMs = ms > 0 ? ms : defaultTimeLimit; }
 
 void TabLoader::setAtOnce(int pages) { d->atOnce = std::max(1, pages); }
 
