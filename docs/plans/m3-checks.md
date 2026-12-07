@@ -1,0 +1,83 @@
+# M3 checks by hand
+
+These are the checks for [milestone M3](../roadmap.md#m3-tabs-and-pages) that tests cannot make. Run them on macOS, with Qt 6.10.3, in a release build, on a copy of the sample:
+
+```bash
+export QT_ROOT_DIR="$HOME/Qt/6.10.3/macos"
+task build PRESET=release
+cp -R resources/sample /tmp/m3-workspace
+task run PRESET=release -- --workspace /tmp/m3-workspace
+```
+
+Tick each box, or note what is wrong next to it.
+
+## Pages
+
+- [ ] Opening a tab group shows its web pages. The current tab loads first, then the others a few at a time.
+- [ ] Back, Forward and Reload work. Reload shows Stop while the page loads.
+- [ ] Typing an address in the address field and pressing `Enter` loads it. Save this page and Back to saved appear. Back to saved loads the saved address; Save this page makes the current one saved, and the buttons go away.
+- [ ] A link that only changes the `#…` part of the address does not show the two buttons.
+- [ ] The tab takes the page's title and icon. After a restart, the icon shows before the page loads.
+- [ ] `Cmd+F` finds text in the page; `Enter` and `Shift+Enter` move between matches; `Escape` closes the bar.
+- [ ] `Cmd++`, `Cmd+-` and `Cmd+0` zoom. The zoom is kept after closing and opening the tab group.
+- [ ] Open in Browser (`Cmd+Shift+O`) opens the current address in the default browser.
+- [ ] A page with a network error, such as `https://does-not-exist.invalid`, shows the error and a Reload button.
+- [ ] A site asking for notifications or the clipboard asks in a bar above the page. A site asking for the camera gets no question and no access.
+- [ ] A download asks where to save, starting in the Downloads folder.
+
+## Markdown
+
+- [ ] A note with text opens in Preview, an empty one in Edit. `Cmd+E` switches.
+- [ ] Typing in Edit saves the note: the task file changes about a second later.
+- [ ] A link in the Preview opens in a temporary tab.
+
+## Tabs
+
+- [ ] Dragging a tab reorders it, and the order is kept.
+- [ ] Dragging a tab onto another top tab moves the item to that tab group. Dragging it onto a tab group in the sidebar does the same.
+- [ ] `+` and `Cmd+T` add "New Page" with the address field focused. The first address loaded becomes its saved address, and the page's title its title.
+- [ ] The `+` menu adds a Markdown note.
+- [ ] Copying an address and pressing `Cmd+V` on the tab strip adds a page. Dropping a link from another app on the strip does the same.
+- [ ] Closing a tab with `×`, a middle click or `Cmd+W` asks first; with Shift, or `Cmd+Shift+W`, it does not. The Undo bar brings the item back.
+- [ ] The tab menu's Duplicate, Rename…, Copy Address, Open in Browser and Move to… work.
+- [ ] `Control+Tab`, `Control+Shift+Tab` and `Cmd+1` to `Cmd+9` select tabs.
+
+## Temporary tabs
+
+- [ ] A link with `target="_blank"`, or a middle click on a link, opens a temporary tab in italics right of its tab.
+- [ ] Keep, or `Cmd+S`, makes it an item at its place; its title is no longer in italics.
+- [ ] Closing a temporary tab asks nothing. Closing and opening the tab group drops it.
+- [ ] A sign-in popup, such as "Sign in with Google" on a site that offers it, opens in a dialog, and the dialog closes when sign-in ends.
+
+## Open tab groups and windows
+
+- [ ] Several tab groups open as top tabs. Opening an open one makes it current.
+- [ ] With more than twelve pages hidden, the oldest hidden pages unload: their tab icons dim, and they load again where they were when shown.
+- [ ] Move to New Window, and dragging a top tab out of the bar, make a window without the sidebar. Its pages keep their state.
+- [ ] Move to Main Window brings it back. Closing the window closes its tab groups.
+- [ ] After quitting and starting again, the same tab groups are open in the same windows, with the same current tabs.
+- [ ] Open in Browser on a tab group, in the sidebar or its top tab, opens all its pages. Copy All Addresses copies them.
+
+## Profiles
+
+- [ ] Profiles > Manage Profiles… adds, renames, deletes and sets the default.
+- [ ] The group, tab group and Web page item dialogs have a Profile choice, whose first entry names the inherited profile.
+- [ ] A login in one profile does not show in a page of another profile.
+- [ ] Changing an item's profile loads its page again in the new profile.
+- [ ] Clear Data… logs out of every site in that profile.
+- [ ] Logins survive a restart.
+
+## Inbox and settings
+
+- [ ] Double-clicking an Inbox entry opens a preview tab in the Inbox. Its close button closes it.
+- [ ] Settings… changes how many pages load at once and the hidden page limit.
+
+## Two instances
+
+- [ ] Starting the app again while it runs brings the running one to the front and exits.
+- [ ] Two instances started with different `--settings` and `--web-data` on one workspace see each other's changes (the box left open in M2).
+
+## Sign-in
+
+- [ ] Sign-in works in the release build for each site below. The user lists them here:
+  - [ ] …
