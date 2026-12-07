@@ -683,6 +683,7 @@ class SidebarTree : public QTreeView {
     Q_OBJECT
 public:
     explicit SidebarTree(QWidget *parent = nullptr);
+    static constexpr int selectionInset = 6;   // the rounded selection's inset; the count sits inside it
 signals:
     void enterPressed(const QModelIndex &index);   // Enter or Return, on every platform
 protected:
@@ -728,8 +729,8 @@ private:
 **`MainWindow`** is a horizontal `QSplitter`: the sidebar, 260 pixels wide at first, and the content. The content holds, from the top: the warning bar, the `TopTabBar`, and a `QStackedWidget` with one view per open tab: a `TabGroupView`, or the `InboxView`. With nothing open, the stack shows "Open a tab group from the sidebar."
 
 - **Menus.** File: Open Workspace… (`Ctrl+O`), Open Recent (built when shown: up to ten folders, "No Recent Workspaces" when empty, Clear Recent), Open Sample Workspace, Quit (`Ctrl+Q`). View: Show Done and Archived Tasks (checkable, in step with the sidebar's filter button), Expand All, Collapse All. Help: About Mirante Pages.
-- **Opening a workspace.** Open Workspace… asks for the `workspace.mirantepages` file, as Mirante does. `openWorkspace()` accepts the folder or that file. It closes every open tab, calls `Store::open()`, and on success saves the last workspace, adds it to the recent list, applies the sidebar state and sets the title. On failure the current workspace stays and the warning bar shows the error. A recent folder that is gone shows a warning and leaves the list.
-- **Start.** `main.cpp` opens the folder given with `--workspace <folder>`, else the last workspace, else the sample.
+- **Opening a workspace.** Open Workspace… asks for the `workspace.mirantepages` file, as Mirante does. `openWorkspace()` accepts the folder or that file. It calls `Store::open()`. On success it closes every open tab, saves the last workspace, adds it to the recent list, applies the sidebar state and sets the title. On failure the current workspace and its tabs stay, and the warning bar shows the error. The sample is never added to the recent list; opening it clears the last workspace, as in Mirante. A recent folder that is gone shows a warning and leaves the list.
+- **Start.** `main.cpp` calls `openStartWorkspace()` with the folder given by `--workspace <folder>`, if any. It opens that folder, else the last workspace if it still is one, else the sample. If the folder is refused, it opens the sample and the warning bar keeps the refusal. The last workspace setting is then kept, so the folder is tried again at the next start.
 - **Title.** "Workspace name - Mirante Pages". The name is the workspace's name, else its folder's name.
 - **Warning bar.** Copied from Mirante: dark text on amber, no frame, a close button. It shows load problems ("2 files could not be read" with the first problem), a refused workspace, and a missing recent folder. Conflict copies wait for M2.
 - **Open tab groups.** Opening a tab group adds its top tab after the current one and makes it current. Opening it again only makes it current, at the given item if one is given. Closing a top tab closes the view. A tab group that leaves the model closes its tab.
@@ -825,6 +826,7 @@ public:
     ~MainWindow() override;
 
     bool openWorkspace(const QString &path);   // folder or its workspace.mirantepages
+    void openStartWorkspace(const QString &requested = {});   // see Start above
     void openSampleWorkspace();
     QString workspace() const;
 
@@ -928,6 +930,20 @@ As in Mirante's [decision 0017](https://github.com/rrgmc/mirante-core/blob/maste
 - **Automatic:** the tests above, in the `dev` and `release` presets on macOS, and in the `ci` preset on macOS, Windows and Linux once the user pushes.
 - **Review:** a review agent reads the milestone's diff and this plan, and lists problems. The coordinator fixes or answers each one.
 - **By hand:** [m1-checks.md](m1-checks.md), on macOS, in light and dark modes.
+
+## Changes during implementation
+
+These were decided while M1 was built, after the review.
+
+- **Displayed names.** `src/ui/DisplayNames.{h,cpp}` gives one fallback for empty names, used by the sidebar, the top tabs, the item tabs and the placeholder: "Untitled tab group"; an item's address, then its kind's name, then "Untitled"; "Untitled workspace".
+- **Sidebar rows** find their tab group through their task, and their item through their tab group, so damaged data with a duplicate id still shows each row's own entity.
+- **`TopTabBar`** paints with Qt's own tab drawing while a tab is dragged, as Mirante's `RootTabBar` does, and with `tabbar::paintTabs` otherwise.
+- **Done and archived tasks** keep Mirante's struck-out and italic fonts, on top of the dimming that [ui](../ui.md#look) asks for.
+- **Qt sends a change of the application palette** to widgets as `QEvent::PaletteChange`, not `ApplicationPaletteChange`. Widgets that set palette colours handle both, and set a colour only when it differs, so setting it does not loop.
+
+## Left for M2
+
+- `WorkspaceInfo` drops profile entries it cannot use (no id, not an object, a repeated id). M1 writes nothing, so nothing is lost yet. Before M2 writes `workspace.mirantepages`, these entries must be kept and written back, as unknown fields are.
 
 ## Out of scope
 

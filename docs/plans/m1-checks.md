@@ -21,6 +21,7 @@ Do the checks once in light mode and once in dark mode (System Settings > Appear
 - [ ] Opening `tests/data/problems` shows the warning bar with the number of files that could not be read. The rest of that workspace shows.
 - [ ] A recent workspace whose folder was renamed shows a warning and leaves Open Recent. Clear Recent empties the list, which then says "No Recent Workspaces".
 - [ ] File > Open Sample Workspace goes back to the sample.
+- [ ] Starting with `task run -- --workspace "$PWD/tests/data/newer"` (a full path, since `open` starts the app in another folder) opens the sample, with the warning bar naming the newer file.
 - [ ] Quitting and starting again opens the last workspace, with the window at the same place and size, and the same sidebar width.
 - [ ] Help > About Mirante Pages shows the name and version 0.1.0. The dialog is attached to the window: moving the window moves it.
 
@@ -31,7 +32,7 @@ Do the checks once in light mode and once in dark mode (System Settings > Appear
 - [ ] "Work" and "Personal" are headings, bold and a little larger, each with its name in a pill of the group's colour. Personal's pill is green.
 - [ ] Project rows have a light tint of their group's colour, in a rounded shape.
 - [ ] "Old trip" and its tasks, and "Plan holidays", do not show (they are in the trash).
-- [ ] "Upgrade Go" (done) and "Old spike" (archived) are hidden. The filter button, or View > Show Done and Archived Tasks, shows them dimmed, with their tab groups dimmed too. The button and the menu item stay in step.
+- [ ] "Upgrade Go" (done) and "Old spike" (archived) are hidden. The filter button, or View > Show Done and Archived Tasks, shows them dimmed, with their tab groups dimmed too. "Upgrade Go" is struck out and "Old spike" is in italics, as in Mirante. The button and the menu item stay in step.
 - [ ] Tab group rows show a dot in their colour and their number of items, dimmed, on the right. Long names elide before the number.
 - [ ] Expanding a tab group lists its items with their icons: a page icon for web pages, a note icon for Markdown, and a question icon for the `pdf` item in "Redesign".
 - [ ] The selected row is a rounded shape in the highlight colour, inset from the sidebar's edges, and stays in full colour when the focus moves to the tabs.

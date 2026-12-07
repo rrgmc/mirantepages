@@ -20,7 +20,7 @@ src/
   platform/    code that differs per system: attached dialogs, dialog screens, host registration, single instance
 host/          mirantepages-host (Qt Core and Qt Network only)
 extension/     the Chrome extension (TypeScript, built with esbuild)
-tests/         Qt Test, one executable per area
+tests/         Qt Test, one executable per test file, in a folder per area
 docs/
 ```
 
