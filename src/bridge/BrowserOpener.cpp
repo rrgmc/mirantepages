@@ -1,5 +1,7 @@
 #include "bridge/BrowserOpener.h"
 
+#include "bridge/ExtensionLink.h"
+
 #include <QDesktopServices>
 
 namespace mirantepages {
@@ -18,20 +20,29 @@ BrowserOpener::BrowserOpener(QObject *parent)
 
 BrowserOpener::~BrowserOpener() = default;
 
-int BrowserOpener::open(const QList<QUrl> &urls, const QString &, const QString &)
+int BrowserOpener::open(const QList<QUrl> &urls, const QString &tabGroupName, const QString &colour)
 {
-    // The tab group's name and colour are for the extension, in M4.
+    const QList<QUrl> addresses = openable(urls);
+    if (m_extension && m_extension->extensionConnected()) {
+        if (!addresses.isEmpty())
+            m_extension->openTabs(addresses, tabGroupName, colour);
+        return int(addresses.size());
+    }
     int opened = 0;
-    for (const QUrl &url : openable(urls)) {
+    for (const QUrl &url : addresses) {
         if (m_handler(url))
             ++opened;
     }
     return opened;
 }
 
-QString BrowserOpener::actionText() const { return tr("Open in Browser"); }
+QString BrowserOpener::actionText() const
+{
+    if (m_extension && m_extension->extensionConnected())
+        return tr("Open in Browser (Chrome)");
+    return tr("Open in Browser");
+}
 
-// T0 stub: task T2 sends through the extension.
 void BrowserOpener::setExtension(ExtensionLink *link) { m_extension = link; }
 
 void BrowserOpener::setUrlHandler(std::function<bool(const QUrl &)> handler)

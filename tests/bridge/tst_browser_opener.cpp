@@ -1,10 +1,36 @@
 // Tests BrowserOpener: only http and https addresses open, in order, through
-// the handler, and open() counts those the handler opened.
+// the handler, and open() counts those the handler opened. Through a fake
+// extension link while it is connected, with the tab group's name and colour,
+// and through the handler when it is not; actionText() follows the link.
 #include "bridge/BrowserOpener.h"
+
+#include "bridge/ExtensionLink.h"
 
 #include <QTest>
 
 using namespace mirantepages;
+
+namespace {
+
+// Records what BrowserOpener asks of the extension.
+class FakeLink : public ExtensionLink {
+public:
+    bool extensionConnected() const override { return connected; }
+    void openTabs(const QList<QUrl> &urls, const QString &groupName, const QString &colour) override
+    {
+        calls.append(Call{urls, groupName, colour});
+    }
+
+    struct Call {
+        QList<QUrl> urls;
+        QString groupName;
+        QString colour;
+    };
+    bool connected = false;
+    QList<Call> calls;
+};
+
+} // namespace
 
 class TestBrowserOpener : public QObject {
     Q_OBJECT
@@ -86,6 +112,75 @@ private slots:
         QCOMPARE(opener.open({QUrl(QStringLiteral("file:///etc/hosts"))}), 0);
         QCOMPARE(opener.open({}), 0);
         QCOMPARE(calls, 0);
+    }
+
+    void actionTextFollowsTheExtension()
+    {
+        BrowserOpener opener;
+        FakeLink link;
+        opener.setExtension(&link);
+        QCOMPARE(opener.actionText(), QStringLiteral("Open in Browser"));
+        link.connected = true;
+        QCOMPARE(opener.actionText(), QStringLiteral("Open in Browser (Chrome)"));
+        opener.setExtension(nullptr);
+        QCOMPARE(opener.actionText(), QStringLiteral("Open in Browser"));
+    }
+
+    // While connected, the openable addresses go to the extension at once,
+    // as one tab group, and the handler is not called.
+    void openGoesThroughTheExtensionWhenConnected()
+    {
+        BrowserOpener opener;
+        FakeLink link;
+        link.connected = true;
+        opener.setExtension(&link);
+        int handled = 0;
+        opener.setUrlHandler([&handled](const QUrl &) {
+            ++handled;
+            return true;
+        });
+        const QList<QUrl> urls{
+            QUrl(QStringLiteral("https://one.example/")),
+            QUrl(QStringLiteral("about:blank")),
+            QUrl(QStringLiteral("http://two.example/")),
+        };
+        QCOMPARE(opener.open(urls, QStringLiteral("Work"), QStringLiteral("blue")), 2);
+        QCOMPARE(opener.open({QUrl(QStringLiteral("https://single.example/"))}), 1);
+        QCOMPARE(handled, 0);
+        QCOMPARE(link.calls.size(), qsizetype(2));
+        QCOMPARE(link.calls.at(0).urls, (QList<QUrl>{QUrl(QStringLiteral("https://one.example/")),
+                                                     QUrl(QStringLiteral("http://two.example/"))}));
+        QCOMPARE(link.calls.at(0).groupName, QStringLiteral("Work"));
+        QCOMPARE(link.calls.at(0).colour, QStringLiteral("blue"));
+        QCOMPARE(link.calls.at(1).urls, QList<QUrl>{QUrl(QStringLiteral("https://single.example/"))});
+        QVERIFY(link.calls.at(1).groupName.isEmpty());
+        QVERIFY(link.calls.at(1).colour.isEmpty());
+
+        // Nothing openable sends nothing.
+        QCOMPARE(opener.open({QUrl(QStringLiteral("file:///etc/hosts"))}, QStringLiteral("Work")), 0);
+        QCOMPARE(link.calls.size(), qsizetype(2));
+    }
+
+    void openUsesTheHandlerWhenNotConnected()
+    {
+        BrowserOpener opener;
+        FakeLink link;
+        opener.setExtension(&link);
+        QList<QUrl> opened;
+        opener.setUrlHandler([&opened](const QUrl &url) {
+            opened.append(url);
+            return true;
+        });
+        const QList<QUrl> urls{QUrl(QStringLiteral("https://one.example/")), QUrl(QStringLiteral("https://two.example/"))};
+        QCOMPARE(opener.open(urls, QStringLiteral("Work"), QStringLiteral("blue")), 2);
+        QCOMPARE(opened, urls);
+        QVERIFY(link.calls.isEmpty());
+
+        // When it connects, the next open goes through it.
+        link.connected = true;
+        QCOMPARE(opener.open(urls, QStringLiteral("Work"), QStringLiteral("blue")), 2);
+        QCOMPARE(opened.size(), qsizetype(2));
+        QCOMPARE(link.calls.size(), qsizetype(1));
     }
 };
 
