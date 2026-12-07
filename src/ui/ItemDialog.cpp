@@ -1,6 +1,7 @@
 #include "ui/ItemDialog.h"
 
 #include "kinds/KindRegistry.h"
+#include "ui/ProfileChooser.h"
 
 #include <QDialogButtonBox>
 #include <QFormLayout>
@@ -35,6 +36,7 @@ struct ItemDialog::Private
 
     QLineEdit *title = nullptr;
     QLineEdit *address = nullptr;   // only for a kind with addresses
+    ProfileChooser *profile = nullptr;   // only for a kind that uses a profile, when profiles are given
     QLabel *message = nullptr;      // why OK was refused
 
     // The typed address as a URL, or an invalid URL if there is none.
@@ -72,8 +74,8 @@ struct ItemDialog::Private
     }
 };
 
-ItemDialog::ItemDialog(const Item &item, const KindRegistry &kinds, bool isNew, const std::vector<Profile> &,
-                       const QString &, QWidget *parent)
+ItemDialog::ItemDialog(const Item &item, const KindRegistry &kinds, bool isNew, const std::vector<Profile> &profiles,
+                       const QString &inheritedText, QWidget *parent)
     : QDialog(parent)
     , d(std::make_unique<Private>())
 {
@@ -101,6 +103,13 @@ ItemDialog::ItemDialog(const Item &item, const KindRegistry &kinds, bool isNew, 
         connect(d->address, &QLineEdit::textChanged, this, [this] { d->updatePlaceholder(); });
     }
     d->updatePlaceholder();
+
+    if (d->kind && d->kind->usesProfile() && !profiles.empty()) {
+        d->profile = new ProfileChooser(profiles, inheritedText, this);
+        d->profile->setObjectName(QStringLiteral("profile"));
+        d->profile->setProfile(item.profile);
+        form->addRow(tr("Profile:"), d->profile);
+    }
 
     d->message = new QLabel(this);
     d->message->setObjectName(QStringLiteral("message"));
@@ -138,6 +147,8 @@ Item ItemDialog::value() const
         item.title = title;
         item.titleFromPage = false;
     }
+    if (d->profile)
+        item.profile = d->profile->profile();
     return item;
 }
 
@@ -174,9 +185,12 @@ void ItemDialog::accept()
     QDialog::accept();
 }
 
-// Stubs from task T0 of the M3 plan.
-bool ItemDialog::hasProfile() const { return false; }
+bool ItemDialog::hasProfile() const { return d->profile != nullptr; }
 
-void ItemDialog::setProfile(const QString &) {}
+void ItemDialog::setProfile(const QString &id)
+{
+    if (d->profile)
+        d->profile->setProfile(id);
+}
 
 } // namespace mirantepages
