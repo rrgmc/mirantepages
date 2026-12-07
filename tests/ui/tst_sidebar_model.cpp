@@ -219,6 +219,7 @@ private slots:
     void tabGroupDotFollowsDarkPalette();
     void itemRoles();
     void unknownKindIcon();
+    void duplicateIdsShowTheirOwnRows();
     void indexOfEveryKind();
     void sameShapeChangeRepaints();
     void newTabGroupResets();
@@ -376,6 +377,32 @@ void TestSidebarModel::unknownKindIcon()
     QCOMPARE(iconImage(f.at(kInboxId).data(Qt::DecorationRole).value<QIcon>()),
              iconImage(lineIcon(QStringLiteral("inbox"))));
     QVERIFY(f.at(video).data(Qt::ToolTipRole).toString().contains(QStringLiteral("video")));
+}
+
+// An id held twice: each row shows its own tab group or item, not the first
+// that the model finds by id.
+void TestSidebarModel::duplicateIdsShowTheirOwnRows()
+{
+    Fixture f;
+    ModelData data = sampleData();
+    for (Task &t : data.tasks) {
+        if (t.id == fixLogin)
+            t.tabGroups[1].items.push_back(item(mrPage, QStringLiteral("web"), QStringLiteral("Duplicate page")));
+        if (t.id == holidays)
+            t.tabGroups.push_back(tabGroup(reviewMr, QStringLiteral("Duplicate group"), QStringLiteral("cyan"), {}));
+    }
+    f.model.reset(data);
+
+    QCOMPARE(childIds(*f.sidebar, f.at(docs)), (QStringList{readme, mrPage}));
+    QCOMPARE(f.sidebar->index(1, 0, f.at(docs)).data().toString(), QStringLiteral("Duplicate page"));
+    QCOMPARE(f.sidebar->index(0, 0, f.at(reviewMr)).data().toString(), QStringLiteral("MR 13500"));
+
+    QCOMPARE(childIds(*f.sidebar, f.at(holidays)), (QStringList{flights, reviewMr}));
+    const QModelIndex duplicate = f.sidebar->index(1, 0, f.at(holidays));
+    QCOMPARE(duplicate.data().toString(), QStringLiteral("Duplicate group"));
+    QCOMPARE(duplicate.data(SidebarModel::CountRole).toInt(), 0);
+    QCOMPARE(f.at(reviewMr).data().toString(), QStringLiteral("Review MR"));
+    QCOMPARE(f.at(reviewMr).data(SidebarModel::CountRole).toInt(), 2);
 }
 
 void TestSidebarModel::indexOfEveryKind()

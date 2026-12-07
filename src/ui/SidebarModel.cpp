@@ -132,6 +132,38 @@ struct SidebarModel::Private {
         return &tree.nodes[std::size_t(index.internalId())];
     }
 
+    // The tab group of a tab group row, and the item of an item row, found
+    // through the row's task and tab group rather than by id alone, so each
+    // row shows its own entity even when an id is not unique. The row's
+    // place matches the entity's place in its vector, as the tree is built
+    // in stored order; the first with the id stands in if it does not.
+    template<typename T>
+    static const T *find(const std::vector<T> &entities, const Node &node)
+    {
+        const std::size_t row = std::size_t(node.row);
+        if (row < entities.size() && entities[row].id == node.id)
+            return &entities[row];
+        for (const T &entity : entities) {
+            if (entity.id == node.id)
+                return &entity;
+        }
+        return nullptr;
+    }
+
+    const TabGroup *tabGroupOf(const Node &node) const
+    {
+        const Task *task = model.task(node.taskId);
+        return task ? find(task->tabGroups, node) : nullptr;
+    }
+
+    const Item *itemOf(const Node &node) const
+    {
+        if (node.parent < 0)
+            return nullptr;
+        const TabGroup *tabGroup = tabGroupOf(tree.nodes[std::size_t(node.parent)]);
+        return tabGroup ? find(tabGroup->items, node) : nullptr;
+    }
+
     QVariant groupColour(const QString &groupId) const
     {
         const Group *group = model.group(groupId);
@@ -334,7 +366,7 @@ QVariant SidebarModel::data(const QModelIndex &index, int role) const
         return {};
     }
     case Kind::TabGroup: {
-        const TabGroup *tabGroup = d->model.tabGroup(node->id);
+        const TabGroup *tabGroup = d->tabGroupOf(*node);
         if (!tabGroup)
             return {};
         if (role == Qt::DisplayRole)
@@ -349,7 +381,7 @@ QVariant SidebarModel::data(const QModelIndex &index, int role) const
         return {};
     }
     case Kind::Item: {
-        const Item *item = d->model.item(node->id);
+        const Item *item = d->itemOf(*node);
         if (!item)
             return {};
         const ItemKind *kind = d->kinds.find(item->kind);
