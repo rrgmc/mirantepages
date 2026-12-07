@@ -46,10 +46,10 @@ The base of the app, reading a fixed workspace. Nothing is written and there are
 
 - [x] `ExtensionServer` with the whole [protocol](browser-extension.md#protocol), and its tests.
 - [ ] `mirantepages-host`, built and placed next to the app, with registration of its manifest from Settings and at start, on each system.
-- [ ] The extension: connection, popup with what to send and where, Send to Inbox, recent destinations, context menus, keyboard shortcut, waiting queue while the app is closed, Start Mirante Pages.
-- [ ] A Chrome tab group arrives as a new tab group with its name and colour.
-- [ ] Open in Browser goes through the extension when it is connected, and a whole tab group opens as a Chrome tab group.
-- [ ] The import page lists Chrome's open tab groups and sends the chosen ones.
+- [x] The extension: connection, popup with what to send and where, Send to Inbox, recent destinations, context menus, keyboard shortcut, waiting queue while the app is closed, Start Mirante Pages.
+- [x] A Chrome tab group arrives as a new tab group with its name and colour.
+- [x] Open in Browser goes through the extension when it is connected, and a whole tab group opens as a Chrome tab group.
+- [x] The import page lists Chrome's open tab groups and sends the chosen ones.
 - [ ] Tested by hand in Chrome on macOS, Windows and Linux.
 
 ## M5: Finishing and release
