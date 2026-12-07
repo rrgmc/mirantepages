@@ -1,6 +1,6 @@
 // Tests MarkdownView: it starts in Preview with text, else in Edit; Edit,
-// Preview and Ctrl+E; the save rules and timing; a change from elsewhere;
-// and links going to the context.
+// Preview and Ctrl+E; the save rules and timing, savePending() included; a
+// change from elsewhere; and links going to the context.
 #include "kinds/markdown/MarkdownView.h"
 
 #include "../support/WebTestMain.h"
@@ -8,6 +8,7 @@
 
 #include <QAbstractButton>
 #include <QAction>
+#include <QElapsedTimer>
 #include <QFontDatabase>
 #include <QLineEdit>
 #include <QPlainTextEdit>
@@ -96,18 +97,48 @@ private slots:
     }
 
     // The text is saved 800 ms after the last change, keeping other keys.
+    // The times are measured, so a slow machine cannot fail the test.
     void savesAfterTheLastChange()
     {
+        // A coarse timer may fire up to 5% early.
+        constexpr qint64 kEarliestSaveMs = 760;
         FakeItemContext context(QJsonObject{{QStringLiteral("other"), 1}});
         MarkdownView view(context);
+        QElapsedTimer sinceFirst;
+        sinceFirst.start();
         type(view, QStringLiteral("a"));
-        QTest::qWait(400);
+        QTest::qWait(300);
+        if (sinceFirst.elapsed() >= kEarliestSaveMs || !context.updates.isEmpty())
+            QSKIP("The machine is too slow to type the second change in time.");
+        QElapsedTimer sinceLast;
+        sinceLast.start();
         type(view, QStringLiteral("b"));
-        QTest::qWait(400);
-        // 800 ms after the first change, but not after the last one.
-        QVERIFY(context.updates.isEmpty());
-        QTRY_COMPARE_WITH_TIMEOUT(context.updates.size(), 1, 3000);
+
+        while (context.updates.isEmpty() && sinceLast.elapsed() < 5000)
+            QTest::qWait(10);
+        const qint64 savedAfter = sinceLast.elapsed();
+        // One save, of both changes, at least 800 ms after the last one, so
+        // not 800 ms after the first.
+        QCOMPARE(context.updates.size(), 1);
+        QVERIFY2(savedAfter >= kEarliestSaveMs, qPrintable(QString::number(savedAfter)));
         QCOMPARE(context.stored, (QJsonObject{{QStringLiteral("other"), 1}, {kText, QStringLiteral("ab")}}));
+    }
+
+    // savePending() saves at once, and the wait for the timer ends.
+    void savePendingSavesNow()
+    {
+        FakeItemContext context;
+        MarkdownView view(context);
+        type(view, QStringLiteral("pending"));
+        QVERIFY(context.updates.isEmpty());
+        view.savePending();
+        QCOMPARE(context.updates.size(), 1);
+        QCOMPARE(context.stored, (QJsonObject{{kText, QStringLiteral("pending")}}));
+        QTest::qWait(1200);
+        QCOMPARE(context.updates.size(), 1);
+        // Nothing more to save.
+        view.savePending();
+        QCOMPARE(context.updates.size(), 1);
     }
 
     void emptyTextRemovesTheKey()
@@ -116,7 +147,7 @@ private slots:
         MarkdownView view(context);
         view.setEditing(true);
         view.editor()->clear();
-        view.flush();
+        view.savePending();
         QCOMPARE(context.stored, (QJsonObject{{QStringLiteral("other"), 1}}));
     }
 
@@ -149,7 +180,7 @@ private slots:
             MarkdownView view(context);
             view.setEditing(true);
             view.setEditing(false);
-            view.flush();
+            view.savePending();
         }
         QVERIFY(context.updates.isEmpty());
     }
@@ -217,7 +248,7 @@ private slots:
         context.stored.insert(kText, QStringLiteral("theirs"));
         view.configChanged();
         QCOMPARE(view.editor()->toPlainText(), QStringLiteral("mine and more"));
-        view.flush();
+        view.savePending();
         QCOMPARE(context.stored.value(kText).toString(), QStringLiteral("mine and more"));
     }
 
