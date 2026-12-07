@@ -71,12 +71,19 @@ struct SettingsDialog::Private {
     // so another copy cannot point Chrome to a helper that reaches nothing.
     bool serves() const { return hasExtension() && server->isListening(); }
 
-    // Sets the minimum height to what the layout needs at the dialog's
-    // width. A smaller dialog grows; a larger one keeps its height.
-    void fitHeight()
+    // Sets the minimum size to what the layout needs: the width of its
+    // widest word, and the height at the dialog's width. A smaller dialog
+    // grows; a larger one keeps its size. A path can be one long word, as a
+    // Windows path is, whose backslashes allow no line break.
+    void fitSize()
     {
         QLayout *layout = q->layout();
-        const int needed = layout ? layout->totalHeightForWidth(q->width()) : -1;
+        if (!layout)
+            return;
+        const int width = qMax(kMinimumWidth, layout->minimumSize().width());
+        if (q->minimumWidth() != width)
+            q->setMinimumWidth(width);
+        const int needed = layout->totalHeightForWidth(qMax(q->width(), width));
         if (needed > 0 && q->minimumHeight() != needed)
             q->setMinimumHeight(needed);
     }
@@ -150,7 +157,7 @@ struct SettingsDialog::Private {
         }
         registerButton->setEnabled(serves() && (state == State::NotRegistered || state == State::OtherPath));
         unregisterButton->setEnabled(serves() && (state == State::Registered || state == State::OtherPath));
-        fitHeight();
+        fitSize();
     }
 
     void updateExtension()
@@ -161,14 +168,14 @@ struct SettingsDialog::Private {
                                           : SettingsDialog::tr("Not connected"));
         reloadExtension->setVisible(connected && version != QStringLiteral(MP_VERSION));
         otherServer->setVisible(!server->isListening());
-        fitHeight();
+        fitSize();
     }
 
     void showError(const QString &error)
     {
         hostError->setText(error);
         hostError->setVisible(!error.isEmpty());
-        fitHeight();
+        fitSize();
     }
 };
 
@@ -210,7 +217,7 @@ SettingsDialog::SettingsDialog(DeviceSettings &settings, QWidget *parent, platfo
     // The wrapped help lines need more height in a narrower dialog, which a
     // layout's minimum size does not count. So the dialog sets its own
     // minimum height from its width, when it is resized and when a text
-    // changes (Private::fitHeight()).
+    // changes (Private::fitSize()).
     layout->setSizeConstraint(QLayout::SetNoConstraint);
     layout->addLayout(form);
     if (d->hasExtension())
@@ -225,7 +232,7 @@ SettingsDialog::SettingsDialog(DeviceSettings &settings, QWidget *parent, platfo
 void SettingsDialog::resizeEvent(QResizeEvent *event)
 {
     QDialog::resizeEvent(event);
-    d->fitHeight();
+    d->fitSize();
 }
 
 SettingsDialog::~SettingsDialog() = default;

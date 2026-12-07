@@ -1111,21 +1111,25 @@ void TestDialogs::settingsConnected()
     }
 }
 
-// Every wrapped text of the settings dialog has the height it needs, when
-// the dialog opens, when it is made narrower and lower, and when an error
-// appears.
+// Every wrapped text of the settings dialog has the width and height it
+// needs, when the dialog opens, when it is made narrower and lower, and when
+// an error with a long path appears.
 void TestDialogs::settingsTextsFit()
 {
     ExtensionFixture fixture;
     QVERIFY(fixture.dir.isValid());
     QVERIFY(fixture.makeHost());
-    // A file where the manifest's folder should be, so Register fails.
+    // A file where the manifest's folder should be, so Register fails. Its
+    // name is one long word, as a Windows path is, whose backslashes allow
+    // no line break.
+    const QString folder = fixture.dir.filePath(QStringLiteral("hosts") + QString(80, QLatin1Char('x')));
     {
-        QFile file(fixture.manifestFolder());
+        QFile file(folder);
         QVERIFY(file.open(QIODevice::WriteOnly));
         file.write("file");
     }
     const auto registration = fixture.registration(fixture.hostPath());
+    registration->setManifestFolder(folder);
     ExtensionServer server(model, fixture.settings);
     QVERIFY(server.listen(testServerName()));
     SettingsDialog dialog(fixture.settings, nullptr, registration.get(), &server);
@@ -1143,8 +1147,18 @@ void TestDialogs::settingsTextsFit()
         for (QLabel *label : labels) {
             if (!label->isVisible() || !label->wordWrap() || label->text().isEmpty())
                 continue;
+            // A word wider than the label would be cut off.
+            QVERIFY2(label->width() >= label->minimumSizeHint().width(),
+                     qPrintable(QStringLiteral("%1: %2 (width %3, needs %4)")
+                                    .arg(QLatin1String(when), label->text())
+                                    .arg(label->width())
+                                    .arg(label->minimumSizeHint().width())));
             QVERIFY2(label->height() >= label->heightForWidth(label->width()),
-                     qPrintable(QStringLiteral("%1: %2").arg(QLatin1String(when), label->text())));
+                     qPrintable(QStringLiteral("%1: %2 (width %3, height %4, needs %5)")
+                                    .arg(QLatin1String(when), label->text())
+                                    .arg(label->width())
+                                    .arg(label->height())
+                                    .arg(label->heightForWidth(label->width()))));
         }
     };
     verifyFits("opened");

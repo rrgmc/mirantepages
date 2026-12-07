@@ -287,3 +287,7 @@ A review of the milestone's diff led to these changes.
 
 - **The settings dialog** opens at the height its wrapped text needs for its width, and keeps that height as its minimum when it is resized or a text changes. It used to open at a fixed size that cut the help lines and squeezed the buttons.
 - **Register and Unregister are disabled** in an instance that does not serve the extension, so a second copy cannot point Chrome to its own helper.
+
+### After CI on Windows
+
+- **The settings dialog's minimum width** grows to its widest word. A Windows path is one long word, since its backslashes allow no line break, so a path in an error or a state used to be cut off at the dialog's edge. The test now uses such a path on every system and checks each label's width as well as its height.
