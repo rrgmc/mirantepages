@@ -104,9 +104,11 @@ A Markdown tab has an Edit and Preview switch instead. See [Markdown](item-kinds
 - The sidebar's Inbox entry shows the number of entries. Opening it shows a list, not tabs: title, address, the date it arrived, and the Chrome tab group it came from.
 - Several entries can be selected. A small toolbar and the context menu hold "Move to…", "New Tab Group from Selection…" and "Delete".
 - Double-clicking an entry opens it in a temporary preview tab in the Inbox's top tab. The Inbox's view has its own small tab bar: the list is its first tab, and each preview a closable tab after it. Previews are never saved.
+- Previews unload while their profile's data is cleared, and close when their profile is deleted.
 - **File** entries by dragging them onto a tab group in the sidebar, or with "Move to…" (`M`), which opens the [destination picker](#destination-picker). They are added in the list's order, and leave the Inbox.
 - Selecting several entries and choosing "New tab group from selection…" asks for a task and a name. When the entries came from one Chrome tab group, its name is suggested.
 - Deleting entries, with "Delete" or the `Delete` key, asks no question and shows an Undo bar.
+- The `M` and `Delete` keys act only while the focus is in the list, not in a preview.
 
 ## Destination picker
 

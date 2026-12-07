@@ -283,3 +283,19 @@ These were decided while M3 was built.
 - **`adoptTemporaryView()` and `TabLoader::setTimeLimit()`** were added to the headers, for Keep and for tests.
 - **Profiles.** Names must differ, ignoring case. The profiles dialog has OK and Cancel, since the window applies its value after OK. Deleting the default names the profile that becomes the default.
 - **Tests of the web view** run a small HTTP server on 127.0.0.1, since saved addresses must be `http` or `https`. Nothing leaves the computer.
+
+### After the review
+
+Two reviews of the milestone's diff led to these changes.
+
+- **`ItemView::savePending()`**, with `TabGroupView::savePending()` and `TabArea::savePending()`. A note writes its pending text at once. The window calls it before the store flushes: on a workspace change, on close and on quit. A tab group view calls it before an item's tab closes, so Undo brings the item back with its last edits.
+- **Profiles going away.** `ProfileManager::profileRemoved()` comes before a profile is deleted. Tab group views close their temporary tabs in it, and the Inbox closes its previews in it. On `profileClearing()`, temporary tabs and previews unload as item views do. `WebPage` counts its pages per profile, and a released profile is deleted only when none is left. While its folder is cleared or removed, the id gives a temporary profile.
+- **`clearProfile()`** ignores an id that is not a plain name, as `removeProfile()` does.
+- **A web view** emits `loadedChanged(true)` after its last use of the page area, so the view pool may unload it at once. `load()` does nothing while a load is pending.
+- **The address field** keeps typed text while its context menu is open.
+- **`IconCache`** writes with `QSaveFile`, about a second after a change, keeps icons up to 64 pixels, and puts `_` before a host named like a Windows device.
+- **Quitting.** An application event filter saves the open tabs and the views' edits on `QEvent::Quit`, before Qt closes any window, so a quit from the Dock or at logout keeps detached windows. Restored detached windows show when the main window first shows.
+- **The Inbox's keys** sit on the list page, so they do not act in previews.
+- **Manage Profiles** applies only the profiles and the default onto the current workspace info.
+- **A tab group whose task is in the trash** does not open.
+

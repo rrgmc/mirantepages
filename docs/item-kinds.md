@@ -46,7 +46,7 @@ An item without a saved address, as a new tab made with `+` is, takes the first 
 ### Title and icon
 
 - A new item takes the page's title when the page loads, and sets `titleFromPage`. Each later load updates the title while `titleFromPage` is set. Renaming the item clears it.
-- The page's icon is cached on this computer, in the app's local data folder, by host name. Icons are not synced. A tab without a cached icon shows a generic one until its page loads.
+- The page's icon is cached on this computer, in the app's local data folder, by host name, up to 64 pixels, written about a second after it changes. Icons are not synced. A tab without a cached icon shows a generic one until its page loads.
 
 ### View
 
@@ -65,7 +65,7 @@ The view is the one of Mirante's Notes item, copied:
 - An **Edit** and a **Preview** button. The tab opens in Preview when the note has text, else in Edit. `Ctrl+E` switches.
 - Edit is a plain text editor with a fixed-width font.
 - Preview renders the Markdown. It loads nothing remote. A click on a link opens it in a temporary tab of the same tab group.
-- The text is saved 800 ms after the last change, when the editor loses focus, when switching to Preview, and when the view closes. `text` is a view key, so a save does not rebuild the view.
+- The text is saved 800 ms after the last change, when the editor loses focus, when switching to Preview, when the view closes, and when the window asks for pending edits: before it saves or leaves the workspace, and before a tab closes. `text` is a view key, so a save does not rebuild the view.
 - A change from another computer replaces the text only when the view has no unsaved change.
 
 The default title is "Notes".
