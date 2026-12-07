@@ -149,4 +149,8 @@ bool FileWriter::isOwnWrite(const QString &relPath, const QByteArray &content) c
     return it != d->hashes.end() && it->second == hashOf(content);
 }
 
+// Review stubs. The core fix task implements these.
+bool FileWriter::isPending(const QString &) const { return false; }
+void FileWriter::discard(const QString &) {}
+
 } // namespace mirantepages

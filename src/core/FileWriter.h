@@ -28,9 +28,19 @@ public:
     // one and moves it to the end of the queue. Missing folders are made.
     void schedule(const QString &relPath, std::optional<QByteArray> content);
 
-    // Writes everything pending now, in the order last scheduled.
+    // Writes everything pending now, in the order last scheduled. A write
+    // that fails stops the flush: it and every write after it stay pending,
+    // in order, so a later write never lands before an earlier one, such as
+    // the old task file of a move before the new one.
     void flush();
     bool pending() const;
+    bool isPending(const QString &relPath) const;
+
+    // Drops a pending write of relPath, if any, and forgets what this writer
+    // last wrote there, so the next content read from the file is never
+    // taken for an own write. Store calls it when it reloads or removes the
+    // file because of a change made elsewhere.
+    void discard(const QString &relPath);
 
     // Whether content is exactly what this writer last wrote to relPath. For
     // a file it deleted, empty content matches.

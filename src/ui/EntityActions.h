@@ -20,6 +20,7 @@ namespace mirantepages {
 class DeviceSettings;
 class KindRegistry;
 class Model;
+class Store;
 
 // Every command that creates, edits, moves or deletes an entity, shared by
 // the sidebar menus, the + button, the menu bar, drops, the Inbox and the
@@ -44,6 +45,15 @@ public:
     // Reads the keyboard modifiers when a command runs. The default is
     // QGuiApplication::queryKeyboardModifiers().
     void setModifiers(std::function<Qt::KeyboardModifiers()> modifiers);
+    // Tells the user why a command did nothing, such as a task whose file
+    // cannot be changed. The default shows a message box.
+    void setInform(std::function<void(const QString &text)> inform);
+    // The store, asked through Store::canChange() before a command that
+    // changes two files: moving a tab group or an item to another task,
+    // filing Inbox entries, and making a tab group from them. When either
+    // file cannot be changed, the command does nothing and informs the user.
+    // Null, the default, allows every command. It must outlive this object.
+    void setStore(const Store *store);
 
     // Creating. Each returns the new id, or empty if cancelled or the parent
     // is unknown. The new entity comes last among its siblings, and

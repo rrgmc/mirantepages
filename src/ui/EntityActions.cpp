@@ -1104,4 +1104,8 @@ void EntityActions::fillAddMenu(QMenu *menu, SidebarModel::Kind selectedKind, co
     menu->addAction(tr("New Tab Group…"), this, [this, taskId] { newTabGroup(taskId); })->setEnabled(task != nullptr);
 }
 
+// Review stubs. The UI fix task implements these.
+void EntityActions::setInform(std::function<void(const QString &)>) {}
+void EntityActions::setStore(const Store *) {}
+
 } // namespace mirantepages

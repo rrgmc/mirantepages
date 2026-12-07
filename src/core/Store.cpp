@@ -413,6 +413,10 @@ namespace store {
 
 QString workspaceFileName() { return kWorkspaceFile; }
 
+QString taskPath(const QString &taskId) { return pathOf(kTasks, taskId); }
+
+QString inboxPath(const QString &entryId) { return pathOf(kInbox, entryId); }
+
 bool isIgnored(const QString &fileName) { return ignoredName(fileName); }
 
 bool isEntityFile(const QString &fileName) { return entityFileName(fileName); }
@@ -1168,5 +1172,9 @@ void Store::useCopy(const Conflict &conflict)
     copies.removeAll(conflict.copy);
     d->onConflictCopies(copies);
 }
+
+// Review stubs. The core fix task implements these.
+bool Store::canChange(const QString &) const { return true; }
+bool Store::hasUnsavedChanges() const { return false; }
 
 } // namespace mirantepages

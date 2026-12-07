@@ -49,6 +49,8 @@ bool isEntityFile(const QString &fileName);
 // or "workspace.mirantepages", with schemaVersion. nullopt if the entity is
 // gone or the path names no entity file. serialise() is built on it.
 std::optional<QJsonObject> fileFor(const Model &model, const QString &relPath);
+QString taskPath(const QString &taskId);          // "tasks/<id>.json"
+QString inboxPath(const QString &entryId);        // "inbox/<id>.json"
 } // namespace store
 
 // Keeps the model and the workspace folder in step: loads the folder, writes
@@ -78,6 +80,16 @@ public:
     // The current problems: of loading, of reloading and of failed writes,
     // sorted by file. Each file has at most one.
     std::vector<LoadProblem> problems() const;
+
+    // Whether a change to the entity of relPath would be written: false for
+    // a file of a newer schema version, or one that could not be read or
+    // used, whose changes are refused. True when read-only, since then
+    // nothing is written at all. Commands that change two files check both
+    // first, so a refused write never leaves the other change alone.
+    bool canChange(const QString &relPath) const;
+    // Whether changes are still waiting to be written, after a flush: writes
+    // that keep failing. The window warns before quitting.
+    bool hasUnsavedChanges() const;
 
     // A conflict copy made by a sync tool, and the file it is a copy of.
     struct Conflict {
