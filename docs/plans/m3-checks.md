@@ -84,5 +84,10 @@ Tick each box, or note what is wrong next to it.
 
 ## Sign-in
 
-- [ ] Sign-in works in the release build for each site below. The user lists them here:
-  - [ ] …
+The pages are set up as Mirante's: the same user agent, persistent profiles and sign-in popups in a dialog. So no list of sites is kept. Use sites whose sign-in works in Mirante, and sign in the same way there. Note for each how you signed in and whether it worked.
+
+- [ ] A site with an email and password sign-in.
+- [ ] A site with "Sign in with Google" in the same page, such as gitlab.com or an Atlassian site.
+- [ ] A site whose sign-in opens a popup, such as claude.ai with "Continue with Google". The popup opens in a dialog and closes when sign-in ends.
+- [ ] Each login above survives a restart, and a page of another profile is not signed in.
+- [ ] The same checks pass on Windows, in a release build.

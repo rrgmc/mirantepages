@@ -15,7 +15,7 @@ Each [profile](data-model.md#profile) of the open workspace has its own `QWebEng
 
 ### Known risk: sign-in in an embedded browser
 
-Some identity providers, Google in particular, refuse to sign in inside an embedded browser. Workarounds: sign in with email and password or an email code, or use [Open in Browser](#opening-pages-in-the-browser) for that site. M3 tests sign-in to the sites the user needs before more is built.
+Some identity providers, Google in particular, refuse to sign in inside an embedded browser. Workarounds: sign in with email and password or an email code, or use [Open in Browser](#opening-pages-in-the-browser) for that site. The pages are set up as Mirante's, so the sites whose sign-in works in Mirante work here too. M3 checks this by hand before more is built.
 
 ## Views
 

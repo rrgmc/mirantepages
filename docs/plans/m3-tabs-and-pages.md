@@ -257,7 +257,7 @@ As in M1 and M2, with M1's [rules](m1-app-skeleton.md#rules), [roles](m1-app-ske
 
 - **Automatic:** the tests above, in the `dev` and `release` presets on macOS, and in the `ci` preset on macOS, Windows and Linux once the user pushes.
 - **Review:** a review agent at high effort reads the milestone's diff and this plan, and lists problems. The coordinator fixes or answers each one.
-- **By hand:** [m3-checks.md](m3-checks.md), on macOS, in a release build, including sign-in to the sites the user needs.
+- **By hand:** [m3-checks.md](m3-checks.md), on macOS, in a release build, including sign-in to sites that work in Mirante.
 
 ## Out of scope
 

@@ -40,7 +40,7 @@ The base of the app, reading a fixed workspace. Nothing is written and there are
 - [x] Temporary tabs and Keep. Sign-in popups in a dialog.
 - [x] `ViewPool` unloads hidden pages above the limit.
 - [x] Open in Browser with the system's default browser.
-- [ ] Sign-in works for the sites the user needs (to be listed), in a release build, on macOS and Windows.
+- [ ] Sign-in works as in Mirante, in a release build, on macOS and Windows.
 
 ## M4: Browser extension
 
