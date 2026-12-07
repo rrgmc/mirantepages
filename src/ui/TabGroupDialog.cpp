@@ -1,5 +1,6 @@
 #include "ui/TabGroupDialog.h"
 
+#include "ui/ProfileChooser.h"
 #include "ui/TabGroupColourChooser.h"
 
 #include <QDialogButtonBox>
@@ -15,11 +16,12 @@ struct TabGroupDialog::Private
     TabGroup tabGroup;
     QLineEdit *name = nullptr;
     TabGroupColourChooser *colours = nullptr;
+    ProfileChooser *profile = nullptr;   // only when profiles are given
     QLabel *message = nullptr;   // why OK was refused
 };
 
-TabGroupDialog::TabGroupDialog(const TabGroup &tabGroup, const std::vector<Profile> &, const QString &,
-                               QWidget *parent)
+TabGroupDialog::TabGroupDialog(const TabGroup &tabGroup, const std::vector<Profile> &profiles,
+                               const QString &inheritedText, QWidget *parent)
     : QDialog(parent)
     , d(std::make_unique<Private>())
 {
@@ -44,6 +46,12 @@ TabGroupDialog::TabGroupDialog(const TabGroup &tabGroup, const std::vector<Profi
     auto *form = new QFormLayout;
     form->addRow(tr("Name:"), d->name);
     form->addRow(tr("Colour:"), d->colours);
+    if (!profiles.empty()) {
+        d->profile = new ProfileChooser(profiles, inheritedText, this);
+        d->profile->setObjectName(QStringLiteral("profile"));
+        d->profile->setProfile(tabGroup.profile);
+        form->addRow(tr("Profile:"), d->profile);
+    }
 
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
     connect(buttons, &QDialogButtonBox::accepted, this, &TabGroupDialog::accept);
@@ -65,6 +73,8 @@ TabGroup TabGroupDialog::value() const
     TabGroup tabGroup = d->tabGroup;
     tabGroup.name = d->name->text().trimmed();
     tabGroup.colour = d->colours->colour();
+    if (d->profile)
+        tabGroup.profile = d->profile->profile();
     return tabGroup;
 }
 
@@ -82,7 +92,10 @@ void TabGroupDialog::accept()
     QDialog::accept();
 }
 
-// Stub from task T0 of the M3 plan.
-void TabGroupDialog::setProfile(const QString &) {}
+void TabGroupDialog::setProfile(const QString &id)
+{
+    if (d->profile)
+        d->profile->setProfile(id);
+}
 
 } // namespace mirantepages

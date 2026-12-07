@@ -3,6 +3,7 @@
 // Tests the group, project, task, tab group and item dialogs, and the two
 // colour choosers: value() keeps the fields a dialog does not show, OK is
 // refused while the name is empty, and the item dialog checks the address.
+// Also the profile choice of the group, tab group and item dialogs.
 // The item dialog runs on fake kinds, so it does not depend on the web kind.
 #include "core/GroupColours.h"
 #include "core/Model.h"
@@ -10,6 +11,7 @@
 #include "ui/ColourChooser.h"
 #include "ui/GroupDialog.h"
 #include "ui/ItemDialog.h"
+#include "ui/ProfileChooser.h"
 #include "ui/ProjectDialog.h"
 #include "ui/TabGroupColourChooser.h"
 #include "ui/TabGroupDialog.h"
@@ -47,6 +49,7 @@ public:
     QString id() const override { return QStringLiteral("page"); }
     QString name() const override { return QStringLiteral("Page"); }
     QString iconName() const override { return QStringLiteral("globe"); }
+    bool usesProfile() const override { return true; }
     QString address(const QJsonObject &config) const override { return config.value(QStringLiteral("url")).toString(); }
     bool acceptsUrl(const QUrl &url) const override
     {
@@ -124,6 +127,27 @@ QStringList comboTexts(const QComboBox *combo)
     return texts;
 }
 
+Profile profile(const QString &id, const QString &name)
+{
+    Profile p;
+    p.id = id;
+    p.name = name;
+    return p;
+}
+
+// Stored order; the chooser sorts by name.
+std::vector<Profile> someProfiles()
+{
+    return {profile(QStringLiteral("pr-work"), QStringLiteral("Work")),
+            profile(QStringLiteral("pr-default"), QStringLiteral("Default")),
+            profile(QStringLiteral("pr-bank"), QStringLiteral("bank"))};
+}
+
+ProfileChooser *profileChooser(const QDialog &dialog)
+{
+    return dialog.findChild<ProfileChooser *>(QStringLiteral("profile"));
+}
+
 } // namespace
 
 class TestDialogs : public QObject
@@ -146,6 +170,10 @@ private slots:
     void itemNew();
     void itemWithoutAddress();
     void itemOfUnknownKind();
+    void profileChooser();
+    void groupProfile();
+    void tabGroupProfile();
+    void itemProfile();
 
 private:
     Model model;
@@ -589,6 +617,149 @@ void TestDialogs::itemOfUnknownKind()
     Item expected = video;
     expected.title = QStringLiteral("Keynote");
     QCOMPARE(dialog.value(), expected);
+}
+
+void TestDialogs::profileChooser()
+{
+    ProfileChooser chooser(someProfiles(), QStringLiteral("Workspace default (Default)"));
+    QCOMPARE(comboTexts(&chooser), (QStringList{QStringLiteral("Workspace default (Default)"),
+                                                QStringLiteral("bank"), QStringLiteral("Default"),
+                                                QStringLiteral("Work")}));
+    QCOMPARE(chooser.currentIndex(), 0);
+    QVERIFY(chooser.profile().isEmpty());
+
+    chooser.setProfile(QStringLiteral("pr-work"));
+    QCOMPARE(chooser.currentText(), QStringLiteral("Work"));
+    QCOMPARE(chooser.profile(), QStringLiteral("pr-work"));
+
+    chooser.setCurrentIndex(1);
+    QCOMPARE(chooser.profile(), QStringLiteral("pr-bank"));
+
+    chooser.setProfile(QString());
+    QCOMPARE(chooser.currentIndex(), 0);
+    QVERIFY(chooser.profile().isEmpty());
+
+    // A profile the workspace does not list is kept until another is chosen.
+    chooser.setProfile(QStringLiteral("pr-gone"));
+    QCOMPARE(chooser.currentText(), QStringLiteral("Unknown profile"));
+    QCOMPARE(chooser.profile(), QStringLiteral("pr-gone"));
+    chooser.setProfile(QStringLiteral("pr-default"));
+    QCOMPARE(chooser.profile(), QStringLiteral("pr-default"));
+}
+
+void TestDialogs::groupProfile()
+{
+    Group original = ::group(work, QStringLiteral("Work"), 0);
+    original.profile = QStringLiteral("pr-bank");
+    original.extra = extra();
+
+    // Without profiles there is no choice, and the profile is kept.
+    GroupDialog plain(original);
+    QVERIFY(!::profileChooser(plain));
+    plain.setProfile(QStringLiteral("pr-work"));
+    QCOMPARE(plain.value(), original);
+
+    GroupDialog dialog(original, someProfiles(), QStringLiteral("Workspace default (Default)"));
+    ProfileChooser *chooser = ::profileChooser(dialog);
+    QVERIFY(chooser);
+    QCOMPARE(chooser->itemText(0), QStringLiteral("Workspace default (Default)"));
+    QCOMPARE(chooser->profile(), QStringLiteral("pr-bank"));
+    QCOMPARE(dialog.value(), original);
+
+    dialog.setProfile(QStringLiteral("pr-work"));
+    Group expected = original;
+    expected.profile = QStringLiteral("pr-work");
+    QCOMPARE(dialog.value(), expected);
+
+    dialog.setProfile(QString());
+    expected.profile.clear();
+    QCOMPARE(dialog.value(), expected);
+
+    // An unknown profile is kept as it is.
+    Group unknown = original;
+    unknown.profile = QStringLiteral("pr-gone");
+    GroupDialog withUnknown(unknown, someProfiles(), QStringLiteral("Workspace default (Default)"));
+    QCOMPARE(withUnknown.value(), unknown);
+}
+
+void TestDialogs::tabGroupProfile()
+{
+    TabGroup original;
+    original.id = QStringLiteral("tg-1");
+    original.name = QStringLiteral("Reviews");
+    original.colour = QStringLiteral("blue");
+    original.extra = extra();
+
+    TabGroupDialog plain(original);
+    QVERIFY(!::profileChooser(plain));
+    QCOMPARE(plain.value(), original);
+
+    TabGroupDialog dialog(original, someProfiles(), QStringLiteral("Same as group (Work)"));
+    ProfileChooser *chooser = ::profileChooser(dialog);
+    QVERIFY(chooser);
+    QCOMPARE(chooser->itemText(0), QStringLiteral("Same as group (Work)"));
+    QCOMPARE(chooser->currentIndex(), 0);
+    QCOMPARE(dialog.value(), original);
+
+    dialog.setProfile(QStringLiteral("pr-default"));
+    TabGroup expected = original;
+    expected.profile = QStringLiteral("pr-default");
+    QCOMPARE(dialog.value(), expected);
+}
+
+void TestDialogs::itemProfile()
+{
+    Item page;
+    page.id = QStringLiteral("i-1");
+    page.kind = QStringLiteral("page");
+    page.title = QStringLiteral("Bank");
+    page.config = QJsonObject{{QStringLiteral("url"), QStringLiteral("https://bank.example/")}};
+    page.profile = QStringLiteral("pr-bank");
+    page.extra = extra();
+
+    // Without profiles there is no choice.
+    ItemDialog plain(page, kinds, false);
+    QVERIFY(!plain.hasProfile());
+    QVERIFY(!::profileChooser(plain));
+    QCOMPARE(plain.value(), page);
+
+    ItemDialog dialog(page, kinds, false, someProfiles(), QStringLiteral("Same as tab group (Work)"));
+    QVERIFY(dialog.hasProfile());
+    ProfileChooser *chooser = ::profileChooser(dialog);
+    QVERIFY(chooser);
+    QCOMPARE(chooser->itemText(0), QStringLiteral("Same as tab group (Work)"));
+    QCOMPARE(chooser->profile(), QStringLiteral("pr-bank"));
+    QCOMPARE(dialog.value(), page);
+
+    dialog.setProfile(QString());
+    Item expected = page;
+    expected.profile.clear();
+    QCOMPARE(dialog.value(), expected);
+
+    // A new item gets the chosen profile.
+    Item created;
+    created.kind = QStringLiteral("page");
+    ItemDialog fresh(created, kinds, true, someProfiles(), QStringLiteral("Same as tab group (Work)"));
+    fresh.setAddress(QStringLiteral("https://work.example/"));
+    fresh.setProfile(QStringLiteral("pr-work"));
+    fresh.accept();
+    QCOMPARE(fresh.result(), int(QDialog::Accepted));
+    QCOMPARE(fresh.value().profile, QStringLiteral("pr-work"));
+
+    // A kind that does not use a profile has no choice.
+    Item note;
+    note.id = QStringLiteral("i-2");
+    note.kind = QStringLiteral("note");
+    note.title = QStringLiteral("Notes");
+    ItemDialog noteDialog(note, kinds, false, someProfiles(), QStringLiteral("Same as tab group (Work)"));
+    QVERIFY(!noteDialog.hasProfile());
+    QVERIFY(!::profileChooser(noteDialog));
+
+    // Nor does a kind this build does not know.
+    Item video = note;
+    video.kind = QStringLiteral("video");
+    ItemDialog videoDialog(video, kinds, false, someProfiles(), QStringLiteral("Same as tab group (Work)"));
+    QVERIFY(!videoDialog.hasProfile());
 }
 
 QTEST_MAIN(TestDialogs)
