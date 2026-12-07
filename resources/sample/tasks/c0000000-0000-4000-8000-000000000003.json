@@ -1,0 +1,26 @@
+{
+    "id": "c0000000-0000-4000-8000-000000000003",
+    "order": 2,
+    "projectId": "b0000000-0000-4000-8000-000000000001",
+    "schemaVersion": 1,
+    "state": "archived",
+    "tabGroups": [
+        {
+            "colour": "purple",
+            "id": "d0000000-0000-4000-8000-000000000004",
+            "items": [
+                {
+                    "addedAt": "2026-09-02T11:30:00Z",
+                    "config": {
+                        "url": "https://gitlab.com/example/backend/-/issues/2207"
+                    },
+                    "id": "e0000000-0000-4000-8000-000000000007",
+                    "kind": "web",
+                    "title": "Spike: gRPC gateway (#2207)"
+                }
+            ],
+            "name": "gRPC gateway"
+        }
+    ],
+    "title": "Old spike"
+}

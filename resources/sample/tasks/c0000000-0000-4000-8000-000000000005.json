@@ -1,0 +1,27 @@
+{
+    "id": "c0000000-0000-4000-8000-000000000005",
+    "order": 0,
+    "projectId": "b0000000-0000-4000-8000-000000000003",
+    "schemaVersion": 1,
+    "state": "active",
+    "tabGroups": [
+        {
+            "colour": "cyan",
+            "id": "d0000000-0000-4000-8000-000000000007",
+            "items": [
+                {
+                    "addedAt": "2026-11-15T20:00:00Z",
+                    "config": {
+                        "url": "https://travel.example.com/guides/lisbon"
+                    },
+                    "id": "e0000000-0000-4000-8000-000000000011",
+                    "kind": "web",
+                    "title": "Lisbon in spring"
+                }
+            ],
+            "name": "Destinations"
+        }
+    ],
+    "title": "Plan holidays",
+    "trashedAt": "2026-11-28T20:00:00Z"
+}

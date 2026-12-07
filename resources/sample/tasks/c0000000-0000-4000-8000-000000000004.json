@@ -1,0 +1,54 @@
+{
+    "id": "c0000000-0000-4000-8000-000000000004",
+    "order": 0,
+    "projectId": "b0000000-0000-4000-8000-000000000002",
+    "schemaVersion": 1,
+    "state": "active",
+    "tabGroups": [
+        {
+            "colour": "pink",
+            "id": "d0000000-0000-4000-8000-000000000005",
+            "items": [
+                {
+                    "addedAt": "2026-11-25T15:00:00Z",
+                    "config": {
+                        "url": "https://www.figma.com/design/example/home-page"
+                    },
+                    "id": "e0000000-0000-4000-8000-000000000008",
+                    "kind": "web",
+                    "title": "Home page mockups"
+                }
+            ],
+            "name": "Mockups",
+            "profile": "default"
+        },
+        {
+            "colour": "orange",
+            "id": "d0000000-0000-4000-8000-000000000006",
+            "items": [
+                {
+                    "addedAt": "2026-11-25T15:10:00Z",
+                    "config": {
+                        "page": 12,
+                        "path": "files/brand-guidelines.pdf"
+                    },
+                    "id": "e0000000-0000-4000-8000-000000000009",
+                    "kind": "pdf",
+                    "title": "Brand guidelines"
+                },
+                {
+                    "addedAt": "2026-11-25T15:20:00Z",
+                    "config": {
+                        "url": "https://design.example.com/palettes"
+                    },
+                    "id": "e0000000-0000-4000-8000-000000000010",
+                    "kind": "web",
+                    "priority": 2,
+                    "title": "Colour palettes"
+                }
+            ],
+            "name": "References"
+        }
+    ],
+    "title": "Redesign"
+}

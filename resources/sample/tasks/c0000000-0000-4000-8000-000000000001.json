@@ -1,0 +1,72 @@
+{
+    "id": "c0000000-0000-4000-8000-000000000001",
+    "order": 0,
+    "projectId": "b0000000-0000-4000-8000-000000000001",
+    "schemaVersion": 1,
+    "state": "active",
+    "tabGroups": [
+        {
+            "colour": "blue",
+            "id": "d0000000-0000-4000-8000-000000000001",
+            "items": [
+                {
+                    "addedAt": "2026-12-01T09:00:00Z",
+                    "config": {
+                        "url": "https://gitlab.com/example/backend/-/merge_requests/13500"
+                    },
+                    "id": "e0000000-0000-4000-8000-000000000001",
+                    "kind": "web",
+                    "title": "Retry webhook deliveries with backoff (!13500)",
+                    "titleFromPage": true
+                },
+                {
+                    "addedAt": "2026-12-01T09:05:00Z",
+                    "config": {
+                        "url": "https://gitlab.com/example/backend/-/pipelines/48213"
+                    },
+                    "id": "e0000000-0000-4000-8000-000000000002",
+                    "kind": "web",
+                    "profile": "default",
+                    "title": "Pipeline #48213"
+                },
+                {
+                    "addedAt": "2026-12-01T09:10:00Z",
+                    "config": {
+                        "url": "https://wiki.example.com/backend/webhook-retries"
+                    },
+                    "id": "e0000000-0000-4000-8000-000000000003",
+                    "kind": "web",
+                    "source": "extension",
+                    "title": "Webhook retries: design notes"
+                }
+            ],
+            "name": "Review MR 13500"
+        },
+        {
+            "colour": "green",
+            "id": "d0000000-0000-4000-8000-000000000002",
+            "items": [
+                {
+                    "addedAt": "2026-12-01T10:00:00Z",
+                    "config": {
+                        "text": "# Release notes\n\n## 2.4\n\n- Webhook deliveries are retried for up to an hour.\n- Search in the admin panel is faster.\n"
+                    },
+                    "id": "e0000000-0000-4000-8000-000000000004",
+                    "kind": "markdown",
+                    "title": "Release notes"
+                },
+                {
+                    "addedAt": "2026-12-01T10:02:00Z",
+                    "config": {
+                        "url": "https://gitlab.com/example/backend/-/blob/main/CHANGELOG.md"
+                    },
+                    "id": "e0000000-0000-4000-8000-000000000005",
+                    "kind": "web",
+                    "title": "CHANGELOG.md"
+                }
+            ],
+            "name": "Release notes"
+        }
+    ],
+    "title": "Release 2.4"
+}

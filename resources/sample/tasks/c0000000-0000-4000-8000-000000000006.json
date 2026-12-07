@@ -1,0 +1,42 @@
+{
+    "id": "c0000000-0000-4000-8000-000000000006",
+    "order": 0,
+    "projectId": "b0000000-0000-4000-8000-000000000004",
+    "schemaVersion": 1,
+    "state": "active",
+    "tabGroups": [
+        {
+            "colour": "yellow",
+            "id": "d0000000-0000-4000-8000-000000000008",
+            "items": [
+                {
+                    "addedAt": "2026-08-01T21:00:00Z",
+                    "config": {
+                        "url": "https://flights.example.com/search?from=GRU&to=LIS"
+                    },
+                    "id": "e0000000-0000-4000-8000-000000000012",
+                    "kind": "web",
+                    "title": "Flights to Lisbon"
+                }
+            ],
+            "name": "Outbound"
+        },
+        {
+            "colour": "red",
+            "id": "d0000000-0000-4000-8000-000000000009",
+            "items": [
+                {
+                    "addedAt": "2026-08-01T21:05:00Z",
+                    "config": {
+                        "url": "https://flights.example.com/search?from=LIS&to=GRU"
+                    },
+                    "id": "e0000000-0000-4000-8000-000000000013",
+                    "kind": "web",
+                    "title": "Flights from Lisbon"
+                }
+            ],
+            "name": "Return"
+        }
+    ],
+    "title": "Flights"
+}

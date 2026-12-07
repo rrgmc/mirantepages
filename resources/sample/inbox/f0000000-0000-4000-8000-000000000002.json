@@ -1,0 +1,13 @@
+{
+    "id": "f0000000-0000-4000-8000-000000000002",
+    "item": {
+        "addedAt": "2026-12-06T19:40:00Z",
+        "config": {
+            "text": "# Groceries\n\n- Coffee\n- Bread\n- Oranges\n"
+        },
+        "id": "e0000000-0000-4000-8000-000000000015",
+        "kind": "markdown",
+        "title": "Groceries"
+    },
+    "schemaVersion": 1
+}

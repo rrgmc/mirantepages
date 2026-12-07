@@ -1,0 +1,26 @@
+{
+    "id": "c0000000-0000-4000-8000-000000000003",
+    "order": 0,
+    "projectId": "b0000000-0000-4000-8000-000000000098",
+    "schemaVersion": 1,
+    "state": "active",
+    "tabGroups": [
+        {
+            "colour": "blue",
+            "id": "d0000000-0000-4000-8000-000000000003",
+            "items": [
+                {
+                    "addedAt": "2026-12-01T09:00:00Z",
+                    "config": {
+                        "url": "https://example.com/4"
+                    },
+                    "id": "e0000000-0000-4000-8000-000000000004",
+                    "kind": "web",
+                    "title": "Page"
+                }
+            ],
+            "name": "Under nothing"
+        }
+    ],
+    "title": "Under nothing"
+}

@@ -1,0 +1,34 @@
+{
+    "id": "c0000000-0000-4000-8000-000000000001",
+    "order": 0,
+    "projectId": "b0000000-0000-4000-8000-000000000001",
+    "schemaVersion": 1,
+    "state": "active",
+    "tabGroups": [
+        {
+            "colour": "blue",
+            "id": "d0000000-0000-4000-8000-000000000001",
+            "items": [
+                {
+                    "addedAt": "2026-12-01T09:00:00Z",
+                    "config": {
+                        "url": "https://example.com/1"
+                    },
+                    "id": "e0000000-0000-4000-8000-000000000001",
+                    "kind": "web",
+                    "title": "Fine"
+                },
+                {
+                    "addedAt": "2026-12-01T09:00:00Z",
+                    "config": {
+                        "url": "https://example.com/2"
+                    },
+                    "id": "e0000000-0000-4000-8000-000000000002",
+                    "title": "No kind"
+                }
+            ],
+            "name": "No kind"
+        }
+    ],
+    "title": "No kind"
+}
