@@ -567,6 +567,8 @@ private slots:
         QVERIFY(add);
         QVERIFY(add->menu());
         QVERIFY(!add->toolTip().isEmpty());
+        QVERIFY(!add->icon().isNull());
+        QVERIFY(!add->icon().pixmap(QSize(16, 16)).isNull());
         QCOMPARE(add->popupMode(), QToolButton::InstantPopup);
 
         QList<std::pair<SidebarModel::Kind, QString>> calls;

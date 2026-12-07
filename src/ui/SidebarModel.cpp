@@ -464,8 +464,8 @@ QVariant SidebarModel::data(const QModelIndex &index, int role) const
     case Kind::Trash:
         if (role == Qt::DisplayRole)
             return tr("Trash");
-        // There is no trash line icon in resources/icons yet; the row shows
-        // none until one is drawn.
+        if (role == Qt::DecorationRole)
+            return lineIcon(QStringLiteral("trash"));
         if (role == CountRole)
             return trashCount(d->model);
         if (role == Qt::ToolTipRole)

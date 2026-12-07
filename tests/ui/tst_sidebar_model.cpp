@@ -576,6 +576,9 @@ void TestSidebarModel::trashRow()
     QCOMPARE(trash.data().toString(), QStringLiteral("Trash"));
     QCOMPARE(trash.data(SidebarModel::CountRole).toInt(), 3);
     QVERIFY(!trash.data(Qt::ToolTipRole).toString().isEmpty());
+    const QImage icon = iconImage(trash.data(Qt::DecorationRole).value<QIcon>());
+    QVERIFY(!icon.isNull());
+    QCOMPARE(icon, iconImage(lineIcon(QStringLiteral("trash"))));
     QVERIFY(!trash.data(SidebarModel::ClosedRole).toBool());
     QCOMPARE(f.sidebar->rowCount(trash), 0);
     QVERIFY(f.sidebar->flags(trash) & Qt::ItemNeverHasChildren);

@@ -261,13 +261,8 @@ Sidebar::Sidebar(const Model &model, const KindRegistry &kinds, QWidget *parent)
     connect(collapse, &QToolButton::clicked, this, &Sidebar::collapseAll);
 
     // The + button: a menu of what can be made, filled when it opens, for
-    // the current row. There is no plus line icon in resources/icons yet, so
-    // it shows a plus sign as text.
-    d->add = new QToolButton(this);
-    d->add->setObjectName(QStringLiteral("add"));
-    d->add->setText(tr("+"));
-    d->add->setToolTip(tr("New group, project, task or tab group"));
-    d->add->setAutoRaise(true);
+    // the current row.
+    d->add = headerButton(this, QStringLiteral("add"), QStringLiteral("add"), tr("New…"));
     d->add->setPopupMode(QToolButton::InstantPopup);
     auto *addMenu = new QMenu(d->add);
     addMenu->setObjectName(QStringLiteral("addMenu"));
