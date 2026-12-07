@@ -1,5 +1,6 @@
 // Adapted from mirante-core src/main.cpp.
 #include "Version.h"
+#include "bridge/BrowserOpener.h"
 #include "core/DeviceSettings.h"
 #include "core/Model.h"
 #include "core/Store.h"
@@ -8,15 +9,39 @@
 #include "platform/DialogScreens.h"
 #include "ui/AppStyle.h"
 #include "ui/MainWindow.h"
+#include "web/IconCache.h"
+#include "web/ProfileManager.h"
+#include "web/SingleInstance.h"
+#include "web/ViewPool.h"
 
 #include <QApplication>
 #include <QCommandLineOption>
 #include <QCommandLineParser>
+#include <QDir>
+#include <QFileInfo>
+#include <QMessageBox>
+#include <QStandardPaths>
 
 #include <memory>
 
+namespace {
+
+// The folder of a workspace given as its folder or its workspace file, as an
+// absolute path. Empty stays empty.
+QString workspaceFolder(const QString &path)
+{
+    if (path.isEmpty())
+        return {};
+    const QFileInfo info(path);
+    return info.isFile() ? info.absolutePath() : info.absoluteFilePath();
+}
+
+} // namespace
+
 int main(int argc, char *argv[])
 {
+    // Qt WebEngine asks for shared OpenGL contexts, set before the application.
+    QCoreApplication::setAttribute(Qt::AA_ShareOpenGLContexts);
     QApplication app(argc, argv);
     QApplication::setApplicationName(QStringLiteral(MP_APP_NAME));
     QApplication::setOrganizationName(QStringLiteral(MP_ORGANISATION));
@@ -41,7 +66,43 @@ int main(int argc, char *argv[])
                                 "on one computer keep separate settings."),
         QStringLiteral("file"));
     parser.addOption(settingsOption);
+    const QCommandLineOption webDataOption(
+        QStringLiteral("web-data"),
+        QApplication::translate("main",
+                                "Keeps the web logins in <folder> instead, so two instances on one computer "
+                                "can run at once."),
+        QStringLiteral("folder"));
+    parser.addOption(webDataOption);
     parser.process(app);
+
+    // --- One instance per web data folder -------------------------------
+    // Two processes must not use the same web logins at once. A later start
+    // hands its --workspace over to the running instance and exits. See
+    // docs/web-views.md#profiles.
+    const QString webDataFolder = parser.isSet(webDataOption)
+        ? QFileInfo(parser.value(webDataOption)).absoluteFilePath()
+        : QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + QStringLiteral("/profiles");
+    const QString requested = parser.isSet(workspaceOption) ? workspaceFolder(parser.value(workspaceOption)) : QString();
+    mirantepages::SingleInstance instance(webDataFolder);
+    if (!instance.tryLock()) {
+        if (instance.heldElsewhere() && instance.handOver(requested))
+            return 0;
+        // The holder may have quit meanwhile.
+        if (!instance.tryLock()) {
+            QMessageBox::critical(
+                nullptr, QStringLiteral(MP_APP_NAME),
+                instance.heldElsewhere()
+                    ? QCoreApplication::translate("main",
+                                                  "Mirante Pages is already running with the web data folder %1, "
+                                                  "but it does not answer. Close it, or wait for it, and start "
+                                                  "Mirante Pages again.")
+                          .arg(QDir::toNativeSeparators(webDataFolder))
+                    : QCoreApplication::translate("main", "Mirante Pages cannot use the web data folder %1.")
+                          .arg(QDir::toNativeSeparators(webDataFolder)));
+            return 1;
+        }
+    }
+    // --- End of one instance per web data folder ------------------------
 
     mirantepages::Model model;
     mirantepages::Store store(model);
@@ -54,10 +115,46 @@ int main(int argc, char *argv[])
     mirantepages::KindRegistry kinds;
     mirantepages::registerKinds(kinds);
 
-    mirantepages::MainWindow window(model, store, settings, kinds);
+    // The services of pages outlive the window, and with it every page that
+    // uses them, so they are made before it.
+    mirantepages::ProfileManager profiles(webDataFolder);
+    mirantepages::ViewPool pool;
+    pool.setLimit(settings.hiddenPageLimit());
+    mirantepages::IconCache icons(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)
+                                  + QStringLiteral("/icons"));
+    mirantepages::BrowserOpener opener;
+    mirantepages::WebServices web;
+    web.profiles = &profiles;
+    web.pool = &pool;
+    web.icons = &icons;
+    web.opener = &opener;
+
+    mirantepages::MainWindow window(model, store, settings, kinds, web);
+    // Pending writes reach the disk before the app quits.
+    QObject::connect(&app, &QCoreApplication::aboutToQuit, &store, &mirantepages::Store::flush);
     // The folder given with --workspace, else the last workspace used on this
     // computer if it is still a workspace, else the sample.
-    window.openStartWorkspace(parser.isSet(workspaceOption) ? parser.value(workspaceOption) : QString());
+    window.openStartWorkspace(requested);
     window.show();
+
+    // A later start handed over: open its workspace, if it gave one, and come
+    // to the front. A dialog may hold entities of the open workspace, so the
+    // workspace is not switched under it. The workspace already open is not
+    // opened again.
+    QObject::connect(&instance, &mirantepages::SingleInstance::activationRequested, &window,
+                     [&window](const QString &folder) {
+                         const QString wanted = workspaceFolder(folder);
+                         const bool other = !wanted.isEmpty()
+                             && QDir(wanted).absolutePath() != QDir(window.workspace()).absolutePath();
+                         if (other && !QApplication::activeModalWidget())
+                             window.openWorkspace(wanted);
+                         if (window.isMinimized())
+                             window.showNormal();
+                         else
+                             window.show();
+                         window.raise();
+                         window.activateWindow();
+                     });
+
     return QApplication::exec();
 }
