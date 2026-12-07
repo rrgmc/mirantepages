@@ -1,5 +1,6 @@
 // Tests KindRegistry and the kinds that registerKinds() adds: their order,
-// ids, names, icons and addresses, and an unknown id.
+// ids, names, icons and addresses, the members the item dialog uses
+// (acceptsUrl, configFromUrl, newConfig, defaultTitle), and an unknown id.
 #include "kinds/ItemKind.h"
 #include "kinds/KindRegistry.h"
 
@@ -87,6 +88,73 @@ private slots:
         QCOMPARE(markdown->address(QJsonObject{{QStringLiteral("text"), QStringLiteral("# Notes")}}), QString());
         QCOMPARE(markdown->address(QJsonObject{{QStringLiteral("url"), QStringLiteral("https://example.com")}}),
                  QString());
+    }
+
+    void webAcceptsHttpAndHttpsOnly()
+    {
+        KindRegistry registry;
+        registerKinds(registry);
+        const ItemKind *web = registry.find(QStringLiteral("web"));
+        QVERIFY(web);
+        QVERIFY(web->acceptsUrl(QUrl(QStringLiteral("https://www.example.com/docs/page?x=1#top"))));
+        QVERIFY(web->acceptsUrl(QUrl(QStringLiteral("http://intranet:8080/"))));
+        QVERIFY(web->acceptsUrl(QUrl(QStringLiteral("HTTPS://Example.com"))));
+        QVERIFY(!web->acceptsUrl(QUrl()));
+        QVERIFY(!web->acceptsUrl(QUrl(QStringLiteral("ftp://example.com/file"))));
+        QVERIFY(!web->acceptsUrl(QUrl(QStringLiteral("file:///tmp/a.html"))));
+        QVERIFY(!web->acceptsUrl(QUrl(QStringLiteral("mailto:someone@example.com"))));
+        QVERIFY(!web->acceptsUrl(QUrl(QStringLiteral("javascript:alert(1)"))));
+        QVERIFY(!web->acceptsUrl(QUrl(QStringLiteral("https:///nohost"))));
+        QVERIFY(!web->acceptsUrl(QUrl(QStringLiteral("example.com"))));
+    }
+
+    void webConfigFromUrl()
+    {
+        KindRegistry registry;
+        registerKinds(registry);
+        const ItemKind *web = registry.find(QStringLiteral("web"));
+        QVERIFY(web);
+        QCOMPARE(web->configFromUrl(QUrl(QStringLiteral("https://www.example.com/docs/page?x=1#top"))),
+                 (QJsonObject{{QStringLiteral("url"), QStringLiteral("https://www.example.com/docs/page?x=1#top")}}));
+        // An address the kind does not accept gives no configuration.
+        QCOMPARE(web->configFromUrl(QUrl(QStringLiteral("ftp://example.com/file"))), QJsonObject());
+        QCOMPARE(web->newConfig(), QJsonObject());
+    }
+
+    void webDefaultTitleIsTheHost()
+    {
+        KindRegistry registry;
+        registerKinds(registry);
+        const ItemKind *web = registry.find(QStringLiteral("web"));
+        QVERIFY(web);
+        const auto title = [web](const QString &url) {
+            return web->defaultTitle(QJsonObject{{QStringLiteral("url"), url}});
+        };
+        QCOMPARE(title(QStringLiteral("https://www.example.com/docs")), QStringLiteral("example.com"));
+        QCOMPARE(title(QStringLiteral("https://WWW.Example.com/")), QStringLiteral("example.com"));
+        QCOMPARE(title(QStringLiteral("http://intranet:8080/")), QStringLiteral("intranet"));
+        QCOMPARE(title(QStringLiteral("https://docs.qt.io/qt-6/")), QStringLiteral("docs.qt.io"));
+        // Without a usable address there is no title.
+        QCOMPARE(title(QStringLiteral("ftp://example.com/")), QString());
+        QCOMPARE(web->defaultTitle({}), QString());
+        // The configuration made from an address gives the same host.
+        QCOMPARE(web->defaultTitle(web->configFromUrl(QUrl(QStringLiteral("https://www.qt.io")))),
+                 QStringLiteral("qt.io"));
+    }
+
+    void markdownMembers()
+    {
+        KindRegistry registry;
+        registerKinds(registry);
+        const ItemKind *markdown = registry.find(QStringLiteral("markdown"));
+        QVERIFY(markdown);
+        QVERIFY(!markdown->acceptsUrl(QUrl(QStringLiteral("https://example.com"))));
+        QVERIFY(!markdown->acceptsUrl(QUrl(QStringLiteral("file:///tmp/a.md"))));
+        QCOMPARE(markdown->configFromUrl(QUrl(QStringLiteral("https://example.com"))), QJsonObject());
+        QCOMPARE(markdown->newConfig(), QJsonObject());
+        QCOMPARE(markdown->defaultTitle({}), QStringLiteral("Notes"));
+        QCOMPARE(markdown->defaultTitle(QJsonObject{{QStringLiteral("text"), QStringLiteral("# Title")}}),
+                 QStringLiteral("Notes"));
     }
 
     void unknownIdGivesNull()

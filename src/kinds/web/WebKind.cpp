@@ -1,8 +1,25 @@
+// The address checks are adapted from mirante-modules web/WebUrls.cpp.
 #include "kinds/web/WebKind.h"
 
 #include <QCoreApplication>
 
 namespace mirantepages {
+
+namespace {
+
+// The text as a web page address: http or https with a host. An empty QUrl
+// otherwise.
+QUrl pageUrl(const QString &text)
+{
+    const QUrl url(text.trimmed(), QUrl::StrictMode);
+    if (!url.isValid() || url.host().isEmpty())
+        return {};
+    if (url.scheme() != QStringLiteral("http") && url.scheme() != QStringLiteral("https"))
+        return {};
+    return url;
+}
+
+} // namespace
 
 QString WebKind::id() const { return QStringLiteral("web"); }
 
@@ -13,10 +30,27 @@ QString WebKind::iconName() const { return QStringLiteral("page"); }
 // The saved address. See docs/item-kinds.md#saved-address.
 QString WebKind::address(const QJsonObject &config) const { return config.value(QStringLiteral("url")).toString(); }
 
-// T0 stubs. Task T2 implements these.
-bool WebKind::acceptsUrl(const QUrl &) const { return false; }
-QJsonObject WebKind::configFromUrl(const QUrl &) const { return {}; }
+bool WebKind::acceptsUrl(const QUrl &url) const { return !pageUrl(url.toString()).isEmpty(); }
+
+// An address the kind does not accept gives {}.
+QJsonObject WebKind::configFromUrl(const QUrl &url) const
+{
+    const QUrl page = pageUrl(url.toString());
+    if (page.isEmpty())
+        return {};
+    return QJsonObject{{QStringLiteral("url"), page.toString()}};
+}
+
 QJsonObject WebKind::newConfig() const { return {}; }
-QString WebKind::defaultTitle(const QJsonObject &) const { return {}; }
+
+// The host of the saved address, without "www.". Empty without a usable
+// address.
+QString WebKind::defaultTitle(const QJsonObject &config) const
+{
+    QString host = pageUrl(address(config)).host();
+    if (host.startsWith(QLatin1String("www."), Qt::CaseInsensitive))
+        host.remove(0, 4);
+    return host;
+}
 
 } // namespace mirantepages
