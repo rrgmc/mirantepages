@@ -103,6 +103,7 @@ struct SettingsDialog::Private {
         form->addRow(QString(), otherServer);
 
         QObject::connect(server, &ExtensionServer::extensionConnectedChanged, q, [this] { updateExtension(); });
+        QObject::connect(server, &ExtensionServer::extensionVersionChanged, q, [this] { updateExtension(); });
         updateHost();
         updateExtension();
         return box;

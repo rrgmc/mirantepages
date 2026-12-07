@@ -56,13 +56,20 @@ QString cut(const QString &text)
     return text.left(length);
 }
 
-// The http or https address of an entry of addItems, or an empty one.
+// The longest address the app keeps. Longer ones are counted as skipped, so
+// a stray huge address does not reach the workspace's files.
+constexpr qsizetype kMaxUrlLength = 64 * 1024;
+
+// The http or https address of an entry of addItems, or an empty one. The
+// address is parsed in Qt's tolerant mode, which percent-encodes characters
+// such as "{", "|" and "^" that Chrome leaves as they are in queries and
+// paths.
 QUrl pageAddress(const QJsonValue &entry)
 {
     const QJsonValue url = entry.toObject().value(kUrl);
-    if (!url.isString())
+    if (!url.isString() || url.toString().size() > kMaxUrlLength)
         return {};
-    const QUrl address(url.toString(), QUrl::StrictMode);
+    const QUrl address(url.toString(), QUrl::TolerantMode);
     const QString scheme = address.scheme().toLower();
     if (!address.isValid() || address.host().isEmpty()
         || (scheme != QLatin1String("http") && scheme != QLatin1String("https")))
@@ -104,7 +111,7 @@ struct ProtocolHandler::Private {
     struct Request {
         QJsonValue id;
         QString type;
-        const QJsonObject &message;
+        const QJsonObject *message = nullptr;   // never null
     };
 
     QJsonObject reply(const Request &request, QJsonObject fields = {}) const
@@ -161,11 +168,11 @@ struct ProtocolHandler::Private {
 
     QJsonObject hello(const Request &request, ConnectionInfo &connection) const
     {
-        const QJsonValue protocolValue = request.message.value(QStringLiteral("protocol"));
+        const QJsonValue protocolValue = request.message->value(QStringLiteral("protocol"));
         QString extensionVersion;
         if (!protocolValue.isDouble())
             return badRequest(request.id, ProtocolHandler::tr("hello needs a protocol number."));
-        if (!optionalString(request.message, QStringLiteral("extensionVersion"), &extensionVersion))
+        if (!optionalString(*request.message, QStringLiteral("extensionVersion"), &extensionVersion))
             return badRequest(request.id, ProtocolHandler::tr("extensionVersion must be text."));
         connection.helloDone = true;
         connection.protocol = protocolValue.toInt();
@@ -228,8 +235,8 @@ struct ProtocolHandler::Private {
 
     QJsonObject addItems(const Request &request)
     {
-        const QJsonValue targetValue = request.message.value(QStringLiteral("target"));
-        const QJsonValue itemsValue = request.message.value(QStringLiteral("items"));
+        const QJsonValue targetValue = request.message->value(QStringLiteral("target"));
+        const QJsonValue itemsValue = request.message->value(QStringLiteral("items"));
         if (!targetValue.isObject())
             return badRequest(request.id, ProtocolHandler::tr("addItems needs a target."));
         if (!itemsValue.isArray())
@@ -353,7 +360,7 @@ struct ProtocolHandler::Private {
 
     QJsonObject openInApp(const Request &request)
     {
-        const QJsonValue id = request.message.value(kTabGroupId);
+        const QJsonValue id = request.message->value(kTabGroupId);
         if (!id.isString())
             return badRequest(request.id, ProtocolHandler::tr("openInApp needs a tabGroupId."));
         if (!hasWorkspace())
@@ -386,7 +393,7 @@ QJsonObject ProtocolHandler::handle(const QJsonObject &message, ConnectionInfo &
         return d->badRequest(id, tr("The id must be text or a number."));
     if (!message.value(kType).isString())
         return d->badRequest(id, tr("The request has no type."));
-    const Private::Request request{id, message.value(kType).toString(), message};
+    const Private::Request request{id, message.value(kType).toString(), &message};
 
     if (request.type == QLatin1String("hello"))
         return d->hello(request, connection);

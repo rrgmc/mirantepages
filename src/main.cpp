@@ -132,27 +132,30 @@ int main(int argc, char *argv[])
     web.icons = &icons;
     web.opener = &opener;
 
-    // The native messaging host's manifest for Chrome, which names the host
-    // next to this executable. Unless Unregister in Settings turned it off,
-    // a missing manifest, or one for another path after the app moved, is
-    // written again. See docs/browser-extension.md#installing-the-host.
-    mirantepages::platform::HostRegistration registration(
-        QString::fromLatin1(mirantepages::extension::kHostName),
-        QString::fromLatin1(mirantepages::extension::kExtensionId),
-        QCoreApplication::applicationDirPath() + QLatin1Char('/') + mirantepages::extension::hostExecutableName());
-    if (!settings.hostRegistrationOff()) {
-        using State = mirantepages::platform::HostRegistration::State;
-        const State state = registration.state();
-        QString error;
-        if ((state == State::NotRegistered || state == State::OtherPath) && !registration.registerHost(&error))
-            qWarning("Cannot register the native messaging host: %s", qPrintable(error));
-    }
     // The extension's server. Only the first instance on this computer gets
     // its name; the others leave the extension to it.
     mirantepages::ExtensionServer server(model, settings);
     server.setStore(&store);
     server.listen();
     opener.setExtension(&server);
+
+    // The native messaging host's manifest for Chrome, which names the host
+    // next to this executable. Unless Unregister in Settings turned it off,
+    // a missing manifest, or one for another path after the app moved, is
+    // written again. Only the instance that serves the extension registers,
+    // so a second copy started with --web-data does not point Chrome to its
+    // own host. See docs/browser-extension.md#installing-the-host.
+    mirantepages::platform::HostRegistration registration(
+        QString::fromLatin1(mirantepages::extension::kHostName),
+        QString::fromLatin1(mirantepages::extension::kExtensionId),
+        QCoreApplication::applicationDirPath() + QLatin1Char('/') + mirantepages::extension::hostExecutableName());
+    if (server.isListening() && !settings.hostRegistrationOff()) {
+        using State = mirantepages::platform::HostRegistration::State;
+        const State state = registration.state();
+        QString error;
+        if ((state == State::NotRegistered || state == State::OtherPath) && !registration.registerHost(&error))
+            qWarning("Cannot register the native messaging host: %s", qPrintable(error));
+    }
 
     mirantepages::MainWindow window(model, store, settings, kinds, web);
     window.setExtension(&server, &registration);

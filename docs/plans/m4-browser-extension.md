@@ -271,3 +271,14 @@ These were decided while M4 was built.
 - **The extension** has a `connecting` state until the app answers `hello`, shown as "Connecting…" over the cached tree. An `appNotRunning` answer marks the app as not running. A waiting Inbox send stays in the queue after `appNotRunning`, a closed port, a time-out, `noWorkspace`, `readOnly` or `protocolMismatch`, and is dropped after other errors, so one bad request cannot block the queue. The queue is also sent again on `workspaceChanged`.
 - **Links from the context menu** have no title, since Chrome gives no link text; the app then uses the address's host.
 - **The popup hides the tree** while the app is not running, the helper is missing or the protocols differ; Send to Inbox and Start Mirante Pages stay.
+
+### After the review
+
+A review of the milestone's diff led to these changes.
+
+- **Addresses are parsed in Qt's tolerant mode**, so addresses with `{`, `}`, `|`, `^` or a stray `%`, which Chrome leaves unencoded, are kept. An address longer than 64 KiB is skipped.
+- **Only the instance that serves the extension registers the host** at start, so a second copy started with `--web-data` does not point Chrome to its own host.
+- **`ExtensionServer::extensionVersionChanged()`** reports a new latest version without a change of the connected state, so Settings shows the right version and reload note.
+- **`platform::executableSuffix()`** holds the one per-system part of the host's file name.
+- **The extension** splits sends into requests of at most 500 items, gives `startApp` 25 seconds, treats a host that fails to start as a missing helper, connects at once when the popup opens while the helper is missing, and words a waiting Inbox send by the reason it waits.
+- **A waiting send can arrive twice** when the connection drops after the app saved it and before the answer. The app keeps no record of sends, so the extension prefers a duplicate Inbox entry to a lost page.

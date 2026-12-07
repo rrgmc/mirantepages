@@ -17,4 +17,7 @@ QString appExecutable(const QString &hostDir);
 // Starts the app detached. False when it could not be started.
 bool launchApp(const QString &hostDir);
 
+// What executables' names end in: ".exe" on Windows, else nothing.
+QString executableSuffix();
+
 } // namespace mirantepages::platform

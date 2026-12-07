@@ -54,10 +54,16 @@ public:
 
 signals:
     void extensionConnectedChanged(bool connected);
+    // extensionVersion() changed, such as when a newer connection with
+    // another version became the latest; also when it becomes empty.
+    void extensionVersionChanged(const QString &version);
     // The handler's signal, passed on.
     void openInAppRequested(const QString &tabGroupId);
 
 private:
+    // Emits the two signals above for what changed since the last call.
+    void updateState();
+
     struct Private;
     std::unique_ptr<Private> d;
 };

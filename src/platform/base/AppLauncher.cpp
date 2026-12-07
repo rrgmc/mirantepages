@@ -50,4 +50,13 @@ bool launchApp(const QString &hostDir)
     return QProcess::startDetached(app, QStringList(), hostDir);
 }
 
+QString executableSuffix()
+{
+#ifdef Q_OS_WIN
+    return QStringLiteral(".exe");
+#else
+    return {};
+#endif
+}
+
 } // namespace mirantepages::platform

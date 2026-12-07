@@ -7,7 +7,7 @@ The Chrome extension connects Chrome to the app in both directions:
 
 It is a Manifest V3 extension in TypeScript, kept in `extension/` in this repository. It talks to the app through Chrome's native messaging. See [decision 0010](decisions/0010-native-messaging-for-the-extension.md).
 
-It is made for Google Chrome only. Other Chromium browsers, such as Edge and Brave, would need their own host registration; the code keeps the registration paths in one table per system so they can be added later. See [decision 0017](decisions/0017-extension-for-chrome-only.md).
+It is made for Google Chrome only. Other Chromium browsers, such as Edge and Brave, would need their own host registration: another manifest folder per system, and on Windows another registry key. `HostRegistration` keeps Chrome's in one place per system, so others can be added later. See [decision 0017](decisions/0017-extension-for-chrome-only.md).
 
 ```
 Chrome extension ──stdin/stdout──▶ mirantepages-host ──local socket──▶ Mirante Pages
@@ -56,7 +56,7 @@ The toolbar button opens a popup. See [decision 0013](decisions/0013-destination
 - **Import Tab Groups…**, at the bottom, opens the [import page](#importing-chromes-tab-groups).
 - After sending, the popup shows "Sent 6 pages to Review MR 13500" with **Open in app**, and closes after two seconds.
 - The tree comes from the app each time the popup opens. The last copy is kept in `chrome.storage.session` so the popup draws at once, and is replaced when the answer arrives.
-- **When the app is not running**, the popup says so, with **Start Mirante Pages**, and still offers **Send to Inbox**. Pages sent to the Inbox while the app cannot be reached wait in `chrome.storage.local` and are sent when it can, in order. The badge on the button shows how many wait. A waiting send leaves the queue when the app answers it; one the app refuses for good, such as a bad request, is dropped so it cannot block the others.
+- **When the app is not running**, the popup says so, with **Start Mirante Pages**, and still offers **Send to Inbox**. Pages sent to the Inbox while the app cannot be reached wait in `chrome.storage.local` and are sent when it can, in order. The badge on the button shows how many wait. A waiting send leaves the queue when the app answers it; one the app refuses for good, such as a bad request, is dropped so it cannot block the others. If the connection drops after the app saved a send but before its answer arrived, the send goes again, so the Inbox may get the same page twice; a page is never lost.
 
 ## Importing Chrome's tab groups
 
@@ -120,7 +120,7 @@ Chrome finds the host through a manifest file:
 | Linux | `~/.config/google-chrome/NativeMessagingHosts/com.rrgmc.mirantepages.json` |
 | Windows | Any file; the registry key `HKCU\Software\Google\Chrome\NativeMessagingHosts\com.rrgmc.mirantepages` has its path as default value |
 
-- The app writes the manifest at start when it is missing or names another path, for example after an update moved the app. Settings shows the state and has Register and Unregister buttons. Unregister is remembered on this computer, so the next start does not register again; Register clears it. The code is in `src/platform/base/`.
+- The app writes the manifest at start when it is missing or names another path, for example after an update moved the app. Only the instance that serves the extension writes it. Settings shows the state and has Register and Unregister buttons. Unregister is remembered on this computer, so the next start does not register again; Register clears it. The code is in `src/platform/base/`.
 - `allowed_origins` names the extension's id, `dnhfgobemfcoaoakclcnjdgeiiilgkgg`. The extension's `manifest.json` carries a fixed `key`, so the unpacked copy has the same id on every computer.
 - The Linux `.deb` installs into `/opt`, so the manifest's `path` points there.
 

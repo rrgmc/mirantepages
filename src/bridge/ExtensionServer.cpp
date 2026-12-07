@@ -50,6 +50,7 @@ struct ExtensionServer::Private {
     std::uint64_t helloCounter = 0;
     int openTabsCounter = 0;
     bool connected = false;
+    QString version;   // extensionVersion() when the signals were last sent
 
     Connection *find(const QLocalSocket *socket) const
     {
@@ -109,17 +110,28 @@ ExtensionServer::~ExtensionServer()
     d->closeAll();
 }
 
+void ExtensionServer::updateState()
+{
+    const bool connected = d->latestExtension() != nullptr;
+    const QString version = extensionVersion();
+    if (connected != d->connected) {
+        d->connected = connected;
+        emit extensionConnectedChanged(connected);
+    }
+    if (version != d->version) {
+        d->version = version;
+        emit extensionVersionChanged(version);
+    }
+}
+
 ProtocolHandler &ExtensionServer::handler() { return d->handler; }
 
 void ExtensionServer::setStore(const Store *store) { d->handler.setStore(store); }
 
 bool ExtensionServer::listen(const QString &name)
 {
-    const bool wasConnected = d->connected;
     d->closeAll();
-    d->connected = false;
-    if (wasConnected)
-        emit extensionConnectedChanged(false);
+    updateState();
 
     const QString chosen = name.isEmpty() ? extension::serverName() : name;
     if (chosen.isEmpty())
@@ -173,11 +185,7 @@ bool ExtensionServer::listen(const QString &name)
                         connection->helloSerial = ++d->helloCounter;
                     if (!answer.isEmpty())
                         d->send(*connection, answer);
-                    const bool connected = d->latestExtension() != nullptr;
-                    if (connected != d->connected) {
-                        d->connected = connected;
-                        emit extensionConnectedChanged(connected);
-                    }
+                    updateState();
                     // A slot of a signal above may have closed the connection.
                     connection = d->find(socket);
                     if (!connection)
@@ -193,11 +201,7 @@ bool ExtensionServer::listen(const QString &name)
                     return;
                 d->connections.erase(it);
                 socket->deleteLater();
-                const bool connected = d->latestExtension() != nullptr;
-                if (connected != d->connected) {
-                    d->connected = connected;
-                    emit extensionConnectedChanged(connected);
-                }
+                updateState();
             });
         }
     });

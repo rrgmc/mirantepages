@@ -1,5 +1,7 @@
 #include "host/ExtensionNames.h"
 
+#include "platform/base/AppLauncher.h"
+
 #include <QtGlobal>
 
 namespace mirantepages::extension {
@@ -28,13 +30,6 @@ QString serverNameFor(const QString &userName)
     return QStringLiteral("mirantepages-") + safe;
 }
 
-QString hostExecutableName()
-{
-#ifdef Q_OS_WIN
-    return QStringLiteral("mirantepages-host.exe");
-#else
-    return QStringLiteral("mirantepages-host");
-#endif
-}
+QString hostExecutableName() { return QStringLiteral("mirantepages-host") + platform::executableSuffix(); }
 
 } // namespace mirantepages::extension

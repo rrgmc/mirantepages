@@ -530,6 +530,29 @@ private slots:
         QVERIFY(settings->recentDestinations(workspaceDir).isEmpty());
     }
 
+    // Chrome leaves "{", "}", "|" and "^" unencoded in queries and paths,
+    // and a stray "%" may appear. Such addresses are kept, encoded; one
+    // longer than 64 KiB is skipped.
+    void addItemsKeepsLooseAddresses()
+    {
+        const QString longUrl = QStringLiteral("https://long.example/?q=") + QString(64 * 1024, QLatin1Char('a'));
+        const QJsonArray items{
+            page(QStringLiteral("https://example.com/search?q={foo}"), QStringLiteral("Braces")),
+            page(QStringLiteral("https://grafana.example/d/x?var-a=a|b"), QStringLiteral("Pipe")),
+            page(QStringLiteral("https://example.com/a|b^c"), QStringLiteral("Path")),
+            page(QStringLiteral("https://example.com/x?q=a%zz"), QStringLiteral("Percent")),
+            page(longUrl, QStringLiteral("Long")),
+        };
+        const QJsonObject answer = handle(addItems(inboxTarget(), items));
+        QCOMPARE(answer.value(QStringLiteral("added")), QJsonValue(4));
+        QCOMPARE(answer.value(QStringLiteral("skipped")), QJsonValue(1));
+        for (const InboxEntry *entry : model->inboxEntries()) {
+            const QUrl url(entry->item.config.value(QStringLiteral("url")).toString());
+            QVERIFY2(url.isValid(), qPrintable(url.toString()));
+            QVERIFY(url.host().endsWith(QLatin1String("example")) || url.host().endsWith(QLatin1String(".com")));
+        }
+    }
+
     void addItemsToInboxWithoutSuggestedName()
     {
         handle(addItems(inboxTarget(), {page(QStringLiteral("https://one.example/"), QStringLiteral("One"))}));

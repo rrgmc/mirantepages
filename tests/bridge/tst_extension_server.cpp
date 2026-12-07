@@ -330,6 +330,32 @@ private slots:
         QVERIFY(mismatched->messages.empty());
     }
 
+    // A newer connection with another version becomes the latest without a
+    // change of the connected state; the version signal reports it.
+    void extensionVersionChanged()
+    {
+        QSignalSpy versions(server.get(), &ExtensionServer::extensionVersionChanged);
+        auto first = helloClient(1, QStringLiteral("0.1.0"));
+        QVERIFY(first);
+        QTRY_COMPARE(versions.count(), 1);
+        QCOMPARE(versions.at(0).at(0).toString(), QStringLiteral("0.1.0"));
+
+        QSignalSpy connected(server.get(), &ExtensionServer::extensionConnectedChanged);
+        auto second = helloClient(1, QStringLiteral("0.2.0"));
+        QVERIFY(second);
+        QTRY_COMPARE(versions.count(), 2);
+        QCOMPARE(versions.at(1).at(0).toString(), QStringLiteral("0.2.0"));
+        QCOMPARE(server->extensionVersion(), QStringLiteral("0.2.0"));
+        QCOMPARE(connected.count(), 0);
+
+        second.reset();
+        QTRY_COMPARE(versions.count(), 3);
+        QCOMPARE(versions.at(2).at(0).toString(), QStringLiteral("0.1.0"));
+        first.reset();
+        QTRY_COMPARE(versions.count(), 4);
+        QCOMPARE(versions.at(3).at(0).toString(), QString());
+    }
+
     void workspaceChangedToConnectionsThatSaidHello()
     {
         auto silent = std::make_unique<Client>(name);
