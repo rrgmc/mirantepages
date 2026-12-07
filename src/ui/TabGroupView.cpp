@@ -765,6 +765,9 @@ struct TabGroupView::Private : TabHost {
             return;
         const QString id = strip->itemAt(index);
         if (!TabStrip::isTemporaryId(id)) {
+            // Saved first, so Undo brings the item back with its edits.
+            if (ItemView *view = tabs.value(id).view)
+                view->savePending();
             services.actions.removeItem(id);
             return;
         }

@@ -67,9 +67,20 @@ public:
     {
     }
     void configChanged() override { ++configChanges; }
+    // Writes the text not saved yet, as a note's view does.
+    void savePending() override
+    {
+        if (pending.isEmpty())
+            return;
+        QJsonObject config = context.config();
+        config.insert(QStringLiteral("text"), pending);
+        pending.clear();
+        context.updateConfig(config);
+    }
 
     ItemContext &context;
     int configChanges = 0;
+    QString pending;
 };
 
 // A view with a page: it loads only when asked, reports loadFinished() only
@@ -1494,6 +1505,20 @@ private slots:
         QCOMPARE(questions.size(), 1);
         QCOMPARE(itemIds(model.tabGroup(tabGroupId)), QStringList{webId});
         QCOMPARE(undo.count(), 2);
+    }
+
+    void closeSavesPendingEdits()
+    {
+        TabGroupView view(*services, tabGroupId);
+        auto *note = qobject_cast<LightView *>(view.viewOf(noteId));
+        QVERIFY(note);
+        note->pending = QStringLiteral("# Notes\n\nNot saved yet");
+        emit view.strip()->closeRequested(1);
+        QCOMPARE(itemIds(model.tabGroup(tabGroupId)), (QStringList{webId, pdfId}));
+        actions->undo();
+        QCOMPARE(itemIds(model.tabGroup(tabGroupId)), (QStringList{webId, noteId, pdfId}));
+        QCOMPARE(model.item(noteId)->config.value(QStringLiteral("text")).toString(),
+                 QStringLiteral("# Notes\n\nNot saved yet"));
     }
 
     void dropsAddPages()
