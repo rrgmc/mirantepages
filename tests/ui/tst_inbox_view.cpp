@@ -132,7 +132,7 @@ private slots:
         data.inbox.front().item.addedAt = QStringLiteral("yesterday");
         model.reset(data);
         InboxView view(model, kinds);
-        const int row = rowIds(view).indexOf(firstId);
+        const int row = int(rowIds(view).indexOf(firstId));
         QCOMPARE(listOf(view)->topLevelItem(row)->text(2), QStringLiteral("yesterday"));
     }
 

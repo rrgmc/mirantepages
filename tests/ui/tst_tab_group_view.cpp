@@ -3,6 +3,8 @@
 // tint follows the group colour and the palette, the view reports the tab
 // group's changes and removal, a moved tab group keeps its view, items moved
 // in and out gain and lose tabs, and a tab group of a trashed task closes.
+// A tab group gone from every task closes on the next turn of the event loop,
+// so a move that arrives source first keeps its view.
 #include "core/Model.h"
 #include "kinds/KindRegistry.h"
 #include "ui/ItemPlaceholder.h"
@@ -432,9 +434,12 @@ private slots:
         TabGroupView view(model, kinds, tabGroupId);
         QSignalSpy spy(&view, &TabGroupView::tabGroupRemoved);
         model.removeTask(taskId);
-        QCOMPARE(spy.count(), 1);
+        // Checked again on the next turn of the event loop.
+        QCOMPARE(spy.count(), 0);
+        QTRY_COMPARE(spy.count(), 1);
         // Later changes do not report it again.
         model.reset(modelData());
+        QCoreApplication::processEvents();
         QCOMPARE(spy.count(), 1);
     }
 
@@ -445,6 +450,8 @@ private slots:
         Task changed = *model.task(taskId);
         changed.tabGroups.erase(changed.tabGroups.begin());
         model.setTask(changed);
+        QTRY_COMPARE(spy.count(), 1);
+        QCoreApplication::processEvents();
         QCOMPARE(spy.count(), 1);
     }
 
@@ -453,7 +460,47 @@ private slots:
         TabGroupView view(model, kinds, tabGroupId);
         QSignalSpy spy(&view, &TabGroupView::tabGroupRemoved);
         model.removeGroup(groupId);
-        QCOMPARE(spy.count(), 1);
+        QTRY_COMPARE(spy.count(), 1);
+    }
+
+    // A move made elsewhere reloads two task files, the source first: the
+    // tab group is gone from every task until the destination arrives.
+    void movedSourceFirstKeepsView()
+    {
+        addOtherPlaces(model);
+        TabGroupView view(model, kinds, tabGroupId);
+        view.setCurrentItem(noteId);
+        QWidget *web = view.viewOf(webId);
+        QWidget *note = view.viewOf(noteId);
+        QSignalSpy removed(&view, &TabGroupView::tabGroupRemoved);
+        QSignalSpy current(&view, &TabGroupView::currentItemChanged);
+
+        Task source = *model.task(taskId);
+        const TabGroup moved = source.tabGroups.front();
+        source.tabGroups.erase(source.tabGroups.begin());
+        Task destination = *model.task(homeTaskId);
+        destination.tabGroups.push_back(moved);
+        model.setTask(source);
+        model.setTask(destination);
+        QCoreApplication::processEvents();
+        QCoreApplication::processEvents();
+
+        QCOMPARE(removed.count(), 0);
+        QCOMPARE(tabItems(view.strip()), (QStringList{webId, noteId, pdfId}));
+        QCOMPARE(view.viewOf(webId), web);
+        QCOMPARE(view.viewOf(noteId), note);
+        QCOMPARE(view.currentItemId(), noteId);
+        QCOMPARE(current.count(), 0);
+        QCOMPARE(view.header()->palette().color(QPalette::Window),
+                 expectedHeader(QColor(QStringLiteral("#22c55e"))));
+
+        // The new task's changes reach it; a later removal still closes it.
+        Item item = *model.item(webId);
+        item.title = QStringLiteral("Moved page");
+        model.setItem(tabGroupId, item);
+        QCOMPARE(view.strip()->tabText(0), QStringLiteral("Moved page"));
+        model.removeTask(homeTaskId);
+        QTRY_COMPARE(removed.count(), 1);
     }
 
     void movedToTaskOfOtherGroupKeepsView()
@@ -626,7 +673,7 @@ private slots:
         ModelData data = modelData();
         data.tasks.front().tabGroups.erase(data.tasks.front().tabGroups.begin());
         model.reset(data);
-        QCOMPARE(spy.count(), 1);
+        QTRY_COMPARE(spy.count(), 1);
     }
 
     void keptByReset()
@@ -635,6 +682,7 @@ private slots:
         QWidget *web = view.viewOf(webId);
         QSignalSpy spy(&view, &TabGroupView::tabGroupRemoved);
         model.reset(modelData());
+        QCoreApplication::processEvents();
         QCOMPARE(spy.count(), 0);
         QCOMPARE(view.viewOf(webId), web);
     }

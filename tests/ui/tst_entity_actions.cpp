@@ -5,9 +5,13 @@
 // editing and the task state; moves with beforeId, hidden and trashed
 // siblings included; the trash; deleting for good; removing tab groups and
 // items with and without Shift, and Undo; filing Inbox entries; a new tab
-// group from entries with their suggested name; and the menus.
+// group from entries with their suggested name; and the menus. Edits apply
+// over the entity as it is after the dialog; destinations are checked again
+// after the picker. With a real Store: commands that change two files do
+// nothing when one cannot be changed, and the read-only sample takes commands.
 #include "core/DeviceSettings.h"
 #include "core/Model.h"
+#include "core/Store.h"
 #include "kinds/KindRegistry.h"
 #include "ui/DestinationPicker.h"
 #include "ui/EntityActions.h"
@@ -18,12 +22,16 @@
 #include "ui/TaskDialog.h"
 
 #include <QAction>
+#include <QDir>
+#include <QDirIterator>
 #include <QFile>
+#include <QFileInfo>
 #include <QMenu>
 #include <QTemporaryDir>
 #include <QTest>
 
 #include <functional>
+#include <map>
 #include <memory>
 #include <utility>
 #include <vector>
@@ -168,6 +176,47 @@ ModelData modelData()
     return data;
 }
 
+constexpr int kTimeout = 10000;
+
+bool writeFile(const QString &path, const QByteArray &content)
+{
+    QDir().mkpath(QFileInfo(path).path());
+    QFile file(path);
+    return file.open(QIODevice::WriteOnly) && file.write(content) == content.size();
+}
+
+// Writes every file of the model into dir, as a workspace.
+bool writeWorkspace(const QString &dir, const Model &model)
+{
+    for (const auto &[relPath, json] : store::serialise(model)) {
+        if (!writeFile(QDir(dir).filePath(relPath), store::toBytes(json)))
+            return false;
+    }
+    return true;
+}
+
+bool hasProblem(const Store &store, const QString &file)
+{
+    for (const LoadProblem &problem : store.problems()) {
+        if (problem.file == file)
+            return true;
+    }
+    return false;
+}
+
+// Every file under dir, with its content, by relative path.
+std::map<QString, QByteArray> filesOf(const QString &dir)
+{
+    std::map<QString, QByteArray> files;
+    QDirIterator it(dir, QDir::Files | QDir::Hidden, QDirIterator::Subdirectories);
+    while (it.hasNext()) {
+        const QString path = it.next();
+        QFile file(path);
+        files[QDir(dir).relativeFilePath(path)] = file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+    }
+    return files;
+}
+
 QStringList itemIds(const TabGroup *tabGroup)
 {
     QStringList ids;
@@ -241,6 +290,8 @@ class TestEntityActions : public QObject
     // created() and undoOffered().
     std::vector<std::pair<SidebarModel::Kind, QString>> createdRows;
     QStringList undoTexts;
+    // What inform() told.
+    QStringList informs;
 
     template <typename Dialog>
     void expect(std::function<bool(Dialog &)> fill)
@@ -275,6 +326,8 @@ private slots:
         modifiers = Qt::NoModifier;
         createdRows.clear();
         undoTexts.clear();
+        informs.clear();
+        actions->setInform([this](const QString &text) { informs << text; });
         actions->setExec([this](QDialog &dialog) {
             const int index = dialogCount++;
             if (index >= static_cast<int>(dialogs.size())) {
@@ -1079,6 +1132,337 @@ private slots:
         actions->undo();
         QVERIFY(model.item(itemA));
         QVERIFY(!model.inboxEntry(entry2));
+    }
+
+    // Edits over the entity as it is after the dialog.
+
+    void editGroupKeepsAReloadDuringTheDialog()
+    {
+        expect<GroupDialog>([this](GroupDialog &dialog) {
+            dialog.setName(QStringLiteral("Office"));
+            // A reload while the dialog is open.
+            Group reloaded = *model.group(workId);
+            reloaded.colour = QStringLiteral("#112233");
+            reloaded.order = 5;
+            model.setGroup(reloaded);
+            return true;
+        });
+        actions->editGroup(workId);
+        const Group *edited = model.group(workId);
+        QCOMPARE(edited->name, QStringLiteral("Office"));
+        QCOMPARE(edited->colour, QStringLiteral("#112233"));
+        QCOMPARE(edited->order, 5);
+
+        // A colour chosen in the dialog wins; a name the reload changed stays.
+        expect<GroupDialog>([this](GroupDialog &dialog) {
+            dialog.setColour(QStringLiteral("#445566"));
+            Group reloaded = *model.group(homeId);
+            reloaded.name = QStringLiteral("House");
+            model.setGroup(reloaded);
+            return true;
+        });
+        actions->editGroup(homeId);
+        QCOMPARE(model.group(homeId)->name, QStringLiteral("House"));
+        QCOMPARE(model.group(homeId)->colour, QStringLiteral("#445566"));
+
+        // Gone meanwhile: nothing comes back.
+        expect<GroupDialog>([this](GroupDialog &dialog) {
+            dialog.setName(QStringLiteral("Back"));
+            model.removeGroup(homeId);
+            return true;
+        });
+        actions->editGroup(homeId);
+        QVERIFY(!model.group(homeId));
+    }
+
+    void editItemKeepsAReloadDuringTheDialog()
+    {
+        const QString url = QStringLiteral("url");
+        expect<ItemDialog>([this, url](ItemDialog &dialog) {
+            dialog.setTitle(QStringLiteral("Bee"));
+            Item reloaded = *model.item(itemB);
+            reloaded.config.insert(url, QStringLiteral("https://example.org/reloaded"));
+            reloaded.addedAt = QStringLiteral("2026-12-02T10:00:00Z");
+            model.setItem(docsId, reloaded);
+            return true;
+        });
+        actions->editItem(itemB);
+        QCOMPARE(model.item(itemB)->title, QStringLiteral("Bee"));
+        QCOMPARE(model.item(itemB)->config.value(url).toString(), QStringLiteral("https://example.org/reloaded"));
+        QCOMPARE(model.item(itemB)->addedAt, QStringLiteral("2026-12-02T10:00:00Z"));
+
+        // An address typed in the dialog wins; a title the reload changed
+        // stays, and so does a move to another tab group.
+        expect<ItemDialog>([this](ItemDialog &dialog) {
+            dialog.setAddress(QStringLiteral("https://example.org/typed"));
+            Item reloaded = *model.item(itemC);
+            reloaded.title = QStringLiteral("Sea");
+            model.setItem(docsId, reloaded);
+            model.moveItem(itemC, reviewId, -1);
+            return true;
+        });
+        actions->editItem(itemC);
+        QCOMPARE(model.item(itemC)->title, QStringLiteral("Sea"));
+        QCOMPARE(model.item(itemC)->config.value(url).toString(), QStringLiteral("https://example.org/typed"));
+        QCOMPARE(model.tabGroupOfItem(itemC)->id, reviewId);
+        QCOMPARE(itemIds(model.tabGroup(docsId)), (QStringList{itemA, itemB}));
+    }
+
+    // Destinations checked again after the picker.
+
+    void moveItemToADestinationGoneMeanwhile()
+    {
+        // The task closed while the picker was open.
+        expect<DestinationPicker>([this](DestinationPicker &picker) {
+            picker.choose(reviewId);
+            Task login = *model.task(loginId);
+            login.state = TaskState::Done;
+            model.setTask(login);
+            return true;
+        });
+        actions->moveItemTo(itemE);
+        QCOMPARE(model.tabGroupOfItem(itemE)->id, specId);
+        QVERIFY(settings->recentDestinations(workspaceDir).isEmpty());
+
+        // A new tab group in a task gone to the trash: no tab group dialog.
+        model.reset(modelData());
+        expect<DestinationPicker>([this](DestinationPicker &picker) {
+            picker.choose(loginId, true);
+            Task login = *model.task(loginId);
+            login.trashedAt = trashedAt;
+            model.setTask(login);
+            return true;
+        });
+        actions->moveItemTo(itemE);
+        QCOMPARE(dialogCount, 2);
+        QCOMPARE(tabGroupIds(model.task(loginId)), (QStringList{docsId, reviewId}));
+        QCOMPARE(model.tabGroupOfItem(itemE)->id, specId);
+
+        // The project went to the trash.
+        model.reset(modelData());
+        expect<DestinationPicker>([this](DestinationPicker &picker) {
+            picker.choose(specId);
+            Project backend = *model.project(backendId);
+            backend.trashedAt = trashedAt;
+            model.setProject(backend);
+            return true;
+        });
+        actions->moveItemTo(itemB);
+        QCOMPARE(model.tabGroupOfItem(itemB)->id, docsId);
+
+        // The tab group was removed.
+        model.reset(modelData());
+        expect<DestinationPicker>([this](DestinationPicker &picker) {
+            picker.choose(reviewId);
+            model.removeTabGroup(reviewId);
+            return true;
+        });
+        actions->moveItemTo(itemE);
+        QCOMPARE(model.tabGroupOfItem(itemE)->id, specId);
+        QCOMPARE(dialogCount, 4);
+        QVERIFY(informs.isEmpty());
+    }
+
+    void fileEntriesToADestinationGoneMeanwhile()
+    {
+        expect<DestinationPicker>([this](DestinationPicker &picker) {
+            picker.choose(specId);
+            Task api = *model.task(apiId);
+            api.state = TaskState::Archived;
+            model.setTask(api);
+            return true;
+        });
+        actions->fileEntriesTo({entry1});
+        QVERIFY(model.inboxEntry(entry1));
+        QCOMPARE(itemIds(model.tabGroup(specId)), (QStringList{itemE}));
+
+        model.reset(modelData());
+        expect<DestinationPicker>([this](DestinationPicker &picker) {
+            picker.choose(loginId, true);
+            Task login = *model.task(loginId);
+            login.trashedAt = trashedAt;
+            model.setTask(login);
+            return true;
+        });
+        actions->fileEntriesTo({entry1, entry2});
+        QCOMPARE(dialogCount, 2);   // no tab group dialog
+        QCOMPARE(tabGroupIds(model.task(loginId)), (QStringList{docsId, reviewId}));
+        QCOMPARE(model.inboxEntries().size(), std::size_t(3));
+
+        model.reset(modelData());
+        expect<DestinationPicker>([this](DestinationPicker &picker) {
+            picker.choose(specId);
+            model.removeTask(apiId);
+            return true;
+        });
+        actions->fileEntriesTo({entry1});
+        QVERIFY(model.inboxEntry(entry1));
+        QVERIFY(settings->recentDestinations(workspaceDir).isEmpty());
+        QVERIFY(informs.isEmpty());
+    }
+
+    // The store: a command that changes two files changes neither when one
+    // cannot be changed.
+
+    void refusedTaskFileStopsMovesAndFiling()
+    {
+        QTemporaryDir folder;
+        QVERIFY(folder.isValid());
+        QVERIFY(writeWorkspace(folder.path(), model));
+        Store store(model);
+        store.setWriteDelay(0);
+        store.setReloadDelay(0);
+        QVERIFY(store.open(folder.path()).opened);
+        actions->setStore(&store);
+        // Login's file, as written by a newer version: the model keeps Login.
+        const QString loginFile = store::taskPath(loginId);
+        QVERIFY(writeFile(folder.filePath(loginFile),
+                          QStringLiteral(R"({"schemaVersion":99,"id":"%1","projectId":"%2","title":"Login"})")
+                              .arg(loginId, backendId)
+                              .toUtf8()));
+        QTRY_VERIFY_WITH_TIMEOUT(hasProblem(store, loginFile), kTimeout);
+        QVERIFY(model.task(loginId));
+
+        const QString refused =
+            QStringLiteral("Task Login cannot be changed: its file could not be read or was written by a newer version.");
+        // A sidebar drop of a tab group, out of Login and into it.
+        actions->moveRow(SidebarModel::Kind::TabGroup, reviewId, apiId, QString());
+        actions->moveRow(SidebarModel::Kind::TabGroup, specId, loginId, QString());
+        // Items, by a drop and by Move to….
+        actions->moveRow(SidebarModel::Kind::Item, itemE, docsId, QString());
+        expect<DestinationPicker>([](DestinationPicker &picker) {
+            picker.choose(specId);
+            return true;
+        });
+        actions->moveItemTo(itemA);
+        // Move to Task….
+        expect<DestinationPicker>([](DestinationPicker &picker) {
+            picker.choose(loginId);
+            return true;
+        });
+        actions->moveTabGroupTo(specId);
+        // Filing Inbox entries: by a drop, by Move to… into a new tab group,
+        // and as a new tab group.
+        actions->fileEntries({entry1}, docsId);
+        expect<DestinationPicker>([](DestinationPicker &picker) {
+            picker.choose(loginId, true);
+            return true;
+        });
+        actions->fileEntriesTo({entry1, entry2});
+        expect<DestinationPicker>([](DestinationPicker &picker) {
+            picker.choose(loginId);
+            return true;
+        });
+        QVERIFY(actions->newTabGroupFromEntries({entry1}).isEmpty());
+
+        QCOMPARE(dialogCount, 4);   // the pickers; no tab group dialog
+        QCOMPARE(informs, QStringList(8, refused));
+        QCOMPARE(tabGroupIds(model.task(loginId)), (QStringList{docsId, reviewId}));
+        QCOMPARE(tabGroupIds(model.task(apiId)), (QStringList{specId}));
+        QCOMPARE(itemIds(model.tabGroup(docsId)), (QStringList{itemA, itemB, itemC}));
+        QCOMPARE(itemIds(model.tabGroup(specId)), (QStringList{itemE}));
+        QCOMPARE(model.inboxEntries().size(), std::size_t(3));
+        QVERIFY(settings->recentDestinations(workspaceDir).isEmpty());
+
+        // Tasks whose files can be changed still take moves.
+        actions->moveTabGroup(specId, buttonId, QString());
+        QCOMPARE(tabGroupIds(model.task(buttonId)), (QStringList{specId}));
+        QCOMPARE(informs.size(), qsizetype(8));
+        actions->setStore(nullptr);
+    }
+
+    void refusedInboxFileStopsFiling()
+    {
+        QTemporaryDir folder;
+        QVERIFY(folder.isValid());
+        QVERIFY(writeWorkspace(folder.path(), model));
+        Store store(model);
+        store.setWriteDelay(0);
+        store.setReloadDelay(0);
+        QVERIFY(store.open(folder.path()).opened);
+        actions->setStore(&store);
+        // The first entry's file can no longer be read: the model keeps it.
+        const QString entryFile = store::inboxPath(entry1);
+        QVERIFY(writeFile(folder.filePath(entryFile), "{ not json"));
+        QTRY_VERIFY_WITH_TIMEOUT(hasProblem(store, entryFile), kTimeout);
+        QVERIFY(model.inboxEntry(entry1));
+
+        actions->fileEntries({entry2, entry1}, specId);
+        expect<DestinationPicker>([](DestinationPicker &picker) {
+            picker.choose(apiId);
+            return true;
+        });
+        QVERIFY(actions->newTabGroupFromEntries({entry1}).isEmpty());
+        const QString refused = QStringLiteral(
+            "The Inbox entry X cannot be changed: its file could not be read or was written by a newer version.");
+        QCOMPARE(informs, QStringList(2, refused));
+        QCOMPARE(dialogCount, 1);
+        QCOMPARE(itemIds(model.tabGroup(specId)), (QStringList{itemE}));
+        QCOMPARE(tabGroupIds(model.task(apiId)), (QStringList{specId}));
+        QCOMPARE(model.inboxEntries().size(), std::size_t(3));
+
+        // The other entries still file.
+        actions->fileEntries({entry2}, specId);
+        QCOMPARE(itemIds(model.tabGroup(specId)), (QStringList{itemE, entryItem2}));
+        QVERIFY(!model.inboxEntry(entry2));
+        QCOMPARE(informs.size(), qsizetype(2));
+        actions->setStore(nullptr);
+    }
+
+    // The sample opens read-only: commands change the model, and nothing is
+    // written.
+    void readOnlySampleTakesCommands()
+    {
+        const QString sampleWork = QStringLiteral("a0000000-0000-4000-8000-000000000001");
+        const QString sampleReview = QStringLiteral("d0000000-0000-4000-8000-000000000001");
+        const QString sampleReviewTask = QStringLiteral("c0000000-0000-4000-8000-000000000001");
+        const QString sampleMockups = QStringLiteral("d0000000-0000-4000-8000-000000000005");
+        const QString sampleRedesign = QStringLiteral("c0000000-0000-4000-8000-000000000004");
+        const QString samplePipeline = QStringLiteral("e0000000-0000-4000-8000-000000000002");
+        const QString sampleVector = QStringLiteral("f0000000-0000-4000-8000-000000000001");
+        const QString resources = QStringLiteral(":/sample");
+        const QString sourceTree = QStringLiteral(MP_SAMPLE_DIR);
+        const std::map<QString, QByteArray> resourceFiles = filesOf(resources);
+        const std::map<QString, QByteArray> sourceFiles = filesOf(sourceTree);
+        QVERIFY(!resourceFiles.empty());
+
+        Model sample;
+        Store store(sample);
+        QVERIFY(store.open(resources).opened);
+        QVERIFY(store.isReadOnly());
+        EntityActions sampleActions(sample, *settings, kinds, nullptr);
+        sampleActions.setStore(&store);
+        sampleActions.setInform([this](const QString &text) { informs << text; });
+        sampleActions.setConfirm([](const QString &) { return true; });
+        sampleActions.setModifiers([] { return Qt::KeyboardModifiers(Qt::ShiftModifier); });
+        sampleActions.setExec([](QDialog &dialog) {
+            if (auto *group = qobject_cast<GroupDialog *>(&dialog)) {
+                group->setName(QStringLiteral("Office"));
+                return true;
+            }
+            return false;
+        });
+
+        sampleActions.editGroup(sampleWork);
+        QCOMPARE(sample.group(sampleWork)->name, QStringLiteral("Office"));
+        sampleActions.moveTabGroup(sampleReview, sampleRedesign, QString());
+        QCOMPARE(sample.taskOfTabGroup(sampleReview)->id, sampleRedesign);
+        sampleActions.fileEntries({sampleVector}, sampleMockups);
+        QVERIFY(!sample.inboxEntry(sampleVector));
+        QCOMPARE(sample.tabGroup(sampleMockups)->items.back().config.value(QStringLiteral("url")).toString(),
+                 QStringLiteral("https://blog.example.com/vector-search-in-postgres"));
+        sampleActions.removeItem(samplePipeline);
+        QVERIFY(!sample.item(samplePipeline));
+        sampleActions.trashTask(sampleReviewTask);
+        QVERIFY(sample.taskInTrash(sampleReviewTask));
+
+        QVERIFY(informs.isEmpty());
+        QVERIFY(store.isReadOnly());
+        QVERIFY(store.problems().empty());
+        QVERIFY(!store.hasUnsavedChanges());
+        store.flush();
+        QVERIFY(filesOf(resources) == resourceFiles);
+        QVERIFY(filesOf(sourceTree) == sourceFiles);
     }
 
     // Menus.
