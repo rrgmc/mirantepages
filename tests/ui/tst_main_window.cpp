@@ -869,9 +869,11 @@ private slots:
     {
         openSample();
         store->setWriteDelay(60000);
-        const QString groups = sampleDir + QStringLiteral("/groups");
-        const QFile::Permissions permissions = QFile::permissions(groups);
-        QVERIFY(QFile::setPermissions(groups, QFile::ReadOwner | QFile::ExeOwner));
+        // A folder in the group file's place makes its write fail on every
+        // system; Windows ignores a read-only folder.
+        const QString file = sampleDir + QStringLiteral("/groups/") + workGroupId + QStringLiteral(".json");
+        QVERIFY(QFile::remove(file));
+        QVERIFY(QDir().mkpath(file));
         Group work = *model->group(workGroupId);
         work.name = QStringLiteral("Office");
         model->setGroup(work);
@@ -887,13 +889,38 @@ private slots:
         const bool visible = window->isVisible();
         answer = true;
         const bool closedLater = window->close();
-        QFile::setPermissions(groups, permissions);
 
         QVERIFY(!closed);
         QVERIFY(visible);
         QVERIFY(closedLater);
         QVERIFY(!window->isVisible());
         QCOMPARE(questions, QStringList(2, QStringLiteral("Some changes could not be saved. Quit anyway?")));
+    }
+
+    void unsavedChangesAskBeforeOpeningAnother()
+    {
+        openSample();
+        store->setWriteDelay(60000);
+        // A folder in the group file's place makes its write fail.
+        const QString file = sampleDir + QStringLiteral("/groups/") + workGroupId + QStringLiteral(".json");
+        QVERIFY(QFile::remove(file));
+        QVERIFY(QDir().mkpath(file));
+        Group work = *model->group(workGroupId);
+        work.name = QStringLiteral("Office");
+        model->setGroup(work);
+
+        QStringList questions;
+        bool answer = false;
+        window->setConfirm([&questions, &answer](const QString &question) {
+            questions << question;
+            return answer;
+        });
+        QVERIFY(!window->openWorkspace(dataDir + QStringLiteral("/problems")));
+        QCOMPARE(window->workspace(), sampleDir);
+        answer = true;
+        QVERIFY(window->openWorkspace(dataDir + QStringLiteral("/problems")));
+        QCOMPARE(questions,
+                 QStringList(2, QStringLiteral("Some changes could not be saved. Open the other workspace anyway?")));
     }
 
     void flushBeforeOpeningAnother()

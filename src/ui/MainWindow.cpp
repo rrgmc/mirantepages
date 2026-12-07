@@ -427,6 +427,10 @@ bool MainWindow::openWorkspace(const QString &path)
     // The sidebar state of the workspace being left, and its pending changes.
     d->saveSidebarState();
     d->store.flush();
+    // Writes that keep failing are lost once the store leaves the folder.
+    if (d->store.hasUnsavedChanges()
+        && !d->confirm(tr("Some changes could not be saved. Open the other workspace anyway?")))
+        return false;
     // A refused folder leaves the model and the open tabs as they are.
     const LoadResult result = d->store.open(absolute);
     if (!result.opened) {
