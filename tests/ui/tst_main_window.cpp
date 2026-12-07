@@ -7,6 +7,7 @@
 // Then M3's windows: detaching a tab group and moving it back, closing a
 // detached window, the open tabs saved and restored with each workspace,
 // Manage Profiles… and Settings….
+#include "../support/LightKinds.h"
 #include "../support/WebTestMain.h"
 
 #include "core/DeviceSettings.h"
@@ -229,7 +230,8 @@ private slots:
         store = std::make_unique<Store>(*model);
         settings = std::make_unique<DeviceSettings>(iniFile());
         kinds = std::make_unique<KindRegistry>();
-        registerKinds(*kinds);
+        // Views without pages: the sample's pages are on the network.
+        registerLightKinds(*kinds);
         window = std::make_unique<MainWindow>(*model, *store, *settings, *kinds);
     }
 
