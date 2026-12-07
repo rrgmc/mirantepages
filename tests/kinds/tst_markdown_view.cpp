@@ -1,0 +1,268 @@
+// Tests MarkdownView: it starts in Preview with text, else in Edit; Edit,
+// Preview and Ctrl+E; the save rules and timing; a change from elsewhere;
+// and links going to the context.
+#include "kinds/markdown/MarkdownView.h"
+
+#include "../support/WebTestMain.h"
+#include "FakeItemContext.h"
+
+#include <QAbstractButton>
+#include <QAction>
+#include <QFontDatabase>
+#include <QLineEdit>
+#include <QPlainTextEdit>
+#include <QSignalSpy>
+#include <QTest>
+#include <QTextBrowser>
+#include <QVBoxLayout>
+
+#include <memory>
+
+using namespace mirantepages;
+
+namespace {
+
+const QString kText = QStringLiteral("text");
+
+QAbstractButton *button(MarkdownView &view, const char *name)
+{
+    return view.toolbar()->findChild<QAbstractButton *>(QString::fromLatin1(name));
+}
+
+// Types text at the end of the editor, as the user would.
+void type(MarkdownView &view, const QString &text)
+{
+    view.editor()->moveCursor(QTextCursor::End);
+    view.editor()->insertPlainText(text);
+}
+
+} // namespace
+
+class TestMarkdownView : public QObject {
+    Q_OBJECT
+
+private slots:
+    void startsInPreviewWithText()
+    {
+        FakeItemContext context(QJsonObject{{kText, QStringLiteral("# Title\n\nSome *text*.")}});
+        MarkdownView view(context);
+        QVERIFY(!view.isEditing());
+        QVERIFY(view.toolbar());
+        QCOMPARE(view.toolbar()->parent(), nullptr);
+        QVERIFY(button(view, "previewButton")->isChecked());
+        QVERIFY(!button(view, "editButton")->isChecked());
+        QCOMPARE(view.editor()->toPlainText(), QStringLiteral("# Title\n\nSome *text*."));
+        QVERIFY(view.preview()->toPlainText().contains(QStringLiteral("Title")));
+        QVERIFY(!view.preview()->toPlainText().contains(QStringLiteral("#")));
+        QVERIFY(!view.isHeavy());
+        QVERIFY(view.isLoaded());
+    }
+
+    void startsInEditWithoutText()
+    {
+        FakeItemContext context;
+        MarkdownView view(context);
+        QVERIFY(view.isEditing());
+        QVERIFY(button(view, "editButton")->isChecked());
+        QVERIFY(view.editor()->toPlainText().isEmpty());
+        // The editor uses a fixed-width font.
+        QCOMPARE(view.editor()->font().family(), QFontDatabase::systemFont(QFontDatabase::FixedFont).family());
+    }
+
+    void editPreviewAndShortcut()
+    {
+        FakeItemContext context(QJsonObject{{kText, QStringLiteral("one")}});
+        MarkdownView view(context);
+        button(view, "editButton")->click();
+        QVERIFY(view.isEditing());
+        button(view, "previewButton")->click();
+        QVERIFY(!view.isEditing());
+
+        auto *toggle = view.findChild<QAction *>(QStringLiteral("toggleModeAction"));
+        QVERIFY(toggle);
+        QCOMPARE(toggle->shortcut(), QKeySequence(Qt::CTRL | Qt::Key_E));
+        QCOMPARE(toggle->shortcutContext(), Qt::WidgetWithChildrenShortcut);
+        QVERIFY(view.toolbar()->actions().contains(toggle));
+        toggle->trigger();
+        QVERIFY(view.isEditing());
+        QVERIFY(button(view, "editButton")->isChecked());
+        toggle->trigger();
+        QVERIFY(!view.isEditing());
+
+        view.setEditing(true);
+        QVERIFY(view.isEditing());
+        view.setEditing(false);
+        QVERIFY(!view.isEditing());
+    }
+
+    // The text is saved 800 ms after the last change, keeping other keys.
+    void savesAfterTheLastChange()
+    {
+        FakeItemContext context(QJsonObject{{QStringLiteral("other"), 1}});
+        MarkdownView view(context);
+        type(view, QStringLiteral("a"));
+        QTest::qWait(400);
+        type(view, QStringLiteral("b"));
+        QTest::qWait(400);
+        // 800 ms after the first change, but not after the last one.
+        QVERIFY(context.updates.isEmpty());
+        QTRY_COMPARE_WITH_TIMEOUT(context.updates.size(), 1, 3000);
+        QCOMPARE(context.stored, (QJsonObject{{QStringLiteral("other"), 1}, {kText, QStringLiteral("ab")}}));
+    }
+
+    void emptyTextRemovesTheKey()
+    {
+        FakeItemContext context(QJsonObject{{kText, QStringLiteral("gone")}, {QStringLiteral("other"), 1}});
+        MarkdownView view(context);
+        view.setEditing(true);
+        view.editor()->clear();
+        view.flush();
+        QCOMPARE(context.stored, (QJsonObject{{QStringLiteral("other"), 1}}));
+    }
+
+    void savesWhenSwitchingToPreview()
+    {
+        FakeItemContext context;
+        MarkdownView view(context);
+        type(view, QStringLiteral("# Head"));
+        QVERIFY(context.updates.isEmpty());
+        button(view, "previewButton")->click();
+        QCOMPARE(context.stored, (QJsonObject{{kText, QStringLiteral("# Head")}}));
+        QVERIFY(view.preview()->toPlainText().contains(QStringLiteral("Head")));
+    }
+
+    void savesWhenDestroyed()
+    {
+        FakeItemContext context;
+        {
+            MarkdownView view(context);
+            type(view, QStringLiteral("last words"));
+        }
+        QCOMPARE(context.stored, (QJsonObject{{kText, QStringLiteral("last words")}}));
+        QCOMPARE(context.updates.size(), 1);
+    }
+
+    void nothingSavedWithoutChange()
+    {
+        FakeItemContext context(QJsonObject{{kText, QStringLiteral("same")}});
+        {
+            MarkdownView view(context);
+            view.setEditing(true);
+            view.setEditing(false);
+            view.flush();
+        }
+        QVERIFY(context.updates.isEmpty());
+    }
+
+    void savesWhenTheEditorLosesFocus()
+    {
+        FakeItemContext context;
+        QWidget window;
+        auto *layout = new QVBoxLayout(&window);
+        auto *view = new MarkdownView(context);
+        auto *other = new QLineEdit;
+        layout->addWidget(view);
+        layout->addWidget(other);
+        window.show();
+        window.activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+
+        view->editor()->setFocus();
+        QTRY_VERIFY(view->editor()->hasFocus());
+        type(*view, QStringLiteral("focus"));
+        QVERIFY(context.updates.isEmpty());
+        other->setFocus();
+        QTRY_COMPARE(context.updates.size(), 1);
+        QCOMPARE(context.stored, (QJsonObject{{kText, QStringLiteral("focus")}}));
+    }
+
+    // A change from elsewhere replaces the text when nothing is unsaved,
+    // and keeps the cursor where it can.
+    void changeFromElsewhere()
+    {
+        FakeItemContext context(QJsonObject{{kText, QStringLiteral("first line\nsecond")}});
+        MarkdownView view(context);
+        view.setEditing(true);
+        QTextCursor cursor = view.editor()->textCursor();
+        cursor.setPosition(5);
+        view.editor()->setTextCursor(cursor);
+
+        context.stored.insert(kText, QStringLiteral("first line\nsecond\nthird"));
+        view.configChanged();
+        QCOMPARE(view.editor()->toPlainText(), QStringLiteral("first line\nsecond\nthird"));
+        QCOMPARE(view.editor()->textCursor().position(), 5);
+        // Taking a change is not a change to save.
+        QTest::qWait(1000);
+        QVERIFY(context.updates.isEmpty());
+
+        // A shorter text puts the cursor at its end.
+        context.stored.insert(kText, QStringLiteral("abc"));
+        view.configChanged();
+        QCOMPARE(view.editor()->textCursor().position(), 3);
+
+        // The preview follows.
+        view.setEditing(false);
+        context.stored.insert(kText, QStringLiteral("# Elsewhere"));
+        view.configChanged();
+        QVERIFY(view.preview()->toPlainText().contains(QStringLiteral("Elsewhere")));
+    }
+
+    // An unsaved change wins, and is saved later over the other one.
+    void unsavedChangeWins()
+    {
+        FakeItemContext context(QJsonObject{{kText, QStringLiteral("mine")}});
+        MarkdownView view(context);
+        view.setEditing(true);
+        type(view, QStringLiteral(" and more"));
+        context.stored.insert(kText, QStringLiteral("theirs"));
+        view.configChanged();
+        QCOMPARE(view.editor()->toPlainText(), QStringLiteral("mine and more"));
+        view.flush();
+        QCOMPARE(context.stored.value(kText).toString(), QStringLiteral("mine and more"));
+    }
+
+    void removedTextFromElsewhere()
+    {
+        FakeItemContext context(QJsonObject{{kText, QStringLiteral("text")}});
+        MarkdownView view(context);
+        context.stored = QJsonObject();
+        view.configChanged();
+        QVERIFY(view.editor()->toPlainText().isEmpty());
+    }
+
+    // Web links open in a temporary tab; other links do nothing.
+    void linksGoToTheContext()
+    {
+        FakeItemContext context(QJsonObject{{kText, QStringLiteral("[a](https://example.com/a)")}});
+        MarkdownView view(context);
+        QTextBrowser *preview = view.preview();
+        emit preview->anchorClicked(QUrl(QStringLiteral("https://example.com/a")));
+        emit preview->anchorClicked(QUrl(QStringLiteral("http://example.com/b")));
+        emit preview->anchorClicked(QUrl(QStringLiteral("mailto:someone@example.com")));
+        emit preview->anchorClicked(QUrl(QStringLiteral("file:///etc/hosts")));
+        emit preview->anchorClicked(QUrl(QStringLiteral("relative/page.md")));
+        emit preview->anchorClicked(QUrl(QStringLiteral("javascript:alert(1)")));
+        emit preview->anchorClicked(QUrl(QStringLiteral("#section")));
+        QCOMPARE(context.temporaryTabs, (QList<QUrl>{QUrl(QStringLiteral("https://example.com/a")),
+                                                      QUrl(QStringLiteral("http://example.com/b"))}));
+        // The preview opens nothing by itself.
+        QCOMPARE(preview->source(), QUrl());
+    }
+
+    // The preview loads nothing; an image written without "/>" keeps the
+    // text after it.
+    void previewLoadsNothing()
+    {
+        FakeItemContext context(QJsonObject{
+            {kText, QStringLiteral("before <img src=\"https://example.com/a.png\" width=\"40\"> after\n\n"
+                                   "![x](file:///etc/hosts)\n\n`code` and\n\n```\nblock\n```\n")}});
+        MarkdownView view(context);
+        const QString shown = view.preview()->toPlainText();
+        QVERIFY2(shown.contains(QStringLiteral("after")), qPrintable(shown));
+        QVERIFY(shown.contains(QStringLiteral("block")));
+        QVERIFY(!shown.contains(QStringLiteral("localhost")));
+    }
+};
+
+MP_WEB_TEST_MAIN(TestMarkdownView)
+#include "tst_markdown_view.moc"
