@@ -1,0 +1,1258 @@
+// Adapted from mirante-core tests/ui/tst_entity_actions.cpp.
+//
+// Tests EntityActions on a model built by hand, with its dialogs filled in
+// through setExec and its questions answered through setConfirm: creating,
+// editing and the task state; moves with beforeId, hidden and trashed
+// siblings included; the trash; deleting for good; removing tab groups and
+// items with and without Shift, and Undo; filing Inbox entries; a new tab
+// group from entries with their suggested name; and the menus.
+#include "core/DeviceSettings.h"
+#include "core/Model.h"
+#include "kinds/KindRegistry.h"
+#include "ui/DestinationPicker.h"
+#include "ui/EntityActions.h"
+#include "ui/GroupDialog.h"
+#include "ui/ItemDialog.h"
+#include "ui/ProjectDialog.h"
+#include "ui/TabGroupDialog.h"
+#include "ui/TaskDialog.h"
+
+#include <QAction>
+#include <QFile>
+#include <QMenu>
+#include <QTemporaryDir>
+#include <QTest>
+
+#include <functional>
+#include <memory>
+#include <utility>
+#include <vector>
+
+using namespace mirantepages;
+
+namespace {
+
+const QString workId = QStringLiteral("a0000000-0000-4000-8000-000000000001");
+const QString homeId = QStringLiteral("a0000000-0000-4000-8000-000000000002");
+const QString backendId = QStringLiteral("b0000000-0000-4000-8000-000000000001");
+const QString frontendId = QStringLiteral("b0000000-0000-4000-8000-000000000002");
+const QString oldId = QStringLiteral("b0000000-0000-4000-8000-000000000003");
+const QString gardenId = QStringLiteral("b0000000-0000-4000-8000-000000000004");
+const QString loginId = QStringLiteral("c0000000-0000-4000-8000-000000000001");
+const QString deployId = QStringLiteral("c0000000-0000-4000-8000-000000000002");
+const QString cacheId = QStringLiteral("c0000000-0000-4000-8000-000000000003");
+const QString apiId = QStringLiteral("c0000000-0000-4000-8000-000000000004");
+const QString buttonId = QStringLiteral("c0000000-0000-4000-8000-000000000005");
+const QString legacyId = QStringLiteral("c0000000-0000-4000-8000-000000000006");
+const QString docsId = QStringLiteral("d0000000-0000-4000-8000-000000000001");
+const QString reviewId = QStringLiteral("d0000000-0000-4000-8000-000000000002");
+const QString specId = QStringLiteral("d0000000-0000-4000-8000-000000000003");
+const QString itemA = QStringLiteral("e0000000-0000-4000-8000-000000000001");
+const QString itemB = QStringLiteral("e0000000-0000-4000-8000-000000000002");
+const QString itemC = QStringLiteral("e0000000-0000-4000-8000-000000000003");
+const QString itemD = QStringLiteral("e0000000-0000-4000-8000-000000000004");
+const QString itemE = QStringLiteral("e0000000-0000-4000-8000-000000000005");
+const QString entry1 = QStringLiteral("f0000000-0000-4000-8000-000000000001");
+const QString entry2 = QStringLiteral("f0000000-0000-4000-8000-000000000002");
+const QString entry3 = QStringLiteral("f0000000-0000-4000-8000-000000000003");
+const QString entryItem1 = QStringLiteral("f1000000-0000-4000-8000-000000000001");
+const QString entryItem2 = QStringLiteral("f1000000-0000-4000-8000-000000000002");
+const QString entryItem3 = QStringLiteral("f1000000-0000-4000-8000-000000000003");
+
+const QString trashedAt = QStringLiteral("2026-12-05T14:30:00Z");
+
+Group group(const QString &id, const QString &name, int order)
+{
+    Group group;
+    group.id = id;
+    group.name = name;
+    group.order = order;
+    return group;
+}
+
+Project project(const QString &id, const QString &groupId, const QString &name, int order,
+                const QString &trashed = {})
+{
+    Project project;
+    project.id = id;
+    project.groupId = groupId;
+    project.name = name;
+    project.order = order;
+    project.trashedAt = trashed;
+    return project;
+}
+
+Item item(const QString &id, const QString &title)
+{
+    Item item;
+    item.id = id;
+    item.kind = QStringLiteral("web");
+    item.title = title;
+    item.config.insert(QStringLiteral("url"), QStringLiteral("https://example.com/") + title);
+    item.addedAt = QStringLiteral("2026-12-01T10:00:00Z");
+    return item;
+}
+
+TabGroup tabGroup(const QString &id, const QString &name, std::vector<Item> items)
+{
+    TabGroup tabGroup;
+    tabGroup.id = id;
+    tabGroup.name = name;
+    tabGroup.colour = QStringLiteral("blue");
+    tabGroup.items = std::move(items);
+    return tabGroup;
+}
+
+Task task(const QString &id, const QString &projectId, const QString &title, int order,
+          TaskState state = TaskState::Active, const QString &trashed = {})
+{
+    Task task;
+    task.id = id;
+    task.projectId = projectId;
+    task.title = title;
+    task.order = order;
+    task.state = state;
+    task.trashedAt = trashed;
+    return task;
+}
+
+InboxEntry entry(const QString &id, const QString &itemId, const QString &title, const QString &suggested,
+                 const QString &addedAt)
+{
+    InboxEntry entry;
+    entry.id = id;
+    entry.item = item(itemId, title);
+    entry.item.addedAt = addedAt;
+    entry.suggestedName = suggested;
+    return entry;
+}
+
+// Work holds Backend, Frontend and Old, which is in the trash; Home holds
+// Garden. Backend's tasks are Login, Deploy (done, so hidden), Cache (in the
+// trash) and Api. Login has the tab groups Docs (A, B, C) and Review (D); Api
+// has Spec (E). Frontend has Button; Old has Legacy. The Inbox holds three
+// entries, the first two from a Chrome tab group named Research.
+ModelData modelData()
+{
+    ModelData data;
+    data.workspace.id = QStringLiteral("workspace");
+    data.workspace.name = QStringLiteral("Test");
+    data.groups = {group(workId, QStringLiteral("Work"), 0), group(homeId, QStringLiteral("Home"), 1)};
+    data.projects = {
+        project(backendId, workId, QStringLiteral("Backend"), 0),
+        project(frontendId, workId, QStringLiteral("Frontend"), 1),
+        project(oldId, workId, QStringLiteral("Old"), 2, trashedAt),
+        project(gardenId, homeId, QStringLiteral("Garden"), 0),
+    };
+    Task login = task(loginId, backendId, QStringLiteral("Login"), 0);
+    login.tabGroups = {
+        tabGroup(docsId, QStringLiteral("Docs"),
+                 {item(itemA, QStringLiteral("A")), item(itemB, QStringLiteral("B")), item(itemC, QStringLiteral("C"))}),
+        tabGroup(reviewId, QStringLiteral("Review"), {item(itemD, QStringLiteral("D"))}),
+    };
+    Task api = task(apiId, backendId, QStringLiteral("Api"), 3);
+    api.tabGroups = {tabGroup(specId, QStringLiteral("Spec"), {item(itemE, QStringLiteral("E"))})};
+    data.tasks = {
+        login,
+        task(deployId, backendId, QStringLiteral("Deploy"), 1, TaskState::Done),
+        task(cacheId, backendId, QStringLiteral("Cache"), 2, TaskState::Active, trashedAt),
+        api,
+        task(buttonId, frontendId, QStringLiteral("Button"), 0),
+        task(legacyId, oldId, QStringLiteral("Legacy"), 0),
+    };
+    data.inbox = {
+        entry(entry1, entryItem1, QStringLiteral("X"), QStringLiteral("Research"), QStringLiteral("2026-12-01T09:00:00Z")),
+        entry(entry2, entryItem2, QStringLiteral("Y"), QStringLiteral("Research"), QStringLiteral("2026-12-01T09:01:00Z")),
+        entry(entry3, entryItem3, QStringLiteral("Z"), QString(), QStringLiteral("2026-12-01T09:02:00Z")),
+    };
+    return data;
+}
+
+QStringList itemIds(const TabGroup *tabGroup)
+{
+    QStringList ids;
+    if (tabGroup) {
+        for (const Item &item : tabGroup->items)
+            ids << item.id;
+    }
+    return ids;
+}
+
+QStringList tabGroupIds(const Task *task)
+{
+    QStringList ids;
+    if (task) {
+        for (const TabGroup &tabGroup : task->tabGroups)
+            ids << tabGroup.id;
+    }
+    return ids;
+}
+
+// The menu's entries: "-" for a separator, "Title ▸" for a submenu.
+QStringList texts(const QMenu &menu)
+{
+    QStringList result;
+    for (const QAction *action : menu.actions()) {
+        if (action->isSeparator())
+            result << QStringLiteral("-");
+        else if (action->menu())
+            result << action->text() + QStringLiteral(" ▸");
+        else
+            result << action->text();
+    }
+    return result;
+}
+
+QAction *actionNamed(const QMenu &menu, const QString &text)
+{
+    for (QAction *action : menu.actions()) {
+        if (action->text() == text)
+            return action;
+    }
+    return nullptr;
+}
+
+QMenu *submenuNamed(const QMenu &menu, const QString &text)
+{
+    QAction *action = actionNamed(menu, text);
+    return action ? action->menu() : nullptr;
+}
+
+} // namespace
+
+class TestEntityActions : public QObject
+{
+    Q_OBJECT
+
+    QTemporaryDir dir;
+    Model model;
+    KindRegistry kinds;
+    std::unique_ptr<DeviceSettings> settings;
+    std::unique_ptr<EntityActions> actions;
+    const QString workspaceDir = QStringLiteral("/workspace/test");
+
+    // What the next dialogs do: each is called with the dialog in turn.
+    std::vector<std::function<bool(QDialog &)>> dialogs;
+    int dialogCount = 0;
+    // The questions asked, and the answer given.
+    QStringList questions;
+    bool answer = true;
+    Qt::KeyboardModifiers modifiers = Qt::NoModifier;
+    // created() and undoOffered().
+    std::vector<std::pair<SidebarModel::Kind, QString>> createdRows;
+    QStringList undoTexts;
+
+    template <typename Dialog>
+    void expect(std::function<bool(Dialog &)> fill)
+    {
+        dialogs.push_back([fill](QDialog &dialog) {
+            auto *typed = qobject_cast<Dialog *>(&dialog);
+            if (!typed) {
+                qWarning("Unexpected dialog %s", dialog.metaObject()->className());
+                return false;
+            }
+            return fill(*typed);
+        });
+    }
+
+private slots:
+    void initTestCase()
+    {
+        QVERIFY(dir.isValid());
+        registerKinds(kinds);
+    }
+
+    void init()
+    {
+        model.reset(modelData());
+        settings = std::make_unique<DeviceSettings>(dir.filePath(QStringLiteral("settings.ini")));
+        actions = std::make_unique<EntityActions>(model, *settings, kinds, nullptr);
+        actions->setWorkspaceDir(workspaceDir);
+        dialogs.clear();
+        dialogCount = 0;
+        questions.clear();
+        answer = true;
+        modifiers = Qt::NoModifier;
+        createdRows.clear();
+        undoTexts.clear();
+        actions->setExec([this](QDialog &dialog) {
+            const int index = dialogCount++;
+            if (index >= static_cast<int>(dialogs.size())) {
+                qWarning("No dialog expected: %s", dialog.metaObject()->className());
+                return false;
+            }
+            return dialogs[static_cast<std::size_t>(index)](dialog);
+        });
+        actions->setConfirm([this](const QString &question) {
+            questions << question;
+            return answer;
+        });
+        actions->setModifiers([this] { return modifiers; });
+        connect(actions.get(), &EntityActions::created, this,
+                [this](SidebarModel::Kind kind, const QString &id) { createdRows.emplace_back(kind, id); });
+        connect(actions.get(), &EntityActions::undoOffered, this, [this](const QString &text) { undoTexts << text; });
+    }
+
+    void cleanup()
+    {
+        actions.reset();
+        settings.reset();
+        QFile::remove(dir.filePath(QStringLiteral("settings.ini")));
+    }
+
+    // Creating.
+
+    void newGroupComesLast()
+    {
+        expect<GroupDialog>([](GroupDialog &dialog) {
+            dialog.setName(QStringLiteral("Hobbies"));
+            dialog.setColour(QStringLiteral("#336699"));
+            return true;
+        });
+        const QString id = actions->newGroup();
+        QVERIFY(!id.isEmpty());
+        const Group *created = model.group(id);
+        QVERIFY(created);
+        QCOMPARE(created->name, QStringLiteral("Hobbies"));
+        QCOMPARE(created->colour, QStringLiteral("#336699"));
+        QCOMPARE(created->order, 2);
+        QCOMPARE(createdRows.size(), std::size_t(1));
+        QCOMPARE(createdRows.front().first, SidebarModel::Kind::Group);
+        QCOMPARE(createdRows.front().second, id);
+    }
+
+    void cancelledCreationChangesNothing()
+    {
+        expect<GroupDialog>([](GroupDialog &) { return false; });
+        expect<ProjectDialog>([](ProjectDialog &) { return false; });
+        expect<TaskDialog>([](TaskDialog &) { return false; });
+        expect<TabGroupDialog>([](TabGroupDialog &) { return false; });
+        expect<ItemDialog>([](ItemDialog &) { return false; });
+        QVERIFY(actions->newGroup().isEmpty());
+        QVERIFY(actions->newProject(workId).isEmpty());
+        QVERIFY(actions->newTask(backendId).isEmpty());
+        QVERIFY(actions->newTabGroup(loginId).isEmpty());
+        QVERIFY(actions->newItem(docsId, QStringLiteral("web")).isEmpty());
+        QCOMPARE(dialogCount, 5);
+        QCOMPARE(model.groups().size(), std::size_t(2));
+        QCOMPARE(model.projects().size(), std::size_t(4));
+        QCOMPARE(model.tasks().size(), std::size_t(6));
+        QCOMPARE(model.task(loginId)->tabGroups.size(), std::size_t(2));
+        QCOMPARE(model.tabGroup(docsId)->items.size(), std::size_t(3));
+        QVERIFY(createdRows.empty());
+    }
+
+    void unknownParentsOpenNoDialog()
+    {
+        QVERIFY(actions->newProject(QStringLiteral("unknown")).isEmpty());
+        QVERIFY(actions->newProject(backendId).isEmpty());   // a project is not a group
+        QVERIFY(actions->newTask(workId).isEmpty());
+        QVERIFY(actions->newTabGroup(backendId).isEmpty());
+        QVERIFY(actions->newItem(loginId, QStringLiteral("web")).isEmpty());
+        QVERIFY(actions->newItem(docsId, QStringLiteral("unknown")).isEmpty());
+        QCOMPARE(dialogCount, 0);
+    }
+
+    void newProjectComesLastCountingTrashed()
+    {
+        expect<ProjectDialog>([](ProjectDialog &dialog) {
+            dialog.setName(QStringLiteral("Mobile"));
+            return true;
+        });
+        const QString id = actions->newProject(workId);
+        const Project *created = model.project(id);
+        QVERIFY(created);
+        QCOMPARE(created->name, QStringLiteral("Mobile"));
+        QCOMPARE(created->groupId, workId);
+        QCOMPARE(created->order, 3);   // after Old, in the trash
+        QCOMPARE(createdRows.front().first, SidebarModel::Kind::Project);
+    }
+
+    void newTaskComesLast()
+    {
+        expect<TaskDialog>([](TaskDialog &dialog) {
+            dialog.setTitle(QStringLiteral("Logs"));
+            return true;
+        });
+        const QString id = actions->newTask(backendId);
+        const Task *created = model.task(id);
+        QVERIFY(created);
+        QCOMPARE(created->title, QStringLiteral("Logs"));
+        QCOMPARE(created->projectId, backendId);
+        QCOMPARE(created->order, 4);   // after Deploy, done, and Cache, in the trash
+        QCOMPARE(created->state, TaskState::Active);
+        QCOMPARE(createdRows.front().first, SidebarModel::Kind::Task);
+
+        // Another project chosen in the dialog: last there.
+        expect<TaskDialog>([](TaskDialog &dialog) {
+            dialog.setTitle(QStringLiteral("Menu"));
+            dialog.setProjectId(frontendId);
+            return true;
+        });
+        const Task *other = model.task(actions->newTask(backendId));
+        QVERIFY(other);
+        QCOMPARE(other->projectId, frontendId);
+        QCOMPARE(other->order, 1);
+    }
+
+    void newTabGroupComesLast()
+    {
+        expect<TabGroupDialog>([](TabGroupDialog &dialog) {
+            dialog.setName(QStringLiteral("Bugs"));
+            dialog.setColour(QStringLiteral("red"));
+            return true;
+        });
+        const QString id = actions->newTabGroup(loginId);
+        QVERIFY(!id.isEmpty());
+        QCOMPARE(tabGroupIds(model.task(loginId)), (QStringList{docsId, reviewId, id}));
+        QCOMPARE(model.tabGroup(id)->name, QStringLiteral("Bugs"));
+        QCOMPARE(model.tabGroup(id)->colour, QStringLiteral("red"));
+        QCOMPARE(createdRows.front().first, SidebarModel::Kind::TabGroup);
+        QCOMPARE(createdRows.front().second, id);
+    }
+
+    void newMarkdownNoteNeedsNoDialog()
+    {
+        const QString id = actions->newItem(docsId, QStringLiteral("markdown"));
+        QVERIFY(!id.isEmpty());
+        QCOMPARE(dialogCount, 0);
+        QCOMPARE(itemIds(model.tabGroup(docsId)), (QStringList{itemA, itemB, itemC, id}));
+        const Item *note = model.item(id);
+        QCOMPARE(note->kind, QStringLiteral("markdown"));
+        QCOMPARE(note->title, QStringLiteral("Notes"));
+        QVERIFY(!note->addedAt.isEmpty());
+        QCOMPARE(createdRows.front().first, SidebarModel::Kind::Item);
+    }
+
+    void newWebPageThroughItsDialog()
+    {
+        bool hasAddress = false;
+        expect<ItemDialog>([&hasAddress](ItemDialog &dialog) {
+            // A new item: an empty title takes the kind's default.
+            hasAddress = dialog.hasAddress();
+            dialog.setAddress(QStringLiteral("https://www.example.org/page"));
+            return true;
+        });
+        const QString id = actions->newItem(reviewId, QStringLiteral("web"));
+        QVERIFY(hasAddress);
+        const Item *page = model.item(id);
+        QVERIFY(page);
+        QCOMPARE(page->kind, QStringLiteral("web"));
+        QCOMPARE(page->title, QStringLiteral("example.org"));
+        QCOMPARE(page->config.value(QStringLiteral("url")).toString(), QStringLiteral("https://www.example.org/page"));
+        QCOMPARE(itemIds(model.tabGroup(reviewId)), (QStringList{itemD, id}));
+    }
+
+    // Editing.
+
+    void editGroup()
+    {
+        expect<GroupDialog>([](GroupDialog &dialog) {
+            dialog.setName(QStringLiteral("Office"));
+            return true;
+        });
+        actions->editGroup(workId);
+        QCOMPARE(model.group(workId)->name, QStringLiteral("Office"));
+        QCOMPARE(model.group(workId)->order, 0);
+        QVERIFY(createdRows.empty());
+    }
+
+    void editProjectToAnotherGroupGoesLast()
+    {
+        expect<ProjectDialog>([](ProjectDialog &dialog) {
+            dialog.setName(QStringLiteral("Web"));
+            dialog.setGroupId(homeId);
+            return true;
+        });
+        actions->editProject(frontendId);
+        const Project *edited = model.project(frontendId);
+        QCOMPARE(edited->name, QStringLiteral("Web"));
+        QCOMPARE(edited->groupId, homeId);
+        QCOMPARE(edited->order, 1);
+
+        // The same group keeps the order.
+        expect<ProjectDialog>([](ProjectDialog &dialog) {
+            dialog.setName(QStringLiteral("Server"));
+            return true;
+        });
+        actions->editProject(backendId);
+        QCOMPARE(model.project(backendId)->name, QStringLiteral("Server"));
+        QCOMPARE(model.project(backendId)->order, 0);
+    }
+
+    void editTaskKeepsTabGroups()
+    {
+        expect<TaskDialog>([](TaskDialog &dialog) {
+            dialog.setTitle(QStringLiteral("Sign in"));
+            dialog.setState(TaskState::Done);
+            dialog.setProjectId(frontendId);
+            return true;
+        });
+        actions->editTask(loginId);
+        const Task *edited = model.task(loginId);
+        QCOMPARE(edited->title, QStringLiteral("Sign in"));
+        QCOMPARE(edited->state, TaskState::Done);
+        QCOMPARE(edited->projectId, frontendId);
+        QCOMPARE(edited->order, 1);   // after Button
+        QCOMPARE(tabGroupIds(edited), (QStringList{docsId, reviewId}));
+    }
+
+    void editTabGroupAndItem()
+    {
+        expect<TabGroupDialog>([](TabGroupDialog &dialog) {
+            dialog.setName(QStringLiteral("Reading"));
+            dialog.setColour(QStringLiteral("green"));
+            return true;
+        });
+        actions->editTabGroup(docsId);
+        QCOMPARE(model.tabGroup(docsId)->name, QStringLiteral("Reading"));
+        QCOMPARE(model.tabGroup(docsId)->colour, QStringLiteral("green"));
+        QCOMPARE(itemIds(model.tabGroup(docsId)), (QStringList{itemA, itemB, itemC}));
+        QCOMPARE(tabGroupIds(model.task(loginId)), (QStringList{docsId, reviewId}));
+
+        expect<ItemDialog>([](ItemDialog &dialog) {
+            dialog.setTitle(QStringLiteral("Bee"));
+            return true;
+        });
+        actions->editItem(itemB);
+        QCOMPARE(model.item(itemB)->title, QStringLiteral("Bee"));
+        QCOMPARE(itemIds(model.tabGroup(docsId)), (QStringList{itemA, itemB, itemC}));
+    }
+
+    void editRowOpensTheRowsDialog()
+    {
+        expect<GroupDialog>([](GroupDialog &) { return false; });
+        expect<ProjectDialog>([](ProjectDialog &) { return false; });
+        expect<TaskDialog>([](TaskDialog &) { return false; });
+        expect<TabGroupDialog>([](TabGroupDialog &) { return false; });
+        expect<ItemDialog>([](ItemDialog &) { return false; });
+        actions->editRow(SidebarModel::Kind::Group, workId);
+        actions->editRow(SidebarModel::Kind::Project, backendId);
+        actions->editRow(SidebarModel::Kind::Task, loginId);
+        actions->editRow(SidebarModel::Kind::TabGroup, docsId);
+        actions->editRow(SidebarModel::Kind::Item, itemA);
+        actions->editRow(SidebarModel::Kind::Inbox, kInboxId);
+        actions->editRow(SidebarModel::Kind::Trash, kTrashId);
+        QCOMPARE(dialogCount, 5);
+    }
+
+    void setState()
+    {
+        actions->setState(loginId, TaskState::Archived);
+        QCOMPARE(model.task(loginId)->state, TaskState::Archived);
+        actions->setState(deployId, TaskState::Active);
+        QCOMPARE(model.task(deployId)->state, TaskState::Active);
+        actions->setState(QStringLiteral("unknown"), TaskState::Done);
+    }
+
+    // Moving.
+
+    void moveGroup()
+    {
+        actions->moveGroup(homeId, workId);
+        QCOMPARE(model.group(homeId)->order, 0);
+        QCOMPARE(model.group(workId)->order, 1);
+        actions->moveGroup(homeId, QString());
+        QCOMPARE(model.group(workId)->order, 0);
+        QCOMPARE(model.group(homeId)->order, 1);
+        // Before itself: it stays.
+        actions->moveGroup(workId, workId);
+        QCOMPARE(model.group(workId)->order, 0);
+        QCOMPARE(model.group(homeId)->order, 1);
+    }
+
+    void moveProjectWithinAndAcross()
+    {
+        actions->moveProject(frontendId, workId, backendId);
+        QCOMPARE(model.project(frontendId)->order, 0);
+        QCOMPARE(model.project(backendId)->order, 1);
+        QCOMPARE(model.project(oldId)->order, 2);
+
+        // Before Old, which is in the trash and hidden.
+        actions->moveProject(gardenId, workId, oldId);
+        const Project *garden = model.project(gardenId);
+        QCOMPARE(garden->groupId, workId);
+        QCOMPARE(garden->order, 2);
+        QCOMPARE(model.project(oldId)->order, 3);
+        QVERIFY(model.projectsOfGroup(homeId).empty());
+
+        // An id that is not a sibling there is the end.
+        actions->moveProject(gardenId, homeId, backendId);
+        QCOMPARE(model.project(gardenId)->groupId, homeId);
+        QCOMPARE(model.project(gardenId)->order, 0);
+        actions->moveProject(backendId, workId, QStringLiteral("unknown"));
+        QCOMPARE(model.project(backendId)->order, 2);   // after Frontend and Old
+        QCOMPARE(model.project(oldId)->order, 1);
+    }
+
+    void moveTaskBeforeHiddenSiblings()
+    {
+        // Before Deploy, done and hidden.
+        actions->moveTask(apiId, backendId, deployId);
+        QCOMPARE(model.task(loginId)->order, 0);
+        QCOMPARE(model.task(apiId)->order, 1);
+        QCOMPARE(model.task(deployId)->order, 2);
+        QCOMPARE(model.task(cacheId)->order, 3);
+
+        // To another project, at the end; it keeps its state and tab groups.
+        actions->moveTask(deployId, frontendId, QString());
+        const Task *deploy = model.task(deployId);
+        QCOMPARE(deploy->projectId, frontendId);
+        QCOMPARE(deploy->order, 1);
+        QCOMPARE(deploy->state, TaskState::Done);
+
+        actions->moveTask(loginId, frontendId, buttonId);
+        QCOMPARE(model.task(loginId)->projectId, frontendId);
+        QCOMPARE(model.task(loginId)->order, 0);
+        QCOMPARE(model.task(buttonId)->order, 1);
+        QCOMPARE(tabGroupIds(model.task(loginId)), (QStringList{docsId, reviewId}));
+    }
+
+    void wrongParentsAreRefused()
+    {
+        const ModelData before = modelData();
+        actions->moveProject(backendId, loginId, QString());      // a task is not a group
+        actions->moveTask(loginId, workId, QString());            // a group is not a project
+        actions->moveTask(loginId, loginId, QString());           // into itself
+        actions->moveTabGroup(docsId, backendId, QString());      // a project is not a task
+        actions->moveTabGroup(docsId, docsId, QString());         // into itself
+        actions->moveItem(itemA, loginId, QString());             // a task is not a tab group
+        actions->moveItem(itemA, itemA, QString());
+        actions->moveRow(SidebarModel::Kind::Task, loginId, loginId, QString());
+        actions->moveRow(SidebarModel::Kind::Project, backendId, QStringLiteral("unknown"), QString());
+        QCOMPARE(model.project(backendId)->groupId, workId);
+        QCOMPARE(model.task(loginId)->projectId, backendId);
+        QCOMPARE(model.task(loginId)->order, 0);
+        QCOMPARE(tabGroupIds(model.task(loginId)), (QStringList{docsId, reviewId}));
+        QCOMPARE(itemIds(model.tabGroup(docsId)), (QStringList{itemA, itemB, itemC}));
+    }
+
+    void moveTabGroups()
+    {
+        actions->moveTabGroup(reviewId, loginId, docsId);
+        QCOMPARE(tabGroupIds(model.task(loginId)), (QStringList{reviewId, docsId}));
+        // Before itself: it stays.
+        actions->moveTabGroup(docsId, loginId, docsId);
+        QCOMPARE(tabGroupIds(model.task(loginId)), (QStringList{reviewId, docsId}));
+        actions->moveTabGroup(reviewId, loginId, QString());
+        QCOMPARE(tabGroupIds(model.task(loginId)), (QStringList{docsId, reviewId}));
+
+        actions->moveTabGroup(docsId, apiId, specId);
+        QCOMPARE(tabGroupIds(model.task(apiId)), (QStringList{docsId, specId}));
+        QCOMPARE(tabGroupIds(model.task(loginId)), (QStringList{reviewId}));
+        QCOMPARE(itemIds(model.tabGroup(docsId)), (QStringList{itemA, itemB, itemC}));
+
+        actions->moveRow(SidebarModel::Kind::TabGroup, reviewId, apiId, QStringLiteral("unknown"));
+        QCOMPARE(tabGroupIds(model.task(apiId)), (QStringList{docsId, specId, reviewId}));
+        QVERIFY(model.task(loginId)->tabGroups.empty());
+    }
+
+    void moveItems()
+    {
+        actions->moveItem(itemC, docsId, itemA);
+        QCOMPARE(itemIds(model.tabGroup(docsId)), (QStringList{itemC, itemA, itemB}));
+        actions->moveItem(itemC, docsId, QString());
+        QCOMPARE(itemIds(model.tabGroup(docsId)), (QStringList{itemA, itemB, itemC}));
+        actions->moveItem(itemB, docsId, itemB);
+        QCOMPARE(itemIds(model.tabGroup(docsId)), (QStringList{itemA, itemB, itemC}));
+
+        // To another task's tab group.
+        actions->moveItem(itemB, specId, itemE);
+        QCOMPARE(itemIds(model.tabGroup(specId)), (QStringList{itemB, itemE}));
+        QCOMPARE(itemIds(model.tabGroup(docsId)), (QStringList{itemA, itemC}));
+
+        actions->moveRow(SidebarModel::Kind::Item, itemD, docsId, itemC);
+        QCOMPARE(itemIds(model.tabGroup(docsId)), (QStringList{itemA, itemD, itemC}));
+        QVERIFY(model.tabGroup(reviewId)->items.empty());
+    }
+
+    void moveRowDispatchesByKind()
+    {
+        actions->moveRow(SidebarModel::Kind::Group, homeId, QString(), workId);
+        QCOMPARE(model.group(homeId)->order, 0);
+        actions->moveRow(SidebarModel::Kind::Project, gardenId, workId, QString());
+        QCOMPARE(model.project(gardenId)->groupId, workId);
+        actions->moveRow(SidebarModel::Kind::Task, buttonId, backendId, loginId);
+        QCOMPARE(model.task(buttonId)->projectId, backendId);
+        QCOMPARE(model.task(buttonId)->order, 0);
+    }
+
+    void moveTabGroupToATask()
+    {
+        QStringList shown;
+        expect<DestinationPicker>([&shown](DestinationPicker &picker) {
+            shown = picker.shownIds();
+            picker.choose(apiId);
+            return true;
+        });
+        actions->moveTabGroupTo(reviewId);
+        // Active tasks outside the trash, without the tab group's own task.
+        QCOMPARE(shown, (QStringList{apiId, buttonId}));
+        QCOMPARE(tabGroupIds(model.task(apiId)), (QStringList{specId, reviewId}));
+        QCOMPARE(tabGroupIds(model.task(loginId)), (QStringList{docsId}));
+
+        expect<DestinationPicker>([](DestinationPicker &picker) {
+            picker.choose(buttonId);
+            return false;
+        });
+        actions->moveTabGroupTo(reviewId);
+        QCOMPARE(tabGroupIds(model.task(apiId)), (QStringList{specId, reviewId}));
+    }
+
+    void moveItemToATabGroup()
+    {
+        settings->addRecentDestination(workspaceDir, specId);
+        QStringList shown;
+        expect<DestinationPicker>([&shown](DestinationPicker &picker) {
+            shown = picker.shownIds();
+            picker.choose(reviewId);
+            return true;
+        });
+        actions->moveItemTo(itemA);
+        // Recent first; the item's own tab group left out.
+        QCOMPARE(shown.first(), specId);
+        QVERIFY(!shown.contains(docsId));
+        QVERIFY(shown.contains(reviewId));
+        QCOMPARE(itemIds(model.tabGroup(reviewId)), (QStringList{itemD, itemA}));
+        QCOMPARE(settings->recentDestinations(workspaceDir), (QStringList{reviewId, specId}));
+
+        // "New tab group in this task…": the tab group dialog, then the move.
+        expect<DestinationPicker>([](DestinationPicker &picker) {
+            picker.choose(apiId, true);
+            return true;
+        });
+        expect<TabGroupDialog>([](TabGroupDialog &dialog) {
+            dialog.setName(QStringLiteral("Later"));
+            return true;
+        });
+        actions->moveItemTo(itemA);
+        const Task *api = model.task(apiId);
+        QCOMPARE(api->tabGroups.size(), std::size_t(2));
+        const TabGroup &later = api->tabGroups.back();
+        QCOMPARE(later.name, QStringLiteral("Later"));
+        QCOMPARE(itemIds(&later), (QStringList{itemA}));
+        QCOMPARE(settings->recentDestinations(workspaceDir).first(), later.id);
+        QCOMPARE(createdRows.size(), std::size_t(1));
+        QCOMPARE(createdRows.front().second, later.id);
+
+        // A cancelled new tab group moves nothing.
+        expect<DestinationPicker>([](DestinationPicker &picker) {
+            picker.choose(apiId, true);
+            return true;
+        });
+        expect<TabGroupDialog>([](TabGroupDialog &) { return false; });
+        actions->moveItemTo(itemA);
+        QCOMPARE(model.tabGroupOfItem(itemA)->id, later.id);
+        QCOMPARE(model.task(apiId)->tabGroups.size(), std::size_t(2));
+    }
+
+    // The trash.
+
+    void trashAndRestore()
+    {
+        QCOMPARE(actions->trashedProjectCount(), 1);
+        QCOMPARE(actions->trashedTaskCount(), 2);   // Cache, and Legacy in Old
+
+        actions->trashTask(loginId);
+        QVERIFY(model.task(loginId)->isTrashed());
+        actions->trashProject(frontendId);
+        QVERIFY(model.project(frontendId)->isTrashed());
+        QCOMPARE(actions->trashedProjectCount(), 2);
+        QCOMPARE(actions->trashedTaskCount(), 4);
+        QVERIFY(questions.isEmpty());
+
+        // Trashing again keeps the first date.
+        const QString first = model.task(cacheId)->trashedAt;
+        actions->trashTask(cacheId);
+        QCOMPARE(model.task(cacheId)->trashedAt, first);
+
+        actions->restoreTask(loginId);
+        QVERIFY(!model.task(loginId)->isTrashed());
+        actions->restoreProject(frontendId);
+        QVERIFY(!model.project(frontendId)->isTrashed());
+        QCOMPARE(actions->trashedProjectCount(), 1);
+        QCOMPARE(actions->trashedTaskCount(), 2);
+    }
+
+    void restoringATaskRestoresItsProject()
+    {
+        actions->restoreTask(legacyId);
+        QVERIFY(!model.project(oldId)->isTrashed());
+        QVERIFY(!model.task(legacyId)->isTrashed());
+        QCOMPARE(actions->trashedProjectCount(), 0);
+        QCOMPARE(actions->trashedTaskCount(), 1);
+    }
+
+    void emptyTrash()
+    {
+        answer = false;
+        actions->emptyTrash();
+        QCOMPARE(questions, (QStringList{QStringLiteral("Permanently delete 1 project and 2 tasks in the trash?")}));
+        QVERIFY(model.project(oldId));
+
+        answer = true;
+        actions->emptyTrash();
+        QVERIFY(!model.project(oldId));
+        QVERIFY(!model.task(legacyId));
+        QVERIFY(!model.task(cacheId));
+        QVERIFY(model.task(loginId));
+        QCOMPARE(actions->trashedProjectCount(), 0);
+        QCOMPARE(actions->trashedTaskCount(), 0);
+
+        // Nothing to empty: no question.
+        questions.clear();
+        actions->emptyTrash();
+        QVERIFY(questions.isEmpty());
+
+        actions->trashTask(loginId);
+        actions->emptyTrash();
+        QCOMPARE(questions, (QStringList{QStringLiteral("Permanently delete 1 task in the trash?")}));
+        QVERIFY(!model.task(loginId));
+    }
+
+    // Deleting for good.
+
+    void removeGroupNamesWhatGoes()
+    {
+        answer = false;
+        actions->removeGroup(workId);
+        QCOMPARE(questions.last(), QStringLiteral("Delete group Work, its 3 projects and 6 tasks?"));
+        QVERIFY(model.group(workId));
+
+        answer = true;
+        actions->removeGroup(workId);
+        QVERIFY(!model.group(workId));
+        QVERIFY(!model.project(backendId));
+        QVERIFY(!model.project(oldId));
+        QVERIFY(!model.task(legacyId));
+        QVERIFY(model.project(gardenId));
+
+        actions->removeProject(gardenId);
+        QCOMPARE(questions.last(), QStringLiteral("Delete project Garden?"));
+        actions->removeGroup(homeId);
+        QCOMPARE(questions.last(), QStringLiteral("Delete group Home?"));
+        QVERIFY(model.groups().empty());
+    }
+
+    void removeProjectAndTask()
+    {
+        answer = false;
+        actions->removeProject(backendId);
+        QCOMPARE(questions.last(), QStringLiteral("Delete project Backend and its 4 tasks?"));
+        QVERIFY(model.project(backendId));
+        actions->removeTask(loginId);
+        QCOMPARE(questions.last(), QStringLiteral("Delete task Login and its 2 tab groups?"));
+        QVERIFY(model.task(loginId));
+
+        answer = true;
+        actions->removeTask(buttonId);
+        QCOMPARE(questions.last(), QStringLiteral("Delete task Button?"));
+        QVERIFY(!model.task(buttonId));
+        actions->removeProject(frontendId);
+        QCOMPARE(questions.last(), QStringLiteral("Delete project Frontend?"));
+        QVERIFY(!model.project(frontendId));
+        actions->removeProject(backendId);
+        QVERIFY(!model.project(backendId));
+        QVERIFY(!model.task(loginId));
+        QVERIFY(undoTexts.isEmpty());
+    }
+
+    void removeTabGroupAsksThenOffersUndo()
+    {
+        answer = false;
+        actions->removeTabGroup(docsId);
+        QCOMPARE(questions, (QStringList{QStringLiteral("Remove tab group Docs and its 3 items?")}));
+        QVERIFY(model.tabGroup(docsId));
+        QVERIFY(undoTexts.isEmpty());
+
+        answer = true;
+        actions->removeTabGroup(docsId);
+        QVERIFY(!model.tabGroup(docsId));
+        QCOMPARE(undoTexts, (QStringList{QStringLiteral("Removed 'Docs'.")}));
+
+        actions->undo();
+        QCOMPARE(tabGroupIds(model.task(loginId)), (QStringList{docsId, reviewId}));
+        QCOMPARE(itemIds(model.tabGroup(docsId)), (QStringList{itemA, itemB, itemC}));
+        // Undo is spent.
+        actions->undo();
+        QCOMPARE(tabGroupIds(model.task(loginId)), (QStringList{docsId, reviewId}));
+    }
+
+    void shiftRemovesWithoutAsking()
+    {
+        modifiers = Qt::ShiftModifier;
+        actions->removeTabGroup(reviewId);
+        actions->removeItem(itemB);
+        QVERIFY(questions.isEmpty());
+        QVERIFY(!model.tabGroup(reviewId));
+        QVERIFY(!model.item(itemB));
+        QCOMPARE(undoTexts, (QStringList{QStringLiteral("Removed 'Review'."), QStringLiteral("Removed 'B'.")}));
+
+        // Each removal replaces the one offered: only B comes back.
+        actions->undo();
+        QCOMPARE(itemIds(model.tabGroup(docsId)), (QStringList{itemA, itemB, itemC}));
+        QVERIFY(!model.tabGroup(reviewId));
+    }
+
+    void removeItemAsks()
+    {
+        answer = false;
+        actions->removeItem(itemA);
+        QCOMPARE(questions, (QStringList{QStringLiteral("Remove A?")}));
+        QVERIFY(model.item(itemA));
+
+        answer = true;
+        actions->removeItem(itemA);
+        QVERIFY(!model.item(itemA));
+        actions->undo();
+        QCOMPARE(itemIds(model.tabGroup(docsId)), (QStringList{itemA, itemB, itemC}));
+    }
+
+    void undoNeedsTheParent()
+    {
+        modifiers = Qt::ShiftModifier;
+        actions->removeItem(itemD);
+        Task login = *model.task(loginId);
+        login.tabGroups.pop_back();   // Review goes
+        model.setTask(login);
+        actions->undo();
+        QVERIFY(!model.item(itemD));
+
+        actions->removeTabGroup(specId);
+        model.removeTask(apiId);
+        actions->undo();
+        QVERIFY(!model.tabGroup(specId));
+    }
+
+    void removeRowTrashesOrDeletes()
+    {
+        actions->removeRow(SidebarModel::Kind::Project, frontendId);
+        QVERIFY(model.project(frontendId)->isTrashed());
+        actions->removeRow(SidebarModel::Kind::Task, loginId);
+        QVERIFY(model.task(loginId)->isTrashed());
+        QVERIFY(questions.isEmpty());
+
+        modifiers = Qt::ShiftModifier;
+        actions->removeRow(SidebarModel::Kind::Task, apiId);
+        QCOMPARE(questions.size(), 1);
+        QVERIFY(!model.task(apiId));
+        actions->removeRow(SidebarModel::Kind::Project, gardenId);
+        QVERIFY(!model.project(gardenId));
+        actions->removeRow(SidebarModel::Kind::TabGroup, reviewId);
+        QVERIFY(!model.tabGroup(reviewId));
+        actions->removeRow(SidebarModel::Kind::Item, itemA);
+        QVERIFY(!model.item(itemA));
+        QCOMPARE(questions.size(), 2);
+
+        modifiers = Qt::NoModifier;
+        actions->removeRow(SidebarModel::Kind::Group, homeId);
+        QCOMPARE(questions.last(), QStringLiteral("Delete group Home?"));
+        QVERIFY(!model.group(homeId));
+        actions->removeRow(SidebarModel::Kind::Inbox, kInboxId);
+        actions->removeRow(SidebarModel::Kind::Trash, kTrashId);
+        QCOMPARE(model.inboxEntries().size(), std::size_t(3));
+    }
+
+    // The Inbox.
+
+    void fileEntriesInListOrder()
+    {
+        actions->fileEntries({entry2, entry1}, docsId, itemB);
+        QCOMPARE(itemIds(model.tabGroup(docsId)), (QStringList{itemA, entryItem2, entryItem1, itemB, itemC}));
+        QVERIFY(!model.inboxEntry(entry1));
+        QVERIFY(!model.inboxEntry(entry2));
+        QVERIFY(model.inboxEntry(entry3));
+        QCOMPARE(model.item(entryItem1)->title, QStringLiteral("X"));
+        QCOMPARE(settings->recentDestinations(workspaceDir), (QStringList{docsId}));
+
+        actions->fileEntries({entry3, QStringLiteral("unknown")}, reviewId);
+        QCOMPARE(itemIds(model.tabGroup(reviewId)), (QStringList{itemD, entryItem3}));
+        QVERIFY(model.inboxEntries().empty());
+        QCOMPARE(settings->recentDestinations(workspaceDir), (QStringList{reviewId, docsId}));
+        QVERIFY(undoTexts.isEmpty());
+    }
+
+    void filingToAnUnknownTabGroupKeepsTheEntries()
+    {
+        actions->fileEntries({entry1}, loginId);
+        QVERIFY(model.inboxEntry(entry1));
+        QVERIFY(settings->recentDestinations(workspaceDir).isEmpty());
+    }
+
+    void fileEntriesThroughThePicker()
+    {
+        expect<DestinationPicker>([](DestinationPicker &picker) {
+            picker.choose(specId);
+            return true;
+        });
+        actions->fileEntriesTo({entry3});
+        QCOMPARE(itemIds(model.tabGroup(specId)), (QStringList{itemE, entryItem3}));
+        QVERIFY(!model.inboxEntry(entry3));
+
+        // A new tab group, offered the entries' suggested name.
+        QString offered;
+        expect<DestinationPicker>([](DestinationPicker &picker) {
+            picker.choose(loginId, true);
+            return true;
+        });
+        expect<TabGroupDialog>([&offered](TabGroupDialog &dialog) {
+            offered = dialog.value().name;
+            return true;
+        });
+        actions->fileEntriesTo({entry1, entry2});
+        QCOMPARE(offered, QStringLiteral("Research"));
+        const Task *login = model.task(loginId);
+        QCOMPARE(login->tabGroups.size(), std::size_t(3));
+        QCOMPARE(itemIds(&login->tabGroups.back()), (QStringList{entryItem1, entryItem2}));
+        QVERIFY(model.inboxEntries().empty());
+
+        // Cancelled: nothing filed.
+        model.reset(modelData());
+        expect<DestinationPicker>([](DestinationPicker &picker) {
+            picker.choose(specId);
+            return false;
+        });
+        actions->fileEntriesTo({entry1});
+        QVERIFY(model.inboxEntry(entry1));
+    }
+
+    void newTabGroupFromEntries()
+    {
+        QStringList shown;
+        QString suggested;
+        expect<DestinationPicker>([&shown](DestinationPicker &picker) {
+            shown = picker.shownIds();
+            picker.choose(apiId);
+            return true;
+        });
+        expect<TabGroupDialog>([&suggested](TabGroupDialog &dialog) {
+            suggested = dialog.value().name;
+            dialog.setColour(QStringLiteral("purple"));
+            return true;
+        });
+        const QString id = actions->newTabGroupFromEntries({entry1, entry2});
+        QCOMPARE(shown, (QStringList{loginId, apiId, buttonId}));   // Task mode: tasks only
+        QCOMPARE(suggested, QStringLiteral("Research"));
+        QVERIFY(!id.isEmpty());
+        QCOMPARE(tabGroupIds(model.task(apiId)), (QStringList{specId, id}));
+        const TabGroup *created = model.tabGroup(id);
+        QCOMPARE(created->name, QStringLiteral("Research"));
+        QCOMPARE(created->colour, QStringLiteral("purple"));
+        QCOMPARE(itemIds(created), (QStringList{entryItem1, entryItem2}));
+        QVERIFY(!model.inboxEntry(entry1));
+        QVERIFY(!model.inboxEntry(entry2));
+        QCOMPARE(settings->recentDestinations(workspaceDir), (QStringList{id}));
+        QCOMPARE(createdRows.size(), std::size_t(1));
+        QCOMPARE(createdRows.front().first, SidebarModel::Kind::TabGroup);
+
+        // Entries from different Chrome tab groups: no name suggested.
+        expect<DestinationPicker>([](DestinationPicker &picker) {
+            picker.choose(loginId);
+            return true;
+        });
+        expect<TabGroupDialog>([&suggested](TabGroupDialog &dialog) {
+            suggested = dialog.value().name;
+            return false;
+        });
+        model.reset(modelData());
+        QVERIFY(actions->newTabGroupFromEntries({entry1, entry3}).isEmpty());
+        QVERIFY(suggested.isEmpty());
+        QVERIFY(model.inboxEntry(entry1));
+        QCOMPARE(model.task(loginId)->tabGroups.size(), std::size_t(2));
+    }
+
+    void removeEntriesOffersUndo()
+    {
+        actions->removeEntries({entry1, entry3});
+        QVERIFY(questions.isEmpty());
+        QCOMPARE(model.inboxEntries().size(), std::size_t(1));
+        QCOMPARE(undoTexts, (QStringList{QStringLiteral("Removed 2 entries.")}));
+        actions->undo();
+        QCOMPARE(model.inboxEntries().size(), std::size_t(3));
+        QCOMPARE(model.inboxEntry(entry1)->suggestedName, QStringLiteral("Research"));
+
+        actions->removeEntries({entry2});
+        QCOMPARE(undoTexts.last(), QStringLiteral("Removed 'Y'."));
+        // A later removal replaces it.
+        modifiers = Qt::ShiftModifier;
+        actions->removeItem(itemA);
+        actions->undo();
+        QVERIFY(model.item(itemA));
+        QVERIFY(!model.inboxEntry(entry2));
+    }
+
+    // Menus.
+
+    void rowMenus()
+    {
+        QMenu inbox;
+        actions->fillMenu(&inbox, SidebarModel::Kind::Inbox, kInboxId);
+        QCOMPARE(texts(inbox), (QStringList{QStringLiteral("Open")}));
+
+        QMenu group;
+        actions->fillMenu(&group, SidebarModel::Kind::Group, workId);
+        QCOMPARE(texts(group), (QStringList{QStringLiteral("New Project…"), QStringLiteral("-"),
+                                            QStringLiteral("Edit Group…"), QStringLiteral("-"),
+                                            QStringLiteral("Delete Group…")}));
+
+        QMenu project;
+        actions->fillMenu(&project, SidebarModel::Kind::Project, backendId);
+        QCOMPARE(texts(project),
+                 (QStringList{QStringLiteral("New Task…"), QStringLiteral("-"), QStringLiteral("Edit Project…"),
+                              QStringLiteral("Move to Group ▸"), QStringLiteral("-"),
+                              QStringLiteral("Delete Project…")}));
+        QMenu *groups = submenuNamed(project, QStringLiteral("Move to Group"));
+        QVERIFY(groups);
+        QCOMPARE(texts(*groups), (QStringList{QStringLiteral("Home")}));
+
+        QMenu task;
+        actions->fillMenu(&task, SidebarModel::Kind::Task, deployId);
+        QCOMPARE(texts(task), (QStringList{QStringLiteral("New Tab Group…"), QStringLiteral("-"),
+                                           QStringLiteral("Edit Task…"), QStringLiteral("State ▸"),
+                                           QStringLiteral("-"), QStringLiteral("Delete Task…")}));
+        QMenu *states = submenuNamed(task, QStringLiteral("State"));
+        QVERIFY(states);
+        QCOMPARE(texts(*states),
+                 (QStringList{QStringLiteral("Active"), QStringLiteral("Done"), QStringLiteral("Archived")}));
+        for (const QAction *action : states->actions()) {
+            QVERIFY(action->isCheckable());
+            QCOMPARE(action->isChecked(), action->text() == QStringLiteral("Done"));
+        }
+
+        QMenu tabGroup;
+        actions->fillMenu(&tabGroup, SidebarModel::Kind::TabGroup, docsId);
+        QCOMPARE(texts(tabGroup),
+                 (QStringList{QStringLiteral("Open"), QStringLiteral("-"), QStringLiteral("New Web Page…"),
+                              QStringLiteral("New Markdown Note"), QStringLiteral("-"),
+                              QStringLiteral("Edit Tab Group…"), QStringLiteral("Move to Task…"),
+                              QStringLiteral("-"), QStringLiteral("Remove Tab Group…")}));
+
+        QMenu item;
+        actions->fillMenu(&item, SidebarModel::Kind::Item, itemB);
+        QCOMPARE(texts(item), (QStringList{QStringLiteral("Open"), QStringLiteral("-"), QStringLiteral("Edit Item…"),
+                                           QStringLiteral("Move to…"), QStringLiteral("-"),
+                                           QStringLiteral("Remove Item…")}));
+
+        // Unknown ids and the Trash row get nothing.
+        QMenu none;
+        actions->fillMenu(&none, SidebarModel::Kind::Task, QStringLiteral("unknown"));
+        actions->fillMenu(&none, SidebarModel::Kind::Item, docsId);
+        actions->fillMenu(&none, SidebarModel::Kind::Trash, kTrashId);
+        QVERIFY(none.isEmpty());
+        actions->fillMenu(nullptr, SidebarModel::Kind::Group, workId);
+    }
+
+    void menuCommandsRun()
+    {
+        bool inboxOpened = false;
+        std::vector<std::pair<QString, QString>> opened;
+        connect(actions.get(), &EntityActions::openInboxRequested, this, [&inboxOpened] { inboxOpened = true; });
+        connect(actions.get(), &EntityActions::openTabGroupRequested, this,
+                [&opened](const QString &tabGroupId, const QString &itemId) { opened.emplace_back(tabGroupId, itemId); });
+
+        QMenu inbox;
+        actions->fillMenu(&inbox, SidebarModel::Kind::Inbox, kInboxId);
+        actionNamed(inbox, QStringLiteral("Open"))->trigger();
+        QVERIFY(inboxOpened);
+
+        QMenu tabGroup;
+        actions->fillMenu(&tabGroup, SidebarModel::Kind::TabGroup, docsId);
+        actionNamed(tabGroup, QStringLiteral("Open"))->trigger();
+        actionNamed(tabGroup, QStringLiteral("New Markdown Note"))->trigger();
+        QCOMPARE(model.tabGroup(docsId)->items.size(), std::size_t(4));
+        QCOMPARE(model.tabGroup(docsId)->items.back().kind, QStringLiteral("markdown"));
+
+        QMenu item;
+        actions->fillMenu(&item, SidebarModel::Kind::Item, itemB);
+        actionNamed(item, QStringLiteral("Open"))->trigger();
+        QCOMPARE(opened.size(), std::size_t(2));
+        QCOMPARE(opened[0], std::make_pair(docsId, QString()));
+        QCOMPARE(opened[1], std::make_pair(docsId, itemB));
+
+        QMenu task;
+        actions->fillMenu(&task, SidebarModel::Kind::Task, loginId);
+        actionNamed(*submenuNamed(task, QStringLiteral("State")), QStringLiteral("Archived"))->trigger();
+        QCOMPARE(model.task(loginId)->state, TaskState::Archived);
+        actionNamed(task, QStringLiteral("Delete Task…"))->trigger();
+        QVERIFY(model.task(loginId)->isTrashed());
+
+        QMenu project;
+        actions->fillMenu(&project, SidebarModel::Kind::Project, frontendId);
+        actionNamed(*submenuNamed(project, QStringLiteral("Move to Group")), QStringLiteral("Home"))->trigger();
+        QCOMPARE(model.project(frontendId)->groupId, homeId);
+        QCOMPARE(model.project(frontendId)->order, 1);
+        modifiers = Qt::ShiftModifier;
+        actionNamed(project, QStringLiteral("Delete Project…"))->trigger();
+        QVERIFY(!model.project(frontendId));
+        QCOMPARE(questions.size(), 1);
+    }
+
+    void trashMenus()
+    {
+        QMenu project;
+        actions->fillTrashMenu(&project, SidebarModel::Kind::Project, oldId);
+        QCOMPARE(texts(project),
+                 (QStringList{QStringLiteral("Restore"), QStringLiteral("-"), QStringLiteral("Delete Permanently…")}));
+        QMenu task;
+        actions->fillTrashMenu(&task, SidebarModel::Kind::Task, cacheId);
+        QCOMPARE(texts(task), texts(project));
+
+        actionNamed(task, QStringLiteral("Restore"))->trigger();
+        QVERIFY(!model.task(cacheId)->isTrashed());
+        actionNamed(project, QStringLiteral("Delete Permanently…"))->trigger();
+        QCOMPARE(questions.last(), QStringLiteral("Delete project Old and its 1 task?"));
+        QVERIFY(!model.project(oldId));
+
+        QMenu none;
+        actions->fillTrashMenu(&none, SidebarModel::Kind::Group, workId);
+        actions->fillTrashMenu(&none, SidebarModel::Kind::Task, QStringLiteral("unknown"));
+        QVERIFY(none.isEmpty());
+    }
+
+    void addMenu()
+    {
+        const auto enabled = [this](SidebarModel::Kind kind, const QString &id) {
+            QMenu menu;
+            actions->fillAddMenu(&menu, kind, id);
+            QStringList result;
+            for (const QAction *action : menu.actions())
+                result << (action->isEnabled() ? action->text() : QStringLiteral("(%1)").arg(action->text()));
+            return result;
+        };
+        const QStringList all{QStringLiteral("New Group…"), QStringLiteral("New Project…"),
+                              QStringLiteral("New Task…"), QStringLiteral("New Tab Group…")};
+        QCOMPARE(enabled(SidebarModel::Kind::Item, itemA), all);
+        QCOMPARE(enabled(SidebarModel::Kind::TabGroup, docsId), all);
+        QCOMPARE(enabled(SidebarModel::Kind::Task, loginId), all);
+        QCOMPARE(enabled(SidebarModel::Kind::Project, backendId),
+                 (QStringList{QStringLiteral("New Group…"), QStringLiteral("New Project…"),
+                              QStringLiteral("New Task…"), QStringLiteral("(New Tab Group…)")}));
+        QCOMPARE(enabled(SidebarModel::Kind::Group, workId),
+                 (QStringList{QStringLiteral("New Group…"), QStringLiteral("New Project…"),
+                              QStringLiteral("(New Task…)"), QStringLiteral("(New Tab Group…)")}));
+        const QStringList groupOnly{QStringLiteral("New Group…"), QStringLiteral("(New Project…)"),
+                                    QStringLiteral("(New Task…)"), QStringLiteral("(New Tab Group…)")};
+        QCOMPARE(enabled(SidebarModel::Kind::Inbox, kInboxId), groupOnly);
+        QCOMPARE(enabled(SidebarModel::Kind::Trash, kTrashId), groupOnly);
+        QCOMPARE(enabled(SidebarModel::Kind::Task, QStringLiteral("unknown")), groupOnly);
+
+        // Each runs for the selected row's parent.
+        QMenu menu;
+        actions->fillAddMenu(&menu, SidebarModel::Kind::Item, itemA);
+        expect<TabGroupDialog>([](TabGroupDialog &dialog) {
+            dialog.setName(QStringLiteral("Added"));
+            return true;
+        });
+        expect<ProjectDialog>([](ProjectDialog &dialog) {
+            dialog.setName(QStringLiteral("Added"));
+            return true;
+        });
+        actionNamed(menu, QStringLiteral("New Tab Group…"))->trigger();
+        actionNamed(menu, QStringLiteral("New Project…"))->trigger();
+        QCOMPARE(model.task(loginId)->tabGroups.size(), std::size_t(3));
+        QCOMPARE(model.projectsOfGroup(workId).size(), std::size_t(4));
+    }
+};
+
+QTEST_MAIN(TestEntityActions)
+#include "tst_entity_actions.moc"
