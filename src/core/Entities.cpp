@@ -1,28 +1,437 @@
-// Stub from task T0. Task T2 implements it.
+// Adapted from mirante-core src/core/Entities.cpp.
 #include "core/Entities.h"
+
+#include <QCoreApplication>
+#include <QJsonArray>
+#include <QJsonValue>
+#include <QSet>
+
+#include <cmath>
+#include <limits>
+#include <utility>
 
 namespace mirantepages {
 
-std::optional<Profile> Profile::fromJson(const QJsonObject &, QString *) { return std::nullopt; }
-QJsonObject Profile::toJson() const { return {}; }
-std::optional<WorkspaceInfo> WorkspaceInfo::fromJson(const QJsonObject &, QString *) { return std::nullopt; }
-QJsonObject WorkspaceInfo::toJson() const { return {}; }
-std::optional<Group> Group::fromJson(const QJsonObject &, QString *) { return std::nullopt; }
-QJsonObject Group::toJson() const { return {}; }
-std::optional<Project> Project::fromJson(const QJsonObject &, QString *) { return std::nullopt; }
-QJsonObject Project::toJson() const { return {}; }
-std::optional<Item> Item::fromJson(const QJsonObject &, QString *) { return std::nullopt; }
-QJsonObject Item::toJson() const { return {}; }
-std::optional<TabGroup> TabGroup::fromJson(const QJsonObject &, QString *) { return std::nullopt; }
-QJsonObject TabGroup::toJson() const { return {}; }
-std::optional<Task> Task::fromJson(const QJsonObject &, QString *) { return std::nullopt; }
-QJsonObject Task::toJson() const { return {}; }
-std::optional<InboxEntry> InboxEntry::fromJson(const QJsonObject &, QString *) { return std::nullopt; }
-QJsonObject InboxEntry::toJson() const { return {}; }
+namespace {
 
-QString taskStateToString(TaskState) { return {}; }
-std::optional<TaskState> taskStateFromString(const QString &) { return std::nullopt; }
+const QString kId = QStringLiteral("id");
 
+QString missingOrInvalid(const QString &key)
+{
+    return QCoreApplication::translate("Entities", "missing or invalid \"%1\"").arg(key);
+}
+
+QString notAnObject()
+{
+    return QCoreApplication::translate("Entities", "not an object");
+}
+
+void setError(QString *error, const QString &text)
+{
+    if (error)
+        *error = text;
+}
+
+// Reads the known fields of one JSON object. It starts with a copy of the
+// object as extra and removes each key it reads successfully, so unknown keys
+// and known keys of the wrong type stay in extra.
+class Reader
+{
+public:
+    explicit Reader(const QJsonObject &json) : m_json(json), m_extra(json) {}
+
+    QJsonObject extra() const { return m_extra; }
+
+    // A string that must be present and not empty.
+    bool required(const QString &key, QString *out, QString *error)
+    {
+        const QJsonValue value = m_json.value(key);
+        if (!value.isString() || value.toString().isEmpty()) {
+            setError(error, missingOrInvalid(key));
+            return false;
+        }
+        *out = value.toString();
+        m_extra.remove(key);
+        return true;
+    }
+
+    void string(const QString &key, QString *out)
+    {
+        if (const auto value = take(key, [](const QJsonValue &v) { return v.isString(); }))
+            *out = value->toString();
+    }
+
+    void boolean(const QString &key, bool *out)
+    {
+        if (const auto value = take(key, [](const QJsonValue &v) { return v.isBool(); }))
+            *out = value->toBool();
+    }
+
+    void integer(const QString &key, int *out)
+    {
+        if (const auto value = take(key, isInteger))
+            *out = static_cast<int>(value->toDouble());
+    }
+
+    void object(const QString &key, QJsonObject *out)
+    {
+        if (const auto value = take(key, [](const QJsonValue &v) { return v.isObject(); }))
+            *out = value->toObject();
+    }
+
+    void state(const QString &key, TaskState *out)
+    {
+        const auto isState = [](const QJsonValue &v) {
+            return v.isString() && taskStateFromString(v.toString()).has_value();
+        };
+        if (const auto value = take(key, isState))
+            *out = *taskStateFromString(value->toString());
+    }
+
+    // One entity that must be present. An object that cannot be used makes
+    // the whole entity unusable.
+    template <typename T>
+    bool entity(const QString &key, T *out, QString *error)
+    {
+        const QJsonValue value = m_json.value(key);
+        if (!value.isObject()) {
+            setError(error, missingOrInvalid(key));
+            return false;
+        }
+        QString elementError;
+        auto element = T::fromJson(value.toObject(), &elementError);
+        if (!element) {
+            setError(error, QStringLiteral("%1: %2").arg(key, elementError));
+            return false;
+        }
+        *out = std::move(*element);
+        m_extra.remove(key);
+        return true;
+    }
+
+    // A list of entities. A value that is not an array falls back to an empty
+    // list. An element that cannot be used makes the whole entity unusable.
+    template <typename T>
+    bool list(const QString &key, std::vector<T> *out, QString *error)
+    {
+        const auto value = take(key, [](const QJsonValue &v) { return v.isArray(); });
+        if (!value)
+            return true;
+        const QJsonArray array = value->toArray();
+        for (qsizetype i = 0; i < array.size(); ++i) {
+            const QString where = QStringLiteral("%1[%2]: ").arg(key).arg(i);
+            if (!array.at(i).isObject()) {
+                setError(error, where + notAnObject());
+                return false;
+            }
+            QString elementError;
+            auto element = T::fromJson(array.at(i).toObject(), &elementError);
+            if (!element) {
+                setError(error, where + elementError);
+                return false;
+            }
+            out->push_back(std::move(*element));
+        }
+        return true;
+    }
+
+    // Removes key from extra and returns its value if it is present and
+    // accepted. Otherwise the key, if present, stays in extra.
+    template <typename Accept>
+    std::optional<QJsonValue> take(const QString &key, Accept accept)
+    {
+        const auto it = m_json.constFind(key);
+        if (it == m_json.constEnd() || !accept(it.value()))
+            return std::nullopt;
+        m_extra.remove(key);
+        return it.value();
+    }
+
+    static bool isInteger(const QJsonValue &v)
+    {
+        if (!v.isDouble())
+            return false;
+        const double d = v.toDouble();
+        return std::floor(d) == d && d >= std::numeric_limits<int>::min()
+            && d <= std::numeric_limits<int>::max();
+    }
+
+private:
+    QJsonObject m_json;
+    QJsonObject m_extra;
+};
+
+// Writes extra over the known fields, so a value kept in extra wins.
+QJsonObject withExtra(QJsonObject json, const QJsonObject &extra)
+{
+    for (auto it = extra.begin(); it != extra.end(); ++it)
+        json.insert(it.key(), it.value());
+    return json;
+}
+
+template <typename T>
+QJsonArray listToJson(const std::vector<T> &list)
+{
+    QJsonArray array;
+    for (const T &element : list)
+        array.append(element.toJson());
+    return array;
+}
+
+} // namespace
+
+QString taskStateToString(TaskState state)
+{
+    switch (state) {
+    case TaskState::Done: return QStringLiteral("done");
+    case TaskState::Archived: return QStringLiteral("archived");
+    case TaskState::Active: break;
+    }
+    return QStringLiteral("active");
+}
+
+std::optional<TaskState> taskStateFromString(const QString &text)
+{
+    if (text == QLatin1String("active"))
+        return TaskState::Active;
+    if (text == QLatin1String("done"))
+        return TaskState::Done;
+    if (text == QLatin1String("archived"))
+        return TaskState::Archived;
+    return std::nullopt;
+}
+
+std::optional<Profile> Profile::fromJson(const QJsonObject &json, QString *error)
+{
+    Reader r(json);
+    Profile profile;
+    if (!r.required(kId, &profile.id, error))
+        return std::nullopt;
+    r.string(QStringLiteral("name"), &profile.name);
+    profile.extra = r.extra();
+    return profile;
+}
+
+QJsonObject Profile::toJson() const
+{
+    return withExtra({
+        {kId, id},
+        {QStringLiteral("name"), name},
+    }, extra);
+}
+
+std::optional<WorkspaceInfo> WorkspaceInfo::fromJson(const QJsonObject &json, QString *error)
+{
+    Reader r(json);
+    WorkspaceInfo info;
+    if (!r.required(kId, &info.id, error))
+        return std::nullopt;
+    r.string(QStringLiteral("name"), &info.name);
+    // A profile that cannot be used, or that repeats an id, is skipped: the
+    // workspace stays usable with the others.
+    if (const auto value = r.take(QStringLiteral("profiles"), [](const QJsonValue &v) { return v.isArray(); })) {
+        QSet<QString> seen;
+        const QJsonArray array = value->toArray();
+        for (const QJsonValue &element : array) {
+            if (!element.isObject())
+                continue;
+            auto profile = Profile::fromJson(element.toObject());
+            if (!profile || seen.contains(profile->id))
+                continue;
+            seen.insert(profile->id);
+            info.profiles.push_back(std::move(*profile));
+        }
+    }
+    r.string(QStringLiteral("defaultProfile"), &info.defaultProfile);
+    info.extra = r.extra();
+    return info;
+}
+
+QJsonObject WorkspaceInfo::toJson() const
+{
+    return withExtra({
+        {kId, id},
+        {QStringLiteral("name"), name},
+        {QStringLiteral("profiles"), listToJson(profiles)},
+        {QStringLiteral("defaultProfile"), defaultProfile},
+    }, extra);
+}
+
+std::optional<Group> Group::fromJson(const QJsonObject &json, QString *error)
+{
+    Reader r(json);
+    Group group;
+    if (!r.required(kId, &group.id, error))
+        return std::nullopt;
+    r.string(QStringLiteral("name"), &group.name);
+    r.integer(QStringLiteral("order"), &group.order);
+    r.string(QStringLiteral("colour"), &group.colour);
+    r.string(QStringLiteral("profile"), &group.profile);
+    group.extra = r.extra();
+    return group;
+}
+
+QJsonObject Group::toJson() const
+{
+    QJsonObject json{
+        {kId, id},
+        {QStringLiteral("name"), name},
+        {QStringLiteral("order"), order},
+    };
+    if (!colour.isEmpty())
+        json.insert(QStringLiteral("colour"), colour);
+    if (!profile.isEmpty())
+        json.insert(QStringLiteral("profile"), profile);
+    return withExtra(json, extra);
+}
+
+std::optional<Project> Project::fromJson(const QJsonObject &json, QString *error)
+{
+    Reader r(json);
+    Project project;
+    if (!r.required(kId, &project.id, error)
+        || !r.required(QStringLiteral("groupId"), &project.groupId, error))
+        return std::nullopt;
+    r.string(QStringLiteral("name"), &project.name);
+    r.integer(QStringLiteral("order"), &project.order);
+    r.string(QStringLiteral("trashedAt"), &project.trashedAt);
+    project.extra = r.extra();
+    return project;
+}
+
+QJsonObject Project::toJson() const
+{
+    QJsonObject json{
+        {kId, id},
+        {QStringLiteral("groupId"), groupId},
+        {QStringLiteral("name"), name},
+        {QStringLiteral("order"), order},
+    };
+    if (!trashedAt.isEmpty())
+        json.insert(QStringLiteral("trashedAt"), trashedAt);
+    return withExtra(json, extra);
+}
+
+std::optional<Item> Item::fromJson(const QJsonObject &json, QString *error)
+{
+    Reader r(json);
+    Item item;
+    if (!r.required(kId, &item.id, error)
+        || !r.required(QStringLiteral("kind"), &item.kind, error))
+        return std::nullopt;
+    r.string(QStringLiteral("title"), &item.title);
+    r.boolean(QStringLiteral("titleFromPage"), &item.titleFromPage);
+    r.object(QStringLiteral("config"), &item.config);
+    r.string(QStringLiteral("profile"), &item.profile);
+    r.string(QStringLiteral("addedAt"), &item.addedAt);
+    r.string(QStringLiteral("source"), &item.source);
+    item.extra = r.extra();
+    return item;
+}
+
+QJsonObject Item::toJson() const
+{
+    QJsonObject json{
+        {kId, id},
+        {QStringLiteral("kind"), kind},
+        {QStringLiteral("title"), title},
+        {QStringLiteral("config"), config},
+        {QStringLiteral("addedAt"), addedAt},
+    };
+    if (titleFromPage)
+        json.insert(QStringLiteral("titleFromPage"), true);
+    if (!profile.isEmpty())
+        json.insert(QStringLiteral("profile"), profile);
+    if (!source.isEmpty())
+        json.insert(QStringLiteral("source"), source);
+    return withExtra(json, extra);
+}
+
+std::optional<TabGroup> TabGroup::fromJson(const QJsonObject &json, QString *error)
+{
+    Reader r(json);
+    TabGroup tabGroup;
+    if (!r.required(kId, &tabGroup.id, error))
+        return std::nullopt;
+    r.string(QStringLiteral("name"), &tabGroup.name);
+    // Any string is kept, so a colour name from a newer Chrome survives.
+    r.string(QStringLiteral("colour"), &tabGroup.colour);
+    r.string(QStringLiteral("profile"), &tabGroup.profile);
+    if (!r.list(QStringLiteral("items"), &tabGroup.items, error))
+        return std::nullopt;
+    tabGroup.extra = r.extra();
+    return tabGroup;
+}
+
+QJsonObject TabGroup::toJson() const
+{
+    QJsonObject json{
+        {kId, id},
+        {QStringLiteral("name"), name},
+        {QStringLiteral("colour"), colour},
+        {QStringLiteral("items"), listToJson(items)},
+    };
+    if (!profile.isEmpty())
+        json.insert(QStringLiteral("profile"), profile);
+    return withExtra(json, extra);
+}
+
+std::optional<Task> Task::fromJson(const QJsonObject &json, QString *error)
+{
+    Reader r(json);
+    Task task;
+    if (!r.required(kId, &task.id, error)
+        || !r.required(QStringLiteral("projectId"), &task.projectId, error))
+        return std::nullopt;
+    r.string(QStringLiteral("title"), &task.title);
+    r.state(QStringLiteral("state"), &task.state);
+    r.integer(QStringLiteral("order"), &task.order);
+    if (!r.list(QStringLiteral("tabGroups"), &task.tabGroups, error))
+        return std::nullopt;
+    r.string(QStringLiteral("trashedAt"), &task.trashedAt);
+    task.extra = r.extra();
+    return task;
+}
+
+QJsonObject Task::toJson() const
+{
+    QJsonObject json{
+        {kId, id},
+        {QStringLiteral("projectId"), projectId},
+        {QStringLiteral("title"), title},
+        {QStringLiteral("state"), taskStateToString(state)},
+        {QStringLiteral("order"), order},
+        {QStringLiteral("tabGroups"), listToJson(tabGroups)},
+    };
+    if (!trashedAt.isEmpty())
+        json.insert(QStringLiteral("trashedAt"), trashedAt);
+    return withExtra(json, extra);
+}
+
+std::optional<InboxEntry> InboxEntry::fromJson(const QJsonObject &json, QString *error)
+{
+    Reader r(json);
+    InboxEntry entry;
+    if (!r.required(kId, &entry.id, error)
+        || !r.entity(QStringLiteral("item"), &entry.item, error))
+        return std::nullopt;
+    r.string(QStringLiteral("suggestedName"), &entry.suggestedName);
+    entry.extra = r.extra();
+    return entry;
+}
+
+QJsonObject InboxEntry::toJson() const
+{
+    QJsonObject json{
+        {kId, id},
+        {QStringLiteral("item"), item.toJson()},
+    };
+    if (!suggestedName.isEmpty())
+        json.insert(QStringLiteral("suggestedName"), suggestedName);
+    return withExtra(json, extra);
+}
+
+// toJson() writes every field and extra, so equal JSON means equal values.
 bool operator==(const Profile &a, const Profile &b) { return a.toJson() == b.toJson(); }
 bool operator!=(const Profile &a, const Profile &b) { return !(a == b); }
 bool operator==(const WorkspaceInfo &a, const WorkspaceInfo &b) { return a.toJson() == b.toJson(); }
