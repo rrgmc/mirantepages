@@ -1,28 +1,52 @@
-// Tests TabGroupView and ItemPlaceholder on a model built by hand: tabs match
-// the items by id, views are kept across reorders and additions, the header's
-// tint follows the group colour and the palette, the view reports the tab
-// group's changes and removal, a moved tab group keeps its view, items moved
-// in and out gain and lose tabs, and a tab group of a trashed task closes.
-// A tab group gone from every task closes on the next turn of the event loop,
-// so a move that arrives source first keeps its view.
-#include "core/Model.h"
+// Tests TabGroupView and ItemPlaceholder on a model built by hand, with fake
+// kinds "web" and "markdown" whose views make no pages: tabs match the items
+// by id, views are kept across reorders and additions, the header's tint
+// follows the group colour and the palette, the view reports the tab group's
+// changes and removal, a moved tab group keeps its view, items moved in and
+// out gain and lose tabs, and a tab group of a trashed task closes. A tab
+// group gone from every task closes on the next turn of the event loop, so a
+// move that arrives source first keeps its view.
+//
+// Then the tabs of M3: views made again only when they should be, the +
+// button and the toolbar, temporary tabs and Keep, reorder, close with and
+// without Shift, drops and paste, the tab menu, staged loading, dimmed icons,
+// the view pool and profile clearing. Tests that need the real ViewPool or
+// BrowserOpener skip while those are still stubs.
+#include "../support/WebTestMain.h"
+
+#include "bridge/BrowserOpener.h"
 #include "core/DeviceSettings.h"
+#include "core/Model.h"
+#include "core/Profiles.h"
+#include "kinds/ItemContext.h"
 #include "kinds/KindRegistry.h"
 #include "ui/EntityActions.h"
-#include "ui/PageServices.h"
 #include "ui/ItemPlaceholder.h"
+#include "ui/LineIcons.h"
+#include "ui/PageServices.h"
 #include "ui/TabGroupView.h"
 #include "ui/TabStrip.h"
 #include "ui/Tints.h"
+#include "web/ProfileManager.h"
+#include "web/ViewPool.h"
 
+#include <QAction>
 #include <QApplication>
+#include <QClipboard>
+#include <QImage>
 #include <QLabel>
+#include <QMenu>
+#include <QPainter>
 #include <QPalette>
+#include <QPixmap>
 #include <QPointer>
 #include <QSignalSpy>
 #include <QStackedWidget>
+#include <QStyle>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QTimer>
+#include <QToolButton>
 
 #include <algorithm>
 #include <memory>
@@ -30,6 +54,103 @@
 using namespace mirantepages;
 
 namespace {
+
+// The address of each fake page, in the order their load() made them loaded.
+QStringList loadOrder;
+
+class LightView : public ItemView {
+    Q_OBJECT
+public:
+    explicit LightView(ItemContext &context)
+        : context(context)
+    {
+    }
+    void configChanged() override { ++configChanges; }
+
+    ItemContext &context;
+    int configChanges = 0;
+};
+
+// A view with a page: it loads only when asked, reports loadFinished() only
+// when finish() is called, and has a toolbar.
+class HeavyView : public ItemView {
+    Q_OBJECT
+public:
+    explicit HeavyView(ItemContext &context)
+        : context(context), bar(new QWidget(this)),
+          url(context.config().value(QStringLiteral("url")).toString())
+    {
+        bar->setObjectName(QStringLiteral("heavyToolbar"));
+    }
+    QWidget *toolbar() const override { return bar; }
+    void configChanged() override { ++configChanges; }
+    bool isHeavy() const override { return true; }
+    bool isLoaded() const override { return loaded; }
+    void load() override
+    {
+        if (loaded)
+            return;
+        loaded = true;
+        loadOrder << url.toString();
+        emit loadedChanged(true);
+    }
+    void unload() override
+    {
+        if (!loaded)
+            return;
+        loaded = false;
+        ++unloads;
+        emit loadedChanged(false);
+    }
+    QUrl currentUrl() const override { return url; }
+    void focusAddress() override { ++focused; }
+    void finish() { emit loadFinished(); }
+
+    ItemContext &context;
+    QWidget *bar;
+    QUrl url;
+    bool loaded = false;
+    int unloads = 0;
+    int focused = 0;
+    int configChanges = 0;
+};
+
+class FakeWebKind : public ItemKind {
+public:
+    QString id() const override { return QStringLiteral("web"); }
+    QString name() const override { return QStringLiteral("Web page"); }
+    QString iconName() const override { return QStringLiteral("page"); }
+    QString address(const QJsonObject &config) const override
+    {
+        return config.value(QStringLiteral("url")).toString();
+    }
+    bool acceptsUrl(const QUrl &url) const override
+    {
+        return url.scheme() == QStringLiteral("https") || url.scheme() == QStringLiteral("http");
+    }
+    QJsonObject configFromUrl(const QUrl &url) const override { return {{QStringLiteral("url"), url.toString()}}; }
+    QJsonObject newConfig() const override { return {}; }
+    QString defaultTitle(const QJsonObject &config) const override { return QUrl(address(config)).host(); }
+    bool usesProfile() const override { return true; }
+    QStringList viewKeys() const override { return {QStringLiteral("url"), QStringLiteral("zoom")}; }
+    ItemView *createView(ItemContext &context) const override { return new HeavyView(context); }
+};
+
+class FakeNoteKind : public ItemKind {
+public:
+    QString id() const override { return QStringLiteral("markdown"); }
+    QString name() const override { return QStringLiteral("Markdown"); }
+    QString iconName() const override { return QStringLiteral("note"); }
+    QString address(const QJsonObject &) const override { return {}; }
+    bool acceptsUrl(const QUrl &) const override { return false; }
+    QJsonObject configFromUrl(const QUrl &) const override { return {}; }
+    QJsonObject newConfig() const override { return {}; }
+    QString defaultTitle(const QJsonObject &) const override { return QStringLiteral("Notes"); }
+    QStringList viewKeys() const override { return {QStringLiteral("text")}; }
+    ItemView *createView(ItemContext &context) const override { return new LightView(context); }
+};
+
+HeavyView *heavy(ItemView *view) { return qobject_cast<HeavyView *>(view); }
 
 const QString groupId = QStringLiteral("a0000000-0000-4000-8000-000000000001");
 const QString projectId = QStringLiteral("b0000000-0000-4000-8000-000000000001");
@@ -59,6 +180,8 @@ Item makeItem(const QString &id, const QString &kind, const QString &title, cons
     return item;
 }
 
+QJsonObject urlConfig(const QString &url) { return {{QStringLiteral("url"), url}}; }
+
 Group group(const QString &colour)
 {
     Group group;
@@ -75,13 +198,28 @@ TabGroup tabGroup()
     tabGroup.name = QStringLiteral("Review MR 13500");
     tabGroup.colour = QStringLiteral("blue");
     tabGroup.items = {
-        makeItem(webId, QStringLiteral("web"), QStringLiteral("MR !13500"),
-                 {{QStringLiteral("url"), QStringLiteral("https://gitlab.com/mr/13500")}}),
+        makeItem(webId, QStringLiteral("web"), QStringLiteral("MR !13500"), urlConfig(QStringLiteral("https://gitlab.com/mr/13500"))),
         makeItem(noteId, QStringLiteral("markdown"), QStringLiteral("Notes"),
                  {{QStringLiteral("text"), QStringLiteral("# Notes")}}),
         makeItem(pdfId, QStringLiteral("pdf"), QStringLiteral("Spec"),
                  {{QStringLiteral("path"), QStringLiteral("files/spec.pdf")}}),
     };
+    return tabGroup;
+}
+
+// The id of the n-th page of pagesTabGroup(), from 1.
+QString pageId(int n) { return QStringLiteral("e1000000-0000-4000-8000-00000000000%1").arg(n); }
+QString pageUrl(int n) { return QStringLiteral("https://example.com/%1").arg(n); }
+
+// A tab group of count web pages.
+TabGroup pagesTabGroup(int count)
+{
+    TabGroup tabGroup;
+    tabGroup.id = tabGroupId;
+    tabGroup.name = QStringLiteral("Pages");
+    for (int n = 1; n <= count; ++n)
+        tabGroup.items.push_back(makeItem(pageId(n), QStringLiteral("web"), QStringLiteral("Page %1").arg(n),
+                                          urlConfig(pageUrl(n))));
     return tabGroup;
 }
 
@@ -95,7 +233,7 @@ Task task(std::vector<TabGroup> tabGroups)
     return task;
 }
 
-ModelData modelData()
+ModelData modelData(const TabGroup &first = tabGroup())
 {
     ModelData data;
     data.workspace.id = QStringLiteral("workspace");
@@ -109,7 +247,7 @@ ModelData modelData()
     TabGroup other;
     other.id = otherTabGroupId;
     other.name = QStringLiteral("Release notes");
-    data.tasks = {task({tabGroup(), other})};
+    data.tasks = {task({first, other})};
     return data;
 }
 
@@ -139,7 +277,7 @@ void addOtherPlaces(Model &model)
     far.id = farTabGroupId;
     far.name = QStringLiteral("Shopping");
     far.items = {makeItem(farItemId, QStringLiteral("web"), QStringLiteral("Lamps"),
-                          {{QStringLiteral("url"), QStringLiteral("https://shop.example.com/lamps")}})};
+                          urlConfig(QStringLiteral("https://shop.example.com/lamps")))};
     Task task;
     task.id = homeTaskId;
     task.projectId = homeProjectId;
@@ -153,6 +291,16 @@ QStringList tabItems(const TabStrip *strip)
     QStringList ids;
     for (int i = 0; i < strip->count(); ++i)
         ids << strip->itemAt(i);
+    return ids;
+}
+
+QStringList itemIds(const TabGroup *tabGroup)
+{
+    QStringList ids;
+    if (tabGroup) {
+        for (const Item &item : tabGroup->items)
+            ids << item.id;
+    }
     return ids;
 }
 
@@ -181,6 +329,59 @@ QColor expectedHeader(const QColor &colour)
     return tints::mix(QApplication::palette().color(QPalette::Window), colour, tints::itemStripStrength);
 }
 
+QStackedWidget *viewStack(const TabGroupView &view) { return view.findChild<QStackedWidget *>(QStringLiteral("views")); }
+
+// The Keep button of a temporary tab, on the side opposite the close button.
+QWidget *keepButton(const TabStrip *strip, int index)
+{
+    for (QTabBar::ButtonPosition side : {QTabBar::LeftSide, QTabBar::RightSide}) {
+        QWidget *button = strip->tabButton(index, side);
+        if (button && button->objectName() == QStringLiteral("keepButton"))
+            return button;
+    }
+    return nullptr;
+}
+
+QImage imageOf(const QTabBar *strip, const QIcon &icon, QIcon::Mode mode = QIcon::Normal)
+{
+    return icon.pixmap(strip->iconSize(), 1.0, mode).toImage().convertToFormat(QImage::Format_ARGB32);
+}
+
+QIcon redIcon()
+{
+    QPixmap pixmap(16, 16);
+    pixmap.fill(Qt::red);
+    return QIcon(pixmap);
+}
+
+// Opens the tab menu of index, reads its entries ("-" for a separator,
+// "(text)" for a disabled entry), triggers the entry named trigger if any,
+// and closes it.
+QStringList menuTexts(TabGroupView &view, int index, const QString &trigger = {})
+{
+    QStringList texts;
+    QTimer::singleShot(0, &view, [&view, &texts, trigger] {
+        auto *menu = view.findChild<QMenu *>(QStringLiteral("tabMenu"));
+        if (!menu)
+            return;
+        QAction *chosen = nullptr;
+        for (QAction *action : menu->actions()) {
+            if (action->isSeparator()) {
+                texts << QStringLiteral("-");
+                continue;
+            }
+            texts << (action->isEnabled() ? action->text() : QStringLiteral("(%1)").arg(action->text()));
+            if (action->text() == trigger)
+                chosen = action;
+        }
+        menu->close();
+        if (chosen)
+            chosen->trigger();
+    });
+    emit view.strip()->menuRequested(index, QPoint(10, 10));
+    return texts;
+}
+
 } // namespace
 
 class TestTabGroupView : public QObject {
@@ -194,18 +395,36 @@ private:
     std::unique_ptr<DeviceSettings> settings;
     std::unique_ptr<EntityActions> actions;
     std::unique_ptr<PageServices> services;
+    QStringList questions;
+    Qt::KeyboardModifiers modifiers = Qt::NoModifier;
+
+    // Services with a view pool, an opener or a profile manager.
+    PageServices servicesWith(const WebServices &web) { return PageServices{model, kinds, *actions, *settings, web}; }
 
 private slots:
     void initTestCase()
     {
-        registerKinds(kinds);
+        kinds.add(std::make_unique<FakeWebKind>());
+        kinds.add(std::make_unique<FakeNoteKind>());
         originalPalette = QApplication::palette();
         settings = std::make_unique<DeviceSettings>(dir.filePath(QStringLiteral("settings.ini")));
         actions = std::make_unique<EntityActions>(model, *settings, kinds, nullptr);
+        actions->setConfirm([this](const QString &question) {
+            questions << question;
+            return true;
+        });
+        actions->setModifiers([this] { return modifiers; });
+        actions->setInform([](const QString &) {});
         services = std::make_unique<PageServices>(PageServices{model, kinds, *actions, *settings, {}});
     }
 
-    void init() { model.reset(modelData()); }
+    void init()
+    {
+        model.reset(modelData());
+        questions.clear();
+        modifiers = Qt::NoModifier;
+        loadOrder.clear();
+    }
 
     void cleanup() { QApplication::setPalette(originalPalette); }
 
@@ -224,49 +443,57 @@ private slots:
         QCOMPARE(strip->indexOfItem(noteId), 1);
         QCOMPARE(strip->indexOfItem(QStringLiteral("nope")), -1);
         QCOMPARE(strip->indexOfItem(QString()), -1);
-        QVERIFY(!strip->tabsClosable());
-        QVERIFY(!strip->isMovable());
+        QVERIFY(strip->tabsClosable());
+        QVERIFY(strip->isMovable());
+        QCOMPARE(view.temporaryCount(), 0);
     }
 
-    void onePlaceholderPerItem()
+    void viewsComeFromKinds()
     {
         TabGroupView view(*services, tabGroupId);
-        auto *stack = view.findChild<QStackedWidget *>();
+        QStackedWidget *stack = viewStack(view);
         QVERIFY(stack);
         QCOMPARE(stack->count(), 3);
-        for (const QString &id : {webId, noteId, pdfId}) {
-            QWidget *placeholder = view.viewOf(id);
-            QVERIFY(placeholder);
-            QVERIFY(qobject_cast<ItemPlaceholder *>(placeholder));
-            QVERIFY(stack->indexOf(placeholder) >= 0);
-        }
+        QVERIFY(heavy(view.viewOf(webId)));
+        QVERIFY(qobject_cast<LightView *>(view.viewOf(noteId)));
+        // A kind this build does not know gets a placeholder.
+        QVERIFY(qobject_cast<ItemPlaceholder *>(view.viewOf(pdfId)));
+        for (const QString &id : {webId, noteId, pdfId})
+            QVERIFY(stack->indexOf(view.viewOf(id)) >= 0);
         QCOMPARE(view.viewOf(QStringLiteral("nope")), nullptr);
+        QCOMPARE(view.currentView(), view.viewOf(webId));
+        // Each view's context reads its item.
+        QCOMPARE(heavy(view.viewOf(webId))->context.itemId(), webId);
+        QVERIFY(!heavy(view.viewOf(webId))->context.isTemporary());
+        QCOMPARE(heavy(view.viewOf(webId))->url, QUrl(QStringLiteral("https://gitlab.com/mr/13500")));
+        // Heavy views start unloaded.
+        QVERIFY(!heavy(view.viewOf(webId))->loaded);
     }
 
     void placeholderText()
     {
         TabGroupView view(*services, tabGroupId);
-        QWidget *web = view.viewOf(webId);
-        QCOMPARE(labelText(web, QStringLiteral("title")), QStringLiteral("MR !13500"));
-        QCOMPARE(labelText(web, QStringLiteral("kind")), QStringLiteral("Web page"));
-        QCOMPARE(labelText(web, QStringLiteral("address")), QStringLiteral("https://gitlab.com/mr/13500"));
-        QWidget *note = view.viewOf(noteId);
-        QCOMPARE(labelText(note, QStringLiteral("kind")), QStringLiteral("Markdown"));
-        QVERIFY(note->findChild<QLabel *>(QStringLiteral("address"))->isHidden());
         QWidget *pdf = view.viewOf(pdfId);
         QCOMPARE(labelText(pdf, QStringLiteral("title")), QStringLiteral("Spec"));
         QCOMPARE(labelText(pdf, QStringLiteral("kind")),
                  QStringLiteral("This item is of the kind 'pdf', which this version of Mirante Pages cannot show."));
+        QVERIFY(pdf->findChild<QLabel *>(QStringLiteral("address"))->isHidden());
         // The item keeps its kind and config.
         QCOMPARE(model.item(pdfId)->kind, QStringLiteral("pdf"));
         QCOMPARE(model.item(pdfId)->config.value(QStringLiteral("path")).toString(), QStringLiteral("files/spec.pdf"));
+
+        // A placeholder made for a known kind shows its name and address.
+        Item web = *model.item(webId);
+        ItemPlaceholder placeholder(web, kinds.find(QStringLiteral("web")));
+        QCOMPARE(labelText(&placeholder, QStringLiteral("kind")), QStringLiteral("Web page"));
+        QCOMPARE(labelText(&placeholder, QStringLiteral("address")), QStringLiteral("https://gitlab.com/mr/13500"));
     }
 
     void currentItem()
     {
         TabGroupView view(*services, tabGroupId);
         QCOMPARE(view.currentItemId(), webId);
-        auto *stack = view.findChild<QStackedWidget *>();
+        QStackedWidget *stack = viewStack(view);
         QCOMPARE(stack->currentWidget(), view.viewOf(webId));
 
         QSignalSpy spy(&view, &TabGroupView::currentItemChanged);
@@ -287,6 +514,24 @@ private slots:
         QCOMPARE(view.currentItemId(), noteId);
         QCOMPARE(stack->currentWidget(), view.viewOf(noteId));
         QCOMPARE(spy.count(), 2);
+    }
+
+    void selectByKeys()
+    {
+        TabGroupView view(*services, tabGroupId);
+        view.selectNext();
+        QCOMPARE(view.currentItemId(), noteId);
+        view.selectNext();
+        view.selectNext();
+        QCOMPARE(view.currentItemId(), webId);   // wraps
+        view.selectPrevious();
+        QCOMPARE(view.currentItemId(), pdfId);
+        view.selectIndex(1);
+        QCOMPARE(view.currentItemId(), noteId);
+        view.selectIndex(-1);
+        QCOMPARE(view.currentItemId(), pdfId);
+        view.selectIndex(7);   // no such tab
+        QCOMPARE(view.currentItemId(), pdfId);
     }
 
     void reorderKeepsViews()
@@ -318,7 +563,7 @@ private slots:
         QWidget *pdf = view.viewOf(pdfId);
 
         model.setItem(tabGroupId, makeItem(newId, QStringLiteral("web"), QStringLiteral("Jira SW-1234"),
-                                           {{QStringLiteral("url"), QStringLiteral("https://jira.example.com")}}));
+                                           urlConfig(QStringLiteral("https://jira.example.com"))));
 
         QCOMPARE(tabItems(view.strip()), (QStringList{webId, noteId, pdfId, newId}));
         QCOMPARE(view.strip()->tabText(3), QStringLiteral("Jira SW-1234"));
@@ -326,20 +571,28 @@ private slots:
         QCOMPARE(view.viewOf(noteId), note);
         QCOMPARE(view.viewOf(pdfId), pdf);
         QVERIFY(view.viewOf(newId));
-        QCOMPARE(view.findChild<QStackedWidget *>()->count(), 4);
+        QCOMPARE(viewStack(view)->count(), 4);
         QCOMPARE(view.currentItemId(), webId);
     }
 
     void renamedItemUpdatesTab()
     {
         TabGroupView view(*services, tabGroupId);
-        QWidget *note = view.viewOf(noteId);
+        auto *note = qobject_cast<LightView *>(view.viewOf(noteId));
         Item item = *model.item(noteId);
         item.title = QStringLiteral("Meeting notes");
         model.setItem(tabGroupId, item);
         QCOMPARE(view.strip()->tabText(1), QStringLiteral("Meeting notes"));
         QCOMPARE(view.viewOf(noteId), note);
-        QCOMPARE(labelText(note, QStringLiteral("title")), QStringLiteral("Meeting notes"));
+        QCOMPARE(note->configChanges, 0);
+
+        QWidget *pdf = view.viewOf(pdfId);
+        Item spec = *model.item(pdfId);
+        spec.title = QStringLiteral("Spec v2");
+        model.setItem(tabGroupId, spec);
+        QCOMPARE(view.strip()->tabText(2), QStringLiteral("Spec v2"));
+        QCOMPARE(view.viewOf(pdfId), pdf);
+        QCOMPARE(labelText(pdf, QStringLiteral("title")), QStringLiteral("Spec v2"));
     }
 
     void removedItemDropsView()
@@ -358,12 +611,12 @@ private slots:
         QCOMPARE(view.viewOf(noteId), nullptr);
         QVERIFY(note.isNull());
         QCOMPARE(view.viewOf(webId), web);
-        QCOMPARE(view.findChild<QStackedWidget *>()->count(), 2);
+        QCOMPARE(viewStack(view)->count(), 2);
         // The current item was removed, so another one is current.
         QVERIFY(!view.currentItemId().isEmpty());
         QVERIFY(view.currentItemId() != noteId);
         QCOMPARE(spy.count(), 1);
-        QCOMPARE(view.findChild<QStackedWidget *>()->currentWidget(), view.viewOf(view.currentItemId()));
+        QCOMPARE(viewStack(view)->currentWidget(), view.viewOf(view.currentItemId()));
     }
 
     void otherTaskChangesAreIgnored()
@@ -600,13 +853,13 @@ private slots:
         model.moveItem(farItemId, farTabGroupId, -1);
         QCOMPARE(tabItems(view.strip()), (QStringList{noteId, webId, pdfId}));
         QCOMPARE(view.viewOf(webId), web);
-        QCOMPARE(view.findChild<QStackedWidget *>()->count(), 3);
+        QCOMPARE(viewStack(view)->count(), 3);
     }
 
     void removedCurrentSelectsNextElsePrevious()
     {
         TabGroupView view(*services, tabGroupId);
-        auto *stack = view.findChild<QStackedWidget *>();
+        QStackedWidget *stack = viewStack(view);
 
         view.setCurrentItem(noteId);
         model.removeItem(noteId);
@@ -698,7 +951,655 @@ private slots:
         QCOMPARE(spy.count(), 0);
         QCOMPARE(view.viewOf(webId), web);
     }
+
+    // Views made again.
+
+    void viewKeysReachTheView()
+    {
+        TabGroupView view(*services, tabGroupId);
+        HeavyView *web = heavy(view.viewOf(webId));
+        auto *note = qobject_cast<LightView *>(view.viewOf(noteId));
+
+        Item item = *model.item(webId);
+        item.config.insert(QStringLiteral("url"), QStringLiteral("https://gitlab.com/mr/13501"));
+        item.config.insert(QStringLiteral("zoom"), 1.25);
+        model.setItem(tabGroupId, item);
+        QCOMPARE(view.viewOf(webId), web);
+        QCOMPARE(web->configChanges, 1);
+
+        // A change of the title only is no config change.
+        item.title = QStringLiteral("Renamed");
+        model.setItem(tabGroupId, item);
+        QCOMPARE(view.viewOf(webId), web);
+        QCOMPARE(web->configChanges, 1);
+
+        Item text = *model.item(noteId);
+        text.config.insert(QStringLiteral("text"), QStringLiteral("# Changed"));
+        model.setItem(tabGroupId, text);
+        QCOMPARE(view.viewOf(noteId), note);
+        QCOMPARE(note->configChanges, 1);
+    }
+
+    void otherKeysMakeTheViewAgain()
+    {
+        TabGroupView view(*services, tabGroupId);
+        view.setCurrentItem(noteId);
+        QStackedWidget *stack = viewStack(view);
+        QPointer<ItemView> web = view.viewOf(webId);
+
+        Item item = *model.item(webId);
+        item.config.insert(QStringLiteral("mode"), QStringLiteral("reader"));
+        model.setItem(tabGroupId, item);
+        ItemView *again = view.viewOf(webId);
+        QVERIFY(again);
+        QVERIFY(again != web);
+        QCOMPARE(stack->indexOf(again), 0);
+        QCOMPARE(stack->count(), 3);
+        QCOMPARE(heavy(again)->configChanges, 0);
+        QTRY_VERIFY(web.isNull());
+
+        // The current view's kind changes: made again, and still current.
+        QPointer<ItemView> note = view.viewOf(noteId);
+        Item changed = *model.item(noteId);
+        changed.kind = QStringLiteral("web");
+        changed.config = urlConfig(QStringLiteral("https://example.com/notes"));
+        model.setItem(tabGroupId, changed);
+        QVERIFY(heavy(view.viewOf(noteId)));
+        QCOMPARE(stack->indexOf(view.viewOf(noteId)), 1);
+        QCOMPARE(stack->currentWidget(), view.viewOf(noteId));
+        QCOMPARE(view.currentView(), view.viewOf(noteId));
+        QCOMPARE(view.currentItemId(), noteId);
+        QTRY_VERIFY(note.isNull());
+    }
+
+    void loadedViewMadeAgainLoads()
+    {
+        TabGroupView view(*services, tabGroupId);
+        heavy(view.viewOf(webId))->load();
+        Item item = *model.item(webId);
+        item.config.insert(QStringLiteral("mode"), QStringLiteral("reader"));
+        model.setItem(tabGroupId, item);
+        QVERIFY(heavy(view.viewOf(webId))->loaded);
+    }
+
+    void profileChangeMakesTheViewAgain()
+    {
+        ModelData data = modelData();
+        Profile work;
+        work.id = QStringLiteral("work");
+        work.name = QStringLiteral("Work");
+        Profile home;
+        home.id = QStringLiteral("home");
+        home.name = QStringLiteral("Home");
+        data.workspace.profiles = {work, home};
+        data.workspace.defaultProfile = work.id;
+        model.reset(data);
+        TabGroupView view(*services, tabGroupId);
+        ItemView *web = view.viewOf(webId);
+        ItemView *note = view.viewOf(noteId);
+
+        Item item = *model.item(webId);
+        item.profile = home.id;
+        model.setItem(tabGroupId, item);
+        if (profiles::ofItem(model, webId) != home.id)
+            QSKIP("profiles::ofItem() is still a T0 stub");
+        QVERIFY(view.viewOf(webId) != web);
+
+        // A note uses no profile: its view stays.
+        Item text = *model.item(noteId);
+        text.profile = home.id;
+        model.setItem(tabGroupId, text);
+        QCOMPARE(view.viewOf(noteId), note);
+
+        // The group's profile reaches the web page through the tab group.
+        item.profile.clear();
+        model.setItem(tabGroupId, item);
+        web = view.viewOf(webId);
+        Group changed = *model.group(groupId);
+        changed.profile = home.id;
+        model.setGroup(changed);
+        QVERIFY(view.viewOf(webId) != web);
+    }
+
+    // The header.
+
+    void plusButtonAndToolbar()
+    {
+        TabGroupView view(*services, tabGroupId);
+        auto *add = view.header()->findChild<QToolButton *>(QStringLiteral("addButton"));
+        QVERIFY(add);
+        QVERIFY(add->menu());
+        QStringList texts;
+        for (const QAction *action : add->menu()->actions())
+            texts << action->text();
+        QCOMPARE(texts, (QStringList{QStringLiteral("New Web Page"), QStringLiteral("New Markdown Note")}));
+
+        auto *toolbars = view.header()->findChild<QStackedWidget *>(QStringLiteral("toolbars"));
+        QVERIFY(toolbars);
+        QVERIFY(!toolbars->isHidden());
+        QCOMPARE(toolbars->currentWidget(), heavy(view.viewOf(webId))->bar);
+        view.setCurrentItem(noteId);
+        QVERIFY(toolbars->isHidden());
+        view.setCurrentItem(webId);
+        QVERIFY(!toolbars->isHidden());
+        QCOMPARE(toolbars->currentWidget(), heavy(view.viewOf(webId))->bar);
+
+        // A click adds a blank web page, current, with its address focused.
+        add->click();
+        const TabGroup *tabGroup = model.tabGroup(tabGroupId);
+        QCOMPARE(tabGroup->items.size(), std::size_t(4));
+        const Item blank = tabGroup->items.back();
+        QCOMPARE(blank.kind, QStringLiteral("web"));
+        QCOMPARE(blank.title, QStringLiteral("New Page"));
+        QVERIFY(blank.titleFromPage);
+        QVERIFY(!blank.config.contains(QStringLiteral("url")));
+        QCOMPARE(view.currentItemId(), blank.id);
+        QCOMPARE(heavy(view.viewOf(blank.id))->focused, 1);
+        QCOMPARE(toolbars->currentWidget(), heavy(view.viewOf(blank.id))->bar);
+
+        // The menu adds a note.
+        add->menu()->actions().at(1)->trigger();
+        const Item note = model.tabGroup(tabGroupId)->items.back();
+        QCOMPARE(note.kind, QStringLiteral("markdown"));
+        QCOMPARE(note.title, QStringLiteral("Notes"));
+        QCOMPARE(view.currentItemId(), note.id);
+    }
+
+    void toolbarGoesWithItsView()
+    {
+        TabGroupView view(*services, tabGroupId);
+        QPointer<QWidget> bar = heavy(view.viewOf(webId))->bar;
+        QVERIFY(bar);
+        model.removeItem(webId);
+        QVERIFY(bar.isNull());
+    }
+
+    // Temporary tabs.
+
+    void temporaryTabsOpenRightOfTheirOpener()
+    {
+        TabGroupView view(*services, tabGroupId);
+        TabStrip *strip = view.strip();
+        QSignalSpy current(&view, &TabGroupView::currentItemChanged);
+        view.openTemporaryTab(QUrl(QStringLiteral("https://example.com/a")));
+        QCOMPARE(view.temporaryCount(), 1);
+        const QString a = strip->itemAt(1);
+        QVERIFY(TabStrip::isTemporaryId(a));
+        QVERIFY(strip->isTemporary(1));
+        QCOMPARE(tabItems(strip), (QStringList{webId, a, noteId, pdfId}));
+        QCOMPARE(strip->currentIndex(), 1);
+        QCOMPARE(view.currentItemId(), QString());
+        QCOMPARE(current.count(), 1);
+        QCOMPARE(current.at(0).at(0).toString(), QString());
+        QVERIFY(keepButton(strip, 1));
+        QVERIFY(!keepButton(strip, 0));
+        QCOMPARE(strip->tabText(1), QStringLiteral("https://example.com/a"));
+        HeavyView *page = heavy(view.currentView());
+        QVERIFY(page);
+        QVERIFY(page->loaded);
+        QVERIFY(page->context.isTemporary());
+        QCOMPARE(page->context.config(), urlConfig(QStringLiteral("https://example.com/a")));
+        QCOMPARE(view.viewOf(a), page);
+
+        // The page's title is the tab's.
+        page->context.setPageTitle(QStringLiteral("Page A"));
+        QCOMPARE(strip->tabText(1), QStringLiteral("Page A"));
+        // It changes no item.
+        page->context.updateConfig(urlConfig(QStringLiteral("https://example.com/changed")));
+        QCOMPARE(itemIds(model.tabGroup(tabGroupId)), (QStringList{webId, noteId, pdfId}));
+
+        // A second one from the same tab: after the first.
+        view.setCurrentItem(webId);
+        view.openTemporaryTab(QUrl(QStringLiteral("https://example.com/b")));
+        const QString b = strip->itemAt(strip->currentIndex());
+        QCOMPARE(tabItems(strip), (QStringList{webId, a, b, noteId, pdfId}));
+
+        // One from a temporary tab: right of it.
+        view.setCurrentItem(webId);
+        strip->setCurrentIndex(1);
+        view.openTemporaryTab(QUrl(QStringLiteral("https://example.com/c")));
+        const QString c = strip->itemAt(strip->currentIndex());
+        QCOMPARE(tabItems(strip), (QStringList{webId, a, c, b, noteId, pdfId}));
+
+        // A link in an item's view: right of that tab, not of the current one.
+        auto *note = qobject_cast<LightView *>(view.viewOf(noteId));
+        note->context.openTemporaryTab(QUrl(QStringLiteral("https://example.com/d")));
+        const QString d = strip->itemAt(strip->currentIndex());
+        QCOMPARE(tabItems(strip), (QStringList{webId, a, c, b, noteId, d, pdfId}));
+        QCOMPARE(view.temporaryCount(), 4);
+    }
+
+    void temporaryTabsFollowTheirOpener()
+    {
+        TabGroupView view(*services, tabGroupId);
+        TabStrip *strip = view.strip();
+        view.setCurrentItem(noteId);
+        view.openTemporaryTab(QUrl(QStringLiteral("https://example.com/a")));
+        const QString a = strip->itemAt(2);
+        QCOMPARE(tabItems(strip), (QStringList{webId, noteId, a, pdfId}));
+
+        // The items reordered elsewhere: it stays right of its opener.
+        TabGroup changed = tabGroup();
+        std::reverse(changed.items.begin(), changed.items.end());
+        model.setTabGroup(taskId, changed);
+        QCOMPARE(tabItems(strip), (QStringList{pdfId, noteId, a, webId}));
+        QCOMPARE(strip->itemAt(strip->currentIndex()), a);
+
+        // The opener goes: it stays where it is.
+        model.removeItem(noteId);
+        QCOMPARE(tabItems(strip), (QStringList{pdfId, a, webId}));
+        model.setItem(tabGroupId, makeItem(newId, QStringLiteral("web"), QStringLiteral("New"),
+                                           urlConfig(QStringLiteral("https://example.com/new"))));
+        QCOMPARE(tabItems(strip), (QStringList{pdfId, a, webId, newId}));
+        QCOMPARE(view.temporaryCount(), 1);
+    }
+
+    void temporaryTabClosesWithoutAsking()
+    {
+        TabGroupView view(*services, tabGroupId);
+        TabStrip *strip = view.strip();
+        view.openTemporaryTab(QUrl(QStringLiteral("https://example.com/a")));
+        QPointer<ItemView> page = view.currentView();
+        emit strip->closeRequested(1);
+        QVERIFY(questions.isEmpty());
+        QCOMPARE(view.temporaryCount(), 0);
+        QVERIFY(page.isNull());
+        QCOMPARE(tabItems(strip), (QStringList{webId, noteId, pdfId}));
+        QCOMPARE(itemIds(model.tabGroup(tabGroupId)), (QStringList{webId, noteId, pdfId}));
+        // The tab after it is current.
+        QCOMPARE(view.currentItemId(), noteId);
+
+        // closeCurrent() too.
+        view.openTemporaryTab(QUrl(QStringLiteral("https://example.com/b")));
+        view.closeCurrent();
+        QVERIFY(questions.isEmpty());
+        QCOMPARE(view.temporaryCount(), 0);
+    }
+
+    void keepMakesAnItem()
+    {
+        TabGroupView view(*services, tabGroupId);
+        TabStrip *strip = view.strip();
+        view.openTemporaryTab(QUrl(QStringLiteral("https://example.com/kept")));
+        HeavyView *page = heavy(view.currentView());
+        page->context.setPageTitle(QStringLiteral("Kept page"));
+        QSignalSpy current(&view, &TabGroupView::currentItemChanged);
+
+        view.keepCurrent();
+
+        const QStringList ids = itemIds(model.tabGroup(tabGroupId));
+        QCOMPARE(ids.size(), 4);
+        const QString kept = ids.at(1);
+        QCOMPARE(ids, (QStringList{webId, kept, noteId, pdfId}));
+        const Item *item = model.item(kept);
+        QCOMPARE(item->kind, QStringLiteral("web"));
+        QCOMPARE(item->config, urlConfig(QStringLiteral("https://example.com/kept")));
+        QCOMPARE(item->title, QStringLiteral("Kept page"));
+        QVERIFY(item->titleFromPage);
+        QVERIFY(!item->addedAt.isEmpty());
+
+        // The same view, now the item's.
+        QCOMPARE(view.viewOf(kept), page);
+        QCOMPARE(tabItems(strip), ids);
+        QCOMPARE(view.temporaryCount(), 0);
+        QVERIFY(!keepButton(strip, 1));
+        QCOMPARE(viewStack(view)->count(), 4);
+        QCOMPARE(view.currentItemId(), kept);
+        QCOMPARE(current.count(), 1);
+        QCOMPARE(page->context.itemId(), kept);
+        QVERIFY(!page->context.isTemporary());
+
+        // Its context now writes the item.
+        page->context.updateConfig({{QStringLiteral("url"), QStringLiteral("https://example.com/kept")},
+                                    {QStringLiteral("zoom"), 1.5}});
+        QCOMPARE(model.item(kept)->config.value(QStringLiteral("zoom")).toDouble(), 1.5);
+        QCOMPARE(view.viewOf(kept), page);
+        page->context.setPageTitle(QStringLiteral("Kept page, later"));
+        QCOMPARE(model.item(kept)->title, QStringLiteral("Kept page, later"));
+        QCOMPARE(strip->tabText(1), QStringLiteral("Kept page, later"));
+
+        // Keep on an item's tab does nothing.
+        view.keepCurrent();
+        QCOMPARE(model.tabGroup(tabGroupId)->items.size(), std::size_t(4));
+    }
+
+    void keepButtonKeeps()
+    {
+        TabGroupView view(*services, tabGroupId);
+        TabStrip *strip = view.strip();
+        view.openTemporaryTab(QUrl(QStringLiteral("https://example.com/kept")));
+        // Not current: the button keeps its own tab.
+        view.setCurrentItem(pdfId);
+        auto *button = qobject_cast<QToolButton *>(keepButton(strip, 1));
+        QVERIFY(button);
+        button->click();
+        QCOMPARE(view.temporaryCount(), 0);
+        QCOMPARE(model.tabGroup(tabGroupId)->items.size(), std::size_t(4));
+        QCOMPARE(model.tabGroup(tabGroupId)->items.at(1).config, urlConfig(QStringLiteral("https://example.com/kept")));
+        QCOMPARE(view.currentItemId(), pdfId);
+    }
+
+    void keptTabKeepsItsTemporaryTabs()
+    {
+        TabGroupView view(*services, tabGroupId);
+        TabStrip *strip = view.strip();
+        view.openTemporaryTab(QUrl(QStringLiteral("https://example.com/a")));
+        view.openTemporaryTab(QUrl(QStringLiteral("https://example.com/b")));
+        const QString b = strip->itemAt(2);
+        strip->setCurrentIndex(1);
+        view.keepCurrent();
+        const QString kept = strip->itemAt(1);
+        QVERIFY(!TabStrip::isTemporaryId(kept));
+        QCOMPARE(tabItems(strip), (QStringList{webId, kept, b, noteId, pdfId}));
+        // b stays right of the kept tab through a reorder.
+        model.moveItem(kept, tabGroupId, -1);
+        QCOMPARE(tabItems(strip), (QStringList{webId, noteId, pdfId, kept, b}));
+    }
+
+    // Reorder, close, drops and paste.
+
+    void reorderMovesItems()
+    {
+        TabGroupView view(*services, tabGroupId);
+        TabStrip *strip = view.strip();
+        QWidget *web = view.viewOf(webId);
+        strip->moveTab(0, 2);
+        QCOMPARE(itemIds(model.tabGroup(tabGroupId)), (QStringList{noteId, pdfId, webId}));
+        QCOMPARE(tabItems(strip), (QStringList{noteId, pdfId, webId}));
+        QCOMPARE(view.viewOf(webId), web);
+        strip->moveTab(2, 1);
+        QCOMPARE(itemIds(model.tabGroup(tabGroupId)), (QStringList{noteId, webId, pdfId}));
+        QCOMPARE(tabItems(strip), (QStringList{noteId, webId, pdfId}));
+    }
+
+    void temporaryTabMovesFreely()
+    {
+        TabGroupView view(*services, tabGroupId);
+        TabStrip *strip = view.strip();
+        view.openTemporaryTab(QUrl(QStringLiteral("https://example.com/a")));
+        const QString a = strip->itemAt(1);
+        strip->moveTab(1, 3);
+        QCOMPARE(tabItems(strip), (QStringList{webId, noteId, pdfId, a}));
+        QCOMPARE(itemIds(model.tabGroup(tabGroupId)), (QStringList{webId, noteId, pdfId}));
+        // A later change keeps it there.
+        Item item = *model.item(webId);
+        item.title = QStringLiteral("Renamed");
+        model.setItem(tabGroupId, item);
+        QCOMPARE(tabItems(strip), (QStringList{webId, noteId, pdfId, a}));
+        // An item moved past it still moves in the model.
+        strip->moveTab(0, 3);
+        QCOMPARE(itemIds(model.tabGroup(tabGroupId)), (QStringList{noteId, pdfId, webId}));
+        QCOMPARE(tabItems(strip), (QStringList{noteId, pdfId, a, webId}));
+    }
+
+    void closeAsksUnlessShift()
+    {
+        TabGroupView view(*services, tabGroupId);
+        QSignalSpy undo(actions.get(), &EntityActions::undoOffered);
+        emit view.strip()->closeRequested(1);
+        QCOMPARE(questions.size(), 1);
+        QCOMPARE(itemIds(model.tabGroup(tabGroupId)), (QStringList{webId, pdfId}));
+        QCOMPARE(undo.count(), 1);
+
+        modifiers = Qt::ShiftModifier;
+        view.setCurrentItem(pdfId);
+        view.closeCurrent();
+        QCOMPARE(questions.size(), 1);
+        QCOMPARE(itemIds(model.tabGroup(tabGroupId)), QStringList{webId});
+        QCOMPARE(undo.count(), 2);
+    }
+
+    void dropsAddPages()
+    {
+        TabGroupView view(*services, tabGroupId);
+        emit view.strip()->urlsDropped(1, {QUrl(QStringLiteral("https://a.example.com/")),
+                                           QUrl(QStringLiteral("ftp://files.example.com/x")),
+                                           QUrl(QStringLiteral("https://b.example.com/"))});
+        const TabGroup *tabGroup = model.tabGroup(tabGroupId);
+        QCOMPARE(tabGroup->items.size(), std::size_t(5));
+        const Item &a = tabGroup->items.at(1);
+        const Item &b = tabGroup->items.at(2);
+        QCOMPARE(a.config, urlConfig(QStringLiteral("https://a.example.com/")));
+        QCOMPARE(a.title, QStringLiteral("a.example.com"));
+        QVERIFY(a.titleFromPage);
+        QCOMPARE(b.config, urlConfig(QStringLiteral("https://b.example.com/")));
+        QCOMPARE(tabGroup->items.at(3).id, noteId);
+        QCOMPARE(view.currentItemId(), a.id);
+
+        // At the end of the strip.
+        emit view.strip()->urlsDropped(view.strip()->count(), {QUrl(QStringLiteral("https://c.example.com/"))});
+        QCOMPARE(model.tabGroup(tabGroupId)->items.back().config, urlConfig(QStringLiteral("https://c.example.com/")));
+    }
+
+    void pasteAddsAfterTheCurrentTab()
+    {
+        TabGroupView view(*services, tabGroupId);
+        view.setCurrentItem(noteId);
+        QGuiApplication::clipboard()->setText(QStringLiteral("https://c.example.com/\nnot an address"));
+        view.pasteAddress();
+        const TabGroup *tabGroup = model.tabGroup(tabGroupId);
+        QCOMPARE(tabGroup->items.size(), std::size_t(4));
+        QCOMPARE(tabGroup->items.at(2).config, urlConfig(QStringLiteral("https://c.example.com/")));
+        QCOMPARE(view.currentItemId(), tabGroup->items.at(2).id);
+
+        // Nothing to paste.
+        QGuiApplication::clipboard()->setText(QStringLiteral("just words"));
+        view.pasteAddress();
+        QCOMPARE(model.tabGroup(tabGroupId)->items.size(), std::size_t(4));
+    }
+
+    // The tab menu.
+
+    void tabMenus()
+    {
+        TabGroupView view(*services, tabGroupId);
+        QGuiApplication::clipboard()->clear();
+        QCOMPARE(menuTexts(view, 0),
+                 (QStringList{QStringLiteral("Duplicate"), QStringLiteral("Rename…"), QStringLiteral("-"),
+                              QStringLiteral("Copy Address"), QStringLiteral("(Open in Browser)"),
+                              QStringLiteral("Move to…"), QStringLiteral("-"), QStringLiteral("Close Tab")}));
+        // A note has no address.
+        QCOMPARE(menuTexts(view, 1),
+                 (QStringList{QStringLiteral("Duplicate"), QStringLiteral("Rename…"), QStringLiteral("-"),
+                              QStringLiteral("(Copy Address)"), QStringLiteral("(Open in Browser)"),
+                              QStringLiteral("Move to…"), QStringLiteral("-"), QStringLiteral("Close Tab")}));
+        QCOMPARE(menuTexts(view, -1), (QStringList{QStringLiteral("New Web Page"), QStringLiteral("New Markdown Note"),
+                                                   QStringLiteral("-"), QStringLiteral("(Paste Address)")}));
+        view.openTemporaryTab(QUrl(QStringLiteral("https://example.com/a")));
+        QCOMPARE(menuTexts(view, 1),
+                 (QStringList{QStringLiteral("Keep"), QStringLiteral("-"), QStringLiteral("Copy Address"),
+                              QStringLiteral("(Open in Browser)"), QStringLiteral("-"), QStringLiteral("Close Tab")}));
+    }
+
+    void tabMenuCommands()
+    {
+        TabGroupView view(*services, tabGroupId);
+        menuTexts(view, 0, QStringLiteral("Copy Address"));
+        QCOMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("https://gitlab.com/mr/13500"));
+
+        menuTexts(view, 0, QStringLiteral("Duplicate"));
+        const TabGroup *tabGroup = model.tabGroup(tabGroupId);
+        QCOMPARE(tabGroup->items.size(), std::size_t(4));
+        QCOMPARE(tabGroup->items.at(1).config, tabGroup->items.at(0).config);
+        QVERIFY(tabGroup->items.at(1).id != webId);
+        QCOMPARE(tabItems(view.strip()), itemIds(tabGroup));
+
+        menuTexts(view, 3, QStringLiteral("Close Tab"));
+        QCOMPARE(questions.size(), 1);
+        QCOMPARE(model.tabGroup(tabGroupId)->items.size(), std::size_t(3));
+
+        // Paste Address on the empty strip adds after the current tab.
+        QGuiApplication::clipboard()->setText(QStringLiteral("https://pasted.example.com/"));
+        menuTexts(view, -1, QStringLiteral("Paste Address"));
+        QCOMPARE(model.tabGroup(tabGroupId)->items.at(1).config, urlConfig(QStringLiteral("https://pasted.example.com/")));
+
+        // Keep on a temporary tab.
+        view.openTemporaryTab(QUrl(QStringLiteral("https://example.com/a")));
+        const int index = view.strip()->currentIndex();
+        menuTexts(view, index, QStringLiteral("Keep"));
+        QCOMPARE(view.temporaryCount(), 0);
+        QCOMPARE(model.tabGroup(tabGroupId)->items.size(), std::size_t(5));
+    }
+
+    void openInBrowserFromTheMenu()
+    {
+        BrowserOpener opener;
+        QList<QUrl> opened;
+        opener.setUrlHandler([&opened](const QUrl &url) {
+            opened << url;
+            return true;
+        });
+        if (opener.open({QUrl(QStringLiteral("https://probe.example.com/"))}) == 0)
+            QSKIP("BrowserOpener is still a T0 stub");
+        opened.clear();
+        PageServices local = servicesWith({nullptr, nullptr, nullptr, &opener});
+        TabGroupView view(local, tabGroupId);
+        QStringList texts = menuTexts(view, 0, opener.actionText());
+        QVERIFY(texts.contains(opener.actionText()));
+        QCOMPARE(opened, (QList<QUrl>{QUrl(QStringLiteral("https://gitlab.com/mr/13500"))}));
+
+        // A page's context opens through the opener too.
+        heavy(view.viewOf(webId))->context.openInBrowser({QUrl(QStringLiteral("https://example.com/x"))});
+        QCOMPARE(opened.size(), 2);
+    }
+
+    // Loading.
+
+    void stagedLoadingOrder()
+    {
+        model.reset(modelData(pagesTabGroup(6)));
+        TabGroupView view(*services, tabGroupId);
+        view.resize(400, 300);
+        view.setCurrentItem(pageId(3));
+        QVERIFY(loadOrder.isEmpty());
+
+        view.show();
+        // The current page first, then three at once to its right.
+        QCOMPARE(loadOrder, (QStringList{pageUrl(3), pageUrl(4), pageUrl(5), pageUrl(6)}));
+        // Each that finishes lets the next start: those left of the current one.
+        heavy(view.viewOf(pageId(5)))->finish();
+        QCOMPARE(loadOrder.size(), 5);
+        QCOMPARE(loadOrder.last(), pageUrl(1));
+        heavy(view.viewOf(pageId(3)))->finish();   // not one the loader waits for
+        QCOMPARE(loadOrder.size(), 5);
+        heavy(view.viewOf(pageId(4)))->finish();
+        QCOMPARE(loadOrder.last(), pageUrl(2));
+        QCOMPARE(loadOrder.size(), 6);
+
+        // Shown again later, nothing loads twice.
+        view.hide();
+        view.show();
+        QCOMPARE(loadOrder.size(), 6);
+    }
+
+    void unloadedViewLoadsWhenShown()
+    {
+        model.reset(modelData(pagesTabGroup(2)));
+        TabGroupView view(*services, tabGroupId);
+        view.show();
+        HeavyView *first = heavy(view.viewOf(pageId(1)));
+        HeavyView *second = heavy(view.viewOf(pageId(2)));
+        QVERIFY(first->loaded);
+        QVERIFY(second->loaded);
+        second->unload();
+        view.setCurrentItem(pageId(2));
+        QVERIFY(second->loaded);
+        // While hidden, a view that becomes current loads when the tab group shows.
+        view.hide();
+        first->unload();
+        view.setCurrentItem(pageId(1));
+        QVERIFY(!first->loaded);
+        view.show();
+        QVERIFY(first->loaded);
+    }
+
+    void unloadedTabIconIsDimmed()
+    {
+        TabGroupView view(*services, tabGroupId);
+        TabStrip *strip = view.strip();
+        HeavyView *web = heavy(view.viewOf(webId));
+        QCOMPARE(imageOf(strip, strip->tabIcon(0)), imageOf(strip, lineIcon(QStringLiteral("page")), QIcon::Disabled));
+        QCOMPARE(imageOf(strip, strip->tabIcon(1)), imageOf(strip, lineIcon(QStringLiteral("note"))));
+        QCOMPARE(imageOf(strip, strip->tabIcon(2)), imageOf(strip, lineIcon(QStringLiteral("unknown"))));
+        web->load();
+        QCOMPARE(imageOf(strip, strip->tabIcon(0)), imageOf(strip, lineIcon(QStringLiteral("page"))));
+
+        // The page's own icon, dimmed when unloaded.
+        web->context.setPageIcon(redIcon());
+        QCOMPARE(imageOf(strip, strip->tabIcon(0)), imageOf(strip, redIcon()));
+        web->unload();
+        QCOMPARE(imageOf(strip, strip->tabIcon(0)), imageOf(strip, redIcon(), QIcon::Disabled));
+    }
+
+    void viewPoolLimitsLoading()
+    {
+        ViewPool pool;
+        QObject probe;
+        pool.add(&probe, {});
+        if (!pool.contains(&probe))
+            QSKIP("ViewPool is still a T0 stub");
+        pool.remove(&probe);
+        pool.setLimit(1);
+        PageServices local = servicesWith({nullptr, &pool, nullptr, nullptr});
+        model.reset(modelData(pagesTabGroup(4)));
+        auto view = std::make_unique<TabGroupView>(local, tabGroupId);
+        view->resize(400, 300);
+        view->show();
+        // The current page, then one hidden page reaches the limit.
+        QCOMPARE(loadOrder, (QStringList{pageUrl(1), pageUrl(2)}));
+        QVERIFY(pool.contains(view->viewOf(pageId(1))));
+        QVERIFY(pool.contains(view->viewOf(pageId(2))));
+        QCOMPARE(pool.hiddenCount(), 1);
+        QVERIFY(pool.isFull());
+
+        // Another tab shown: it loads, and the page hidden longest unloads.
+        view->setCurrentItem(pageId(4));
+        QVERIFY(heavy(view->viewOf(pageId(4)))->loaded);
+        QVERIFY(heavy(view->viewOf(pageId(1)))->loaded);
+        QVERIFY(!heavy(view->viewOf(pageId(2)))->loaded);
+        QVERIFY(!pool.contains(view->viewOf(pageId(2))));
+        QCOMPARE(imageOf(view->strip(), view->strip()->tabIcon(1)),
+                 imageOf(view->strip(), lineIcon(QStringLiteral("page")), QIcon::Disabled));
+
+        // A view that goes leaves the pool first.
+        model.removeItem(pageId(1));
+        QCOMPARE(pool.hiddenCount(), 0);
+        view.reset();
+        QCOMPARE(pool.hiddenCount(), 0);
+    }
+
+    void profileClearingUnloadsItsPages()
+    {
+        QTemporaryDir folder;
+        QVERIFY(folder.isValid());
+        ProfileManager manager(folder.path());
+        PageServices local = servicesWith({&manager, nullptr, nullptr, nullptr});
+        model.reset(modelData(pagesTabGroup(2)));
+        TabGroupView view(local, tabGroupId);
+        view.show();
+        view.openTemporaryTab(QUrl(QStringLiteral("https://example.com/a")));
+        HeavyView *temporary = heavy(view.currentView());
+        view.setCurrentItem(pageId(1));
+        HeavyView *first = heavy(view.viewOf(pageId(1)));
+        HeavyView *second = heavy(view.viewOf(pageId(2)));
+        QVERIFY(first->loaded && second->loaded && temporary->loaded);
+
+        // Another profile: nothing.
+        emit manager.profileClearing(QStringLiteral("other profile"));
+        QVERIFY(first->loaded && second->loaded && temporary->loaded);
+
+        const QString profile = profiles::ofItem(model, pageId(1));
+        emit manager.profileClearing(profile);
+        QVERIFY(!first->loaded);
+        QVERIFY(!second->loaded);
+        QVERIFY(!temporary->loaded);
+        // The current one loads again.
+        emit manager.profileCleared(profile);
+        QVERIFY(first->loaded);
+        QVERIFY(!second->loaded);
+        QVERIFY(!temporary->loaded);
+    }
 };
 
-QTEST_MAIN(TestTabGroupView)
+MP_WEB_TEST_MAIN(TestTabGroupView)
 #include "tst_tab_group_view.moc"
