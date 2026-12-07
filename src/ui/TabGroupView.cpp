@@ -42,6 +42,7 @@ struct TabGroupView::Private {
     QStringList shown;
     QString currentItem;
     bool removed = false;
+    bool checkQueued = false;   // gone from every task: checked again on the next turn
 
     QWidget *header = nullptr;
     TabStrip *strip = nullptr;
@@ -74,11 +75,20 @@ struct TabGroupView::Private {
             return;
         const TabGroup *tabGroup = model.tabGroup(tabGroupId);
         const Task *task = model.taskOfTabGroup(tabGroupId);
+        // Gone from every task: a move made elsewhere may arrive as two task
+        // files, the source first. The view keeps its tabs, and closes on the
+        // next turn of the event loop only if the tab group is still gone.
+        if (!tabGroup || !task) {
+            if (!checkQueued) {
+                checkQueued = true;
+                QMetaObject::invokeMethod(q, [this] { checkGone(); }, Qt::QueuedConnection);
+            }
+            return;
+        }
         // A tab group whose task, or its project, goes to the trash closes,
         // as docs/ui.md#trash says.
-        if (!tabGroup || !task || model.taskInTrash(task->id)) {
-            removed = true;
-            emit q->tabGroupRemoved();
+        if (model.taskInTrash(task->id)) {
+            remove();
             return;
         }
         const Project *project = model.project(task->projectId);
@@ -137,6 +147,23 @@ struct TabGroupView::Private {
         }
     }
 
+    void remove()
+    {
+        removed = true;
+        emit q->tabGroupRemoved();
+    }
+
+    void checkGone()
+    {
+        checkQueued = false;
+        if (removed)
+            return;
+        if (model.taskOfTabGroup(tabGroupId))
+            sync();
+        else
+            remove();
+    }
+
     QStringList tabItems() const
     {
         QStringList ids;
@@ -153,7 +180,7 @@ struct TabGroupView::Private {
         if (strip->count() == 0)
             return;
         QString next;
-        const int at = before.indexOf(currentItem);
+        const int at = int(before.indexOf(currentItem));
         if (wanted.contains(currentItem)) {
             next = currentItem;
         } else if (at >= 0) {

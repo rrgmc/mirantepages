@@ -541,11 +541,12 @@ private slots:
         Task task = *model->task(reviewTaskId);
         task.tabGroups.erase(task.tabGroups.begin() + 1);
         model->setTask(task);
-        QCOMPARE(window->openTabs(), QStringList{reviewId});
+        // Closed on the next turn of the event loop, if still gone.
+        QTRY_COMPARE(window->openTabs(), QStringList{reviewId});
         QTRY_VERIFY(view.isNull());
 
         model->removeTask(reviewTaskId);
-        QVERIFY(window->openTabs().isEmpty());
+        QTRY_VERIFY(window->openTabs().isEmpty());
     }
 
     void inboxTab()
@@ -781,7 +782,7 @@ private slots:
         answerDialogs(QString());
         emit window->sidebar()->removeRequested(SidebarModel::Kind::TabGroup, releaseNotesId);
         QCOMPARE(model->tabGroup(releaseNotesId), nullptr);
-        QVERIFY(window->openTabs().isEmpty());
+        QTRY_VERIFY(window->openTabs().isEmpty());
         UndoBar *bar = undoBar();
         QVERIFY(!bar->isHidden());
         QCOMPARE(bar->text(), QStringLiteral("Removed 'Release notes'."));
