@@ -45,12 +45,12 @@ The base of the app, reading a fixed workspace. Nothing is written and there are
 ## M4: Browser extension
 
 - [x] `ExtensionServer` with the whole [protocol](browser-extension.md#protocol), and its tests.
-- [ ] `mirantepages-host`, built and placed next to the app, with registration of its manifest from Settings and at start, on each system.
+- [ ] `mirantepages-host`, built and placed next to the app, with registration of its manifest from Settings and at start, on each system. Checked by hand on macOS; CI builds it and tests the registration on all three systems. Windows and Linux wait for the hand checks.
 - [x] The extension: connection, popup with what to send and where, Send to Inbox, recent destinations, context menus, keyboard shortcut, waiting queue while the app is closed, Start Mirante Pages.
 - [x] A Chrome tab group arrives as a new tab group with its name and colour.
 - [x] Open in Browser goes through the extension when it is connected, and a whole tab group opens as a Chrome tab group.
 - [x] The import page lists Chrome's open tab groups and sends the chosen ones.
-- [ ] Tested by hand in Chrome on macOS, Windows and Linux.
+- [ ] Tested by hand in Chrome on macOS, Windows and Linux. Every check in [m4-checks.md](plans/m4-checks.md) passed on macOS; Windows and Linux are not checked yet.
 
 ## M5: Finishing and release
 

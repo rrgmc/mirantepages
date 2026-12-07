@@ -14,7 +14,7 @@ Then in Chrome open `chrome://extensions`, turn on **Developer mode**, choose **
 
 Tick each box, or note what is wrong next to it.
 
-The ticked boxes passed on macOS on 2026-12-07. Windows and Linux are not checked yet.
+Every box passed on macOS on 2026-12-07. The milestone was closed before the checks on Windows and Linux, which are still to run, on `master`.
 
 ## Host registration
 
