@@ -479,8 +479,7 @@ private slots:
         QCOMPARE(web->text(1), QStringLiteral("https://blog.example.com/vector-search-in-postgres"));
         QCOMPARE(web->text(2), QLocale().toString(QDateTime::fromString(QStringLiteral("2026-12-05T08:15:00Z"),
                                                                          Qt::ISODate)
-                                                       .toLocalTime()
-                                                       .date(),
+                                                       .toLocalTime(),
                                                    QLocale::ShortFormat));
         QCOMPARE(web->text(3), QStringLiteral("Research"));
         QTreeWidgetItem *note = list->topLevelItem(1);
