@@ -21,7 +21,9 @@ namespace mirantepages {
 // starting in the system's download folder.
 //
 // A profile must outlive every page that uses it, so the manager is destroyed
-// after all web views.
+// after all web views. A profile that the manager releases, after
+// removeProfile() or clearProfile(), is deleted only once no WebPage uses it
+// (see pagesUsing() in WebPage.h). Plain QWebEnginePages are not counted.
 class ProfileManager : public QObject {
     Q_OBJECT
 public:
@@ -46,19 +48,27 @@ public:
 
     // The profile with this id, made when first asked for. An empty id
     // means "default". The manager does not check that the workspace lists
-    // the id; profiles::ofItem() does that.
+    // the id; profiles::ofItem() does that. While the profile's folder is
+    // being cleared or removed, it gives a temporary profile that keeps
+    // nothing, shared by all such ids; once the folder is gone, a new empty
+    // profile.
     QWebEngineProfile *profile(const QString &profileId);
 
     // Removes a profile's logins on this computer, after the user deleted
-    // the profile: clears its cookies and cache, then removes its folder once
-    // no page uses it. profileRemoved() comes first, so views close the
-    // pages that no item holds, such as temporary tabs and Inbox previews.
+    // the profile. profileRemoved() comes first, before anything is
+    // released, so views close the pages that no item holds, such as
+    // temporary tabs and Inbox previews. Then it clears the profile's
+    // cookies and cache, deletes the profile once no page uses it, and then
+    // removes its folder. An empty id, or one that is not a plain name and
+    // so maps to the default's folder, does nothing.
     void removeProfile(const QString &profileId);
     // Deletes a profile's logins, cookies, cache and site data on this
     // computer, and keeps the profile. profileClearing() comes first, so
     // views drop their pages, and profileCleared() at the end, so they can
-    // load them again. While it runs, profile() gives a temporary profile
-    // that keeps nothing.
+    // load them again; it comes also when the folder could not be removed.
+    // While it runs, profile() gives a temporary profile that keeps nothing.
+    // An empty id means "default". An id that is not a plain name does
+    // nothing.
     void clearProfile(const QString &profileId);
     bool isClearing(const QString &profileId) const;
 

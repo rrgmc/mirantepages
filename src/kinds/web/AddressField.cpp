@@ -52,6 +52,10 @@ QSize AddressField::minimumSizeHint() const
 void AddressField::focusInEvent(QFocusEvent *event)
 {
     QLineEdit::focusInEvent(event);
+    // Back from the context menu, the text and its selection stay as they
+    // were.
+    if (event->reason() == Qt::PopupFocusReason)
+        return;
     updateText();
     // A click that gives focus would clear a selection made now, so select
     // after it.
@@ -61,10 +65,13 @@ void AddressField::focusInEvent(QFocusEvent *event)
     });
 }
 
-// Text typed but not entered is dropped.
+// Text typed but not entered is dropped, except while the field's context
+// menu, or another popup, is open.
 void AddressField::focusOutEvent(QFocusEvent *event)
 {
     QLineEdit::focusOutEvent(event);
+    if (event->reason() == Qt::PopupFocusReason)
+        return;
     setModified(false);
     updateText();
 }

@@ -19,9 +19,9 @@ class ItemContext;
 // text, else in Edit. See docs/item-kinds.md#markdown.
 //
 // The text is saved, as config.text and missing when empty, 800 ms after the
-// last change, when the editor loses focus, when switching to Preview, and
-// when the view is destroyed. A change from elsewhere replaces the text only
-// when the view has no unsaved change.
+// last change, when the editor loses focus, when switching to Preview, on
+// savePending(), and when the view is destroyed. A change from elsewhere
+// replaces the text only when the view has no unsaved change.
 class MarkdownView : public ItemView {
     Q_OBJECT
 public:
@@ -30,10 +30,11 @@ public:
 
     QWidget *toolbar() const override;
     void configChanged() override;
+    // Saves an unsaved change now, and stops the wait for it.
+    void savePending() override;
 
     bool isEditing() const;
     void setEditing(bool editing);
-    void flush();   // saves an unsaved change now
 
     // For tests.
     QPlainTextEdit *editor() const;

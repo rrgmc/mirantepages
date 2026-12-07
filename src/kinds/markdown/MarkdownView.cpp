@@ -248,7 +248,7 @@ bool MarkdownView::isEditing() const { return d->stack->currentWidget() == d->ed
 
 void MarkdownView::setEditing(bool editing) { d->showMode(!editing); }
 
-void MarkdownView::flush() { d->save(); }
+void MarkdownView::savePending() { d->save(); }
 
 QPlainTextEdit *MarkdownView::editor() const { return d->editor; }
 

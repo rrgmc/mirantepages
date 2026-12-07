@@ -1,6 +1,6 @@
 // Tests WebPage: which permissions are asked, how new windows are handled, a
 // target="_blank" link that reaches newTabRequested, a sign-in popup in a
-// LoginDialog, and the size of that dialog. Pages load files in a temporary
+// LoginDialog, the size of that dialog, and the count of pages per profile. Pages load files in a temporary
 // folder, in a profile that keeps nothing.
 #include "web/LoginDialog.h"
 #include "web/WebPage.h"
@@ -188,6 +188,37 @@ private slots:
 
         page.runJavaScript(QStringLiteral("window.popup.close();"));
         QTRY_VERIFY_WITH_TIMEOUT(dialog.isNull(), 10000);
+    }
+
+    // Each WebPage counts for its profile until it is destroyed, a sign-in
+    // dialog's too. whenUnused() runs once the last one went.
+    void pagesAreCountedPerProfile()
+    {
+        QWebEngineProfile other;
+        QCOMPARE(pagesUsing(&other), 0);
+        QCOMPARE(pagesUsing(nullptr), 0);
+
+        int calls = 0;
+        whenUnused(&other, this, [&calls] { ++calls; });
+        QCOMPARE(calls, 1);
+
+        auto first = std::make_unique<WebPage>(&other);
+        auto dialog = std::make_unique<LoginDialog>(&other, QSize());
+        QCOMPARE(pagesUsing(&other), 2);
+        QCOMPARE(pagesUsing(profile.get()), 0);
+
+        whenUnused(&other, this, [&calls] { ++calls; });
+        // A receiver that goes first is not called.
+        auto gone = std::make_unique<QObject>();
+        whenUnused(&other, gone.get(), [&calls] { calls += 100; });
+        gone.reset();
+
+        first.reset();
+        QCOMPARE(pagesUsing(&other), 1);
+        QCOMPARE(calls, 1);
+        dialog.reset();
+        QCOMPARE(pagesUsing(&other), 0);
+        QCOMPARE(calls, 2);
     }
 };
 

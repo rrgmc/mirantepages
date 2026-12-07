@@ -215,7 +215,15 @@ PageArea::PageArea(QWebEngineProfile *profile, QWidget *parent)
             });
 }
 
-PageArea::~PageArea() = default;
+// The page may report while it goes, and the lambdas above use d. So the
+// page is cut off and deleted, with its view, while d is still there.
+PageArea::~PageArea()
+{
+    disconnect(d->page, nullptr, this, nullptr);
+    delete d->view;
+    d->view = nullptr;
+    d->page = nullptr;
+}
 
 WebPage *PageArea::page() const { return d->page; }
 
