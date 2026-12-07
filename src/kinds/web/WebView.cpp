@@ -1,56 +1,572 @@
+// The toolbar is adapted from mirante-core src/web/WebPanel.cpp.
 #include "kinds/web/WebView.h"
 
 #include "kinds/ItemContext.h"
+#include "kinds/web/AddressField.h"
+#include "kinds/web/FindBar.h"
 #include "web/PageArea.h"
+#include "web/WebPage.h"
+
+#include <QAction>
+#include <QHBoxLayout>
+#include <QJsonObject>
+#include <QKeySequence>
+#include <QPointer>
+#include <QRegularExpression>
+#include <QStackedLayout>
+#include <QToolButton>
+#include <QVBoxLayout>
+#include <QWebEngineHistory>
+#include <QWebEngineLoadingInfo>
+#include <QWebEngineNewWindowRequest>
+#include <QWebEngineView>
+
+#include <algorithm>
+#include <cmath>
+#include <functional>
+#include <iterator>
 
 namespace mirantepages {
 
-// Stubs from task T0 of the M3 plan.
+namespace {
+
+const QString kUrl = QStringLiteral("url");
+const QString kZoom = QStringLiteral("zoom");
+
+// Chrome's zoom steps.
+constexpr double kZoomSteps[] = {0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1.0, 1.1,
+                                 1.25, 1.5,  1.75, 2.0, 2.5, 3.0, 4.0, 5.0};
+constexpr double kMinZoom = kZoomSteps[0];
+constexpr double kMaxZoom = kZoomSteps[std::size(kZoomSteps) - 1];
+// Steps closer than this to the zoom count as the zoom itself.
+constexpr double kZoomEpsilon = 0.001;
+
+bool sameZoom(double a, double b) { return std::abs(a - b) < kZoomEpsilon; }
+
+// The zoom kept in a config: 1 when missing or not a number, else within
+// Chrome's range.
+double zoomOf(const QJsonObject &config)
+{
+    const double zoom = config.value(kZoom).toDouble(1.0);
+    if (!std::isfinite(zoom) || zoom <= 0)
+        return 1.0;
+    return std::clamp(zoom, kMinZoom, kMaxZoom);
+}
+
+// Whether an address can be a saved address: http or https with a host.
+bool isPageAddress(const QUrl &url)
+{
+    return (url.scheme() == QLatin1String("http") || url.scheme() == QLatin1String("https"))
+        && !url.host().isEmpty();
+}
+
+// The address as Chromium shows it: without the fragment, without the
+// scheme's default port, and with "/" for an empty path.
+QUrl comparable(const QUrl &url)
+{
+    QUrl result = url.adjusted(QUrl::RemoveFragment | QUrl::NormalizePathSegments);
+    if ((result.scheme() == QLatin1String("https") && result.port() == 443)
+        || (result.scheme() == QLatin1String("http") && result.port() == 80))
+        result.setPort(-1);
+    if (!result.host().isEmpty() && result.path().isEmpty())
+        result.setPath(QStringLiteral("/"));
+    return result;
+}
+
+QToolButton *toolButton(QWidget *parent, const QString &objectName, const QString &text, const QString &toolTip)
+{
+    auto *button = new QToolButton(parent);
+    button->setObjectName(objectName);
+    button->setText(text);
+    button->setToolTip(toolTip);
+    button->setAutoRaise(true);
+    return button;
+}
+
+QString withKeys(const QString &text, const QKeySequence &keys)
+{
+    return QStringLiteral("%1 (%2)").arg(text, keys.toString(QKeySequence::NativeText));
+}
+
+} // namespace
+
 struct WebView::Private {
     explicit Private(ItemContext &context)
         : context(context)
     {
     }
+
+    WebView *q = nullptr;
     ItemContext &context;
+
+    // The toolbar has no parent until the tab group view takes it, and the
+    // view deletes it, wherever it is by then.
+    QPointer<QWidget> toolbar;
+    QToolButton *back = nullptr;
+    QToolButton *forward = nullptr;
+    QToolButton *reload = nullptr;
+    AddressField *address = nullptr;
+    QToolButton *savePage = nullptr;
+    QToolButton *backToSaved = nullptr;
+    QToolButton *browser = nullptr;
+
+    FindBar *findBar = nullptr;
+    QStackedLayout *stack = nullptr;
+    QWidget *blank = nullptr;   // the empty page area while unloaded
+    PageArea *area = nullptr;   // nullptr while unloaded
+
+    QUrl lastUrl;               // the current address at the last unload
+    double zoom = 1.0;
+    bool loading = false;       // the page is loading
+    bool loadPending = false;   // load() still owes its loadFinished()
+
+    QUrl savedUrl() const
+    {
+        const QString text = context.config().value(kUrl).toString();
+        return text.isEmpty() ? QUrl() : QUrl(text);
+    }
+
+    QUrl currentUrl() const
+    {
+        if (area) {
+            const QUrl url = area->page()->url();
+            return url.isEmpty() ? area->page()->requestedUrl() : url;
+        }
+        return lastUrl.isEmpty() ? savedUrl() : lastUrl;
+    }
+
+    void build()
+    {
+        findBar = new FindBar(q);
+        blank = new QWidget(q);
+        blank->setObjectName(QStringLiteral("unloadedPage"));
+        stack = new QStackedLayout;
+        stack->addWidget(blank);
+
+        auto *layout = new QVBoxLayout(q);
+        layout->setContentsMargins(0, 0, 0, 0);
+        layout->setSpacing(0);
+        layout->addWidget(findBar);
+        layout->addLayout(stack, 1);
+
+        buildToolbar();
+        buildShortcuts();
+    }
+
+    void buildToolbar()
+    {
+        toolbar = new QWidget;
+        toolbar->setObjectName(QStringLiteral("webToolbar"));
+
+        back = toolButton(toolbar, QStringLiteral("backButton"), tr("Back"), tr("Back"));
+        back->setIcon(context.lineIcon(QStringLiteral("back")));
+        forward = toolButton(toolbar, QStringLiteral("forwardButton"), tr("Forward"), tr("Forward"));
+        forward->setIcon(context.lineIcon(QStringLiteral("forward")));
+        reload = toolButton(toolbar, QStringLiteral("reloadButton"), tr("Reload"), tr("Reload"));
+
+        address = new AddressField(toolbar);
+        address->setObjectName(QStringLiteral("address"));
+
+        savePage = toolButton(toolbar, QStringLiteral("savePageButton"), tr("Save this page"),
+                              tr("Make this page the saved address"));
+        savePage->setIcon(context.lineIcon(QStringLiteral("save-page")));
+        savePage->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+        backToSaved = toolButton(toolbar, QStringLiteral("backToSavedButton"), tr("Back to saved"),
+                                 tr("Load the saved address"));
+        backToSaved->setIcon(context.lineIcon(QStringLiteral("saved")));
+        backToSaved->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+        savePage->hide();
+        backToSaved->hide();
+
+        browser = toolButton(toolbar, QStringLiteral("browserButton"), tr("Open in Browser"),
+                             withKeys(tr("Open in Browser"), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_O)));
+        browser->setIcon(context.lineIcon(QStringLiteral("browser")));
+
+        auto *layout = new QHBoxLayout(toolbar);
+        layout->setContentsMargins(0, 0, 0, 0);
+        layout->setSpacing(2);
+        layout->addWidget(back);
+        layout->addWidget(forward);
+        layout->addWidget(reload);
+        layout->addWidget(address, 1);
+        layout->addWidget(savePage);
+        layout->addWidget(backToSaved);
+        layout->addWidget(browser);
+
+        QObject::connect(back, &QToolButton::clicked, q, [this] {
+            if (area)
+                area->view()->back();
+        });
+        QObject::connect(forward, &QToolButton::clicked, q, [this] {
+            if (area)
+                area->view()->forward();
+        });
+        QObject::connect(reload, &QToolButton::clicked, q, [this] { reloadOrStop(); });
+        QObject::connect(address, &AddressField::addressEntered, q,
+                         [this](const QString &text) { loadTyped(text); });
+        QObject::connect(savePage, &QToolButton::clicked, q, [this] { saveCurrent(); });
+        QObject::connect(backToSaved, &QToolButton::clicked, q, [this] { loadSaved(); });
+        QObject::connect(browser, &QToolButton::clicked, q, [this] { openInBrowser(); });
+    }
+
+    // Actions on the view and on its toolbar, so they work while the focus
+    // is in either, and only in this tab.
+    void addShortcut(const QString &objectName, const QList<QKeySequence> &keys, std::function<void()> run)
+    {
+        auto *action = new QAction(q);
+        action->setObjectName(objectName);
+        action->setShortcuts(keys);
+        action->setShortcutContext(Qt::WidgetWithChildrenShortcut);
+        q->addAction(action);
+        toolbar->addAction(action);
+        QObject::connect(action, &QAction::triggered, q, std::move(run));
+    }
+
+    void buildShortcuts()
+    {
+        addShortcut(QStringLiteral("findAction"), {QKeySequence::Find}, [this] { findBar->openBar(); });
+        addShortcut(QStringLiteral("zoomInAction"),
+                    {QKeySequence(QKeySequence::ZoomIn), QKeySequence(Qt::CTRL | Qt::Key_Equal)},
+                    [this] { zoomIn(); });
+        addShortcut(QStringLiteral("zoomOutAction"), {QKeySequence(QKeySequence::ZoomOut)},
+                    [this] { zoomOut(); });
+        addShortcut(QStringLiteral("zoomResetAction"), {QKeySequence(Qt::CTRL | Qt::Key_0)},
+                    [this] { setZoom(1.0); });
+        addShortcut(QStringLiteral("openInBrowserAction"), {QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_O)},
+                    [this] { openInBrowser(); });
+    }
+
+    // Makes the page area if there is none. Returns whether it made one.
+    bool ensureArea()
+    {
+        if (area)
+            return false;
+        area = new PageArea(context.profile(), q);
+        area->setObjectName(QStringLiteral("pageArea"));
+        stack->addWidget(area);
+        stack->setCurrentWidget(area);
+
+        WebPage *page = area->page();
+        page->setZoomFactor(zoom);
+        QObject::connect(page, &WebPage::newTabRequested, q,
+                         [this](QWebEngineNewWindowRequest &request) { context.openNewWindow(request); });
+        QObject::connect(page, &QWebEnginePage::urlChanged, q, [this] { updateToolbar(); });
+        QObject::connect(page, &QWebEnginePage::loadingChanged, q,
+                         [this](const QWebEngineLoadingInfo &info) { loadingChanged(info); });
+        QObject::connect(page, &QWebEnginePage::loadFinished, q, [this](bool ok) { finished(ok); });
+        QObject::connect(page, &QWebEnginePage::iconChanged, q, [this](const QIcon &icon) {
+            if (!icon.isNull())
+                context.setPageIcon(icon);
+        });
+        findBar->setPage(page);
+        emit q->loadedChanged(true);
+        return true;
+    }
+
+    void loadingChanged(const QWebEngineLoadingInfo &info)
+    {
+        switch (info.status()) {
+        case QWebEngineLoadingInfo::LoadStartedStatus:
+            loading = true;
+            break;
+        case QWebEngineLoadingInfo::LoadSucceededStatus:
+            loading = false;
+            takeFirstAddress(info.url());
+            break;
+        case QWebEngineLoadingInfo::LoadStoppedStatus:
+        case QWebEngineLoadingInfo::LoadFailedStatus:
+            loading = false;
+            break;
+        }
+        updateToolbar();
+    }
+
+    void finished(bool ok)
+    {
+        if (ok) {
+            const QString title = area->page()->title();
+            if (!title.isEmpty())
+                context.setPageTitle(title);
+        }
+        // Chromium may reset the zoom when the page goes to another site.
+        if (!sameZoom(area->page()->zoomFactor(), zoom))
+            area->page()->setZoomFactor(zoom);
+        updateToolbar();
+        if (loadPending) {
+            loadPending = false;
+            emit q->loadFinished();
+        }
+    }
+
+    // An item without a saved address takes the first page loaded in it
+    // (decision 0026).
+    void takeFirstAddress(const QUrl &url)
+    {
+        if (context.isTemporary() || !savedUrl().isEmpty() || !isPageAddress(url))
+            return;
+        QJsonObject config = context.config();
+        config.insert(kUrl, url.toString());
+        context.updateConfig(config);
+    }
+
+    void reloadOrStop()
+    {
+        if (!area)
+            q->load();
+        else if (loading)
+            area->page()->triggerAction(QWebEnginePage::Stop);
+        else
+            area->reload();
+    }
+
+    void loadTyped(const QString &text)
+    {
+        const QUrl url = typedAddress(text);
+        if (url.isEmpty())
+            return;
+        ensureArea();
+        area->page()->load(url);
+        area->view()->setFocus(Qt::OtherFocusReason);
+        updateToolbar();
+    }
+
+    void loadSaved()
+    {
+        const QUrl saved = savedUrl();
+        if (saved.isEmpty())
+            return;
+        ensureArea();
+        area->page()->load(saved);
+        updateToolbar();
+    }
+
+    void saveCurrent()
+    {
+        const QUrl current = currentUrl();
+        if (!isPageAddress(current))
+            return;
+        QJsonObject config = context.config();
+        config.insert(kUrl, current.toString());
+        context.updateConfig(config);
+        updateButtons();
+    }
+
+    void openInBrowser()
+    {
+        const QUrl current = currentUrl();
+        if (!current.isEmpty())
+            context.openInBrowser({current});
+    }
+
+    void setZoom(double value)
+    {
+        applyZoom(value);
+        QJsonObject config = context.config();
+        const QJsonObject stored = config;
+        if (sameZoom(zoom, 1.0))
+            config.remove(kZoom);
+        else
+            config.insert(kZoom, zoom);
+        if (config != stored)
+            context.updateConfig(config);
+    }
+
+    void applyZoom(double value)
+    {
+        zoom = std::clamp(value, kMinZoom, kMaxZoom);
+        if (area)
+            area->page()->setZoomFactor(zoom);
+    }
+
+    void updateToolbar()
+    {
+        QWebEngineHistory *history = area ? area->page()->history() : nullptr;
+        back->setEnabled(history && history->canGoBack());
+        forward->setEnabled(history && history->canGoForward());
+        if (loading) {
+            reload->setIcon(context.lineIcon(QStringLiteral("stop")));
+            reload->setText(tr("Stop"));
+            reload->setToolTip(tr("Stop"));
+        } else {
+            reload->setIcon(context.lineIcon(QStringLiteral("reload")));
+            reload->setText(tr("Reload"));
+            reload->setToolTip(tr("Reload"));
+        }
+        const QUrl current = currentUrl();
+        address->setAddress(current.toDisplayString());
+        browser->setEnabled(!current.isEmpty());
+        updateButtons();
+    }
+
+    // Save this page and Back to saved show for an item whose page is away
+    // from its saved address. A page that cannot be saved, such as a local
+    // file, can still go back.
+    void updateButtons()
+    {
+        const QUrl current = currentUrl();
+        const QUrl saved = savedUrl();
+        const bool away =
+            !context.isTemporary() && !saved.isEmpty() && !current.isEmpty() && !sameAddress(current, saved);
+        backToSaved->setVisible(away);
+        savePage->setVisible(away && isPageAddress(current));
+    }
+
+    // Deletes the page area. Its page may report on its way out, so it is
+    // cut off first.
+    void dropArea()
+    {
+        if (!area)
+            return;
+        PageArea *old = area;
+        area = nullptr;
+        findBar->setPage(nullptr);
+        QObject::disconnect(old->page(), nullptr, q, nullptr);
+        delete old;
+    }
+
+    void zoomIn()
+    {
+        for (double step : kZoomSteps) {
+            if (step > zoom + kZoomEpsilon) {
+                setZoom(step);
+                return;
+            }
+        }
+    }
+
+    void zoomOut()
+    {
+        for (auto it = std::rbegin(kZoomSteps); it != std::rend(kZoomSteps); ++it) {
+            if (*it < zoom - kZoomEpsilon) {
+                setZoom(*it);
+                return;
+            }
+        }
+    }
 };
 
 WebView::WebView(ItemContext &context, QWidget *parent)
     : ItemView(parent), d(std::make_unique<Private>(context))
 {
+    d->q = this;
+    d->zoom = zoomOf(context.config());
+    d->build();
+    d->updateToolbar();
 }
 
-WebView::~WebView() = default;
+WebView::~WebView()
+{
+    delete d->toolbar.data();
+    // The page's signals use d, so it goes before d does.
+    d->dropArea();
+}
 
-QWidget *WebView::toolbar() const { return nullptr; }
+QWidget *WebView::toolbar() const { return d->toolbar; }
 
-void WebView::configChanged() {}
+// A new saved address changes only the buttons; a new zoom applies.
+void WebView::configChanged()
+{
+    const double zoom = zoomOf(d->context.config());
+    if (!sameZoom(zoom, d->zoom))
+        d->applyZoom(zoom);
+    d->updateToolbar();
+}
 
 bool WebView::isHeavy() const { return true; }
 
-bool WebView::isLoaded() const { return false; }
+bool WebView::isLoaded() const { return d->area != nullptr; }
 
-void WebView::load() {}
+void WebView::load()
+{
+    if (d->area) {
+        // Already loaded: there is nothing to wait for.
+        QMetaObject::invokeMethod(this, [this] { emit loadFinished(); }, Qt::QueuedConnection);
+        return;
+    }
+    const QUrl url = d->lastUrl.isEmpty() ? d->savedUrl() : d->lastUrl;
+    d->lastUrl.clear();
+    d->ensureArea();
+    if (url.isEmpty()) {
+        // A page without an address loads nothing, and is done at once.
+        QMetaObject::invokeMethod(this, [this] { emit loadFinished(); }, Qt::QueuedConnection);
+        d->updateToolbar();
+        return;
+    }
+    d->loadPending = true;
+    d->area->page()->load(url);
+    d->updateToolbar();
+}
 
-void WebView::unload() {}
+void WebView::unload()
+{
+    if (!d->area)
+        return;
+    d->lastUrl = d->currentUrl();
+    d->stack->setCurrentWidget(d->blank);
+    d->dropArea();
+    d->loading = false;
+    d->updateToolbar();
+    if (d->loadPending) {
+        d->loadPending = false;
+        emit loadFinished();
+    }
+    emit loadedChanged(false);
+}
 
-QUrl WebView::currentUrl() const { return {}; }
+QUrl WebView::currentUrl() const { return d->currentUrl(); }
 
-bool WebView::openRequest(QWebEngineNewWindowRequest &) { return false; }
+bool WebView::openRequest(QWebEngineNewWindowRequest &request)
+{
+    d->ensureArea();
+    request.openIn(d->area->page());
+    d->updateToolbar();
+    return true;
+}
 
-void WebView::focusAddress() {}
+void WebView::focusAddress()
+{
+    d->address->setFocus(Qt::OtherFocusReason);
+    d->address->selectAll();
+}
 
-PageArea *WebView::pageArea() const { return nullptr; }
+PageArea *WebView::pageArea() const { return d->area; }
 
-QLineEdit *WebView::addressField() const { return nullptr; }
+QLineEdit *WebView::addressField() const { return d->address; }
 
-QAbstractButton *WebView::savePageButton() const { return nullptr; }
+QAbstractButton *WebView::savePageButton() const { return d->savePage; }
 
-QAbstractButton *WebView::backToSavedButton() const { return nullptr; }
+QAbstractButton *WebView::backToSavedButton() const { return d->backToSaved; }
 
-double WebView::zoom() const { return 1.0; }
+double WebView::zoom() const { return d->zoom; }
 
-bool sameAddress(const QUrl &a, const QUrl &b) { return a == b; }
+bool sameAddress(const QUrl &a, const QUrl &b) { return comparable(a) == comparable(b); }
 
-QUrl typedAddress(const QString &) { return {}; }
+QUrl typedAddress(const QString &text)
+{
+    const QString typed = text.trimmed();
+    static const QRegularExpression space(QStringLiteral("\\s"));
+    if (typed.isEmpty() || typed.contains(space))
+        return {};
+
+    // A scheme followed by "//", such as "https://", or one that is not a
+    // port, such as "mailto:".
+    static const QRegularExpression withScheme(QStringLiteral("^[A-Za-z][A-Za-z0-9+.-]*:(?!\\d+(/|$))"));
+    if (withScheme.match(typed).hasMatch()) {
+        const QUrl url(typed, QUrl::StrictMode);
+        return url.isValid() && isPageAddress(url) ? url : QUrl();
+    }
+
+    // "example.com/a", "localhost:8080" or "intranet:8080/a": a host with a
+    // dot, localhost, an IPv6 address or a port. A single word is no
+    // address.
+    const QUrl url(QStringLiteral("https://") + typed, QUrl::StrictMode);
+    if (!url.isValid() || url.host().isEmpty())
+        return {};
+    const QString host = url.host();
+    if (!host.contains(QLatin1Char('.')) && host != QLatin1String("localhost") && !host.contains(QLatin1Char(':'))
+        && url.port() == -1)
+        return {};
+    return url;
+}
 
 } // namespace mirantepages
