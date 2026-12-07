@@ -1,0 +1,15 @@
+{
+    "id": "f0000000-0000-4000-8000-000000000001",
+    "item": {
+        "addedAt": "2026-12-05T08:15:00Z",
+        "config": {
+            "url": "https://blog.example.com/vector-search-in-postgres"
+        },
+        "id": "e0000000-0000-4000-8000-000000000014",
+        "kind": "web",
+        "source": "extension",
+        "title": "Vector search in Postgres"
+    },
+    "schemaVersion": 1,
+    "suggestedName": "Research"
+}

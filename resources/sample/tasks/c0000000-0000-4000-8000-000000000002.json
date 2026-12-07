@@ -1,0 +1,26 @@
+{
+    "id": "c0000000-0000-4000-8000-000000000002",
+    "order": 1,
+    "projectId": "b0000000-0000-4000-8000-000000000001",
+    "schemaVersion": 1,
+    "state": "done",
+    "tabGroups": [
+        {
+            "colour": "grey",
+            "id": "d0000000-0000-4000-8000-000000000003",
+            "items": [
+                {
+                    "addedAt": "2026-11-10T14:00:00Z",
+                    "config": {
+                        "url": "https://gitlab.com/example/backend/-/merge_requests/13412"
+                    },
+                    "id": "e0000000-0000-4000-8000-000000000006",
+                    "kind": "web",
+                    "title": "Upgrade to Go 1.25 (!13412)"
+                }
+            ],
+            "name": "Go 1.25"
+        }
+    ],
+    "title": "Upgrade Go"
+}
