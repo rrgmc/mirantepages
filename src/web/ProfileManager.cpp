@@ -1,45 +1,328 @@
 // Adapted from mirante-core src/web/ProfileManager.cpp.
 #include "web/ProfileManager.h"
 
+#include <QApplication>
+#include <QCryptographicHash>
+#include <QDir>
+#include <QEventLoop>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QHash>
+#include <QPointer>
+#include <QRegularExpression>
+#include <QSet>
+#include <QStandardPaths>
+#include <QTimer>
+#include <QWebEngineCookieStore>
+#include <QWebEngineDownloadRequest>
 #include <QWebEngineProfile>
+#include <QWebEngineView>
+
+#include <vector>
 
 namespace mirantepages {
 
-// Stubs from task T0 of the M3 plan.
+namespace {
+
+const QString kDefaultProfile = QStringLiteral("default");
+
+// How often, and how long apart, a locked profile folder is tried again.
+constexpr int kRemoveAttempts = 40;
+constexpr int kRemoveIntervalMs = 250;
+// How long the destructor waits for cache clears still running.
+constexpr int kClearWaitMs = 5000;
+
+// Whether s can name a folder inside another without reaching outside it.
+bool isPlainName(const QString &s)
+{
+    static const QRegularExpression plain(QStringLiteral("^[A-Za-z0-9_-]+$"));
+    return plain.match(s).hasMatch();
+}
+
+// The folder name under root for a workspace id.
+QString workspaceFolder(const QString &id)
+{
+    if (id.isEmpty() || isPlainName(id))
+        return id;
+    // An id from synced data that could reach outside root.
+    const QByteArray hash = QCryptographicHash::hash(id.toUtf8(), QCryptographicHash::Sha1).toHex();
+    return QStringLiteral("h-") + QString::fromLatin1(hash.left(16));
+}
+
+// The folder where a download is offered first.
+QString downloadFolder()
+{
+    const QString folder = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
+    return folder.isEmpty() ? QDir::homePath() : folder;
+}
+
+// Asks with a save dialog on the window that shows the download's page.
+// Without such a window, as in tests, it answers empty, which cancels the
+// download instead of blocking.
+QString askWithDialog(QWebEngineDownloadRequest *download, const QString &suggested)
+{
+    QWidget *window = nullptr;
+    if (qobject_cast<QApplication *>(QCoreApplication::instance()) && download->page()) {
+        if (QWebEngineView *view = QWebEngineView::forPage(download->page()))
+            window = view->window();
+    }
+    if (!window)
+        return {};
+    return QFileDialog::getSaveFileName(window, ProfileManager::tr("Save Download"), suggested);
+}
+
+// Removes a folder, trying again for a while if a file in it is still in use.
+// The timer stops when the manager is destroyed.
+void removeFolderSoon(QObject *owner, const QString &path, int attemptsLeft, std::function<void()> done)
+{
+    QDir dir(path);
+    if (!dir.exists() || dir.removeRecursively() || attemptsLeft <= 1) {
+        if (done)
+            done();
+        return;
+    }
+    QTimer::singleShot(kRemoveIntervalMs, owner, [owner, path, attemptsLeft, done = std::move(done)]() mutable {
+        removeFolderSoon(owner, path, attemptsLeft - 1, std::move(done));
+    });
+}
+
+} // namespace
+
 struct ProfileManager::Private {
+    ProfileManager *q = nullptr;
     QString root;
+    // The open workspace's folder under root, from setWorkspace().
     QString workspace;
+    // Loaded profiles by their folder. The manager deletes them.
+    QHash<QString, QWebEngineProfile *> profiles;
+    // Removed profiles, waiting for deleteLater. Their folders are removed
+    // once they are gone.
+    std::vector<QPointer<QWebEngineProfile>> released;
+    // Released profiles whose HTTP cache is still being cleared. Deleting a
+    // profile while that runs corrupts memory, so they are deleted only
+    // after clearHttpCacheCompleted.
+    QSet<QWebEngineProfile *> clearing;
+    // Folders still to remove when the manager is destroyed.
+    QStringList pendingFolders;
+    // Folders of profiles being cleared, and the temporary profile that
+    // stands in for them meanwhile.
+    QSet<QString> clearingFolders;
+    QWebEngineProfile *standIn = nullptr;
+    // The test's answer to where a download goes; empty for the dialog.
+    std::function<QString(const QString &)> ask;
+
+    // Sets what every profile of the manager shares.
+    void setUp(QWebEngineProfile *profile)
+    {
+        profile->setHttpUserAgent(cleanUserAgent(profile->httpUserAgent()));
+        profile->setDownloadPath(downloadFolder());
+        QObject::connect(profile, &QWebEngineProfile::downloadRequested, q,
+                         [this](QWebEngineDownloadRequest *download) { askWhereToSave(download); });
+    }
+
+    void askWhereToSave(QWebEngineDownloadRequest *download)
+    {
+        const QString suggested = QDir(downloadFolder()).filePath(download->downloadFileName());
+        const QString path = ask ? ask(suggested) : askWithDialog(download, suggested);
+        // A dialog runs its own event loop, so the request may have been
+        // cancelled meanwhile.
+        if (download->state() != QWebEngineDownloadRequest::DownloadRequested)
+            return;
+        if (path.isEmpty()) {
+            download->cancel();
+            return;
+        }
+        const QFileInfo info(path);
+        download->setDownloadDirectory(info.absolutePath());
+        download->setDownloadFileName(info.fileName());
+        download->accept();
+    }
+
+    // The profile kept in path, made on first use. Its Qt storage name must
+    // be unique in the process, so it names the workspace too.
+    QWebEngineProfile *profileAt(const QString &path, const QString &qtName)
+    {
+        if (QWebEngineProfile *existing = profiles.value(path))
+            return existing;
+
+        QDir().mkpath(path);
+        auto *profile = new QWebEngineProfile(qtName, q);
+        // A named profile makes an empty folder under the default data path
+        // before it can be moved. Qt has no way to name it without that. The
+        // folder stays: Chromium keeps using that path for some storage, and
+        // on Windows it stops the app if the folder is gone.
+        profile->setPersistentStoragePath(path);
+        profile->setCachePath(QDir(path).filePath(QStringLiteral("cache")));
+        profile->setPersistentCookiesPolicy(QWebEngineProfile::ForcePersistentCookies);
+        profile->setPersistentPermissionsPolicy(QWebEngineProfile::PersistentPermissionsPolicy::StoreOnDisk);
+        setUp(profile);
+        profiles.insert(path, profile);
+        return profile;
+    }
+
+    // Removes the profile kept in this folder, loaded or not, and the
+    // folder. done runs once the folder is gone, or the attempts ran out.
+    void removeFolder(const QString &path, std::function<void()> done = {})
+    {
+        if (pendingFolders.contains(path))
+            return;
+        pendingFolders.append(path);
+        // Once the folder is gone, it can be removed again later, such as a
+        // profile cleared twice.
+        auto finished = [this, path, done = std::move(done)] {
+            pendingFolders.removeAll(path);
+            if (done)
+                done();
+        };
+
+        QWebEngineProfile *profile = profiles.take(path);
+        if (!profile) {
+            removeFolderSoon(q, path, kRemoveAttempts, std::move(finished));
+            return;
+        }
+        // A loaded profile: clear what can be cleared now, then release it.
+        // Its folder is removed once the profile is gone.
+        QObject::connect(profile, &QObject::destroyed, q, [this, path, finished = std::move(finished)] {
+            removeFolderSoon(q, path, kRemoveAttempts, finished);
+        });
+        released.emplace_back(profile);
+        // The profile is deleted only once its cache is cleared; see clearing.
+        clearing.insert(profile);
+        QObject::connect(
+            profile, &QWebEngineProfile::clearHttpCacheCompleted, q,
+            [this, profile] {
+                clearing.remove(profile);
+                profile->deleteLater();
+            },
+            Qt::SingleShotConnection);
+        profile->cookieStore()->deleteAllCookies();
+        profile->clearHttpCache();
+    }
 };
 
 ProfileManager::ProfileManager(const QString &root, QObject *parent)
     : QObject(parent), d(std::make_unique<Private>())
 {
+    d->q = this;
     d->root = root;
 }
 
-ProfileManager::~ProfileManager() = default;
+ProfileManager::~ProfileManager()
+{
+    // The profiles are deleted here, before the manager returns, and not
+    // later with its other QObject children.
+    for (QWebEngineProfile *profile : std::as_const(d->profiles))
+        delete profile;
+    d->profiles.clear();
+    delete d->standIn;
+    d->standIn = nullptr;
+    // Released profiles still clearing their cache cannot be deleted safely
+    // yet, so wait a little for the clears to end.
+    if (!d->clearing.isEmpty()) {
+        QEventLoop loop;
+        QTimer::singleShot(kClearWaitMs, &loop, &QEventLoop::quit);
+        for (QWebEngineProfile *profile : std::as_const(d->clearing))
+            connect(profile, &QWebEngineProfile::clearHttpCacheCompleted, &loop, [this, &loop] {
+                if (d->clearing.isEmpty())
+                    loop.quit();
+            });
+        if (!d->clearing.isEmpty())
+            loop.exec();
+    }
+    for (const QPointer<QWebEngineProfile> &profile : d->released) {
+        if (profile) {
+            disconnect(profile.data(), nullptr, this, nullptr);
+            delete profile.data();
+        }
+    }
+    d->released.clear();
+    // One last try for folders of removed profiles. Ones still locked stay.
+    for (const QString &path : std::as_const(d->pendingFolders))
+        QDir(path).removeRecursively();
+}
 
-QString ProfileManager::storageName(const QString &profileId) { return QStringLiteral("p-") + profileId; }
+QString ProfileManager::storageName(const QString &profileId)
+{
+    // Ids come from synced data, so one that is not a plain name, and could
+    // reach outside the profiles folder, uses the default's instead.
+    const QString id = isPlainName(profileId) ? profileId : kDefaultProfile;
+    return QStringLiteral("p-%1").arg(id);
+}
 
-void ProfileManager::setWorkspace(const QString &workspaceId) { d->workspace = workspaceId; }
+void ProfileManager::setWorkspace(const QString &workspaceId)
+{
+    d->workspace = workspaceFolder(workspaceId);
+}
 
 QString ProfileManager::workspace() const { return d->workspace; }
 
 QString ProfileManager::storagePath(const QString &profileId) const
 {
-    return d->root + QLatin1Char('/') + d->workspace + QLatin1Char('/') + storageName(profileId);
+    const QDir root(d->root);
+    const QString name = storageName(profileId.isEmpty() ? kDefaultProfile : profileId);
+    return d->workspace.isEmpty() ? root.filePath(name) : QDir(root.filePath(d->workspace)).filePath(name);
 }
 
-QWebEngineProfile *ProfileManager::profile(const QString &) { return nullptr; }
+QWebEngineProfile *ProfileManager::profile(const QString &profileId)
+{
+    const QString name = storageName(profileId.isEmpty() ? kDefaultProfile : profileId);
+    const QString path = storagePath(profileId);
+    // A profile being cleared must not be made again over its folder. A
+    // profile without a storage name is off the record: it keeps nothing.
+    if (d->clearingFolders.contains(path)) {
+        if (!d->standIn) {
+            d->standIn = new QWebEngineProfile(this);
+            d->setUp(d->standIn);
+        }
+        return d->standIn;
+    }
+    const QString qtName = d->workspace.isEmpty() ? name : d->workspace + QLatin1Char('_') + name;
+    return d->profileAt(path, qtName);
+}
 
-void ProfileManager::removeProfile(const QString &) {}
+void ProfileManager::removeProfile(const QString &profileId)
+{
+    if (profileId.isEmpty())
+        return;
+    // An id that is not a plain name maps to the default's folder, which is
+    // not its own to remove.
+    if (storageName(profileId) == storageName(kDefaultProfile) && profileId != kDefaultProfile)
+        return;
+    d->removeFolder(storagePath(profileId));
+}
 
-void ProfileManager::clearProfile(const QString &) {}
+void ProfileManager::clearProfile(const QString &profileId)
+{
+    const QString id = profileId.isEmpty() ? kDefaultProfile : profileId;
+    const QString path = storagePath(id);
+    if (d->clearingFolders.contains(path))
+        return;
+    d->clearingFolders.insert(path);
+    emit profileClearing(id);
+    // The views delete their pages later, and the profile must go after them.
+    QTimer::singleShot(0, this, [this, id, path] {
+        d->removeFolder(path, [this, id, path] {
+            d->clearingFolders.remove(path);
+            emit profileCleared(id);
+        });
+    });
+}
 
-bool ProfileManager::isClearing(const QString &) const { return false; }
+bool ProfileManager::isClearing(const QString &profileId) const
+{
+    return d->clearingFolders.contains(storagePath(profileId));
+}
 
-void ProfileManager::setDownloadPath(std::function<QString(const QString &)>) {}
+void ProfileManager::setDownloadPath(std::function<QString(const QString &)> ask)
+{
+    d->ask = std::move(ask);
+}
 
-QString cleanUserAgent(const QString &userAgent) { return userAgent; }
+QString cleanUserAgent(const QString &userAgent)
+{
+    // Some identity providers refuse a browser that names itself embedded.
+    static const QRegularExpression token(QStringLiteral("\\s*QtWebEngine/\\S+"));
+    return QString(userAgent).remove(token).simplified();
+}
 
 } // namespace mirantepages
