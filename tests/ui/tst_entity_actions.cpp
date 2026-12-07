@@ -1820,9 +1820,7 @@ private slots:
         });
         // Without an opener: nothing.
         actions->openInBrowser(docsId);
-        if (opener.open({QUrl(QStringLiteral("https://probe.example.com/"))}) == 0)
-            QSKIP("BrowserOpener is still a T0 stub");
-        opened.clear();
+        QVERIFY(opened.isEmpty());
         actions->setBrowserOpener(&opener);
         actions->openInBrowser(docsId);
         QCOMPARE(opened, (QList<QUrl>{QUrl(QStringLiteral("https://example.com/A")),
