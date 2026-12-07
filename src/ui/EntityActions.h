@@ -140,8 +140,9 @@ public:
     QString addItem(const QString &tabGroupId, Item item, const QString &beforeId = {});
     // A web page item made from an address, as pasted, dropped or kept from
     // a temporary tab: the kind's config from the address; the title given,
-    // or else the kind's defaultTitle() with titleFromPage set. Empty when
-    // no kind accepts the address. id is the new item's id; empty makes one.
+    // or else the kind's defaultTitle(). titleFromPage is set either way, so
+    // the page's own title follows. Empty when no kind accepts the address.
+    // id is the new item's id; empty makes one.
     QString addPage(const QString &tabGroupId, const QUrl &url, const QString &title = {},
                     const QString &beforeId = {}, const QString &id = {});
     // A web page item without an address, titled "New Page" with
