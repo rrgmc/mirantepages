@@ -2,16 +2,32 @@
 // order, selecting several entries, the selection kept across model changes,
 // the three commands with their keys and their enabled state, the drag data
 // of the selection, and DragData's formats with damaged data.
+//
+// Then the previews, with a fake web kind whose views make no pages: opened
+// by a double-click, loaded at once and current, in the entry's profile,
+// reused, closed with their tab, and a page's new tab as another preview.
+#include "../support/WebTestMain.h"
+
+#include "core/DeviceSettings.h"
 #include "core/Model.h"
+#include "kinds/ItemContext.h"
+#include "kinds/ItemView.h"
 #include "kinds/KindRegistry.h"
 #include "ui/DragData.h"
+#include "ui/EntityActions.h"
 #include "ui/InboxView.h"
+#include "ui/PageServices.h"
+#include "web/ProfileManager.h"
 
 #include <QAction>
 #include <QDateTime>
 #include <QHeaderView>
 #include <QLocale>
 #include <QMimeData>
+#include <QPointer>
+#include <QStackedWidget>
+#include <QTabBar>
+#include <QTemporaryDir>
 #include <QSignalSpy>
 #include <QTest>
 #include <QTreeWidget>
@@ -76,6 +92,73 @@ QStringList rowIds(const InboxView &view)
     return ids;
 }
 
+// A page that loads nothing. It records its loads and the profile its
+// context gives, and has a toolbar.
+class PreviewView : public ItemView {
+    Q_OBJECT
+public:
+    explicit PreviewView(ItemContext &context)
+        : context(context), bar(new QWidget(this)), url(context.config().value(QStringLiteral("url")).toString())
+    {
+        bar->setObjectName(QStringLiteral("previewToolbar"));
+        made << this;
+    }
+    ~PreviewView() override { made.removeOne(this); }
+    QWidget *toolbar() const override { return bar; }
+    bool isHeavy() const override { return true; }
+    bool isLoaded() const override { return loads > 0; }
+    void load() override
+    {
+        ++loads;
+        profile = context.profile();
+    }
+    QUrl currentUrl() const override { return url; }
+
+    static inline QList<PreviewView *> made;
+    ItemContext &context;
+    QWidget *bar;
+    QUrl url;
+    int loads = 0;
+    QWebEngineProfile *profile = nullptr;
+};
+
+class FakeWebKind : public ItemKind {
+public:
+    QString id() const override { return QStringLiteral("web"); }
+    QString name() const override { return QStringLiteral("Web page"); }
+    QString iconName() const override { return QStringLiteral("page"); }
+    QString address(const QJsonObject &config) const override
+    {
+        return config.value(QStringLiteral("url")).toString();
+    }
+    bool acceptsUrl(const QUrl &) const override { return true; }
+    QJsonObject configFromUrl(const QUrl &url) const override { return {{QStringLiteral("url"), url.toString()}}; }
+    QJsonObject newConfig() const override { return {}; }
+    QString defaultTitle(const QJsonObject &) const override { return QStringLiteral("Page"); }
+    bool usesProfile() const override { return true; }
+    ItemView *createView(ItemContext &context) const override { return new PreviewView(context); }
+};
+
+class FakeNoteKind : public ItemKind {
+public:
+    QString id() const override { return QStringLiteral("markdown"); }
+    QString name() const override { return QStringLiteral("Markdown"); }
+    QString iconName() const override { return QStringLiteral("note"); }
+    QString address(const QJsonObject &) const override { return {}; }
+    bool acceptsUrl(const QUrl &) const override { return false; }
+    QJsonObject configFromUrl(const QUrl &) const override { return {}; }
+    QJsonObject newConfig() const override { return {}; }
+    QString defaultTitle(const QJsonObject &) const override { return QStringLiteral("Notes"); }
+};
+
+QTabBar *tabsOf(const InboxView &view) { return view.findChild<QTabBar *>(QStringLiteral("inboxTabs")); }
+
+QWidget *currentPage(const InboxView &view)
+{
+    auto *pages = view.findChild<QStackedWidget *>(QStringLiteral("inboxPages"));
+    return pages ? pages->currentWidget() : nullptr;
+}
+
 } // namespace
 
 class TestInboxView : public QObject {
@@ -84,11 +167,194 @@ class TestInboxView : public QObject {
 private:
     Model model;
     KindRegistry kinds;
+    // The previews' services, with fake kinds.
+    KindRegistry fakeKinds;
+    QTemporaryDir dir;
+    std::unique_ptr<DeviceSettings> settings;
+    std::unique_ptr<EntityActions> actions;
+    std::unique_ptr<PageServices> services;
 
 private slots:
-    void initTestCase() { registerKinds(kinds); }
+    void initTestCase()
+    {
+        registerKinds(kinds);
+        fakeKinds.add(std::make_unique<FakeWebKind>());
+        fakeKinds.add(std::make_unique<FakeNoteKind>());
+        settings = std::make_unique<DeviceSettings>(dir.filePath(QStringLiteral("settings.ini")));
+        actions = std::make_unique<EntityActions>(model, *settings, fakeKinds, nullptr);
+        services = std::make_unique<PageServices>(PageServices{model, fakeKinds, *actions, *settings, {}});
+    }
 
     void init() { model.reset(modelData()); }
+
+    void entriesTabFirst()
+    {
+        InboxView view(model, kinds);
+        QTabBar *tabs = tabsOf(view);
+        QVERIFY(tabs);
+        QCOMPARE(tabs->count(), 1);
+        QCOMPARE(tabs->tabText(0), QStringLiteral("Entries"));
+        // The list's tab cannot close.
+        QCOMPARE(tabs->tabButton(0, QTabBar::LeftSide), nullptr);
+        QCOMPARE(tabs->tabButton(0, QTabBar::RightSide), nullptr);
+        QVERIFY(currentPage(view)->isAncestorOf(listOf(view)));
+        QCOMPARE(view.previewCount(), 0);
+    }
+
+    void previewWithoutServicesDoesNothing()
+    {
+        InboxView view(model, fakeKinds);
+        view.preview(firstId);
+        QCOMPARE(view.previewCount(), 0);
+        QCOMPARE(tabsOf(view)->count(), 1);
+    }
+
+    void previewOpensLoadedAndCurrent()
+    {
+        InboxView view(model, fakeKinds);
+        view.setPageServices(services.get());
+        view.preview(firstId);
+        QCOMPARE(view.previewCount(), 1);
+        QTabBar *tabs = tabsOf(view);
+        QCOMPARE(tabs->count(), 2);
+        QCOMPARE(tabs->currentIndex(), 1);
+        QCOMPARE(tabs->tabText(1), QStringLiteral("MR !13500"));
+        QCOMPARE(PreviewView::made.size(), 1);
+        PreviewView *page = PreviewView::made.front();
+        QCOMPARE(page->url, QUrl(QStringLiteral("https://gitlab.com/mr/13500")));
+        QCOMPARE(page->loads, 1);
+        // The page and its toolbar are shown.
+        QVERIFY(currentPage(view)->isAncestorOf(page));
+        QVERIFY(currentPage(view)->isAncestorOf(page->bar));
+        // A temporary tab: nothing is saved.
+        QCOMPARE(page->context.itemId(), QString());
+
+        // The list's tab shows the list again.
+        tabs->setCurrentIndex(0);
+        QVERIFY(currentPage(view)->isAncestorOf(listOf(view)));
+    }
+
+    void previewReusedForItsEntry()
+    {
+        InboxView view(model, fakeKinds);
+        view.setPageServices(services.get());
+        view.preview(firstId);
+        view.preview(secondId);
+        QCOMPARE(view.previewCount(), 2);
+        QTabBar *tabs = tabsOf(view);
+        QCOMPARE(tabs->currentIndex(), 2);
+        view.preview(firstId);
+        QCOMPARE(view.previewCount(), 2);
+        QCOMPARE(tabs->currentIndex(), 1);
+        QCOMPARE(PreviewView::made.size(), 2);
+    }
+
+    void doubleClickPreviews()
+    {
+        InboxView view(model, fakeKinds);
+        view.setPageServices(services.get());
+        QTreeWidget *list = listOf(view);
+        emit list->itemDoubleClicked(list->topLevelItem(0), 0);
+        QCOMPARE(view.previewCount(), 1);
+        QCOMPARE(tabsOf(view)->tabText(1), QStringLiteral("Login bug"));
+    }
+
+    void entryWithoutAddressHasNoPreview()
+    {
+        InboxEntry note;
+        note.id = newId;
+        note.item.id = newId;
+        note.item.kind = QStringLiteral("markdown");
+        note.item.title = QStringLiteral("Groceries");
+        note.item.addedAt = QStringLiteral("2026-12-04T10:00:00Z");
+        model.setInboxEntry(note);
+        InboxView view(model, fakeKinds);
+        view.setPageServices(services.get());
+        view.preview(newId);
+        view.preview(QStringLiteral("f0000000-0000-4000-8000-000000000099"));
+        QCOMPARE(view.previewCount(), 0);
+    }
+
+    void closeDropsPreview()
+    {
+        InboxView view(model, fakeKinds);
+        view.setPageServices(services.get());
+        view.preview(firstId);
+        view.preview(secondId);
+        QPointer<PreviewView> first = PreviewView::made.at(0);
+        QTabBar *tabs = tabsOf(view);
+        emit tabs->tabCloseRequested(1);
+        QCOMPARE(view.previewCount(), 1);
+        QCOMPARE(tabs->count(), 2);
+        QTRY_VERIFY(first.isNull());
+        // Previewed again, it opens again.
+        view.preview(firstId);
+        QCOMPARE(view.previewCount(), 2);
+    }
+
+    void previewsGoWithTheView()
+    {
+        auto *view = new InboxView(model, fakeKinds);
+        view->setPageServices(services.get());
+        view->preview(firstId);
+        view->preview(secondId);
+        QCOMPARE(PreviewView::made.size(), 2);
+        delete view;
+        QVERIFY(PreviewView::made.isEmpty());
+    }
+
+    void newTabFromPreviewOpensAnother()
+    {
+        InboxView view(model, fakeKinds);
+        view.setPageServices(services.get());
+        view.preview(firstId);
+        view.preview(secondId);
+        PreviewView *first = PreviewView::made.at(0);
+        first->context.openTemporaryTab(QUrl(QStringLiteral("https://example.com/next")));
+        QCOMPARE(view.previewCount(), 3);
+        QTabBar *tabs = tabsOf(view);
+        // Right of its opener, loaded and current.
+        QCOMPARE(tabs->currentIndex(), 2);
+        PreviewView *next = PreviewView::made.at(2);
+        QCOMPARE(next->url, QUrl(QStringLiteral("https://example.com/next")));
+        QCOMPARE(next->loads, 1);
+        QVERIFY(currentPage(view)->isAncestorOf(next));
+
+        // Its title and icon reach its tab.
+        next->context.setPageTitle(QStringLiteral("Next page"));
+        QCOMPARE(tabs->tabText(2), QStringLiteral("Next page"));
+        QPixmap red(16, 16);
+        red.fill(Qt::red);
+        next->context.setPageIcon(QIcon(red));
+        QVERIFY(!tabs->tabIcon(2).isNull());
+    }
+
+    void previewUsesEntryProfile()
+    {
+        QTemporaryDir webData;
+        QVERIFY(webData.isValid());
+        ProfileManager profiles(webData.path());
+        profiles.setWorkspace(QStringLiteral("workspace"));
+        ModelData data = modelData();
+        data.workspace.profiles = {Profile{QStringLiteral("default"), QStringLiteral("Default"), {}},
+                                   Profile{QStringLiteral("work"), QStringLiteral("Work"), {}}};
+        data.workspace.defaultProfile = QStringLiteral("default");
+        data.inbox[0].item.profile = QStringLiteral("work");
+        model.reset(data);
+        PageServices withProfiles{model, fakeKinds, *actions, *settings, WebServices{&profiles, nullptr, nullptr, nullptr}};
+        {
+            InboxView view(model, fakeKinds);
+            view.setPageServices(&withProfiles);
+            view.preview(firstId);
+            view.preview(secondId);
+            QCOMPARE(PreviewView::made.size(), 2);
+            QCOMPARE(PreviewView::made.at(0)->profile, profiles.profile(QStringLiteral("work")));
+            QCOMPARE(PreviewView::made.at(1)->profile, profiles.profile(QStringLiteral("default")));
+            // A page's new tab stays in its opener's profile.
+            PreviewView::made.at(0)->context.openTemporaryTab(QUrl(QStringLiteral("https://example.com/next")));
+            QCOMPARE(PreviewView::made.at(2)->profile, profiles.profile(QStringLiteral("work")));
+        }
+    }
 
     void columns()
     {
@@ -378,5 +644,5 @@ private slots:
     }
 };
 
-QTEST_MAIN(TestInboxView)
+MP_WEB_TEST_MAIN(TestInboxView)
 #include "tst_inbox_view.moc"
