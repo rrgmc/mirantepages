@@ -1,52 +1,465 @@
-// Stub from task T0. Task T7 implements it.
+// Adapted from mirante-core src/ui/MainWindow.cpp.
 #include "ui/MainWindow.h"
 
+#include "Version.h"
 #include "core/DeviceSettings.h"
 #include "core/Model.h"
 #include "core/Store.h"
 #include "kinds/KindRegistry.h"
+#include "ui/ColourDot.h"
+#include "ui/InboxView.h"
+#include "ui/LineIcons.h"
+#include "ui/Sidebar.h"
+#include "ui/SidebarModel.h"
+#include "ui/TabGroupView.h"
+#include "ui/Tints.h"
+#include "ui/TopTabBar.h"
 
-#include <QWidget>
+#include <QAction>
+#include <QApplication>
+#include <QCloseEvent>
+#include <QDir>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QFrame>
+#include <QHBoxLayout>
+#include <QHash>
+#include <QLabel>
+#include <QMenu>
+#include <QMenuBar>
+#include <QMessageBox>
+#include <QPalette>
+#include <QSignalBlocker>
+#include <QSplitter>
+#include <QStackedWidget>
+#include <QToolButton>
+#include <QVBoxLayout>
 
 namespace mirantepages {
 
+namespace {
+
+// The sample workspace, compiled into the app.
+const QString sampleWorkspace = QStringLiteral(":/sample");
+
+bool isSample(const QString &folder) { return folder.startsWith(QLatin1Char(':')); }
+
+} // namespace
+
 struct MainWindow::Private {
-    Private(Model &model, Store &store, DeviceSettings &settings, const KindRegistry &kinds)
-        : model(model), store(store), settings(settings), kinds(kinds)
+    Private(MainWindow *q, Model &model, Store &store, DeviceSettings &settings, const KindRegistry &kinds)
+        : q(q), model(model), store(store), settings(settings), kinds(kinds)
     {
     }
+
+    MainWindow *q;
     Model &model;
     Store &store;
     DeviceSettings &settings;
     const KindRegistry &kinds;
+
+    QString workspace;   // the open folder; empty when none is open
+
+    QSplitter *splitter = nullptr;
+    Sidebar *sidebar = nullptr;
+    QFrame *warningBar = nullptr;
+    QLabel *warningLabel = nullptr;
+    TopTabBar *tabBar = nullptr;
+    QStackedWidget *pages = nullptr;
+    QLabel *emptyLabel = nullptr;
+    QHash<QString, QWidget *> views;   // by tab id: a TabGroupView or the InboxView
+    QAction *showClosedAction = nullptr;
+
+    QWidget *buildWarningBar()
+    {
+        warningBar = new QFrame;
+        warningBar->setObjectName(QStringLiteral("warningBar"));
+        warningBar->setFrameShape(QFrame::NoFrame);
+        warningBar->setAutoFillBackground(true);
+        // Dark text on amber, so a warning is noticed.
+        QPalette palette = warningBar->palette();
+        palette.setColor(QPalette::Window, tints::problemFill());
+        palette.setColor(QPalette::WindowText, tints::problemText());
+        palette.setColor(QPalette::ButtonText, tints::problemText());
+        warningBar->setPalette(palette);
+
+        warningLabel = new QLabel(warningBar);
+        warningLabel->setWordWrap(true);
+        warningLabel->setTextFormat(Qt::PlainText);
+        warningLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
+
+        auto *close = new QToolButton(warningBar);
+        close->setText(QStringLiteral("✕"));
+        close->setToolTip(MainWindow::tr("Hide this warning"));
+        close->setAutoRaise(true);
+        QObject::connect(close, &QToolButton::clicked, warningBar, &QWidget::hide);
+
+        auto *layout = new QHBoxLayout(warningBar);
+        layout->setContentsMargins(8, 4, 4, 4);
+        layout->addWidget(warningLabel, 1);
+        layout->addWidget(close, 0, Qt::AlignTop);
+        warningBar->hide();
+        return warningBar;
+    }
+
+    QWidget *buildContent()
+    {
+        auto *content = new QWidget;
+        tabBar = new TopTabBar(content);
+        tabBar->setObjectName(QStringLiteral("topTabBar"));
+        pages = new QStackedWidget(content);
+        pages->setObjectName(QStringLiteral("pages"));
+        emptyLabel = new QLabel(MainWindow::tr("Open a tab group from the sidebar."));
+        emptyLabel->setObjectName(QStringLiteral("emptyLabel"));
+        emptyLabel->setAlignment(Qt::AlignCenter);
+        emptyLabel->setEnabled(false);   // dimmed
+        pages->addWidget(emptyLabel);
+
+        auto *layout = new QVBoxLayout(content);
+        layout->setContentsMargins(0, 0, 0, 0);
+        layout->setSpacing(0);
+        layout->addWidget(buildWarningBar());
+        layout->addWidget(tabBar);
+        layout->addWidget(pages, 1);
+
+        QObject::connect(tabBar, &QTabBar::currentChanged, q, [this] { showCurrent(); });
+        QObject::connect(tabBar, &QTabBar::tabCloseRequested, q,
+                         [this](int index) { q->closeTab(tabBar->idAt(index)); });
+        return content;
+    }
+
+    void buildMenus()
+    {
+        QMenuBar *bar = q->menuBar();
+
+        QMenu *file = bar->addMenu(MainWindow::tr("&File"));
+        QAction *open = file->addAction(MainWindow::tr("&Open Workspace…"));
+        open->setShortcut(QKeySequence::Open);
+        QObject::connect(open, &QAction::triggered, q, [this] {
+            const QString start = isSample(workspace) ? QString() : workspace;
+            const QString path = QFileDialog::getOpenFileName(
+                q, MainWindow::tr("Open Workspace"), start,
+                MainWindow::tr("Mirante Pages workspace (%1)").arg(store::workspaceFileName()));
+            if (!path.isEmpty())
+                q->openWorkspace(path);
+        });
+        // Built each time it is shown, from the device settings.
+        QMenu *recentMenu = file->addMenu(MainWindow::tr("Open &Recent"));
+        QObject::connect(recentMenu, &QMenu::aboutToShow, q, [this, recentMenu] {
+            recentMenu->clear();
+            const QStringList folders = settings.recentWorkspaces();
+            for (const QString &folder : folders) {
+                QAction *action = recentMenu->addAction(QDir::toNativeSeparators(folder));
+                QObject::connect(action, &QAction::triggered, q, [this, folder] { q->openWorkspace(folder); });
+            }
+            if (folders.isEmpty())
+                recentMenu->addAction(MainWindow::tr("No Recent Workspaces"))->setEnabled(false);
+            recentMenu->addSeparator();
+            QAction *clear = recentMenu->addAction(MainWindow::tr("Clear Recent"));
+            clear->setEnabled(!folders.isEmpty());
+            QObject::connect(clear, &QAction::triggered, q, [this] { settings.clearRecentWorkspaces(); });
+        });
+        QAction *sample = file->addAction(MainWindow::tr("Open &Sample Workspace"));
+        QObject::connect(sample, &QAction::triggered, q, &MainWindow::openSampleWorkspace);
+        file->addSeparator();
+        QAction *quit = file->addAction(MainWindow::tr("&Quit"));
+        quit->setShortcut(QKeySequence::Quit);
+        quit->setMenuRole(QAction::QuitRole);
+        QObject::connect(quit, &QAction::triggered, q, &QWidget::close);
+
+        QMenu *view = bar->addMenu(MainWindow::tr("&View"));
+        showClosedAction = view->addAction(MainWindow::tr("Show &Done and Archived Tasks"));
+        showClosedAction->setObjectName(QStringLiteral("showClosedTasks"));
+        showClosedAction->setCheckable(true);
+        QObject::connect(showClosedAction, &QAction::toggled, q,
+                         [this](bool on) { sidebar->setShowClosedTasks(on); });
+        QObject::connect(sidebar, &Sidebar::showClosedTasksChanged, q, [this](bool on) {
+            const QSignalBlocker blocker(showClosedAction);
+            showClosedAction->setChecked(on);
+        });
+        view->addSeparator();
+        QAction *expand = view->addAction(MainWindow::tr("&Expand All"));
+        QObject::connect(expand, &QAction::triggered, q, [this] { sidebar->expandAll(); });
+        QAction *collapse = view->addAction(MainWindow::tr("&Collapse All"));
+        QObject::connect(collapse, &QAction::triggered, q, [this] { sidebar->collapseAll(); });
+
+        QMenu *help = bar->addMenu(MainWindow::tr("&Help"));
+        QAction *about = help->addAction(MainWindow::tr("&About %1").arg(QStringLiteral(MP_APP_NAME)));
+        about->setMenuRole(QAction::AboutRole);
+        QObject::connect(about, &QAction::triggered, q, [this] { showAbout(); });
+    }
+
+    void showAbout()
+    {
+        QMessageBox::about(q, MainWindow::tr("About %1").arg(QStringLiteral(MP_APP_NAME)),
+                           MainWindow::tr("<h3>%1 %2</h3><p>%3</p><p><a href=\"%4\">%4</a></p>"
+                                          "<p>Released under the MIT License.</p><p>Qt %5</p>")
+                               .arg(QStringLiteral(MP_APP_NAME), QStringLiteral(MP_VERSION),
+                                    QStringLiteral(MP_DESCRIPTION), QStringLiteral(MP_HOMEPAGE),
+                                    QString::fromLatin1(qVersion())));
+    }
+
+    void showWarning(const QString &text)
+    {
+        warningLabel->setText(text);
+        warningBar->setVisible(!text.isEmpty());
+    }
+
+    // The files a load left out: how many, and the first of them.
+    void showLoadProblems(const LoadResult &result)
+    {
+        const std::vector<LoadProblem> &problems = result.problems;
+        if (problems.empty()) {
+            showWarning({});
+            return;
+        }
+        const LoadProblem &first = problems.front();
+        if (problems.size() == 1)
+            showWarning(MainWindow::tr("1 file could not be read. %1: %2").arg(first.file, first.message));
+        else
+            showWarning(MainWindow::tr("%1 files could not be read. The first is %2: %3")
+                            .arg(QString::number(problems.size()), first.file, first.message));
+    }
+
+    QString workspaceName() const
+    {
+        if (!model.workspace().name.isEmpty())
+            return model.workspace().name;
+        return workspace.isEmpty() ? QString() : QDir(workspace).dirName();
+    }
+
+    void updateTitle()
+    {
+        const QString name = workspaceName();
+        q->setWindowTitle(name.isEmpty() ? QStringLiteral(MP_APP_NAME)
+                                         : MainWindow::tr("%1 - %2").arg(name, QStringLiteral(MP_APP_NAME)));
+    }
+
+    void saveSidebarState()
+    {
+        if (!workspace.isEmpty())
+            settings.setSidebarState(workspace, sidebar->state());
+    }
+
+    void applySidebarState()
+    {
+        const SidebarState state = settings.sidebarState(workspace);
+        sidebar->setState(state);
+        sidebar->setShowClosedTasks(state.showClosedTasks);
+        const QSignalBlocker blocker(showClosedAction);
+        showClosedAction->setChecked(sidebar->showClosedTasks());
+    }
+
+    // Shows the page of the current top tab, or the empty state.
+    void showCurrent()
+    {
+        QWidget *view = views.value(tabBar->idAt(tabBar->currentIndex()));
+        pages->setCurrentWidget(view ? view : emptyLabel);
+    }
+
+    // A tab group's top tab: its Chrome colour as a dot, its name, and the
+    // names of its group, project and task as the tooltip.
+    void updateTab(const QString &tabGroupId)
+    {
+        const int index = tabBar->indexOfTab(tabGroupId);
+        const TabGroup *tabGroup = model.tabGroup(tabGroupId);
+        if (index < 0 || !tabGroup)
+            return;
+        const Task *task = model.taskOfTabGroup(tabGroupId);
+        const Project *project = task ? model.project(task->projectId) : nullptr;
+        const Group *group = project ? model.group(project->groupId) : nullptr;
+        tabBar->setTabText(index, tabGroup->name);
+        tabBar->setTabIcon(index, colourDot(tints::tabGroupColour(tabGroup->colour, QApplication::palette())));
+        tabBar->setTabToolTip(index, MainWindow::tr("%1 / %2 / %3")
+                                         .arg(group ? group->name : QString(), project ? project->name : QString(),
+                                              task ? task->title : QString()));
+    }
+
+    // Adds a top tab after the current one, makes it current and shows view.
+    void addTab(const QString &id, QWidget *view, const QIcon &icon, const QString &text)
+    {
+        views.insert(id, view);
+        pages->addWidget(view);
+        const int index = tabBar->currentIndex() + 1;
+        {
+            // The tab's id is set before anyone reads it.
+            const QSignalBlocker blocker(tabBar);
+            tabBar->insertTab(index, icon, text);
+            tabBar->setTabData(index, id);
+            tabBar->setCurrentIndex(index);
+        }
+        showCurrent();
+    }
+
+    void closeAllTabs()
+    {
+        while (tabBar->count() > 0)
+            q->closeTab(tabBar->idAt(tabBar->count() - 1));
+    }
 };
 
 MainWindow::MainWindow(Model &model, Store &store, DeviceSettings &settings, const KindRegistry &kinds,
                        QWidget *parent)
-    : QMainWindow(parent), d(std::make_unique<Private>(model, store, settings, kinds))
+    : QMainWindow(parent), d(std::make_unique<Private>(this, model, store, settings, kinds))
 {
-    setWindowTitle(tr("Mirante Pages"));
-    setCentralWidget(new QWidget(this));
+    setWindowTitle(QStringLiteral(MP_APP_NAME));
+    resize(1280, 800);
+    setMinimumSize(720, 480);
+
+    d->sidebar = new Sidebar(model, kinds);
+    d->splitter = new QSplitter(Qt::Horizontal, this);
+    d->splitter->setChildrenCollapsible(false);
+    d->splitter->addWidget(d->sidebar);
+    d->splitter->addWidget(d->buildContent());
+    d->splitter->setStretchFactor(0, 0);
+    d->splitter->setStretchFactor(1, 1);
+    d->splitter->setSizes({260, 1020});
+    setCentralWidget(d->splitter);
+
+    // The window's place and size, and the sidebar's width, from the last
+    // session on this computer.
+    const QByteArray geometry = settings.windowGeometry();
+    if (!geometry.isEmpty())
+        restoreGeometry(geometry);
+    const QByteArray splitterState = settings.splitterState();
+    if (!splitterState.isEmpty())
+        d->splitter->restoreState(splitterState);
+
+    d->buildMenus();
+
+    connect(d->sidebar, &Sidebar::tabGroupOpenRequested, this,
+            [this](const QString &tabGroupId, const QString &itemId) { openTabGroup(tabGroupId, itemId); });
+    connect(d->sidebar, &Sidebar::inboxOpenRequested, this, &MainWindow::openInbox);
+    connect(&model, &Model::modelReset, this, [this] { d->updateTitle(); });
+    connect(&model, &Model::workspaceChanged, this, [this] { d->updateTitle(); });
 }
 
 MainWindow::~MainWindow() = default;
 
-bool MainWindow::openWorkspace(const QString &path) { return d->store.open(path).opened; }
-void MainWindow::openSampleWorkspace() { d->store.open(QStringLiteral(":/sample")); }
-QString MainWindow::workspace() const { return d->store.dir(); }
+bool MainWindow::openWorkspace(const QString &path)
+{
+    // The path of workspace.mirantepages stands for its folder.
+    const QFileInfo info(path);
+    const QString folder = info.isFile() ? info.absolutePath() : path;
+    if (folder.isEmpty() || !QDir(folder).exists()) {
+        d->settings.removeRecentWorkspace(folder);
+        d->showWarning(tr("The workspace folder %1 does not exist.").arg(QDir::toNativeSeparators(folder)));
+        return false;
+    }
+    const QString absolute = isSample(folder) ? folder : QDir(folder).absolutePath();
 
-void MainWindow::openTabGroup(const QString &, const QString &) {}
-void MainWindow::openInbox() {}
-void MainWindow::closeTab(const QString &) {}
-QStringList MainWindow::openTabs() const { return {}; }
-QString MainWindow::currentTab() const { return {}; }
+    // The sidebar state of the workspace being left.
+    d->saveSidebarState();
+    // A refused folder leaves the model and the open tabs as they are.
+    const LoadResult result = d->store.open(absolute);
+    if (!result.opened) {
+        d->showWarning(result.error);
+        return false;
+    }
+    d->closeAllTabs();
+    d->workspace = absolute;
+    if (isSample(absolute)) {
+        // The next start opens the sample again, which is not a recent folder.
+        d->settings.setLastWorkspace(QString());
+    } else {
+        d->settings.setLastWorkspace(absolute);
+        d->settings.addRecentWorkspace(absolute);
+    }
+    d->applySidebarState();
+    d->showLoadProblems(result);
+    d->updateTitle();
+    return true;
+}
 
-Sidebar *MainWindow::sidebar() const { return nullptr; }
-TopTabBar *MainWindow::topTabBar() const { return nullptr; }
-TabGroupView *MainWindow::tabGroupView(const QString &) const { return nullptr; }
-QString MainWindow::warningText() const { return {}; }
+void MainWindow::openSampleWorkspace() { openWorkspace(sampleWorkspace); }
 
-void MainWindow::closeEvent(QCloseEvent *event) { QMainWindow::closeEvent(event); }
-void MainWindow::changeEvent(QEvent *event) { QMainWindow::changeEvent(event); }
+QString MainWindow::workspace() const { return d->workspace; }
+
+void MainWindow::openTabGroup(const QString &tabGroupId, const QString &itemId)
+{
+    const TabGroup *tabGroup = d->model.tabGroup(tabGroupId);
+    if (!tabGroup)
+        return;
+    if (auto *view = qobject_cast<TabGroupView *>(d->views.value(tabGroupId))) {
+        d->tabBar->setCurrentIndex(d->tabBar->indexOfTab(tabGroupId));
+        if (!itemId.isEmpty())
+            view->setCurrentItem(itemId);
+        return;
+    }
+    auto *view = new TabGroupView(d->model, d->kinds, tabGroupId);
+    if (!itemId.isEmpty())
+        view->setCurrentItem(itemId);
+    connect(view, &TabGroupView::tabGroupChanged, this, [this, tabGroupId] { d->updateTab(tabGroupId); });
+    connect(view, &TabGroupView::tabGroupRemoved, this, [this, tabGroupId] { closeTab(tabGroupId); });
+    d->addTab(tabGroupId, view, QIcon(), tabGroup->name);
+    d->updateTab(tabGroupId);
+}
+
+void MainWindow::openInbox()
+{
+    if (d->views.contains(kInboxId)) {
+        d->tabBar->setCurrentIndex(d->tabBar->indexOfTab(kInboxId));
+        return;
+    }
+    d->addTab(kInboxId, new InboxView(d->model, d->kinds), lineIcon(QStringLiteral("inbox")), tr("Inbox"));
+}
+
+// Closing a tab drops its view. Nothing in the workspace changes. The view is
+// deleted later, since it may be the one asking to close.
+void MainWindow::closeTab(const QString &id)
+{
+    const int index = d->tabBar->indexOfTab(id);
+    QWidget *view = d->views.take(id);
+    if (index >= 0)
+        d->tabBar->removeTab(index);
+    if (!view)
+        return;
+    view->disconnect(this);
+    d->pages->removeWidget(view);
+    view->deleteLater();
+    d->showCurrent();
+}
+
+QStringList MainWindow::openTabs() const
+{
+    QStringList ids;
+    for (int i = 0; i < d->tabBar->count(); ++i)
+        ids << d->tabBar->idAt(i);
+    return ids;
+}
+
+QString MainWindow::currentTab() const { return d->tabBar->idAt(d->tabBar->currentIndex()); }
+
+Sidebar *MainWindow::sidebar() const { return d->sidebar; }
+
+TopTabBar *MainWindow::topTabBar() const { return d->tabBar; }
+
+TabGroupView *MainWindow::tabGroupView(const QString &tabGroupId) const
+{
+    return qobject_cast<TabGroupView *>(d->views.value(tabGroupId));
+}
+
+QString MainWindow::warningText() const { return d->warningBar->isHidden() ? QString() : d->warningLabel->text(); }
+
+void MainWindow::closeEvent(QCloseEvent *event)
+{
+    d->settings.setWindowGeometry(saveGeometry());
+    d->settings.setSplitterState(d->splitter->saveState());
+    d->saveSidebarState();
+    QMainWindow::closeEvent(event);
+}
+
+// The top tabs' dots take the dark values of Chrome's colours in dark mode.
+// A change of the application palette reaches changeEvent() as PaletteChange.
+// Setting a tab's icon does not change the window's palette, so this does not
+// loop.
+void MainWindow::changeEvent(QEvent *event)
+{
+    if (event->type() == QEvent::ApplicationPaletteChange || event->type() == QEvent::PaletteChange) {
+        for (int i = 0; i < d->tabBar->count(); ++i)
+            d->updateTab(d->tabBar->idAt(i));
+    }
+    QMainWindow::changeEvent(event);
+}
 
 } // namespace mirantepages

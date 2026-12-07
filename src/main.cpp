@@ -41,11 +41,13 @@ int main(int argc, char *argv[])
     mirantepages::registerKinds(kinds);
 
     mirantepages::MainWindow window(model, store, settings, kinds);
-    // The folder given, else the last workspace, else the sample.
+    // The folder given with --workspace, else the last workspace used on this
+    // computer if it is still a workspace, else the sample.
+    const QString last = settings.lastWorkspace();
     if (parser.isSet(workspaceOption))
         window.openWorkspace(parser.value(workspaceOption));
-    else if (!settings.lastWorkspace().isEmpty())
-        window.openWorkspace(settings.lastWorkspace());
+    else if (!last.isEmpty() && mirantepages::store::isWorkspace(last))
+        window.openWorkspace(last);
     else
         window.openSampleWorkspace();
     window.show();
