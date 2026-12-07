@@ -16,9 +16,11 @@ src/
     markdown/  the Markdown kind
   web/         ProfileManager, WebPage, PageArea, LoginDialog, ViewPool, SingleInstance, IconCache; PageFreezer in M5
   ui/          AppStyle, SidebarDelegate, MainWindow, Sidebar, TabArea, TabGroupView, TabStrip, DetachedWindow, InboxView, dialogs, Switcher
-  bridge/      BrowserOpener; ExtensionServer (QLocalServer) and Protocol in M4
-  platform/    code that differs per system: attached dialogs, dialog screens, host registration
-host/          mirantepages-host (Qt Core and Qt Network only)
+  bridge/      BrowserOpener, ExtensionServer (QLocalServer) and ProtocolHandler
+  host/        the native messaging host's code, as a library: framing, HostRelay, StdioChannel
+  platform/    code that differs per system: attached dialogs, dialog screens
+    base/      the part that needs Qt Core only: host registration, starting the app, binary standard input and output
+host/          main.cpp of mirantepages-host (Qt Core and Qt Network only)
 extension/     the Chrome extension (TypeScript, built with esbuild)
 tests/         Qt Test, one executable per test file, in a folder per area
 docs/
@@ -47,7 +49,10 @@ docs/
 | `ConflictBar` | ui | Lists conflict copies with Keep current, Use other and Compare. |
 | `TrashView` | ui | The trash as a list in a top tab. |
 | `TabGroupView` | ui | One open tab group: its `TabStrip`, the current view's toolbar, and a stack of the item views, including temporary tabs. |
-| `ExtensionServer` | bridge | The `QLocalServer`. Parses messages, checks them, calls `Model`, sends `openTabs`. |
+| `ExtensionServer` | bridge | The `QLocalServer` and its connections. Passes requests to `ProtocolHandler`, sends `openTabs` and `workspaceChanged`. |
+| `ProtocolHandler` | bridge | Answers the extension's requests: checks them and calls `Model`. |
+| `HostRelay` | host | The host's work: relays messages between Chrome and the app, reconnects, answers `startApp`. |
+| `HostRegistration` | platform | Writes and removes the host's manifest for Chrome, and on Windows its registry key. |
 | `BrowserOpener` | bridge | Opens addresses in the browser: through `ExtensionServer` when the extension is connected, else with `QDesktopServices::openUrl()`. |
 
 ## Data flow
@@ -81,7 +86,7 @@ Not copied: the layout tree and dashboards, the module system and manifests, set
 - CMake, with presets for `dev`, `release` and `ci`, and a `Taskfile.yml` for common commands, as in Mirante.
 - Qt 6.10 (6.10.3 to start). See [decision 0023](decisions/0023-qt-6-10.md). The presets find Qt through the environment variable `QT_ROOT_DIR`. CI installs the same version and sets that variable. See [decision 0024](decisions/0024-qt-from-qt-root-dir-and-modules-when-used.md).
 - A Qt module is added in the milestone that first uses it. M1 uses Core, Gui, Widgets, Svg and Test. WebEngineWidgets comes in M3, and Network with it, for the single instance's local server. No qtkeychain, since nothing is a secret yet.
-- `mirantepages-host` is a second executable target. It is placed next to the app: inside `Contents/MacOS/` of the macOS bundle, so it is signed and notarised with the app; next to the `.exe` on Windows; in `/opt/mirantepages` on Linux.
+- `mirantepages-host` is a second executable target, linked to the `mp_host` library only, so it uses Qt Core and Qt Network. The libraries are `ui -> bridge -> host -> platform_base` and `ui -> platform -> platform_base`. It is placed next to the app: inside `Contents/MacOS/` of the macOS bundle, so it is signed and notarised with the app; next to the `.exe` on Windows; in `/opt/mirantepages` on Linux.
 - The extension builds with `npm run build` in `extension/`, with esbuild and TypeScript. CI builds it, and the app's packages carry the built extension in an `extension` folder. Its tests use Vitest with a fake `chrome` object.
 
 ## Tests
@@ -91,7 +96,8 @@ Not copied: the layout tree and dashboards, the module system and manifests, set
 - **web**: `ProfileManager`, `WebPage`'s rules, `PageArea`'s messages, `ViewPool`, `SingleInstance`, `IconCache`. Tests that make pages use `tests/support/WebTestMain.h`.
 - **kinds**: each kind's `acceptsUrl`, `configFromUrl`, default title, the web view's saved address, zoom and loading, and the Markdown save rules.
 - **bridge**: `BrowserOpener` with a fake URL handler; from M4, every protocol message against a `Model` with fixture data, including the checks (bad schemes, too many items, unknown ids, protocol version), with a fake socket. `BrowserOpener` with a fake extension connection and a fake URL handler.
-- **host**: framing of the 32-bit length messages, relaying in both directions, reconnecting, with a fake app server.
+- **host**: framing of the 32-bit length messages and of lines, relaying in both directions, reconnecting, `startApp`, with a fake app server and a fake launcher; the server name and the extension id.
+- **platform** also: host registration in a temporary folder, and what the host starts.
 - **ui**: the commands of `EntityActions`, the dialogs, the destination picker, sidebar drops, the Inbox and Trash lists, the conflict and Undo bars, opening and closing tab groups, temporary tabs and Keep, drag reordering, staged loading, detached windows, restoring open tab groups, the Inbox previews.
 - **extension**: choosing what to send, the waiting queue, reconnecting, `openTabs` making a Chrome tab group, the import page.
 

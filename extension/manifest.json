@@ -1,0 +1,9 @@
+{
+  "manifest_version": 3,
+  "name": "Mirante Pages",
+  "description": "Sends Chrome tabs and tab groups to Mirante Pages, and opens its pages in Chrome.",
+  "version": "0.0.0",
+  "minimum_chrome_version": "116",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAzZmsRynJBkJsyVT0PgrtuneuH/rsklCVdH+g/0lWYaEWut23/ODIuOZiEP1tUFNphI++7Gfhrs/3lAwg3BhWJ4Bgm0cOhSZ2ck6+fufkh3U5eT0jY3GNdH0+eYq4L/WKA+cwR2Fq5rS4mhBCy9p/4dU+XsABWHPbGGjZWWmL3WLkJ5GukUw8CGUnwBcLNIOhfOJnHgHn11X5hofRK+2miS9iOLtrNjLbizUJdyiFTBB7GNewIKkVazqJg77ZY5XoIRfLfo0rEqIYAIZpJo9elNn+iDwvDGoTKhvuvQlzWJIi+Dqnn8IXG2vrtJOFPTYPaFMXL2cucd9cYAhcpRdkmwIDAQAB",
+  "permissions": ["nativeMessaging", "tabs", "tabGroups", "contextMenus", "storage"]
+}

@@ -1,10 +1,12 @@
 # Adapted from mirante-core .github/workflows/ci.yml.
 #
-# Builds and tests the app on macOS, Windows and Linux with the ci preset:
+# Builds and tests the app, with its native messaging host, on macOS, Windows
+# and Linux with the ci preset:
 # Release, warnings as errors, and no precompiled headers. Qt comes from
 # jurplel/install-qt-action, which caches it and sets QT_ROOT_DIR for the
 # presets. ccache keeps compiled objects between runs. A push that changes only
-# documentation builds nothing. See docs/plans/m1-app-skeleton.md, part 1, and
+# documentation builds nothing. A second job checks, tests and builds the
+# Chrome extension. See docs/plans/m1-app-skeleton.md, part 1, and
 # docs/decisions/0024-qt-from-qt-root-dir-and-modules-when-used.md.
 
 name: CI
@@ -104,3 +106,32 @@ jobs:
         env:
           QTWEBENGINE_DISABLE_SANDBOX: 1
         run: ctest --preset ci
+
+  # The Chrome extension: types, tests and the build that Chrome loads. See
+  # docs/plans/m4-browser-extension.md, part 5.
+  extension:
+    name: extension
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: extension
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: extension/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      - name: Check types
+        run: npm run typecheck
+
+      - name: Test
+        run: npm test
+
+      - name: Build
+        run: npm run build

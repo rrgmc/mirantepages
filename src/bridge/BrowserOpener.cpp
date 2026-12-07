@@ -31,6 +31,9 @@ int BrowserOpener::open(const QList<QUrl> &urls, const QString &, const QString 
 
 QString BrowserOpener::actionText() const { return tr("Open in Browser"); }
 
+// T0 stub: task T2 sends through the extension.
+void BrowserOpener::setExtension(ExtensionLink *link) { m_extension = link; }
+
 void BrowserOpener::setUrlHandler(std::function<bool(const QUrl &)> handler)
 {
     m_handler = handler ? std::move(handler) : std::function<bool(const QUrl &)>(openWithSystem);

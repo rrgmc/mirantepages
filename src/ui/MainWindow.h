@@ -21,6 +21,7 @@ namespace mirantepages {
 class DetachedWindow;
 class DeviceSettings;
 class EntityActions;
+class ExtensionServer;
 class KindRegistry;
 class Model;
 class Sidebar;
@@ -28,6 +29,9 @@ class Store;
 class TabArea;
 class TabGroupView;
 class TopTabBar;
+namespace platform {
+class HostRegistration;
+}
 
 // The sidebar, the top tab bar, the open tab groups, the Inbox and the
 // Trash, and the warning, conflict and Undo bars. Every command that changes
@@ -69,6 +73,14 @@ public:
     // In any window. nullptr if not open.
     TabGroupView *tabGroupView(const QString &tabGroupId) const;
     QString warningText() const;        // empty when the warning bar is hidden
+    // The browser extension's server and the host's registration, for
+    // Settings…, and so the extension's openInApp opens a tab group and
+    // brings the window to the front. Either may be null. They must outlive
+    // the window. See docs/plans/m4-browser-extension.md#mainwindow.
+    void setExtension(ExtensionServer *server, platform::HostRegistration *registration);
+    // Shows the window, restoring it if minimised, raises and activates it.
+    void bringToFront();
+
     // Asks the user to confirm, as before quitting with changes that could
     // not be saved. The default shows a message box; tests answer instead.
     void setConfirm(std::function<bool(const QString &question)> confirm);

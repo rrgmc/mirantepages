@@ -60,17 +60,21 @@ function(mp_precompile_headers target)
     endif()
 endfunction()
 
-# mp_add_library(<name> LIBS <targets...>)
+# mp_add_library(<name> LIBS <targets...> [EXCLUDE <subfolder>])
 #
 # Builds a static library from every .cpp and .h file in the current folder
 # and its subfolders. Files are found by globbing, so adding a file needs no
 # change here. Objective-C++ files (.mm) are left out; the folder adds them.
-# See Mirante's decision 0017, parallel tasks with fixed interfaces.
+# EXCLUDE leaves out a subfolder that is a library of its own. See Mirante's
+# decision 0017, parallel tasks with fixed interfaces.
 function(mp_add_library name)
-    cmake_parse_arguments(ARG "" "" "LIBS" ${ARGN})
+    cmake_parse_arguments(ARG "" "EXCLUDE" "LIBS" ${ARGN})
     file(GLOB_RECURSE sources CONFIGURE_DEPENDS
         "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/*.h")
+    if(ARG_EXCLUDE)
+        list(FILTER sources EXCLUDE REGEX "^${CMAKE_CURRENT_SOURCE_DIR}/${ARG_EXCLUDE}/")
+    endif()
     add_library(${name} STATIC ${sources})
     target_include_directories(${name} PUBLIC
         "${PROJECT_SOURCE_DIR}/src"
@@ -88,8 +92,8 @@ endfunction()
 # hand. With PCH_FROM, the test uses the precompiled header of that test, which
 # must link the same libraries; otherwise it makes its own.
 #
-# Every test gets the absolute paths of the sample workspace and of the test
-# data, so no test depends on __FILE__, which ccache can change. Tests only
+# Every test gets the absolute paths of the sample workspace, of the test
+# data and of the extension's sources, so no test depends on __FILE__, which ccache can change. Tests only
 # read these folders.
 function(mp_add_test name)
     cmake_parse_arguments(ARG "" "PCH_FROM" "SOURCES;LIBS" ${ARGN})
@@ -103,7 +107,8 @@ function(mp_add_test name)
     target_link_libraries(${name} PRIVATE Qt6::Test ${ARG_LIBS})
     target_compile_definitions(${name} PRIVATE
         MP_SAMPLE_DIR="${PROJECT_SOURCE_DIR}/resources/sample"
-        MP_TEST_DATA_DIR="${PROJECT_SOURCE_DIR}/tests/data")
+        MP_TEST_DATA_DIR="${PROJECT_SOURCE_DIR}/tests/data"
+        MP_EXTENSION_DIR="${PROJECT_SOURCE_DIR}/extension")
     mp_set_warnings(${name})
     # QSKIP and other Qt Test macros are variadic. Called with one argument,
     # they trip this pedantic Clang warning in C++17.

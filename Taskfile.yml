@@ -7,6 +7,7 @@
 #   task build                   build the dev preset
 #   task test PRESET=release     build and test another preset
 #   task run -- --workspace <folder>   pass arguments on to the app
+#   task extension               build the Chrome extension into extension/dist
 version: '3'
 
 vars:
@@ -41,6 +42,21 @@ tasks:
         platforms: [linux]
       - cmd: build\{{.PRESET}}\src\mirantepages.exe {{.CLI_ARGS}}
         platforms: [windows]
+
+  extension:
+    desc: Build the Chrome extension into extension/dist, which Chrome loads unpacked
+    dir: extension
+    cmds:
+      - npm ci
+      - npm run build
+
+  extension-test:
+    desc: Check the Chrome extension's types and run its tests
+    dir: extension
+    cmds:
+      - npm ci
+      - npm run typecheck
+      - npm test
 
   clean:
     desc: Remove the build folder of a preset (PRESET=dev)

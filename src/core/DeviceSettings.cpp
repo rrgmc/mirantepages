@@ -305,4 +305,8 @@ void DeviceSettings::setHiddenPageLimit(int pages)
     d->settings->setValue(hiddenPageLimitKey, std::clamp(pages, minHiddenPageLimit, maxHiddenPageLimit));
 }
 
+// T0 stub: task T3 implements these two.
+bool DeviceSettings::hostRegistrationOff() const { return false; }
+void DeviceSettings::setHostRegistrationOff(bool) {}
+
 } // namespace mirantepages

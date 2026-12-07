@@ -1,14 +1,17 @@
 # Adapted from mirante-core src/CMakeLists.txt.
 #
 # One static library per folder. Dependencies point downwards only:
-# ui -> kinds -> web -> core, ui -> bridge, and ui -> platform. See
-# docs/plans/m1-app-skeleton.md and docs/plans/m3-tabs-and-pages.md.
+# ui -> kinds -> web -> core, ui -> bridge -> core, bridge -> host ->
+# platform_base, and ui -> platform -> platform_base. See
+# docs/plans/m1-app-skeleton.md, docs/plans/m3-tabs-and-pages.md and
+# docs/plans/m4-browser-extension.md.
 
 add_subdirectory(core)
 add_subdirectory(web)
 add_subdirectory(kinds)
-add_subdirectory(bridge)
 add_subdirectory(platform)
+add_subdirectory(host)
+add_subdirectory(bridge)
 add_subdirectory(ui)
 
 qt_add_executable(mirantepages WIN32 MACOSX_BUNDLE main.cpp)

@@ -74,6 +74,12 @@ public:
     int hiddenPageLimit() const;
     void setHiddenPageLimit(int pages);
 
+    // True after Unregister in Settings, so the next start does not register
+    // the native messaging host again; false by default, and after Register.
+    // See docs/plans/m4-browser-extension.md#at-start.
+    bool hostRegistrationOff() const;
+    void setHostRegistrationOff(bool off);
+
 private:
     struct Private;
     std::unique_ptr<Private> d;

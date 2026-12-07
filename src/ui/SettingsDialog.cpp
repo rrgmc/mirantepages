@@ -32,7 +32,8 @@ struct SettingsDialog::Private {
     QSpinBox *hiddenPageLimit = nullptr;
 };
 
-SettingsDialog::SettingsDialog(DeviceSettings &settings, QWidget *parent)
+SettingsDialog::SettingsDialog(DeviceSettings &settings, QWidget *parent, platform::HostRegistration *,
+                               ExtensionServer *)
     : QDialog(parent), d(std::make_unique<Private>())
 {
     d->settings = &settings;
@@ -87,5 +88,11 @@ void SettingsDialog::accept()
     d->settings->setHiddenPageLimit(hiddenPageLimit());
     QDialog::accept();
 }
+
+// T0 stub: task T3 implements the extension's section.
+QString SettingsDialog::hostStateText() const { return {}; }
+QString SettingsDialog::extensionStateText() const { return {}; }
+void SettingsDialog::registerHost() {}
+void SettingsDialog::unregisterHost() {}
 
 } // namespace mirantepages

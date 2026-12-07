@@ -76,4 +76,5 @@ enable_testing()
 configure_file(cmake/Version.h.in "${CMAKE_CURRENT_BINARY_DIR}/generated/Version.h" @ONLY)
 
 add_subdirectory(src)
+add_subdirectory(host)
 add_subdirectory(tests)

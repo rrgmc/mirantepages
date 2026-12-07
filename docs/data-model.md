@@ -144,5 +144,6 @@ Settings that belong to one computer are kept with `QSettings`, outside the work
 - the open tab groups, the current one, the current tab in each, and detached windows, per workspace;
 - how many pages load at once when a tab group opens, and the hidden page limit of the [memory policy](web-views.md#memory-policy);
 - the recent destinations of the destination picker and the extension's picker, per workspace, at most eight.
+- whether the user unregistered the extension's native messaging host, so the app does not register it again at start.
 
 Web logins and the page cache are kept in the app's local data folder, under `profiles/<workspace id>/p-<profile id>`, never in the workspace.

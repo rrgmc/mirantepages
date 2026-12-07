@@ -874,6 +874,10 @@ QString MainWindow::warningText() const { return d->warningBar->isHidden() ? QSt
 
 void MainWindow::setConfirm(std::function<bool(const QString &question)> confirm) { d->confirm = std::move(confirm); }
 
+// T0 stubs: task T3 implements these two.
+void MainWindow::setExtension(ExtensionServer *, platform::HostRegistration *) {}
+void MainWindow::bringToFront() {}
+
 void MainWindow::closeEvent(QCloseEvent *event)
 {
     // Changes still waiting for the write delay are written now. The open

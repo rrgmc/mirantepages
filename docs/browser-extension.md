@@ -95,7 +95,9 @@ The extension reads no page content and injects no scripts.
 - The host connects to the app's `QLocalServer`, named `mirantepages-<user name>` (a socket file on macOS and Linux, a named pipe on Windows). The server accepts only connections from the same user (`QLocalServer::UserAccessOption`).
 - Between host and app, messages are the same JSON, one per line.
 - The host relays messages both ways and checks nothing but size and JSON syntax. The app does all the checks.
-- When the app is not running, the host tells the extension `{"type": "appStatus", "running": false}` and tries to connect again every two seconds. It starts the app only when the extension asks with `startApp`, which the popup's **Start Mirante Pages** button sends.
+- When the host reaches the app, it tells the extension `{"type": "appStatus", "running": true}`. When the app is not running, or goes away, it says `{"type": "appStatus", "running": false}` and tries to connect again every two seconds. Meanwhile it answers each request with the error `appNotRunning`.
+- The host answers `startApp` itself, which the popup's **Start Mirante Pages** button sends. It starts the app only then, and answers `running: true` once it reaches the app, or `running: false` after 20 seconds.
+- Only the first instance of the app on a computer serves the extension. A second one, started with `--web-data` to check sync, finds the server name taken and leaves it.
 - The extension keeps the connection open while Chrome runs. In Manifest V3, an open native messaging port keeps the service worker alive, so the app can send `openTabs` at any time. When the port closes, the extension connects again after a short delay.
 
 ### Installing the host
@@ -118,8 +120,8 @@ Chrome finds the host through a manifest file:
 | Linux | `~/.config/google-chrome/NativeMessagingHosts/com.rrgmc.mirantepages.json` |
 | Windows | Any file; the registry key `HKCU\Software\Google\Chrome\NativeMessagingHosts\com.rrgmc.mirantepages` has its path as default value |
 
-- The app writes the manifest at start, and again when its own path changed, for example after an update moved it. Settings shows the state and has Register and Unregister buttons. The code is in `src/platform/`.
-- `allowed_origins` names the extension's id. The extension's `manifest.json` carries a fixed `key`, so the unpacked copy has the same id on every computer.
+- The app writes the manifest at start when it is missing or names another path, for example after an update moved the app. Settings shows the state and has Register and Unregister buttons. Unregister is remembered on this computer, so the next start does not register again; Register clears it. The code is in `src/platform/base/`.
+- `allowed_origins` names the extension's id, `dnhfgobemfcoaoakclcnjdgeiiilgkgg`. The extension's `manifest.json` carries a fixed `key`, so the unpacked copy has the same id on every computer.
 - The Linux `.deb` installs into `/opt`, so the manifest's `path` points there.
 
 ## Installing the extension
@@ -169,6 +171,22 @@ Each entry of `items` is `{"url": "…", "title": "…"}`.
 |---|---|---|
 | `openTabs` | `urls`; optional `group` (`name`, `colour`) | `opened` |
 | `workspaceChanged` | none (an event, no answer) | |
+
+### Errors
+
+An error answer is `{"type": "error", "replyTo": id, "code": "…", "message": "…"}`, with a message for people. The codes:
+
+| Code | When |
+|---|---|
+| `badRequest` | No `type` or `id`, or a field of the wrong type |
+| `unknownType` | A `type` the app does not know |
+| `protocolMismatch` | Any request but `hello` after a `hello` with another protocol |
+| `noWorkspace` | No workspace is open |
+| `readOnly` | The workspace, such as the sample, or the file to change cannot be changed |
+| `unknownTabGroup`, `unknownTask` | The id names nothing, or a task in the trash; for a new tab group, also a task that is done or archived |
+| `tooManyItems` | More than 500 items |
+| `appNotRunning` | From the host: the app cannot be reached |
+| `tooLarge` | From the host: the answer is larger than the 1 MB Chrome takes |
 
 ### Rules
 
