@@ -14,7 +14,7 @@ Then in Chrome open `chrome://extensions`, turn on **Developer mode**, choose **
 
 Tick each box, or note what is wrong next to it.
 
-The ticked boxes passed on macOS on 2026-12-07. Windows and Linux are not checked yet, nor are the boxes left open here.
+The ticked boxes passed on macOS on 2026-12-07. Windows and Linux are not checked yet.
 
 ## Host registration
 
@@ -36,7 +36,7 @@ The ticked boxes passed on macOS on 2026-12-07. Windows and Linux are not checke
 - [x] A `chrome://` tab is not sent and is counted as skipped.
 - [x] The context menu on a page, on a link and on the toolbar button sends to the Inbox. On a link, the link's address is sent.
 - [x] `Alt+Shift+S` sends the current tab to the Inbox. The shortcut can be changed at `chrome://extensions/shortcuts`.
-- [ ] With the sample opened as read-only (`--workspace` not given and no last workspace), sending says the workspace cannot be changed.
+- [x] With the sample opened as read-only (`--workspace` not given and no last workspace), sending says the workspace cannot be changed.
 
 ## When the app is not running
 
