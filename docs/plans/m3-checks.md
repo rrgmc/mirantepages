@@ -29,11 +29,13 @@ Tick each box, or note what is wrong next to it.
 
 - [ ] A note with text opens in Preview, an empty one in Edit. `Cmd+E` switches.
 - [ ] Typing in Edit saves the note: the task file changes about a second later.
+- [ ] Typing in a note and at once opening another workspace from Open Recent keeps the last typing. Closing the note's tab right after typing and pressing Undo brings it back with the last typing.
 - [ ] A link in the Preview opens in a temporary tab.
 
 ## Tabs
 
-- [ ] Dragging a tab reorders it, and the order is kept.
+- [ ] Dragging a tab reorders it, and the order is kept. Dragging a temporary tab past item tabs leaves it where it was dropped.
+- [ ] Dragging a tab past another one and then down out of the strip takes the dragged tab, not the one it passed.
 - [ ] Dragging a tab onto another top tab moves the item to that tab group. Dragging it onto a tab group in the sidebar does the same.
 - [ ] `+` and `Cmd+T` add "New Page" with the address field focused. The first address loaded becomes its saved address, and the page's title its title.
 - [ ] The `+` menu adds a Markdown note.
@@ -45,7 +47,7 @@ Tick each box, or note what is wrong next to it.
 ## Temporary tabs
 
 - [ ] A link with `target="_blank"`, or a middle click on a link, opens a temporary tab in italics right of its tab.
-- [ ] Keep, or `Cmd+S`, makes it an item at its place; its title is no longer in italics.
+- [ ] Keep, or `Cmd+S`, makes it an item at its place; its title is no longer in italics. With two temporary tabs from one page, keeping the first leaves the second right of it.
 - [ ] Closing a temporary tab asks nothing. Closing and opening the tab group drops it.
 - [ ] A sign-in popup, such as "Sign in with Google" on a site that offers it, opens in a dialog, and the dialog closes when sign-in ends.
 
@@ -55,7 +57,8 @@ Tick each box, or note what is wrong next to it.
 - [ ] With more than twelve pages hidden, the oldest hidden pages unload: their tab icons dim, and they load again where they were when shown.
 - [ ] Move to New Window, and dragging a top tab out of the bar, make a window without the sidebar. Its pages keep their state.
 - [ ] Move to Main Window brings it back. Closing the window closes its tab groups.
-- [ ] After quitting and starting again, the same tab groups are open in the same windows, with the same current tabs.
+- [ ] After quitting and starting again, the same tab groups are open in the same windows, with the same current tabs. The detached windows show at start.
+- [ ] Quitting from the Dock icon's menu, with a detached window open, keeps that window for the next start.
 - [ ] Open in Browser on a tab group, in the sidebar or its top tab, opens all its pages. Copy All Addresses copies them.
 
 ## Profiles
@@ -64,12 +67,14 @@ Tick each box, or note what is wrong next to it.
 - [ ] The group, tab group and Web page item dialogs have a Profile choice, whose first entry names the inherited profile.
 - [ ] A login in one profile does not show in a page of another profile.
 - [ ] Changing an item's profile loads its page again in the new profile.
-- [ ] Clear Data… logs out of every site in that profile.
+- [ ] Clear Data… logs out of every site in that profile. Open pages in it, temporary tabs and Inbox previews included, load again afterwards without errors.
+- [ ] Deleting a profile while a temporary tab or an Inbox preview uses it closes them, and the app does not crash.
 - [ ] Logins survive a restart.
 
 ## Inbox and settings
 
 - [ ] Double-clicking an Inbox entry opens a preview tab in the Inbox. Its close button closes it.
+- [ ] With entries selected and the focus in a preview page, `Delete`, `Backspace` and `M` do nothing to the entries.
 - [ ] Settings… changes how many pages load at once and the hidden page limit.
 
 ## Two instances

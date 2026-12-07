@@ -32,14 +32,14 @@ The base of the app, reading a fixed workspace. Nothing is written and there are
 
 ## M3: Tabs and pages
 
-- [ ] `ProfileManager` and the profiles dialog. Groups, tab groups and items choose a profile.
-- [ ] The Web page kind: page toolbar, saved address with Save this page and Back to saved, title and icon from the page, find and zoom.
-- [ ] The Markdown kind, with Edit and Preview.
-- [ ] Several open tab groups as top tabs, staged loading, restore at start, detaching to a window.
-- [ ] Tab strip: reorder, add, paste or drop an address, close with confirmation (Shift skips it) and Undo, move to another tab group.
-- [ ] Temporary tabs and Keep. Sign-in popups in a dialog.
-- [ ] `ViewPool` unloads hidden pages above the limit.
-- [ ] Open in Browser with the system's default browser.
+- [x] `ProfileManager` and the profiles dialog. Groups, tab groups and items choose a profile.
+- [x] The Web page kind: page toolbar, saved address with Save this page and Back to saved, title and icon from the page, find and zoom.
+- [x] The Markdown kind, with Edit and Preview.
+- [x] Several open tab groups as top tabs, staged loading, restore at start, detaching to a window.
+- [x] Tab strip: reorder, add, paste or drop an address, close with confirmation (Shift skips it) and Undo, move to another tab group.
+- [x] Temporary tabs and Keep. Sign-in popups in a dialog.
+- [x] `ViewPool` unloads hidden pages above the limit.
+- [x] Open in Browser with the system's default browser.
 - [ ] Sign-in works for the sites the user needs (to be listed), in a release build, on macOS and Windows.
 
 ## M4: Browser extension

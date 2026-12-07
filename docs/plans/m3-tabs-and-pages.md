@@ -297,5 +297,11 @@ Two reviews of the milestone's diff led to these changes.
 - **Quitting.** An application event filter saves the open tabs and the views' edits on `QEvent::Quit`, before Qt closes any window, so a quit from the Dock or at logout keeps detached windows. Restored detached windows show when the main window first shows.
 - **The Inbox's keys** sit on the list page, so they do not act in previews.
 - **Manage Profiles** applies only the profiles and the default onto the current workspace info.
-- **A tab group whose task is in the trash** does not open.
+- **A tab group whose task is in the trash** does not open. If it is removed while its view is made, `tabGroupRemoved()` comes on the next turn of the event loop, so the window can close it.
+- **Reordering.** During a drag, `QTabBar` moves the tab past each neighbour and reports the neighbour in `tabMoved`. The strip now records the pressed tab's id and emits `tabDragged(id)` once, when the tab is let go, if the order changed. The tab group view then anchors each temporary tab to the tab on its left, and calls `moveItem()` only when the items' order differs from the model. A tab dragged out of the strip puts back the tabs it passed, and takes the pressed tab's item.
+- **Keep** leaves the kept tab where it is: temporary tabs of the same opener right of it are anchored to the new item. The new item names the temporary tab's profile when it differs from what the tab group gives.
+- **Closing an item's tab** calls the view's `savePending()` before `removeItem()`.
+- **Paste on the strip.** The strip takes focus on a click (`Qt::StrongFocus`), so `Ctrl+V` reaches it after a click on a tab. After that click the keyboard focus is on the strip, not in the page. A page or the address field keeps `Ctrl+V` while it has focus.
+- **One address parser**, `TabStrip::addressesOf()`, serves drops and paste.
+- **`profileCleared()`** loads the current page again only in a tab group that is shown; a hidden one loads it when shown.
 
