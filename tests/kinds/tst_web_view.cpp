@@ -1,8 +1,9 @@
-// Tests WebView: load and unload keep the current address; Save this page
-// and Back to saved; the first address of an item without one; the zoom;
-// the title and icon reaching the context; a page's new window request
-// reaching the context; Open in Browser; find; and the pure typedAddress()
-// and sameAddress().
+// Tests WebView: load and unload keep the current address, also when a
+// receiver of loadedChanged() unloads the view at once; Save this page and
+// Back to saved; the first address of an item without one; the zoom; the
+// title and icon reaching the context; a page's new window request reaching
+// the context; Open in Browser; find; typed text kept while a popup is open;
+// and the pure typedAddress() and sameAddress().
 //
 // Pages load files in a temporary folder, in a profile that keeps nothing.
 // Saved addresses are http or https only, so the tests of saving use a tiny
@@ -10,6 +11,7 @@
 #include "kinds/web/AddressField.h"
 #include "kinds/web/WebView.h"
 #include "web/PageArea.h"
+#include "web/ViewPool.h"
 #include "web/WebPage.h"
 
 #include "../support/WebTestMain.h"
@@ -18,6 +20,7 @@
 #include <QAbstractButton>
 #include <QAction>
 #include <QBuffer>
+#include <QFocusEvent>
 #include <QFile>
 #include <QImage>
 #include <QLabel>
@@ -280,6 +283,111 @@ private slots:
         QCOMPARE(finished.size(), 1);
         QTest::qWait(100);
         QCOMPARE(finished.size(), 1);
+    }
+
+    // The view pool with a limit of 0 unloads a hidden view as soon as it
+    // reports that it loaded, inside load(). load() must not use the page
+    // after that, and the load still ends once.
+    void unloadedByThePoolInsideLoad()
+    {
+        const QUrl saved = file(QStringLiteral("pooled.html"), "<html><body>pooled</body></html>");
+        FakeItemContext context(QJsonObject{{QStringLiteral("url"), saved.toString()}});
+        context.webProfile = profile.get();
+        WebView view(context);
+        ViewPool pool;
+        pool.setLimit(0);
+        connect(&view, &ItemView::loadedChanged, &pool, [&pool, &view](bool loaded) {
+            if (!loaded) {
+                pool.remove(&view);
+                return;
+            }
+            pool.add(&view, [&view] { view.unload(); });
+            pool.setVisible(&view, false);
+        });
+        QSignalSpy finished(&view, &ItemView::loadFinished);
+        QSignalSpy loaded(&view, &ItemView::loadedChanged);
+
+        view.load();
+        QVERIFY(!view.isLoaded());
+        QCOMPARE(view.pageArea(), nullptr);
+        QCOMPARE(loaded.size(), 2);
+        QCOMPARE(finished.size(), 1);
+        QCOMPARE(view.currentUrl(), saved);
+        QTest::qWait(100);
+        QCOMPARE(finished.size(), 1);
+    }
+
+    // The same for a temporary tab that a page's request opens in the
+    // background.
+    void unloadedInsideOpenRequest()
+    {
+        const QUrl target = file(QStringLiteral("bg-target.html"), "<html><head><title>Target</title></head></html>");
+        const QUrl opener = file(QStringLiteral("bg-opener.html"),
+                                 "<html><body><a id=\"link\" href=\"bg-target.html\" target=\"_blank\">open</a>"
+                                 "</body></html>");
+        FakeItemContext context(QJsonObject{{QStringLiteral("url"), opener.toString()}});
+        context.webProfile = profile.get();
+        WebView view(context);
+        QVERIFY(loadView(view));
+
+        FakeItemContext temporaryContext(QJsonObject{}, QString());
+        temporaryContext.webProfile = profile.get();
+        WebView temporary(temporaryContext);
+        connect(&temporary, &ItemView::loadedChanged, this, [&temporary](bool loaded) {
+            if (loaded)
+                temporary.unload();
+        });
+        bool opened = false;
+        context.onNewWindow = [&temporary, &opened](QWebEngineNewWindowRequest &request) {
+            opened = temporary.openRequest(request);
+        };
+
+        view.pageArea()->page()->runJavaScript(QStringLiteral("document.getElementById('link').click();"));
+        QTRY_COMPARE_WITH_TIMEOUT(context.newWindows, 1, 10000);
+        QVERIFY(opened);
+        QVERIFY(!temporary.isLoaded());
+        QCOMPARE(temporary.pageArea(), nullptr);
+    }
+
+    // load() while a load runs adds nothing: its loadFinished() comes once.
+    void loadWhileLoadingEndsOnce()
+    {
+        const QUrl saved = file(QStringLiteral("twice.html"), "<html><body>twice</body></html>");
+        FakeItemContext context(QJsonObject{{QStringLiteral("url"), saved.toString()}});
+        context.webProfile = profile.get();
+        WebView view(context);
+        QSignalSpy finished(&view, &ItemView::loadFinished);
+        view.load();
+        view.load();
+        QVERIFY(finished.wait(10000));
+        QTest::qWait(200);
+        QCOMPARE(finished.size(), 1);
+
+        // Loaded and idle, load() ends at once, once.
+        view.load();
+        QVERIFY(finished.wait(10000));
+        QTest::qWait(100);
+        QCOMPARE(finished.size(), 2);
+    }
+
+    // Text typed in the address field stays while its context menu is open,
+    // and goes when the focus leaves for anything else.
+    void typedTextStaysWhileAPopupIsOpen()
+    {
+        AddressField field;
+        field.setAddress(QStringLiteral("https://example.com/"));
+        field.setText(QStringLiteral("example.org"));
+        field.setModified(true);
+
+        QFocusEvent popup(QEvent::FocusOut, Qt::PopupFocusReason);
+        QCoreApplication::sendEvent(&field, &popup);
+        QCOMPARE(field.text(), QStringLiteral("example.org"));
+        QVERIFY(field.isModified());
+
+        QFocusEvent away(QEvent::FocusOut, Qt::MouseFocusReason);
+        QCoreApplication::sendEvent(&field, &away);
+        QVERIFY(field.text() != QStringLiteral("example.org"));
+        QVERIFY(!field.isModified());
     }
 
     void itemWithoutAddressLoadsNothing()

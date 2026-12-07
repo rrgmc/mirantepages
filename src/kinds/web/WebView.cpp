@@ -237,6 +237,9 @@ struct WebView::Private {
     }
 
     // Makes the page area if there is none. Returns whether it made one.
+    // The caller emits loadedChanged(true) after its last use of the area,
+    // through announceLoaded(): a receiver, such as the view pool with a
+    // limit of 0, may unload the view at once.
     bool ensureArea()
     {
         if (area)
@@ -259,8 +262,13 @@ struct WebView::Private {
                 context.setPageIcon(icon);
         });
         findBar->setPage(page);
-        emit q->loadedChanged(true);
         return true;
+    }
+
+    void announceLoaded(bool made)
+    {
+        if (made)
+            emit q->loadedChanged(true);
     }
 
     void loadingChanged(const QWebEngineLoadingInfo &info)
@@ -324,10 +332,11 @@ struct WebView::Private {
         const QUrl url = typedAddress(text);
         if (url.isEmpty())
             return;
-        ensureArea();
+        const bool made = ensureArea();
         area->page()->load(url);
         area->view()->setFocus(Qt::OtherFocusReason);
         updateToolbar();
+        announceLoaded(made);
     }
 
     void loadSaved()
@@ -335,9 +344,10 @@ struct WebView::Private {
         const QUrl saved = savedUrl();
         if (saved.isEmpty())
             return;
-        ensureArea();
+        const bool made = ensureArea();
         area->page()->load(saved);
         updateToolbar();
+        announceLoaded(made);
     }
 
     void saveCurrent()
@@ -479,22 +489,26 @@ bool WebView::isLoaded() const { return d->area != nullptr; }
 void WebView::load()
 {
     if (d->area) {
+        // A load still running ends with its own loadFinished().
+        if (d->loadPending)
+            return;
         // Already loaded: there is nothing to wait for.
         QMetaObject::invokeMethod(this, [this] { emit loadFinished(); }, Qt::QueuedConnection);
         return;
     }
     const QUrl url = d->lastUrl.isEmpty() ? d->savedUrl() : d->lastUrl;
     d->lastUrl.clear();
-    d->ensureArea();
+    const bool made = d->ensureArea();
     if (url.isEmpty()) {
         // A page without an address loads nothing, and is done at once.
         QMetaObject::invokeMethod(this, [this] { emit loadFinished(); }, Qt::QueuedConnection);
-        d->updateToolbar();
-        return;
+    } else {
+        d->loadPending = true;
+        d->area->page()->load(url);
     }
-    d->loadPending = true;
-    d->area->page()->load(url);
     d->updateToolbar();
+    // Last: the view may be unloaded from here on.
+    d->announceLoaded(made);
 }
 
 void WebView::unload()
@@ -517,9 +531,11 @@ QUrl WebView::currentUrl() const { return d->currentUrl(); }
 
 bool WebView::openRequest(QWebEngineNewWindowRequest &request)
 {
-    d->ensureArea();
+    const bool made = d->ensureArea();
     request.openIn(d->area->page());
     d->updateToolbar();
+    // Last: the view may be unloaded from here on.
+    d->announceLoaded(made);
     return true;
 }
 
