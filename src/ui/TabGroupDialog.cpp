@@ -1,17 +1,84 @@
 #include "ui/TabGroupDialog.h"
 
-// T0 stubs. Task T3 implements these.
+#include "ui/TabGroupColourChooser.h"
+
+#include <QDialogButtonBox>
+#include <QFormLayout>
+#include <QLabel>
+#include <QLineEdit>
+#include <QVBoxLayout>
 
 namespace mirantepages {
 
-struct TabGroupDialog::Private {
+struct TabGroupDialog::Private
+{
+    TabGroup tabGroup;
+    QLineEdit *name = nullptr;
+    TabGroupColourChooser *colours = nullptr;
+    QLabel *message = nullptr;   // why OK was refused
 };
 
-TabGroupDialog::TabGroupDialog(const TabGroup &, QWidget *parent) : QDialog(parent), d(std::make_unique<Private>()) {}
+TabGroupDialog::TabGroupDialog(const TabGroup &tabGroup, QWidget *parent)
+    : QDialog(parent)
+    , d(std::make_unique<Private>())
+{
+    d->tabGroup = tabGroup;
+
+    setWindowTitle(tabGroup.name.isEmpty() ? tr("New tab group") : tr("Edit tab group"));
+    resize(480, 160);
+
+    d->name = new QLineEdit(tabGroup.name, this);
+    d->name->setObjectName(QStringLiteral("name"));
+
+    // The colour keeps an unknown name until the user chooses another.
+    d->colours = new TabGroupColourChooser(this);
+    d->colours->setObjectName(QStringLiteral("colour"));
+    d->colours->setColour(tabGroup.colour);
+
+    d->message = new QLabel(this);
+    d->message->setObjectName(QStringLiteral("message"));
+    d->message->setWordWrap(true);
+    d->message->hide();
+
+    auto *form = new QFormLayout;
+    form->addRow(tr("Name:"), d->name);
+    form->addRow(tr("Colour:"), d->colours);
+
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
+    connect(buttons, &QDialogButtonBox::accepted, this, &TabGroupDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
+
+    auto *layout = new QVBoxLayout(this);
+    layout->addLayout(form);
+    layout->addStretch(1);
+    layout->addWidget(d->message);
+    layout->addWidget(buttons);
+
+    d->name->setFocus();
+}
+
 TabGroupDialog::~TabGroupDialog() = default;
-TabGroup TabGroupDialog::value() const { return {}; }
-void TabGroupDialog::setName(const QString &) {}
-void TabGroupDialog::setColour(const QString &) {}
-void TabGroupDialog::accept() { QDialog::accept(); }
+
+TabGroup TabGroupDialog::value() const
+{
+    TabGroup tabGroup = d->tabGroup;
+    tabGroup.name = d->name->text().trimmed();
+    tabGroup.colour = d->colours->colour();
+    return tabGroup;
+}
+
+void TabGroupDialog::setName(const QString &name) { d->name->setText(name); }
+void TabGroupDialog::setColour(const QString &colour) { d->colours->setColour(colour); }
+
+void TabGroupDialog::accept()
+{
+    if (d->name->text().trimmed().isEmpty()) {
+        d->message->setText(tr("Enter a name."));
+        d->message->show();
+        d->name->setFocus();
+        return;
+    }
+    QDialog::accept();
+}
 
 } // namespace mirantepages
