@@ -103,7 +103,7 @@ Each has a build preset and a test preset with `outputOnFailure`.
 - Qt 6.10.3 from `jurplel/install-qt-action@v4` with `cache: true`. It sets `QT_ROOT_DIR`, which the presets read. Its default archives include qtsvg.
 - ccache with `hendrikmuhs/ccache-action`, saved on `master` only.
 - Windows: `ilammy/msvc-dev-cmd` so Ninja finds MSVC.
-- Linux: `apt-get install ninja-build libxkbcommon-x11-0 libgl1-mesa-dev libegl1 libfontconfig1 libdbus-1-3 libxcb-cursor0`. macOS: `brew install ninja` if it is missing.
+- Linux: `apt-get install ninja-build libxkbcommon-dev libxkbcommon-x11-0 libfreetype6 libgl1-mesa-dev libegl1 libfontconfig1 libdbus-1-3 libxcb-cursor0`. macOS: `brew install ninja` if it is missing.
 - Steps: `cmake --preset ci`, `cmake --build --preset ci`, `ctest --preset ci`.
 
 **BUILDING.md** says how to build on each system: install Qt 6.10.3 with the Maintenance Tool or aqtinstall, set `QT_ROOT_DIR`, then use the presets or the Taskfile.
@@ -433,19 +433,19 @@ QString hex(const QString &name, bool dark);   // an unknown name gives grey
 }
 ```
 
-The values are Chrome's tab group colours. The task that writes them checks each one against Chromium's source (`chrome/browser/ui/color/`), and the hand checks compare them with Chrome. The starting values, light and dark:
+The values are Chrome's tab group colours, from Chromium's `chrome/browser/ui/color/tab_group_color_ids.h` (`gfx::kTabGroup<Name>LightMode` and `DarkMode`), which `chrome_color_mixer.cc` uses for the tab strip's group colour. The hand checks compare them with Chrome.
 
 | Name | Light | Dark |
 |---|---|---|
-| grey | `#5f6368` | `#dadce0` |
-| blue | `#1a73e8` | `#8ab4f8` |
-| red | `#d93025` | `#f28b82` |
-| yellow | `#f9ab00` | `#fdd663` |
-| green | `#188038` | `#81c995` |
-| pink | `#d01884` | `#ff8bcb` |
-| purple | `#a142f4` | `#d7aefb` |
-| cyan | `#007b83` | `#78d9ec` |
-| orange | `#fa903e` | `#fcad70` |
+| grey | `#5f6369` | `#dfe2e9` |
+| blue | `#436bd7` | `#a8bcff` |
+| red | `#db1b2b` | `#ff928b` |
+| yellow | `#ffd036` | `#ffdd7a` |
+| green | `#188129` | `#87eb84` |
+| pink | `#c809a8` | `#ff96de` |
+| purple | `#9d39f3` | `#cb93ff` |
+| cyan | `#007b83` | `#88e3eb` |
+| orange | `#ff9436` | `#ffb379` |
 
 ### Device settings
 
