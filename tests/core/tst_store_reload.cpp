@@ -4,7 +4,9 @@
 // Tests that the Store reloads changes made outside the app: adds, changes
 // and removals reach the model without being written back; a child that
 // arrives before its parent waits for it; a bad file is a problem while the
-// model keeps the entity; and conflict copies are listed, kept or used.
+// model keeps the entity; conflict copies are listed, kept or used; a
+// change made elsewhere beats a pending local write; and a move made
+// elsewhere never leaves a tab group in no task.
 #include "core/FileWriter.h"
 #include "core/Model.h"
 #include "core/Store.h"
@@ -84,6 +86,31 @@ QByteArray entryJson(const QString &id, const QString &itemId)
         .arg(id, itemId).toUtf8();
 }
 
+// A task file holding one tab group with one item for each id in tabGroupIds.
+QByteArray taskWithTabGroups(const QString &id, const QString &projectId, const QStringList &tabGroupIds)
+{
+    Task task;
+    task.id = id;
+    task.projectId = projectId;
+    task.title = QStringLiteral("Task");
+    for (const QString &tabGroupId : tabGroupIds) {
+        TabGroup tabGroup;
+        tabGroup.id = tabGroupId;
+        tabGroup.name = QStringLiteral("Tab group");
+        Item item;
+        // The item's id follows its tab group's, so it moves with it.
+        item.id = QLatin1Char('e') + tabGroupId.mid(1);
+        item.kind = QStringLiteral("web");
+        item.config = QJsonObject{{QStringLiteral("url"), QStringLiteral("https://example.com/")}};
+        item.addedAt = QStringLiteral("2026-12-01T10:00:00Z");
+        tabGroup.items.push_back(item);
+        task.tabGroups.push_back(tabGroup);
+    }
+    QJsonObject json = task.toJson();
+    json.insert(QStringLiteral("schemaVersion"), 1);
+    return QJsonDocument(json).toJson();
+}
+
 QString problemOf(const Store &store, const QString &file)
 {
     for (const LoadProblem &problem : store.problems()) {
@@ -129,6 +156,9 @@ private slots:
     void keepCurrent();
     void useCopy();
     void unusableCopyStays();
+    void changeElsewhereBeatsPendingWrite();
+    void removalElsewhereBeatsPendingWrite();
+    void moveElsewhereKeepsTabGroupInATask();
 
 private:
     std::unique_ptr<QTemporaryDir> m_dir;
@@ -456,6 +486,88 @@ void TestStoreReload::unusableCopyStays()
         m_store->keepCurrent(conflict);
     QVERIFY(m_store->conflicts().empty());
     QVERIFY(m_store->problems().empty());
+}
+
+// A local edit waits for the write delay; meanwhile another instance writes
+// the same file. The other change wins: the local write is dropped, so the
+// disk and the model both hold the other version.
+void TestStoreReload::changeElsewhereBeatsPendingWrite()
+{
+    open();
+    Model &model = *m_model;
+    m_store->setWriteDelay(2000);
+
+    Task task = *model.task(uid('c', 1));
+    task.title = QStringLiteral("Mine");
+    model.setTask(task);
+    QTest::qWait(100);
+    const QByteArray theirs = taskJson(uid('c', 1), uid('b', 1), QStringLiteral("Theirs"));
+    writeFile(path(taskPath(uid('c', 1))), theirs);
+    QTRY_COMPARE_WITH_TIMEOUT(model.task(uid('c', 1))->title, QStringLiteral("Theirs"), kTimeout);
+
+    // Past the write delay, nothing was written.
+    QTest::qWait(2500);
+    QCOMPARE(m_written->count(), 0);
+    QCOMPARE(readFile(path(taskPath(uid('c', 1)))), theirs);
+    QCOMPARE(model.task(uid('c', 1))->title, QStringLiteral("Theirs"));
+    QVERIFY(!m_store->hasUnsavedChanges());
+}
+
+// The same for a removal: the file removed elsewhere is not written again.
+void TestStoreReload::removalElsewhereBeatsPendingWrite()
+{
+    open();
+    Model &model = *m_model;
+    m_store->setWriteDelay(2000);
+
+    Task task = *model.task(uid('c', 1));
+    task.title = QStringLiteral("Mine");
+    model.setTask(task);
+    QTest::qWait(100);
+    QVERIFY(QFile::remove(path(taskPath(uid('c', 1)))));
+    QTRY_VERIFY_WITH_TIMEOUT(!model.task(uid('c', 1)), kTimeout);
+
+    QTest::qWait(2500);
+    QCOMPARE(m_written->count(), 0);
+    QVERIFY(!QFile::exists(path(taskPath(uid('c', 1)))));
+    QVERIFY(!model.task(uid('c', 1)));
+}
+
+// A tab group moved elsewhere from one task to another: both task files
+// arrive in one scan. The task that gains the tab group is applied before
+// the one that drops it, so the model never holds it in no task. The source
+// task's id sorts first, so the order of the paths alone would apply it
+// first.
+void TestStoreReload::moveElsewhereKeepsTabGroupInATask()
+{
+    const QString from = uid('c', 1);
+    const QString to = uid('c', 2);
+    const QString tabGroup = uid('d', 1);
+    writeFile(path(taskPath(from)), taskWithTabGroups(from, uid('b', 1), {tabGroup}));
+    writeFile(path(taskPath(to)), taskWithTabGroups(to, uid('b', 1), {}));
+    open();
+    Model &model = *m_model;
+    // A long quiet time, so both files are read in one scan.
+    m_store->setReloadDelay(300);
+    QVERIFY(model.taskOfTabGroup(tabGroup));
+    const QString item = QLatin1Char('e') + tabGroup.mid(1);
+    QVERIFY(model.item(item));
+
+    QStringList outside;
+    connect(&model, &Model::taskChanged, this, [&] {
+        if (!model.taskOfTabGroup(tabGroup))
+            outside << QStringLiteral("tab group");
+        if (!model.tabGroupOfItem(item))
+            outside << QStringLiteral("item");
+    });
+
+    writeFile(path(taskPath(to)), taskWithTabGroups(to, uid('b', 1), {tabGroup}));
+    writeFile(path(taskPath(from)), taskWithTabGroups(from, uid('b', 1), {}));
+    QTRY_VERIFY_WITH_TIMEOUT(model.task(from)->tabGroups.empty() && model.task(to)->tabGroups.size() == 1,
+                             kTimeout);
+    QCOMPARE(outside, QStringList());
+    QCOMPARE(model.taskOfTabGroup(tabGroup)->id, to);
+    QCOMPARE(m_written->count(), 0);
 }
 
 QTEST_GUILESS_MAIN(TestStoreReload)

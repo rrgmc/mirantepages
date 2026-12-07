@@ -89,6 +89,7 @@ private slots:
 
     void createsEditsMovesAndRemovals();
     void bothEditDifferentFiles();
+    void ownContentWrittenAgainElsewhereIsReloaded();
 
 private:
     std::unique_ptr<QTemporaryDir> m_dir;
@@ -230,6 +231,45 @@ void TestTwoStores::bothEditDifferentFiles()
     QCOMPARE(m_b->written->count(), 1);
     QCOMPARE(m_a->written->at(0).at(0).toString(), QStringLiteral("groups/%1.json").arg(uid('a', 1)));
     QCOMPARE(m_b->written->at(0).at(0).toString(), QStringLiteral("groups/%1.json").arg(uid('a', 2)));
+}
+
+// A writes a task as done. B sets it active, which A reloads, then sets it
+// done again: B's file is now byte for byte what A wrote first. A must still
+// reload it, since that content is no longer A's own last write.
+void TestTwoStores::ownContentWrittenAgainElsewhereIsReloaded()
+{
+    Model &a = m_a->model;
+    Model &b = m_b->model;
+    const QString taskId = uid('c', 1);
+
+    Group group;
+    group.id = uid('a', 1);
+    group.name = QStringLiteral("Work");
+    a.setGroup(group);
+    Project project;
+    project.id = uid('b', 1);
+    project.groupId = group.id;
+    project.name = QStringLiteral("Backend");
+    a.setProject(project);
+    Task task;
+    task.id = taskId;
+    task.projectId = project.id;
+    task.title = QStringLiteral("Review");
+    task.state = TaskState::Done;
+    a.setTask(task);
+    QTRY_VERIFY_WITH_TIMEOUT(b.task(taskId), kTimeout);
+    QCOMPARE(b.task(taskId)->state, TaskState::Done);
+
+    Task active = *b.task(taskId);
+    active.state = TaskState::Active;
+    b.setTask(active);
+    QTRY_COMPARE_WITH_TIMEOUT(a.task(taskId)->state, TaskState::Active, kTimeout);
+
+    Task done = *b.task(taskId);
+    done.state = TaskState::Done;
+    b.setTask(done);
+    QTRY_COMPARE_WITH_TIMEOUT(a.task(taskId)->state, TaskState::Done, kTimeout);
+    QCOMPARE(*a.task(taskId), *b.task(taskId));
 }
 
 QTEST_GUILESS_MAIN(TestTwoStores)

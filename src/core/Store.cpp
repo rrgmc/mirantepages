@@ -547,6 +547,11 @@ QByteArray toBytes(const QJsonObject &json) { return QJsonDocument(json).toJson(
 // those that could not be read or used, at loading or at a reload. A change
 // to their entity is refused, and their problem says so, until the file is
 // read again successfully or removed.
+//
+// Changes made elsewhere win: a file the watcher reports changed or removed
+// drops its pending local write, and the writer forgets what it last wrote
+// there. A write that fails holds back the writes after it (FileWriter), so
+// the files on disk never show half of a move.
 struct Store::Private
 {
     explicit Private(Model &model) : model(model) {}
@@ -589,6 +594,14 @@ struct Store::Private
     void reloadFiles(QStringList paths);
     void removeFiles(QStringList paths);
     void retryOrphans();
+    // Paths changed or removed elsewhere: their pending local writes are
+    // dropped, so the other change wins, and the writer forgets what it
+    // last wrote there, so the same content written again elsewhere is
+    // still reloaded. Their failed writes are no longer problems.
+    void forgetLocalWrites(const QStringList &paths);
+    // Whether the task file at path, as it is on disk, lacks a tab group or
+    // an item that the model's task holds.
+    bool dropsFromTask(const QString &path) const;
 
     void flushWriter();
     void onConflictCopies(const QStringList &copies);
@@ -777,10 +790,60 @@ int reloadRank(const QString &path)
 
 } // namespace
 
+bool Store::Private::dropsFromTask(const QString &path) const
+{
+    const std::optional<FileRef> ref = refOf(path);
+    if (!ref || ref->kind != FileKind::Task)
+        return false;
+    const Task *current = model.task(ref->id);
+    if (!current)
+        return false;
+    QFile file(filePath(dir, path));
+    if (!file.open(QIODevice::ReadOnly))
+        return false;
+    QString message;
+    const std::optional<QJsonObject> json = parseFile(file.readAll(), ref->kind, &message);
+    if (!json)
+        return false;
+    const std::optional<Task> task = entityOf<Task>(*json, ref->id, &message);
+    if (!task)
+        return false;
+
+    QSet<QString> held;
+    for (const TabGroup &tabGroup : task->tabGroups) {
+        held.insert(tabGroup.id);
+        for (const Item &item : tabGroup.items)
+            held.insert(item.id);
+    }
+    for (const TabGroup &tabGroup : current->tabGroups) {
+        if (!held.contains(tabGroup.id))
+            return true;
+        for (const Item &item : tabGroup.items) {
+            if (!held.contains(item.id))
+                return true;
+        }
+    }
+    return false;
+}
+
 void Store::Private::reloadFiles(QStringList paths)
 {
-    std::stable_sort(paths.begin(), paths.end(),
-                     [](const QString &a, const QString &b) { return reloadRank(a) < reloadRank(b); });
+    // Parents before children. Among tasks, those that only gain or keep tab
+    // groups and items come before those that drop some: a move made
+    // elsewhere, whose two files arrive together, then never leaves a tab
+    // group or an item in no task between the two.
+    QSet<QString> dropping;
+    for (const QString &path : std::as_const(paths)) {
+        if (dropsFromTask(path))
+            dropping.insert(path);
+    }
+    std::stable_sort(paths.begin(), paths.end(), [&dropping](const QString &a, const QString &b) {
+        const int rankA = reloadRank(a);
+        const int rankB = reloadRank(b);
+        if (rankA != rankB)
+            return rankA < rankB;
+        return !dropping.contains(a) && dropping.contains(b);
+    });
     for (const QString &path : std::as_const(paths))
         reloadFile(path);
     retryOrphans();
@@ -865,6 +928,17 @@ void Store::Private::removeFiles(QStringList paths)
         }
     }
     notifyProblems();
+}
+
+void Store::Private::forgetLocalWrites(const QStringList &paths)
+{
+    if (!writer)
+        return;
+    for (const QString &path : paths) {
+        writer->discard(path);
+        if (writeProblems.erase(path) > 0)
+            problemsDirty = true;
+    }
 }
 
 void Store::Private::onConflictCopies(const QStringList &copies)
@@ -1018,10 +1092,14 @@ LoadResult Store::open(const QString &dir)
             d->orphans.remove(relPath);
             d->notifyProblems();
         });
-        connect(d->watcher, &FolderWatcher::filesChanged, this,
-                [this](const QStringList &relPaths) { d->reloadFiles(relPaths); });
-        connect(d->watcher, &FolderWatcher::filesRemoved, this,
-                [this](const QStringList &relPaths) { d->removeFiles(relPaths); });
+        connect(d->watcher, &FolderWatcher::filesChanged, this, [this](const QStringList &relPaths) {
+            d->forgetLocalWrites(relPaths);
+            d->reloadFiles(relPaths);
+        });
+        connect(d->watcher, &FolderWatcher::filesRemoved, this, [this](const QStringList &relPaths) {
+            d->forgetLocalWrites(relPaths);
+            d->removeFiles(relPaths);
+        });
         connect(d->watcher, &FolderWatcher::conflictCopiesChanged, this,
                 [this](const QStringList &relPaths) { d->onConflictCopies(relPaths); });
         d->watcher->start();
