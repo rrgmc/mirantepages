@@ -340,9 +340,11 @@ void TestStoreReload::badFileIsAProblem()
     QTRY_VERIFY_WITH_TIMEOUT(problemFiles(*m_store).contains(taskPath(uid('c', 1))), kTimeout);
     QVERIFY(problems.count() > 0);
     QVERIFY(problemOf(*m_store, taskPath(uid('c', 1))).contains(QStringLiteral("JSON")));
-    // The model keeps the task as it was.
+    // The model keeps the task as it was, and refuses changes to it.
     QVERIFY(model.task(uid('c', 1)));
     QCOMPARE(model.task(uid('c', 1))->title, QStringLiteral("Review"));
+    QVERIFY(!m_store->canChange(taskPath(uid('c', 1))));
+    QVERIFY(m_store->canChange(projectPath(uid('b', 1))));
 
     // A file whose id does not match its name is a problem too.
     writeFile(path(groupPath(uid('a', 1))), groupJson(uid('a', 9), QStringLiteral("Wrong")));
@@ -355,6 +357,7 @@ void TestStoreReload::badFileIsAProblem()
     writeFile(path(groupPath(uid('a', 1))), groupJson(uid('a', 1), QStringLiteral("Work")));
     QTRY_VERIFY_WITH_TIMEOUT(m_store->problems().empty(), kTimeout);
     QCOMPARE(model.task(uid('c', 1))->title, QStringLiteral("Fixed"));
+    QVERIFY(m_store->canChange(taskPath(uid('c', 1))));
     QCOMPARE(m_written->count(), 0);
 }
 

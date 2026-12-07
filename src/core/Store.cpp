@@ -1251,8 +1251,14 @@ void Store::useCopy(const Conflict &conflict)
     d->onConflictCopies(copies);
 }
 
-// Review stubs. The core fix task implements these.
-bool Store::canChange(const QString &) const { return true; }
-bool Store::hasUnsavedChanges() const { return false; }
+bool Store::canChange(const QString &relPath) const
+{
+    return !d->writer || !d->keptAsIs(relPath);
+}
+
+bool Store::hasUnsavedChanges() const
+{
+    return d->writer && d->writer->pending();
+}
 
 } // namespace mirantepages

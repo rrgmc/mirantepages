@@ -156,6 +156,8 @@ private slots:
     void unreadableFileIsNeverWrittenOver();
     void workspaceIsNeverDeleted();
     void failedWriteIsAProblemAndRetried();
+    void failedMoveWriteHoldsBackTheSource();
+    void failedFilingWriteKeepsTheEntry();
     void fileForAndSerialise();
 
 private:
@@ -495,6 +497,10 @@ void TestStoreWrite::sampleIsReadOnly()
     QVERIFY(store.problems().empty());
     QCOMPARE(problems.count(), 0);
     QVERIFY(store.conflicts().empty());
+    // Read-only: nothing is refused, since nothing is written at all.
+    QVERIFY(store.canChange(taskPath(taskId)));
+    QVERIFY(store.canChange(QStringLiteral("workspace.mirantepages")));
+    QVERIFY(!store.hasUnsavedChanges());
 }
 
 void TestStoreWrite::newerFileIsNeverWrittenOver()
@@ -511,6 +517,8 @@ void TestStoreWrite::newerFileIsNeverWrittenOver()
     QTRY_VERIFY_WITH_TIMEOUT(problemFiles(store).contains(taskPath(uid('c', 1))), kTimeout);
     // The model keeps the task as it was.
     QCOMPARE(model.task(uid('c', 1))->title, QStringLiteral("Review"));
+    QVERIFY(!store.canChange(taskPath(uid('c', 1))));
+    QVERIFY(store.canChange(projectPath(uid('b', 1))));
 
     // A change here is refused, and the problem says so.
     const int before = problems.count();
@@ -535,6 +543,7 @@ void TestStoreWrite::newerFileIsNeverWrittenOver()
                   .arg(uid('c', 1), uid('b', 1)).toUtf8());
     QTRY_VERIFY_WITH_TIMEOUT(store.problems().empty(), kTimeout);
     QCOMPARE(model.task(uid('c', 1))->title, QStringLiteral("Back"));
+    QVERIFY(store.canChange(taskPath(uid('c', 1))));
 }
 
 void TestStoreWrite::unreadableFileIsNeverWrittenOver()
@@ -548,6 +557,10 @@ void TestStoreWrite::unreadableFileIsNeverWrittenOver()
     const LoadResult result = store.open(m_dir->path());
     QVERIFY(result.opened);
     QCOMPARE(result.problems.size(), std::size_t(2));
+    QVERIFY(!store.canChange(taskPath(uid('c', 2))));
+    QVERIFY(!store.canChange(groupPath(uid('a', 2))));
+    QVERIFY(store.canChange(taskPath(uid('c', 1))));
+    QVERIFY(store.canChange(inboxPath(uid('f', 1))));
 
     // An entity with the id of a file left out is not written over it.
     model.setTask(makeTask(uid('c', 2), uid('b', 1)));
@@ -586,11 +599,13 @@ void TestStoreWrite::failedWriteIsAProblemAndRetried()
     QCOMPARE(problemFiles(store), QStringList{inboxPath(uid('f', 1))});
     QVERIFY(problemOf(store, inboxPath(uid('f', 1))).contains(QStringLiteral("could not be saved")));
     QVERIFY(problems.count() > 0);
+    QVERIFY(store.hasUnsavedChanges());
 
     // Fixed: the write is tried again within 5 seconds, and at the next flush.
     QVERIFY(QFile::remove(path(QStringLiteral("inbox"))));
     QTRY_VERIFY_WITH_TIMEOUT(QFile::exists(path(inboxPath(uid('f', 1)))), kTimeout);
     QVERIFY(store.problems().empty());
+    QVERIFY(!store.hasUnsavedChanges());
 
     QVERIFY(QDir(path(QStringLiteral("inbox"))).removeRecursively());
     writeFile(path(QStringLiteral("inbox")), "not a folder");
@@ -601,6 +616,83 @@ void TestStoreWrite::failedWriteIsAProblemAndRetried()
     store.flush();
     QVERIFY(QFile::exists(path(inboxPath(uid('f', 2)))));
     QVERIFY(store.problems().empty());
+}
+
+// A move of a tab group from task 1 to task 2 whose new file, task 2's,
+// cannot be written: task 1's file must keep the tab group until task 2's
+// is written, so the tab group is never in no file.
+void TestStoreWrite::failedMoveWriteHoldsBackTheSource()
+{
+    Model model;
+    Store store(model);
+    store.setWriteDelay(60000);
+    // No reload during the test: the folder below replaces a file.
+    store.setReloadDelay(60000);
+    QVERIFY(store.open(m_dir->path()).opened);
+    Task from = *model.task(uid('c', 1));
+    from.tabGroups.push_back(makeTabGroup(uid('d', 1), uid('e', 1)));
+    model.setTask(from);
+    model.setTask(makeTask(uid('c', 2), uid('b', 1)));
+    store.flush();
+    QVERIFY(!store.hasUnsavedChanges());
+
+    // Task 2's path becomes a folder, so writing it fails.
+    QVERIFY(QFile::remove(path(taskPath(uid('c', 2)))));
+    QVERIFY(QDir().mkpath(path(taskPath(uid('c', 2)))));
+
+    Task to = *model.task(uid('c', 2));
+    to.tabGroups.push_back(from.tabGroups.front());
+    model.setTask(to);
+    from.tabGroups.clear();
+    model.setTask(from);
+    store.flush();
+
+    QCOMPARE(json(taskPath(uid('c', 1))).value(QStringLiteral("tabGroups")).toArray().size(), 1);
+    QCOMPARE(problemFiles(store), QStringList{taskPath(uid('c', 2))});
+    QVERIFY(store.hasUnsavedChanges());
+
+    // Fixed: the next flush writes both, the new file first.
+    QVERIFY(QDir(path(taskPath(uid('c', 2)))).removeRecursively());
+    store.flush();
+    QCOMPARE(json(taskPath(uid('c', 2))).value(QStringLiteral("tabGroups")).toArray().size(), 1);
+    QCOMPARE(json(taskPath(uid('c', 1))).value(QStringLiteral("tabGroups")).toArray().size(), 0);
+    QVERIFY(store.problems().empty());
+    QVERIFY(!store.hasUnsavedChanges());
+}
+
+// Filing an Inbox entry into a task whose file cannot be written: the
+// entry's file must stay until the task's is written.
+void TestStoreWrite::failedFilingWriteKeepsTheEntry()
+{
+    Model model;
+    Store store(model);
+    store.setWriteDelay(60000);
+    store.setReloadDelay(60000);
+    QVERIFY(store.open(m_dir->path()).opened);
+    const InboxEntry entry = makeEntry(uid('f', 1), uid('e', 1));
+    model.setInboxEntry(entry);
+    store.flush();
+    QVERIFY(QFile::exists(path(inboxPath(uid('f', 1)))));
+
+    QVERIFY(QFile::remove(path(taskPath(uid('c', 1)))));
+    QVERIFY(QDir().mkpath(path(taskPath(uid('c', 1)))));
+
+    Task task = *model.task(uid('c', 1));
+    task.tabGroups.push_back(makeTabGroup(uid('d', 1), uid('e', 9)));
+    task.tabGroups.front().items.push_back(entry.item);
+    model.setTask(task);
+    model.removeInboxEntry(entry.id);
+    store.flush();
+
+    QVERIFY(QFile::exists(path(inboxPath(uid('f', 1)))));
+    QCOMPARE(problemFiles(store), QStringList{taskPath(uid('c', 1))});
+    QVERIFY(store.hasUnsavedChanges());
+
+    QVERIFY(QDir(path(taskPath(uid('c', 1)))).removeRecursively());
+    store.flush();
+    QCOMPARE(json(taskPath(uid('c', 1))).value(QStringLiteral("tabGroups")).toArray().size(), 1);
+    QVERIFY(!QFile::exists(path(inboxPath(uid('f', 1)))));
+    QVERIFY(!store.hasUnsavedChanges());
 }
 
 void TestStoreWrite::fileForAndSerialise()
