@@ -29,6 +29,7 @@ Each file records one design decision: what was decided, what else was considere
 | [0019](0019-import-chrome-open-tab-groups.md) | Import Chrome's open tab groups through the extension | Accepted |
 | [0020](0020-no-priority-or-focus.md) | No priority and no Focus view | Accepted |
 | [0021](0021-load-all-tabs-a-few-at-a-time.md) | An opened tab group loads all its tabs, a few at a time | Accepted |
+| [0022](0022-mirante-look.md) | Mirante's look, through its `AppStyle` | Accepted |
 
 ## Template
 

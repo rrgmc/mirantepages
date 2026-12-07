@@ -15,6 +15,7 @@ The base of the app, reading a fixed workspace. Nothing is written and there are
 - [ ] GitHub Actions builds and tests on macOS, Windows and Linux.
 - [ ] `Model` and the JSON conversion of every entity, with `schemaVersion` and unknown fields kept.
 - [ ] `Store` loads a workspace folder. File > Open Workspace and the recent list work.
+- [ ] `AppStyle` and the [look](ui.md#look) from Mirante: tabs, tool buttons, sidebar, icons, attached dialogs on macOS, in light and dark modes.
 - [ ] The sidebar shows groups, projects, tasks and tab groups, with colours, and hides done and archived tasks.
 - [ ] Opening a tab group shows its top tab and its items as tabs with placeholder views.
 - [ ] Tests cover the JSON conversion and loading.

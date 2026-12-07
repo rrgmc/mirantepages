@@ -17,8 +17,10 @@
 ```
 
 - **Sidebar**, on the left: the workspace name, the Inbox, then groups, projects, tasks and tab groups as a tree. A tab group shows its colour dot and its number of items.
-- **Top tab bar**: one tab per [open tab group](#open-tab-groups), in the tab group's colour. The Inbox can also be open here.
+- **Top tab bar**: one tab per [open tab group](#open-tab-groups), with a dot in the tab group's colour. The Inbox can also be open here.
 - **Item tab strip**: the items of the current tab group, as tabs, in their order. See [tabs](#tabs).
+
+How these are drawn is in [look](#look).
 - **Page area**: the current tab's view. A web page shows a toolbar above it. See [the page toolbar](#the-page-toolbar).
 
 ## Sidebar
@@ -103,6 +105,28 @@ A Markdown tab has an Edit and Preview switch instead. See [Markdown](item-kinds
 ## Profiles
 
 Profiles > Manage Profiles… lists the profiles, as in Mirante: add, rename, delete, set the default, and "Clear Data…", which removes a profile's logins on this computer. The group dialog, the tab group dialog and the item dialog of a web page each have a profile choice.
+
+## Look
+
+Mirante Pages looks like Mirante. Standard controls, such as buttons, menus, lists and dialogs, keep the platform's own look. A few controls are drawn by the app itself, the same way on every platform, so the app looks calm on macOS as well as on Windows and Linux. The code is Mirante's `AppStyle`, a `QProxyStyle` around the platform style, copied with its rules. No style sheets are used for these controls. See [decision 0022](decisions/0022-mirante-look.md).
+
+- **Tool buttons** outside a toolbar, such as the sidebar buttons and the page toolbar, are flat. A light rounded fill shows when the mouse is over one, and a stronger one while it is pressed or on.
+- **Tabs**, in the top tab bar and in the item tab strip, are rounded fills. The current tab is filled with the highlight colour, the same colour as the sidebar's selected row. Its text, icon and close button take the highlighted text colour. The tab under the mouse has a light grey fill. Each bar has its own current tab, so both show one.
+- **Top tabs** show a small dot in the tab group's colour before the name, as Chrome's tab groups do. On the current top tab, the dot keeps its colour with a thin light edge, so it still shows on the highlight.
+- **Close buttons on tabs** are on the right. They show on the current tab and on the tab under the mouse only.
+- **The item tab strip** and the page toolbar sit on a light tint of the tab group's group colour, 12% mixed into the window colour, as Mirante's item cell headers do. The tab group's place in the hierarchy shows without reading.
+- **The sidebar** has a light grey background, a little darker than the window, with rounded row shapes, as in macOS sidebars:
+  - The selected row is a rounded shape in the highlight colour, inset from the sidebar's edges. It keeps its full colour when the sidebar loses the focus.
+  - Groups are headings: bold, a little larger, with the name in a pill of the group's colour, a light tint with a thin edge in a stronger tint.
+  - Project rows have a light tint of their group's colour, in the same rounded shape.
+  - Tab group rows have a dot in their colour and their number of items, dimmed, on the right.
+  - Done and archived tasks, when shown, are dimmed.
+- **Icons** are single-colour line drawings, 16 by 16, with a 1.2 pixel stroke in grey (`#4b5563`), as Mirante's. The style redraws them in the highlighted text colour on the current tab. Mirante's icons are copied where they fit, such as back, reload, open in browser, filter, expand and collapse. New ones, such as tab group, Inbox, Markdown, keep and save page, are drawn in the same way. A page's own icon (favicon) is shown in its colours.
+- **The warning bar** and the Undo bar have dark text on amber, with no frame.
+- **Push buttons** show no focus ring. The default button still shows by its colour.
+- **Forms** in dialogs fill the dialog's width and start at its top left on every platform.
+- **Dialogs on macOS** are attached to the window they belong to, as child windows, so they stay directly above it. The code is Mirante's `AttachedDialogs`, in `src/platform/`.
+- **Light and dark.** Every colour is taken from the palette or mixed into it, so the look works in the system's light and dark modes.
 
 ## Settings
 

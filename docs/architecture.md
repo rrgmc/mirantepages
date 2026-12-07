@@ -11,7 +11,7 @@ src/
     web/       the Web page kind
     markdown/  the Markdown kind
   web/         ProfileManager, WebPage, ViewPool, PageFreezer, popups, permission bar
-  ui/          MainWindow, Sidebar, TabGroupView, TabStrip, PageToolbar, InboxView, dialogs, Switcher
+  ui/          AppStyle, SidebarDelegate, MainWindow, Sidebar, TabGroupView, TabStrip, PageToolbar, InboxView, dialogs, Switcher
   bridge/      ExtensionServer (QLocalServer), Protocol, BrowserOpener
   platform/    code that differs per system: host registration, single instance
 host/          mirantepages-host (Qt Core and Qt Network only)
@@ -50,8 +50,11 @@ Mirante Pages copies code from `mirante-core` and `mirante-modules`, under the s
 | `ProfileManager`, profile dialog, user agent fix, `.lock` single instance, first-folder workaround | The effective profile adds the tab group level |
 | `ViewPool`, `PageFreezer`, page error and "page stopped" messages, popup dialog, permission bar, `PageKeys` | Tabs instead of cells |
 | Notes view and `MarkdownView` | Becomes the Markdown kind |
-| Own drawing of tabs and tool buttons | A Chrome-like tab strip with icons, close buttons and drag |
-| Sidebar tree, `Ctrl+K` switcher | New levels, no dashboards or Focus |
+| `AppStyle`, with its drawing of tabs, tab close buttons and tool buttons, push buttons without a focus ring, and forms that fill their dialog | None to the drawing. The tab strip adds icons, colour dots and drag on top of it. See [look](ui.md#look). |
+| `AttachedDialogs` for macOS | None |
+| Line icons in `resources/icons/` | New icons are drawn in the same style |
+| Header tint and group colour palette | The tint goes on the item tab strip instead of cell headers |
+| Sidebar tree and `SidebarDelegate`, with its rounded selection, group pills and project tints; `Ctrl+K` switcher | New levels, no dashboards, priority markers or Focus |
 | Build, CI, packaging and signing (macOS notarisation, Windows setup, `.deb`), changelog fragments, decision record format | Adds the host executable and the extension |
 
 Not copied: the layout tree and dashboards, the module system and manifests, settings screens, accounts, tokens and the keychain, the status cache and attention, quick add, translations.
