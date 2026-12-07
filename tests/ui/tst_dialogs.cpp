@@ -899,6 +899,7 @@ void TestDialogs::settingsHostStates()
     ExtensionFixture fixture;
     QVERIFY(fixture.dir.isValid());
     ExtensionServer server(model, fixture.settings);
+    QVERIFY(server.listen(testServerName()));
 
     // No host next to the app.
     {
@@ -951,6 +952,7 @@ void TestDialogs::settingsRegisterAndUnregister()
     QVERIFY(fixture.makeHost());
     const auto registration = fixture.registration(fixture.hostPath());
     ExtensionServer server(model, fixture.settings);
+    QVERIFY(server.listen(testServerName()));
     fixture.settings.setHostRegistrationOff(true);
 
     SettingsDialog dialog(fixture.settings, nullptr, registration.get(), &server);
@@ -997,6 +999,7 @@ void TestDialogs::settingsRegisterFails()
     }
     const auto registration = fixture.registration(fixture.hostPath());
     ExtensionServer server(model, fixture.settings);
+    QVERIFY(server.listen(testServerName()));
     fixture.settings.setHostRegistrationOff(true);
 
     SettingsDialog dialog(fixture.settings, nullptr, registration.get(), &server);
@@ -1016,12 +1019,13 @@ void TestDialogs::settingsRegisterFails()
     QCOMPARE(dialog.hostStateText(), QStringLiteral("Registered"));
 }
 
-// A server that does not listen: not connected, and another instance serves
-// the extension.
+// A server that does not listen: not connected, another instance serves the
+// extension, and this one changes no registration.
 void TestDialogs::settingsNotConnected()
 {
     ExtensionFixture fixture;
     QVERIFY(fixture.dir.isValid());
+    QVERIFY(fixture.makeHost());
     const auto registration = fixture.registration(fixture.hostPath());
     ExtensionServer server(model, fixture.settings);
 
@@ -1031,7 +1035,27 @@ void TestDialogs::settingsNotConnected()
     QLabel *other = extensionLabel(dialog, QStringLiteral("otherServer"));
     QVERIFY(other);
     QVERIFY(!other->isHidden());
-    QCOMPARE(other->text(), QStringLiteral("Another Mirante Pages on this computer serves the extension."));
+    QCOMPARE(other->text(), QStringLiteral("Another Mirante Pages on this computer serves the extension. Register and "
+                                           "Unregister in its Settings."));
+
+    // Not registered: Register is disabled and does nothing.
+    QCOMPARE(dialog.hostStateText(), QStringLiteral("Not registered"));
+    QVERIFY(!extensionButton(dialog, QStringLiteral("registerHost"))->isEnabled());
+    QVERIFY(!extensionButton(dialog, QStringLiteral("unregisterHost"))->isEnabled());
+    dialog.registerHost();
+    QCOMPARE(registration->state(), platform::HostRegistration::State::NotRegistered);
+
+    // Registered by the other instance: Unregister is disabled and does
+    // nothing either.
+    QVERIFY(registration->registerHost());
+    SettingsDialog registered(fixture.settings, nullptr, registration.get(), &server);
+    QCOMPARE(registered.hostStateText(), QStringLiteral("Registered"));
+    QVERIFY(!extensionButton(registered, QStringLiteral("registerHost"))->isEnabled());
+    QVERIFY(!extensionButton(registered, QStringLiteral("unregisterHost"))->isEnabled());
+    registered.unregisterHost();
+    QCOMPARE(registration->state(), platform::HostRegistration::State::Registered);
+    QVERIFY(!fixture.settings.hostRegistrationOff());
+    QVERIFY(registration->unregisterHost());
 }
 
 void TestDialogs::settingsListening()
@@ -1040,8 +1064,7 @@ void TestDialogs::settingsListening()
     QVERIFY(fixture.dir.isValid());
     const auto registration = fixture.registration(fixture.hostPath());
     ExtensionServer server(model, fixture.settings);
-    if (!server.listen(testServerName()))
-        QSKIP("Needs the real ExtensionServer, which listens.");
+    QVERIFY(server.listen(testServerName()));
 
     SettingsDialog dialog(fixture.settings, nullptr, registration.get(), &server);
     QCOMPARE(dialog.extensionStateText(), QStringLiteral("Not connected"));
@@ -1056,8 +1079,7 @@ void TestDialogs::settingsConnected()
     QVERIFY(fixture.dir.isValid());
     const auto registration = fixture.registration(fixture.hostPath());
     ExtensionServer server(model, fixture.settings);
-    if (!server.listen(testServerName()))
-        QSKIP("Needs the real ExtensionServer, which listens.");
+    QVERIFY(server.listen(testServerName()));
 
     SettingsDialog dialog(fixture.settings, nullptr, registration.get(), &server);
     QLabel *reload = extensionLabel(dialog, QStringLiteral("reloadExtension"));
@@ -1105,6 +1127,7 @@ void TestDialogs::settingsTextsFit()
     }
     const auto registration = fixture.registration(fixture.hostPath());
     ExtensionServer server(model, fixture.settings);
+    QVERIFY(server.listen(testServerName()));
     SettingsDialog dialog(fixture.settings, nullptr, registration.get(), &server);
     dialog.show();
     QVERIFY(QTest::qWaitForWindowExposed(&dialog));

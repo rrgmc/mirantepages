@@ -38,6 +38,8 @@ public:
     QString hostStateText() const;
     QString extensionStateText() const;
     // Register and Unregister act at once, not on OK, and update the texts.
+    // They do nothing, and their buttons are disabled, in an instance whose
+    // server is not listening, since another instance serves the extension.
     void registerHost();
     void unregisterHost();
 

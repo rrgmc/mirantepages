@@ -166,7 +166,7 @@ The handler finds the workspace's folder and the file checks through `setStore()
 
 - **Host:** "Registered", "Not registered", "Registered for another copy of Mirante Pages at <path>", or "The helper program mirantepages-host is missing". Register and Unregister buttons, enabled when they would change something. Register calls `registerHost()` and clears `hostRegistrationOff`; Unregister calls `unregisterHost()` and sets it. A failure shows its error under the buttons. They act at once, not on OK.
 - **Extension:** "Connected (version 0.1.0)" or "Not connected", following `extensionConnectedChanged()`. When the versions differ: "Reload the extension at chrome://extensions".
-- When the server is not listening: "Another Mirante Pages on this computer serves the extension."
+- When the server is not listening: "Another Mirante Pages on this computer serves the extension. Register and Unregister in its Settings." Register and Unregister are then disabled.
 
 Install the Extension… comes in M5, with the packages that carry the extension.
 
@@ -282,3 +282,8 @@ A review of the milestone's diff led to these changes.
 - **`platform::executableSuffix()`** holds the one per-system part of the host's file name.
 - **The extension** splits sends into requests of at most 500 items, gives `startApp` 25 seconds, treats a host that fails to start as a missing helper, connects at once when the popup opens while the helper is missing, and words a waiting Inbox send by the reason it waits.
 - **A waiting send can arrive twice** when the connection drops after the app saved it and before the answer. The app keeps no record of sends, so the extension prefers a duplicate Inbox entry to a lost page.
+
+### After the checks on macOS
+
+- **The settings dialog** opens at the height its wrapped text needs for its width, and keeps that height as its minimum when it is resized or a text changes. It used to open at a fixed size that cut the help lines and squeezed the buttons.
+- **Register and Unregister are disabled** in an instance that does not serve the extension, so a second copy cannot point Chrome to its own helper.

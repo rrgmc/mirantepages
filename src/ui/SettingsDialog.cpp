@@ -67,6 +67,9 @@ struct SettingsDialog::Private {
     QLabel *otherServer = nullptr;
 
     bool hasExtension() const { return registration && server; }
+    // Only the instance that serves the extension changes the registration,
+    // so another copy cannot point Chrome to a helper that reaches nothing.
+    bool serves() const { return hasExtension() && server->isListening(); }
 
     // Sets the minimum height to what the layout needs at the dialog's
     // width. A smaller dialog grows; a larger one keeps its height.
@@ -98,7 +101,9 @@ struct SettingsDialog::Private {
         extensionState = stateLabel(QStringLiteral("extensionState"), box);
         reloadExtension = help(SettingsDialog::tr("Reload the extension at chrome://extensions"), box);
         reloadExtension->setObjectName(QStringLiteral("reloadExtension"));
-        otherServer = help(SettingsDialog::tr("Another Mirante Pages on this computer serves the extension."), box);
+        otherServer = help(SettingsDialog::tr("Another Mirante Pages on this computer serves the extension. Register "
+                                              "and Unregister in its Settings."),
+                           box);
         otherServer->setObjectName(QStringLiteral("otherServer"));
 
         auto *buttons = new QHBoxLayout;
@@ -143,8 +148,8 @@ struct SettingsDialog::Private {
                                    .arg(QDir::toNativeSeparators(registration->registeredPath())));
             break;
         }
-        registerButton->setEnabled(state == State::NotRegistered || state == State::OtherPath);
-        unregisterButton->setEnabled(state == State::Registered || state == State::OtherPath);
+        registerButton->setEnabled(serves() && (state == State::NotRegistered || state == State::OtherPath));
+        unregisterButton->setEnabled(serves() && (state == State::Registered || state == State::OtherPath));
         fitHeight();
     }
 
@@ -249,7 +254,7 @@ QString SettingsDialog::extensionStateText() const
 
 void SettingsDialog::registerHost()
 {
-    if (!d->hasExtension())
+    if (!d->serves())
         return;
     QString error;
     if (d->registration->registerHost(&error)) {
@@ -262,7 +267,7 @@ void SettingsDialog::registerHost()
 
 void SettingsDialog::unregisterHost()
 {
-    if (!d->hasExtension())
+    if (!d->serves())
         return;
     QString error;
     if (d->registration->unregisterHost(&error)) {

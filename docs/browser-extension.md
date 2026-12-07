@@ -120,7 +120,7 @@ Chrome finds the host through a manifest file:
 | Linux | `~/.config/google-chrome/NativeMessagingHosts/com.rrgmc.mirantepages.json` |
 | Windows | Any file; the registry key `HKCU\Software\Google\Chrome\NativeMessagingHosts\com.rrgmc.mirantepages` has its path as default value |
 
-- The app writes the manifest at start when it is missing or names another path, for example after an update moved the app. Only the instance that serves the extension writes it. Settings shows the state and has Register and Unregister buttons. Unregister is remembered on this computer, so the next start does not register again; Register clears it. The code is in `src/platform/base/`.
+- The app writes the manifest at start when it is missing or names another path, for example after an update moved the app. Only the instance that serves the extension writes it. Settings shows the state and has Register and Unregister buttons, enabled only in that instance. Unregister is remembered on this computer, so the next start does not register again; Register clears it. The code is in `src/platform/base/`.
 - `allowed_origins` names the extension's id, `dnhfgobemfcoaoakclcnjdgeiiilgkgg`. The extension's `manifest.json` carries a fixed `key`, so the unpacked copy has the same id on every computer.
 - The Linux `.deb` installs into `/opt`, so the manifest's `path` points there.
 
