@@ -1,0 +1,26 @@
+{
+    "id": "c0000000-0000-4000-8000-000000000002",
+    "order": 0,
+    "projectId": "b0000000-0000-4000-8000-000000000002",
+    "schemaVersion": 1,
+    "state": "active",
+    "tabGroups": [
+        {
+            "colour": "blue",
+            "id": "d0000000-0000-4000-8000-000000000002",
+            "items": [
+                {
+                    "addedAt": "2026-12-01T09:00:00Z",
+                    "config": {
+                        "url": "https://example.com/3"
+                    },
+                    "id": "e0000000-0000-4000-8000-000000000003",
+                    "kind": "web",
+                    "title": "Page"
+                }
+            ],
+            "name": "Under the orphan"
+        }
+    ],
+    "title": "Under the orphan"
+}
