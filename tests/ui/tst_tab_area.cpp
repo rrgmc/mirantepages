@@ -1,6 +1,7 @@
 // Tests TabArea, the TopTabBar's events and DetachedWindow on a model built by
 // hand, with fake kinds whose views make no pages: opening, closing and taking
-// tabs, the current tab, tabsChanged, the top tab's text, dot and tooltip,
+// tabs, tab groups in the trash, a queued removal, the current tab,
+// tabsChanged, the top tab's text, dot and tooltip,
 // the tab menu and its commands, item drops, dragging a tab out of the bar,
 // the window shortcuts, and a detached window's title, emptying and closing.
 #include "../support/WebTestMain.h"
@@ -404,6 +405,38 @@ private slots:
         task.tabGroups.erase(task.tabGroups.begin() + 1);
         model.setTask(task);
         QTRY_COMPARE(area.openTabs(), QStringList{firstId});
+    }
+
+    // A tab group view may say its tab group is gone in a queued call, made
+    // before its tab was added or before it moved to another area. The area
+    // that has it then closes its tab.
+    void queuedRemovalClosesTab()
+    {
+        TabArea area(*services, true);
+        auto *view = new TabGroupView(*services, firstId);
+        QMetaObject::invokeMethod(view, [view] { emit view->tabGroupRemoved(); }, Qt::QueuedConnection);
+        area.addTab(firstId, view);
+        QCOMPARE(area.openTabs(), QStringList{firstId});
+        QTRY_VERIFY(area.openTabs().isEmpty());
+
+        TabArea other(*services, false);
+        area.openTabGroup(firstId);
+        TabGroupView *moving = area.openTabGroup(secondId);
+        QMetaObject::invokeMethod(moving, [moving] { emit moving->tabGroupRemoved(); }, Qt::QueuedConnection);
+        other.addTab(secondId, area.takeTab(secondId));
+        QCOMPARE(other.openTabs(), QStringList{secondId});
+        QTRY_VERIFY(other.openTabs().isEmpty());
+        QCOMPARE(area.openTabs(), QStringList{firstId});
+    }
+
+    void trashedTaskDoesNotOpen()
+    {
+        Task task = *model.task(taskId);
+        task.trashedAt = QStringLiteral("2026-12-01T00:00:00Z");
+        model.setTask(task);
+        TabArea area(*services, true);
+        QCOMPARE(area.openTabGroup(firstId), nullptr);
+        QVERIFY(area.openTabs().isEmpty());
     }
 
     void tabsChangedOnEveryChange()

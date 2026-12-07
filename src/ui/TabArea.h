@@ -40,7 +40,7 @@ public:
 
     // Opens the tab group in a new top tab after the current one, or makes
     // its open tab current, and selects itemId if given. nullptr for an
-    // unknown tab group.
+    // unknown tab group, or one whose task is in the trash.
     TabGroupView *openTabGroup(const QString &tabGroupId, const QString &itemId = {});
     // Adds a top tab for a view made elsewhere, such as the Inbox, or a view
     // taken from another area, after the current tab, and makes it current.

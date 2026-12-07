@@ -688,6 +688,9 @@ QString MainWindow::workspace() const { return d->workspace; }
 
 void MainWindow::openTabGroup(const QString &tabGroupId, const QString &itemId)
 {
+    // A tab group of a task in the trash does not open.
+    if (!d->canOpen(tabGroupId))
+        return;
     // A tab group is open in one window at a time (decision 0027).
     if (TabArea *area = d->areaOf(tabGroupId); area && area != d->area) {
         area->openTabGroup(tabGroupId, itemId);
