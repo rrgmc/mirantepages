@@ -231,9 +231,9 @@ struct SidebarModel::Private {
 
 // The drop of data at row under parent, as QAbstractItemView reports it, or
 // nullopt if it is refused. A row of -1 is a drop on parent itself, which
-// puts the entry at its end; any other row is a drop between parent's
-// children, before the child at row. See the table in
-// docs/plans/m2-editing-and-sync.md#sidebar.
+// puts the entry at its end, or before parent when parent is of the dragged
+// kind; any other row is a drop between parent's children, before the child
+// at row. See the table in docs/plans/m2-editing-and-sync.md#sidebar.
 std::optional<Drop> SidebarModel::Private::drop(const QMimeData *data, int row, const QModelIndex &parent) const
 {
     if (!data)
@@ -257,7 +257,18 @@ std::optional<Drop> SidebarModel::Private::drop(const QMimeData *data, int row, 
 
     if (parent.isValid() && !node(parent))
         return std::nullopt;
-    const int parentNode = parent.isValid() ? int(parent.internalId()) : -1;
+    int parentNode = parent.isValid() ? int(parent.internalId()) : -1;
+
+    // A drop on a row of the dragged kind is a drop just above it, as in
+    // Mirante, so reordering does not need the thin strip between rows.
+    // Inbox entries become items, so on an item they go before it.
+    if (row < 0 && parentNode >= 0 && parentNode != moved) {
+        const Node &target = tree.nodes[std::size_t(parentNode)];
+        if (target.kind == result.kind) {
+            row = target.row;
+            parentNode = target.parent;
+        }
+    }
 
     // The parent must be of the kind that holds the dragged kind; groups go
     // only between groups at the top level.
@@ -551,8 +562,9 @@ QVariant SidebarModel::data(const QModelIndex &index, int role) const
     return {};
 }
 
-// Every row but the Inbox and the Trash is dragged. Rows that hold other
-// rows take drops on them, and the top level takes groups between groups.
+// Every row but the Inbox and the Trash is dragged, and takes drops on it:
+// a row that holds other rows takes them at its end, and every such row
+// takes one of its own kind before it. The top level takes groups.
 Qt::ItemFlags SidebarModel::flags(const QModelIndex &index) const
 {
     if (!index.isValid())
@@ -567,7 +579,7 @@ Qt::ItemFlags SidebarModel::flags(const QModelIndex &index) const
         flags |= Qt::ItemNeverHasChildren;
         break;
     case Kind::Item:
-        flags |= Qt::ItemIsDragEnabled | Qt::ItemNeverHasChildren;
+        flags |= Qt::ItemIsDragEnabled | Qt::ItemIsDropEnabled | Qt::ItemNeverHasChildren;
         break;
     case Kind::Group:
     case Kind::Project:

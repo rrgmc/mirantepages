@@ -268,6 +268,7 @@ private slots:
     void dropRefusals();
     void dropInClosedParts();
     void dropMovesWithBeforeId();
+    void dropOnRowGoesBefore();
     void dropBeforeIdWithHiddenSiblings();
     void dropFilesWithBeforeId();
     void refusedDropEmitsNothing();
@@ -644,10 +645,11 @@ void TestSidebarModel::dragFlags()
         QVERIFY2(f.sidebar->flags(f.at(id)) & Qt::ItemIsDragEnabled, qPrintable(id));
     for (const QString &id : {kInboxId, kTrashId})
         QVERIFY2(!(f.sidebar->flags(f.at(id)) & Qt::ItemIsDragEnabled), qPrintable(id));
-    // Rows that hold rows take drops on them; the top level takes groups.
-    for (const QString &id : {work, backend, fixLogin, reviewMr})
+    // Every row but the Inbox and the Trash takes drops on it; the top level
+    // takes groups.
+    for (const QString &id : {work, backend, fixLogin, reviewMr, mrPage})
         QVERIFY2(f.sidebar->flags(f.at(id)) & Qt::ItemIsDropEnabled, qPrintable(id));
-    for (const QString &id : {kInboxId, kTrashId, mrPage})
+    for (const QString &id : {kInboxId, kTrashId})
         QVERIFY2(!(f.sidebar->flags(f.at(id)) & Qt::ItemIsDropEnabled), qPrintable(id));
     QVERIFY(f.sidebar->flags({}) & Qt::ItemIsDropEnabled);
     QCOMPARE(f.sidebar->supportedDragActions(), Qt::MoveAction);
@@ -687,7 +689,7 @@ void TestSidebarModel::dropGroups()
     QVERIFY(f.canDrop(*data, -1, {}));                  // on the empty space: at the end
     QVERIFY(!f.canDrop(*data, 0, {}));                  // before the Inbox
     QVERIFY(!f.canDrop(*data, 1, {}));                  // before the Trash
-    QVERIFY(!f.canDrop(*data, -1, work));               // on a group
+    QVERIFY(f.canDrop(*data, -1, work));                // on a group: before it
     QVERIFY(!f.canDrop(*data, 0, work));                // among projects
     QVERIFY(!f.canDrop(*data, -1, backend));
     const auto workData = rowData(Kind::Group, work);
@@ -701,7 +703,8 @@ void TestSidebarModel::dropProjects()
     QVERIFY(f.canDrop(*data, -1, personal));            // on a group: at its end
     QVERIFY(f.canDrop(*data, 0, personal));             // between projects of another group
     QVERIFY(f.canDrop(*data, 1, personal));
-    QVERIFY(!f.canDrop(*data, -1, frontend));           // on a project
+    QVERIFY(f.canDrop(*data, -1, home));                // on a project: before it
+    QVERIFY(!f.canDrop(*data, -1, frontend));           // on the next one: in place
     QVERIFY(!f.canDrop(*data, -1, {}));
     QVERIFY(!f.canDrop(*data, rowOf(f, personal), {})); // between groups
     QVERIFY(!f.canDrop(*data, 0, frontend));            // among tasks
@@ -716,7 +719,8 @@ void TestSidebarModel::dropTasks()
     QVERIFY(f.canDrop(*data, -1, backend));             // its own project: to the end
     QVERIFY(!f.canDrop(*data, -1, work));               // on a group
     QVERIFY(!f.canDrop(*data, 0, work));                // among projects
-    QVERIFY(!f.canDrop(*data, -1, holidays));           // on a task
+    QVERIFY(f.canDrop(*data, -1, holidays));            // on a task: before it
+    QVERIFY(!f.canDrop(*data, -1, reviewMr));           // on a tab group
     QVERIFY(!f.canDrop(*data, 0, holidays));            // among tab groups
 }
 
@@ -728,7 +732,9 @@ void TestSidebarModel::dropTabGroups()
     QVERIFY(f.canDrop(*data, 0, holidays));             // between tab groups of another task
     QVERIFY(f.canDrop(*data, 1, holidays));
     QVERIFY(f.canDrop(*data, 0, addCache));             // a task without tab groups
-    QVERIFY(!f.canDrop(*data, -1, flights));            // on a tab group
+    QVERIFY(f.canDrop(*data, -1, flights));             // on a tab group: before it
+    QVERIFY(!f.canDrop(*data, -1, docs));               // on the next one: in place
+    QVERIFY(!f.canDrop(*data, -1, hotel));              // on an item
     QVERIFY(!f.canDrop(*data, 0, flights));             // among items
     QVERIFY(!f.canDrop(*data, -1, home));               // on a project
 }
@@ -741,7 +747,8 @@ void TestSidebarModel::dropItems()
     QVERIFY(f.canDrop(*data, 1, flights));              // between items of another tab group
     QVERIFY(f.canDrop(*data, 3, flights));
     QVERIFY(f.canDrop(*data, -1, reviewMr));            // its own tab group: to the end
-    QVERIFY(!f.canDrop(*data, -1, hotel));              // on an item
+    QVERIFY(f.canDrop(*data, -1, hotel));               // on an item: before it
+    QVERIFY(!f.canDrop(*data, -1, pipeline));           // on the next one: in place
     QVERIFY(!f.canDrop(*data, -1, holidays));           // on a task
     QVERIFY(!f.canDrop(*data, 0, holidays));            // among tab groups
 }
@@ -753,7 +760,8 @@ void TestSidebarModel::dropInboxEntries()
     QVERIFY(f.canDrop(*data, -1, flights));             // on a tab group: at its end
     QVERIFY(f.canDrop(*data, 0, flights));              // between items of a tab group
     QVERIFY(f.canDrop(*data, 3, flights));
-    QVERIFY(!f.canDrop(*data, -1, hotel));              // on an item
+    QVERIFY(f.canDrop(*data, -1, hotel));               // on an item: before it
+    QVERIFY(!f.canDrop(*data, -1, work));               // on a group
     QVERIFY(!f.canDrop(*data, -1, holidays));           // on a task
     QVERIFY(!f.canDrop(*data, 0, holidays));
     QVERIFY(!f.canDrop(*data, -1, {}));
@@ -856,6 +864,52 @@ void TestSidebarModel::dropMovesWithBeforeId()
         QCOMPARE(args.at(3).toString(), e.beforeId);
     }
     QCOMPARE(files.count(), 0);
+}
+
+// A drop on a row of the dragged kind asks for the place before that row,
+// in that row's parent.
+void TestSidebarModel::dropOnRowGoesBefore()
+{
+    Fixture f;
+    QSignalSpy moves(f.sidebar.get(), &SidebarModel::moveRequested);
+    QSignalSpy files(f.sidebar.get(), &SidebarModel::fileRequested);
+    struct Expected {
+        Kind kind;
+        QString id;
+        QString onId;
+        QString parentId;
+    };
+    const Expected cases[] = {
+        {Kind::Group, personal, work, QString()},
+        {Kind::Project, home, frontend, work},
+        {Kind::Task, holidays, addCache, backend},
+        {Kind::TabGroup, flights, docs, fixLogin},
+        {Kind::Item, hotel, pipeline, reviewMr},
+        {Kind::Item, mrPage, airline, flights},
+    };
+    for (const Expected &e : cases) {
+        const auto data = rowData(e.kind, e.id);
+        QVERIFY2(!f.sidebar->dropMimeData(data.get(), Qt::MoveAction, -1, 0, f.at(e.onId)), qPrintable(e.id));
+        QCOMPARE(moves.count(), 1);
+        const QList<QVariant> args = moves.takeFirst();
+        QCOMPARE(args.at(0).value<Kind>(), e.kind);
+        QCOMPARE(args.at(1).toString(), e.id);
+        QCOMPARE(args.at(2).toString(), e.parentId);
+        QCOMPARE(args.at(3).toString(), e.onId);
+    }
+
+    // Inbox entries on an item go before it.
+    const QStringList entries{QStringLiteral("e-1")};
+    QVERIFY(!f.sidebar->dropMimeData(inboxData(entries).get(), Qt::MoveAction, -1, 0, f.at(hotel)));
+    QCOMPARE(files.count(), 1);
+    QCOMPARE(files.first().at(0).toStringList(), entries);
+    QCOMPARE(files.first().at(1).toString(), flights);
+    QCOMPARE(files.first().at(2).toString(), hotel);
+
+    // On the row itself, or on the next one, which would leave it in place.
+    QVERIFY(!f.sidebar->dropMimeData(rowData(Kind::Task, fixLogin).get(), Qt::MoveAction, -1, 0, f.at(fixLogin)));
+    QVERIFY(!f.sidebar->dropMimeData(rowData(Kind::Task, fixLogin).get(), Qt::MoveAction, -1, 0, f.at(addCache)));
+    QCOMPARE(moves.count(), 0);
 }
 
 // beforeId names a row, not a place: done and archived tasks hidden between

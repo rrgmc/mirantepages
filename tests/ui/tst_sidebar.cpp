@@ -665,32 +665,46 @@ private slots:
         QVERIFY(f.tree()->showDropIndicator());
     }
 
-    // A drop on a row of the tree reaches the model, which asks for the move.
+    // A drop on a row of the tree reaches the model, which asks for the move:
+    // at the end of a parent, or before a row of the dragged kind.
     void dropOnRowRequestsMove()
     {
         Fixture f;
         QVERIFY(QTest::qWaitForWindowExposed(f.sidebar.get()));
+        f.show(hotel);
         QSignalSpy moves(f.sidebar->model(), &SidebarModel::moveRequested);
-        const std::unique_ptr<QMimeData> data(f.sidebar->model()->mimeData({f.at(holidays)}));
-        QVERIFY(data);
-        // Qt delivers a drop to the widget that accepted the drag's entry.
-        const QPoint centre = f.tree()->visualRect(f.at(backend)).center();
-        QDragEnterEvent enter(centre, Qt::MoveAction, data.get(), Qt::LeftButton, Qt::NoModifier);
-        QApplication::sendEvent(f.tree()->viewport(), &enter);
-        QVERIFY(enter.isAccepted());
-        QDragMoveEvent move(centre, Qt::MoveAction, data.get(), Qt::LeftButton, Qt::NoModifier);
-        QApplication::sendEvent(f.tree()->viewport(), &move);
-        QVERIFY(move.isAccepted());
-        QCOMPARE(moves.count(), 0);
-        QDropEvent drop(centre, Qt::MoveAction, data.get(), Qt::LeftButton, Qt::NoModifier);
-        QApplication::sendEvent(f.tree()->viewport(), &drop);
-        // Not accepted: the model removes nothing, and the source neither.
-        QVERIFY(!drop.isAccepted());
-        QCOMPARE(moves.count(), 1);
-        QCOMPARE(moves.first().at(0).value<SidebarModel::Kind>(), SidebarModel::Kind::Task);
-        QCOMPARE(moves.first().at(1).toString(), holidays);
-        QCOMPARE(moves.first().at(2).toString(), backend);
-        QVERIFY(moves.first().at(3).toString().isEmpty());
+        const auto dropOn = [&](const QString &draggedId, const QString &onId) {
+            const std::unique_ptr<QMimeData> data(f.sidebar->model()->mimeData({f.at(draggedId)}));
+            QVERIFY(data);
+            // Qt delivers a drop to the widget that accepted the drag's entry.
+            const QPoint centre = f.tree()->visualRect(f.at(onId)).center();
+            QDragEnterEvent enter(centre, Qt::MoveAction, data.get(), Qt::LeftButton, Qt::NoModifier);
+            QApplication::sendEvent(f.tree()->viewport(), &enter);
+            QVERIFY(enter.isAccepted());
+            QDragMoveEvent move(centre, Qt::MoveAction, data.get(), Qt::LeftButton, Qt::NoModifier);
+            QApplication::sendEvent(f.tree()->viewport(), &move);
+            QVERIFY(move.isAccepted());
+            QDropEvent drop(centre, Qt::MoveAction, data.get(), Qt::LeftButton, Qt::NoModifier);
+            QApplication::sendEvent(f.tree()->viewport(), &drop);
+            // Not accepted: the model removes nothing, and the source neither.
+            QVERIFY(!drop.isAccepted());
+        };
+        const auto expect = [&](SidebarModel::Kind kind, const QString &id, const QString &parentId,
+                                const QString &beforeId) {
+            QCOMPARE(moves.count(), 1);
+            const QList<QVariant> args = moves.takeFirst();
+            QCOMPARE(args.at(0).value<SidebarModel::Kind>(), kind);
+            QCOMPARE(args.at(1).toString(), id);
+            QCOMPARE(args.at(2).toString(), parentId);
+            QCOMPARE(args.at(3).toString(), beforeId);
+        };
+
+        dropOn(holidays, backend);
+        expect(SidebarModel::Kind::Task, holidays, backend, QString());
+        dropOn(holidays, fixLogin);
+        expect(SidebarModel::Kind::Task, holidays, backend, fixLogin);
+        dropOn(mrPage, hotel);
+        expect(SidebarModel::Kind::Item, mrPage, flights, hotel);
     }
 
     // A move rebuilds the tree; expansion and the current row stay. The

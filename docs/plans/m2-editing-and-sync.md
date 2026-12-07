@@ -415,6 +415,8 @@ public:
   | item | a tab group: at the end | items of any tab group |
   | Inbox entries | a tab group: at the end | items of any tab group |
 
+  A drop on the middle of a row of the dragged kind goes before that row, as in Mirante, for every kind including groups; Inbox entries dropped on an item go before it. A drop that would leave the row in place, just above or below itself, is refused.
+
   A drop is refused on the dragged row itself and on its own children. `dropMimeData()` emits one of the signals below and returns false, so the view removes nothing. The model's change then rebuilds the tree. A drop between rows names the row after the drop point as `beforeId`, not an index, because hidden done tasks and trashed entries are siblings too.
 
 ```cpp
