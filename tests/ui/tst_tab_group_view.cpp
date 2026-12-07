@@ -982,6 +982,18 @@ private slots:
         QCOMPARE(spy.count(), 1);
     }
 
+    // Inside the constructor no one hears the signal yet, so it comes later.
+    void removedWhenTrashedBeforeItOpens()
+    {
+        Task task = *model.task(taskId);
+        task.trashedAt = trashedAt;
+        model.setTask(task);
+        TabGroupView view(*services, tabGroupId);
+        QSignalSpy spy(&view, &TabGroupView::tabGroupRemoved);
+        QCOMPARE(spy.count(), 0);
+        QTRY_COMPARE(spy.count(), 1);
+    }
+
     void removedByReset()
     {
         TabGroupView view(*services, tabGroupId);

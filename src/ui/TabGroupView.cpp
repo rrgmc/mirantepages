@@ -117,6 +117,7 @@ struct TabGroupView::Private : TabHost {
     bool syncing = false;
     bool syncAgain = false;
     bool started = false;       // shown once: staged loading has begun
+    bool constructed = false;   // the constructor has returned: the owner can hear signals
 
     QWidget *header = nullptr;
     TabStrip *strip = nullptr;
@@ -613,11 +614,16 @@ struct TabGroupView::Private : TabHost {
         }
     }
 
+    // Inside the constructor, no one hears the signal yet, so it comes on
+    // the next turn of the event loop.
     void remove()
     {
         removed = true;
         loader->stop();
-        emit q->tabGroupRemoved();
+        if (constructed)
+            emit q->tabGroupRemoved();
+        else
+            QMetaObject::invokeMethod(q, [this] { emit q->tabGroupRemoved(); }, Qt::QueuedConnection);
     }
 
     void checkGone()
@@ -1018,6 +1024,7 @@ TabGroupView::TabGroupView(PageServices &services, const QString &tabGroupId, QW
     }
 
     d->sync();
+    d->constructed = true;
 }
 
 // The views go first, while this view can still hear them: a view's
