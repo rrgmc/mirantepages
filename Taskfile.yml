@@ -36,7 +36,7 @@ tasks:
     desc: Build a preset (PRESET=dev) and start the app. Pass its arguments after --
     cmds:
       - task: build
-      - cmd: open build/{{.PRESET}}/src/mirantepages.app --args {{.CLI_ARGS}}
+      - cmd: open "build/{{.PRESET}}/src/Mirante Pages.app" --args {{.CLI_ARGS}}
         platforms: [darwin]
       - cmd: build/{{.PRESET}}/src/mirantepages {{.CLI_ARGS}}
         platforms: [linux]

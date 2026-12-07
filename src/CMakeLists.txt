@@ -21,7 +21,10 @@ if(APPLE)
         MACOSX_BUNDLE_BUNDLE_NAME "Mirante Pages"
         MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
         MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
-        MACOSX_BUNDLE_COPYRIGHT "Copyright (c) 2026 Rangel Reale")
+        MACOSX_BUNDLE_COPYRIGHT "Copyright (c) 2026 Rangel Reale"
+        # The bundle is "Mirante Pages.app", with that executable. See
+        # decision 0029.
+        OUTPUT_NAME "Mirante Pages")
 endif()
 target_link_libraries(mirantepages PRIVATE mp_ui)
 # The icons are SVG files, which Qt loads with the plugins of Qt Svg. Linking
