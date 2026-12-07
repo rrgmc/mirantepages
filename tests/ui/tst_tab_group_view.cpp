@@ -1,7 +1,8 @@
 // Tests TabGroupView and ItemPlaceholder on a model built by hand: tabs match
 // the items by id, views are kept across reorders and additions, the header's
-// tint follows the group colour and the palette, and the view reports the tab
-// group's changes and removal.
+// tint follows the group colour and the palette, the view reports the tab
+// group's changes and removal, a moved tab group keeps its view, items moved
+// in and out gain and lose tabs, and a tab group of a trashed task closes.
 #include "core/Model.h"
 #include "kinds/KindRegistry.h"
 #include "ui/ItemPlaceholder.h"
@@ -32,6 +33,14 @@ const QString webId = QStringLiteral("e0000000-0000-4000-8000-000000000001");
 const QString noteId = QStringLiteral("e0000000-0000-4000-8000-000000000002");
 const QString pdfId = QStringLiteral("e0000000-0000-4000-8000-000000000003");
 const QString newId = QStringLiteral("e0000000-0000-4000-8000-000000000004");
+const QString farItemId = QStringLiteral("e0000000-0000-4000-8000-000000000005");
+// A second task in the same project, and a group with a project and a task.
+const QString siblingTaskId = QStringLiteral("c0000000-0000-4000-8000-000000000003");
+const QString homeGroupId = QStringLiteral("a0000000-0000-4000-8000-000000000002");
+const QString homeProjectId = QStringLiteral("b0000000-0000-4000-8000-000000000002");
+const QString homeTaskId = QStringLiteral("c0000000-0000-4000-8000-000000000004");
+const QString farTabGroupId = QStringLiteral("d0000000-0000-4000-8000-000000000003");
+const QString trashedAt = QStringLiteral("2026-12-07T10:00:00Z");
 
 Item makeItem(const QString &id, const QString &kind, const QString &title, const QJsonObject &config = {})
 {
@@ -95,6 +104,41 @@ ModelData modelData()
     other.name = QStringLiteral("Release notes");
     data.tasks = {task({tabGroup(), other})};
     return data;
+}
+
+// Adds a sibling task, and a green group Home with a project and a task that
+// holds one tab group with one web page.
+void addOtherPlaces(Model &model)
+{
+    Task sibling;
+    sibling.id = siblingTaskId;
+    sibling.projectId = projectId;
+    sibling.title = QStringLiteral("Release 2.5");
+    sibling.order = 1;
+    model.setTask(sibling);
+
+    Group home;
+    home.id = homeGroupId;
+    home.name = QStringLiteral("Home");
+    home.colour = QStringLiteral("#22c55e");
+    home.order = 1;
+    model.setGroup(home);
+    Project project;
+    project.id = homeProjectId;
+    project.groupId = homeGroupId;
+    project.name = QStringLiteral("House");
+    model.setProject(project);
+    TabGroup far;
+    far.id = farTabGroupId;
+    far.name = QStringLiteral("Shopping");
+    far.items = {makeItem(farItemId, QStringLiteral("web"), QStringLiteral("Lamps"),
+                          {{QStringLiteral("url"), QStringLiteral("https://shop.example.com/lamps")}})};
+    Task task;
+    task.id = homeTaskId;
+    task.projectId = homeProjectId;
+    task.title = QStringLiteral("New lamp");
+    task.tabGroups = {far};
+    model.setTask(task);
 }
 
 QStringList tabItems(const TabStrip *strip)
@@ -409,6 +453,169 @@ private slots:
         TabGroupView view(model, kinds, tabGroupId);
         QSignalSpy spy(&view, &TabGroupView::tabGroupRemoved);
         model.removeGroup(groupId);
+        QCOMPARE(spy.count(), 1);
+    }
+
+    void movedToTaskOfOtherGroupKeepsView()
+    {
+        addOtherPlaces(model);
+        TabGroupView view(model, kinds, tabGroupId);
+        view.setCurrentItem(noteId);
+        QWidget *web = view.viewOf(webId);
+        QWidget *note = view.viewOf(noteId);
+        QSignalSpy changed(&view, &TabGroupView::tabGroupChanged);
+        QSignalSpy removed(&view, &TabGroupView::tabGroupRemoved);
+
+        model.moveTabGroup(tabGroupId, homeTaskId, -1);
+
+        QCOMPARE(removed.count(), 0);
+        QCOMPARE(tabItems(view.strip()), (QStringList{webId, noteId, pdfId}));
+        QCOMPARE(view.viewOf(webId), web);
+        QCOMPARE(view.viewOf(noteId), note);
+        QCOMPARE(view.currentItemId(), noteId);
+        // The names above it changed, and the tint is the new group's.
+        QCOMPARE(changed.count(), 1);
+        QCOMPARE(view.header()->palette().color(QPalette::Window),
+                 expectedHeader(QColor(QStringLiteral("#22c55e"))));
+
+        // The new task's changes reach it; the old task's no longer do.
+        Item item = *model.item(webId);
+        item.title = QStringLiteral("Moved page");
+        model.setItem(tabGroupId, item);
+        QCOMPARE(view.strip()->tabText(0), QStringLiteral("Moved page"));
+        Task old = *model.task(taskId);
+        old.title = QStringLiteral("Release 2.4.1");
+        model.setTask(old);
+        QCOMPARE(changed.count(), 1);
+        QCOMPARE(removed.count(), 0);
+        model.removeTask(taskId);
+        QCOMPARE(removed.count(), 0);
+        QCOMPARE(view.strip()->count(), 3);
+    }
+
+    void movedInItsGroupKeepsTint()
+    {
+        addOtherPlaces(model);
+        TabGroupView view(model, kinds, tabGroupId);
+        const QColor tint = view.header()->palette().color(QPalette::Window);
+        QSignalSpy changed(&view, &TabGroupView::tabGroupChanged);
+        QSignalSpy removed(&view, &TabGroupView::tabGroupRemoved);
+        model.moveTabGroup(tabGroupId, siblingTaskId, 0);
+        QCOMPARE(removed.count(), 0);
+        QCOMPARE(changed.count(), 1);   // the task's title is in the tooltip
+        QCOMPARE(view.header()->palette().color(QPalette::Window), tint);
+        QCOMPARE(view.strip()->count(), 3);
+    }
+
+    void projectMovedToOtherGroupRetints()
+    {
+        addOtherPlaces(model);
+        TabGroupView view(model, kinds, tabGroupId);
+        Project project = *model.project(projectId);
+        project.groupId = homeGroupId;
+        model.setProject(project);
+        QCOMPARE(view.header()->palette().color(QPalette::Window),
+                 expectedHeader(QColor(QStringLiteral("#22c55e"))));
+    }
+
+    void itemsMovedOutAndIn()
+    {
+        addOtherPlaces(model);
+        TabGroupView view(model, kinds, tabGroupId);
+        QWidget *web = view.viewOf(webId);
+
+        // To the other tab group of the task.
+        model.moveItem(noteId, otherTabGroupId, -1);
+        QCOMPARE(tabItems(view.strip()), (QStringList{webId, pdfId}));
+        QCOMPARE(view.viewOf(noteId), nullptr);
+
+        // Back, first.
+        model.moveItem(noteId, tabGroupId, 0);
+        QCOMPARE(tabItems(view.strip()), (QStringList{noteId, webId, pdfId}));
+        QVERIFY(view.viewOf(noteId));
+
+        // From a task of another group, and back there.
+        model.moveItem(farItemId, tabGroupId, 2);
+        QCOMPARE(tabItems(view.strip()), (QStringList{noteId, webId, farItemId, pdfId}));
+        QCOMPARE(view.strip()->tabText(2), QStringLiteral("Lamps"));
+        model.moveItem(farItemId, farTabGroupId, -1);
+        QCOMPARE(tabItems(view.strip()), (QStringList{noteId, webId, pdfId}));
+        QCOMPARE(view.viewOf(webId), web);
+        QCOMPARE(view.findChild<QStackedWidget *>()->count(), 3);
+    }
+
+    void removedCurrentSelectsNextElsePrevious()
+    {
+        TabGroupView view(model, kinds, tabGroupId);
+        auto *stack = view.findChild<QStackedWidget *>();
+
+        view.setCurrentItem(noteId);
+        model.removeItem(noteId);
+        QCOMPARE(view.currentItemId(), pdfId);
+        QCOMPARE(stack->currentWidget(), view.viewOf(pdfId));
+
+        // The last tab: the one before it.
+        model.removeItem(pdfId);
+        QCOMPARE(view.currentItemId(), webId);
+        QCOMPARE(stack->currentWidget(), view.viewOf(webId));
+
+        // The only tab: none.
+        model.removeItem(webId);
+        QCOMPARE(view.strip()->count(), 0);
+        QCOMPARE(view.currentItemId(), QString());
+    }
+
+    void removedCurrentSkipsRemovedNeighbours()
+    {
+        TabGroupView view(model, kinds, tabGroupId);
+        // The current and the next go at once: the first left after them.
+        view.setCurrentItem(webId);
+        TabGroup changed = tabGroup();
+        changed.items.erase(changed.items.begin(), changed.items.begin() + 2);
+        model.setTabGroup(taskId, changed);
+        QCOMPARE(view.currentItemId(), pdfId);
+
+        // The current and the one before it go, with none after: the one
+        // before them.
+        model.reset(modelData());
+        view.setCurrentItem(pdfId);
+        changed = tabGroup();
+        changed.items.erase(changed.items.begin() + 1, changed.items.end());
+        model.setTabGroup(taskId, changed);
+        QCOMPARE(view.currentItemId(), webId);
+    }
+
+    void removedWhenTaskTrashed()
+    {
+        TabGroupView view(model, kinds, tabGroupId);
+        QSignalSpy spy(&view, &TabGroupView::tabGroupRemoved);
+        Task task = *model.task(taskId);
+        task.trashedAt = trashedAt;
+        model.setTask(task);
+        QCOMPARE(spy.count(), 1);
+        // The tab group is still in the model; only its view closes.
+        QVERIFY(model.tabGroup(tabGroupId));
+    }
+
+    void removedWhenProjectTrashed()
+    {
+        TabGroupView view(model, kinds, tabGroupId);
+        QSignalSpy spy(&view, &TabGroupView::tabGroupRemoved);
+        Project project = *model.project(projectId);
+        project.trashedAt = trashedAt;
+        model.setProject(project);
+        QCOMPARE(spy.count(), 1);
+    }
+
+    void removedWhenMovedToTrashedTask()
+    {
+        addOtherPlaces(model);
+        Task sibling = *model.task(siblingTaskId);
+        sibling.trashedAt = trashedAt;
+        model.setTask(sibling);
+        TabGroupView view(model, kinds, tabGroupId);
+        QSignalSpy spy(&view, &TabGroupView::tabGroupRemoved);
+        model.moveTabGroup(tabGroupId, siblingTaskId, -1);
         QCOMPARE(spy.count(), 1);
     }
 
