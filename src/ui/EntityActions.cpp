@@ -1,63 +1,1107 @@
 // Adapted from mirante-core src/ui/EntityActions.cpp.
 #include "ui/EntityActions.h"
 
-// T0 stubs. Task T5 implements these.
+#include "core/DeviceSettings.h"
+#include "core/Edits.h"
+#include "core/Model.h"
+#include "core/Sorting.h"
+#include "kinds/KindRegistry.h"
+#include "ui/DestinationPicker.h"
+#include "ui/DisplayNames.h"
+#include "ui/GroupDialog.h"
+#include "ui/ItemDialog.h"
+#include "ui/ProjectDialog.h"
+#include "ui/TabGroupDialog.h"
+#include "ui/TaskDialog.h"
+
+#include <QAction>
+#include <QActionGroup>
+#include <QDialog>
+#include <QGuiApplication>
+#include <QMenu>
+#include <QMessageBox>
+#include <QSet>
+
+#include <algorithm>
+#include <utility>
 
 namespace mirantepages {
 
-struct EntityActions::Private {
+namespace {
+
+const QString webKind = QStringLiteral("web");
+const QString markdownKind = QStringLiteral("markdown");
+
+template <typename T>
+std::vector<T> copies(const std::vector<const T *> &entries)
+{
+    std::vector<T> values;
+    values.reserve(entries.size());
+    for (const T *entry : entries)
+        values.push_back(*entry);
+    return values;
+}
+
+template <typename T>
+std::vector<int> ordersOf(const std::vector<const T *> &entries, const QString &leftOut = {})
+{
+    std::vector<int> orders;
+    for (const T *entry : entries) {
+        if (entry->id != leftOut)
+            orders.push_back(entry->order);
+    }
+    return orders;
+}
+
+// The index, among the siblings other than the moved one in sorted order, of
+// the one named beforeId; their count when beforeId is not among them. moved
+// is the entity when it is already among the siblings, else nullptr. A drop
+// before the moved one itself keeps its place.
+template <typename T, typename Before>
+int indexBefore(std::vector<const T *> others, const T *moved, const QString &beforeId, Before before)
+{
+    if (moved && beforeId == moved->id) {
+        return static_cast<int>(
+            std::count_if(others.begin(), others.end(), [&](const T *other) { return before(*other, *moved); }));
+    }
+    std::sort(others.begin(), others.end(), [&before](const T *a, const T *b) { return before(*a, *b); });
+    const auto it = std::find_if(others.begin(), others.end(), [&beforeId](const T *e) { return e->id == beforeId; });
+    return static_cast<int>(it - others.begin());
+}
+
+// "1 task", "4 tasks". Spelled out so the text reads well without a translation.
+QString countText(int count, const QString &one, const QString &many)
+{
+    return count == 1 ? one : many.arg(count);
+}
+
+QString projectsText(int count)
+{
+    return countText(count, EntityActions::tr("1 project"), EntityActions::tr("%1 projects"));
+}
+
+QString tasksText(int count)
+{
+    return countText(count, EntityActions::tr("1 task"), EntityActions::tr("%1 tasks"));
+}
+
+QString stateName(TaskState state)
+{
+    switch (state) {
+    case TaskState::Active:
+        return EntityActions::tr("Active");
+    case TaskState::Done:
+        return EntityActions::tr("Done");
+    case TaskState::Archived:
+        return EntityActions::tr("Archived");
+    }
+    return {};
+}
+
+} // namespace
+
+struct EntityActions::Private
+{
+    // The removal that Undo can still put back.
+    struct Removal {
+        enum class What { None, TabGroup, Item, Entries };
+        What what = What::None;
+        QString parentId;   // the task of a tab group, the tab group of an item
+        int index = -1;
+        TabGroup tabGroup;
+        Item item;
+        std::vector<InboxEntry> entries;
+    };
+
+    EntityActions *q;
+    Model &model;
+    DeviceSettings &settings;
+    const KindRegistry &kinds;
+    QWidget *dialogParent = nullptr;
+    QString workspaceDir;
+    std::function<bool(QDialog &)> exec;
+    std::function<bool(const QString &)> confirm;
+    std::function<Qt::KeyboardModifiers()> modifiers;
+    Removal removal;
+
+    Private(EntityActions *q, Model &model, DeviceSettings &settings, const KindRegistry &kinds,
+            QWidget *dialogParent)
+        : q(q)
+        , model(model)
+        , settings(settings)
+        , kinds(kinds)
+        , dialogParent(dialogParent)
+    {
+    }
+
+    bool shiftHeld() const { return modifiers && (modifiers() & Qt::ShiftModifier); }
+
+    QString itemTitle(const Item &item) const { return displaynames::itemTitle(item, kinds.find(item.kind)); }
+
+    void offerUndo(Removal value, const QString &text)
+    {
+        removal = std::move(value);
+        emit q->undoOffered(text);
+    }
+
+    // The entries that exist, in the order given, each once.
+    std::vector<const InboxEntry *> entries(const QStringList &ids) const
+    {
+        std::vector<const InboxEntry *> result;
+        QSet<QString> seen;
+        for (const QString &id : ids) {
+            const InboxEntry *entry = model.inboxEntry(id);
+            if (entry && !seen.contains(id)) {
+                seen.insert(id);
+                result.push_back(entry);
+            }
+        }
+        return result;
+    }
+
+    // The entries' items, each with an id no other item has.
+    std::vector<Item> itemsOf(const std::vector<const InboxEntry *> &list) const
+    {
+        std::vector<Item> items;
+        QSet<QString> used;
+        for (const InboxEntry *entry : list) {
+            Item item = entry->item;
+            if (item.id.isEmpty() || used.contains(item.id) || model.item(item.id))
+                item.id = edits::newId();
+            used.insert(item.id);
+            items.push_back(item);
+        }
+        return items;
+    }
+
+    // Deletes the entries once their items are written to a task.
+    void removeEntries(const std::vector<const InboxEntry *> &list)
+    {
+        QStringList ids;
+        for (const InboxEntry *entry : list)
+            ids << entry->id;
+        for (const QString &id : std::as_const(ids))
+            model.removeInboxEntry(id);
+    }
+
+    void addRecent(const QString &tabGroupId) { settings.addRecentDestination(workspaceDir, tabGroupId); }
+
+    // Runs the tab group dialog for a new tab group, named name, and adds it
+    // last in the task.
+    QString newTabGroup(const QString &taskId, const QString &name)
+    {
+        if (!model.task(taskId))
+            return {};
+        TabGroupDialog dialog(edits::newTabGroup(name), dialogParent);
+        if (!exec(dialog))
+            return {};
+        const Task *task = model.task(taskId);
+        if (!task)
+            return {};
+        const TabGroup value = dialog.value();
+        model.setTask(edits::insertTabGroup(*task, value, -1));
+        emit q->created(SidebarModel::Kind::TabGroup, value.id);
+        return value.id;
+    }
+
+    // Runs the destination picker and says whether a destination was chosen.
+    bool pick(DestinationPicker &picker, QString *chosenId, bool *newTabGroup)
+    {
+        if (!exec(picker))
+            return false;
+        *chosenId = picker.chosenId();
+        *newTabGroup = picker.wantsNewTabGroup();
+        return !chosenId->isEmpty();
+    }
 };
 
-EntityActions::EntityActions(Model &, DeviceSettings &, const KindRegistry &, QWidget *)
-    : d(std::make_unique<Private>())
+EntityActions::EntityActions(Model &model, DeviceSettings &settings, const KindRegistry &kinds, QWidget *dialogParent)
+    : d(std::make_unique<Private>(this, model, settings, kinds, dialogParent))
 {
+    d->exec = [](QDialog &dialog) { return dialog.exec() == QDialog::Accepted; };
+    d->confirm = [this](const QString &question) {
+        return QMessageBox::question(d->dialogParent, QGuiApplication::applicationDisplayName(), question)
+            == QMessageBox::Yes;
+    };
+    d->modifiers = [] { return QGuiApplication::queryKeyboardModifiers(); };
 }
+
 EntityActions::~EntityActions() = default;
 
-void EntityActions::setWorkspaceDir(const QString &) {}
-void EntityActions::setExec(std::function<bool(QDialog &dialog)>) {}
-void EntityActions::setConfirm(std::function<bool(const QString &question)>) {}
-void EntityActions::setModifiers(std::function<Qt::KeyboardModifiers()>) {}
-QString EntityActions::newGroup() { return {}; }
-QString EntityActions::newProject(const QString &) { return {}; }
-QString EntityActions::newTask(const QString &) { return {}; }
-QString EntityActions::newTabGroup(const QString &) { return {}; }
-QString EntityActions::newItem(const QString &, const QString &) { return {}; }
-void EntityActions::editGroup(const QString &) {}
-void EntityActions::editProject(const QString &) {}
-void EntityActions::editTask(const QString &) {}
-void EntityActions::editTabGroup(const QString &) {}
-void EntityActions::editItem(const QString &) {}
-void EntityActions::setState(const QString &, TaskState) {}
-void EntityActions::editRow(SidebarModel::Kind, const QString &) {}
-void EntityActions::moveGroup(const QString &, const QString &) {}
-void EntityActions::moveProject(const QString &, const QString &, const QString &) {}
-void EntityActions::moveTask(const QString &, const QString &, const QString &) {}
-void EntityActions::moveTabGroup(const QString &, const QString &, const QString &) {}
-void EntityActions::moveItem(const QString &, const QString &, const QString &) {}
-void EntityActions::moveRow(SidebarModel::Kind, const QString &, const QString &, const QString &) {}
-void EntityActions::moveTabGroupTo(const QString &) {}
-void EntityActions::moveItemTo(const QString &) {}
-void EntityActions::trashProject(const QString &) {}
-void EntityActions::trashTask(const QString &) {}
-void EntityActions::restoreProject(const QString &) {}
-void EntityActions::restoreTask(const QString &) {}
-void EntityActions::emptyTrash() {}
-int EntityActions::trashedProjectCount() const { return 0; }
-int EntityActions::trashedTaskCount() const { return 0; }
-void EntityActions::removeGroup(const QString &) {}
-void EntityActions::removeProject(const QString &) {}
-void EntityActions::removeTask(const QString &) {}
-void EntityActions::removeTabGroup(const QString &) {}
-void EntityActions::removeItem(const QString &) {}
-void EntityActions::removeRow(SidebarModel::Kind, const QString &) {}
-void EntityActions::fileEntries(const QStringList &, const QString &, const QString &) {}
-void EntityActions::fileEntriesTo(const QStringList &) {}
-QString EntityActions::newTabGroupFromEntries(const QStringList &) { return {}; }
-void EntityActions::removeEntries(const QStringList &) {}
-void EntityActions::undo() {}
-void EntityActions::fillMenu(QMenu *, SidebarModel::Kind, const QString &) {}
-void EntityActions::fillTrashMenu(QMenu *, SidebarModel::Kind, const QString &) {}
-void EntityActions::fillAddMenu(QMenu *, SidebarModel::Kind, const QString &) {}
+void EntityActions::setWorkspaceDir(const QString &dir) { d->workspaceDir = dir; }
+
+void EntityActions::setExec(std::function<bool(QDialog &dialog)> exec) { d->exec = std::move(exec); }
+
+void EntityActions::setConfirm(std::function<bool(const QString &question)> confirm)
+{
+    d->confirm = std::move(confirm);
+}
+
+void EntityActions::setModifiers(std::function<Qt::KeyboardModifiers()> modifiers)
+{
+    d->modifiers = std::move(modifiers);
+}
+
+// Creating.
+
+QString EntityActions::newGroup()
+{
+    GroupDialog dialog(edits::newGroup(QString()), d->dialogParent);
+    if (!d->exec(dialog))
+        return {};
+    Group group = dialog.value();
+    group.order = edits::nextOrder(ordersOf(d->model.groups(), group.id));
+    d->model.setGroup(group);
+    emit created(SidebarModel::Kind::Group, group.id);
+    return group.id;
+}
+
+QString EntityActions::newProject(const QString &groupId)
+{
+    if (!d->model.group(groupId))
+        return {};
+    ProjectDialog dialog(edits::newProject(groupId, QString()), d->model, d->dialogParent);
+    if (!d->exec(dialog))
+        return {};
+    Project project = dialog.value();
+    // The dialog may have chosen another group.
+    if (!d->model.group(project.groupId))
+        return {};
+    project.order = edits::nextOrder(ordersOf(d->model.projectsOfGroup(project.groupId), project.id));
+    d->model.setProject(project);
+    emit created(SidebarModel::Kind::Project, project.id);
+    return project.id;
+}
+
+QString EntityActions::newTask(const QString &projectId)
+{
+    if (!d->model.project(projectId))
+        return {};
+    TaskDialog dialog(edits::newTask(projectId, QString()), d->model, d->dialogParent);
+    if (!d->exec(dialog))
+        return {};
+    Task task = dialog.value();
+    // The dialog may have chosen another project.
+    if (!d->model.project(task.projectId))
+        return {};
+    task.order = edits::nextOrder(ordersOf(d->model.tasksOfProject(task.projectId), task.id));
+    d->model.setTask(task);
+    emit created(SidebarModel::Kind::Task, task.id);
+    return task.id;
+}
+
+QString EntityActions::newTabGroup(const QString &taskId) { return d->newTabGroup(taskId, QString()); }
+
+QString EntityActions::newItem(const QString &tabGroupId, const QString &kindId)
+{
+    const ItemKind *kind = d->kinds.find(kindId);
+    if (!kind || !d->model.tabGroup(tabGroupId))
+        return {};
+    const QJsonObject config = kind->newConfig();
+    Item item;
+    if (kindId == markdownKind) {
+        item = edits::newItem(kindId, kind->defaultTitle(config), config);
+    } else {
+        ItemDialog dialog(edits::newItem(kindId, QString(), config), d->kinds, true, d->dialogParent);
+        if (!d->exec(dialog))
+            return {};
+        item = dialog.value();
+    }
+    const Task *task = d->model.taskOfTabGroup(tabGroupId);
+    if (!task)
+        return {};
+    d->model.setTask(edits::insertItem(*task, tabGroupId, item, -1));
+    emit created(SidebarModel::Kind::Item, item.id);
+    return item.id;
+}
+
+// Editing.
+
+void EntityActions::editGroup(const QString &id)
+{
+    const Group *group = d->model.group(id);
+    if (!group)
+        return;
+    GroupDialog dialog(*group, d->dialogParent);
+    if (!d->exec(dialog) || !d->model.group(id))
+        return;
+    d->model.setGroup(dialog.value());
+}
+
+void EntityActions::editProject(const QString &id)
+{
+    const Project *project = d->model.project(id);
+    if (!project)
+        return;
+    ProjectDialog dialog(*project, d->model, d->dialogParent);
+    if (!d->exec(dialog))
+        return;
+    project = d->model.project(id);
+    Project value = dialog.value();
+    if (!project || !d->model.group(value.groupId))
+        return;
+    // Another group: last there.
+    if (value.groupId != project->groupId)
+        value.order = edits::nextOrder(ordersOf(d->model.projectsOfGroup(value.groupId), id));
+    d->model.setProject(value);
+}
+
+void EntityActions::editTask(const QString &id)
+{
+    const Task *task = d->model.task(id);
+    if (!task)
+        return;
+    TaskDialog dialog(*task, d->model, d->dialogParent);
+    if (!d->exec(dialog))
+        return;
+    task = d->model.task(id);
+    const Task value = dialog.value();
+    if (!task || !d->model.project(value.projectId))
+        return;
+    // The edited fields over the task as it is now, whose tab groups may have
+    // changed while the dialog was open.
+    Task changed = *task;
+    changed.title = value.title;
+    changed.state = value.state;
+    if (value.projectId != task->projectId) {
+        changed.projectId = value.projectId;
+        changed.order = edits::nextOrder(ordersOf(d->model.tasksOfProject(value.projectId), id));
+    }
+    d->model.setTask(changed);
+}
+
+void EntityActions::editTabGroup(const QString &id)
+{
+    const TabGroup *tabGroup = d->model.tabGroup(id);
+    if (!tabGroup)
+        return;
+    TabGroupDialog dialog(*tabGroup, d->dialogParent);
+    if (!d->exec(dialog))
+        return;
+    tabGroup = d->model.tabGroup(id);
+    const Task *task = d->model.taskOfTabGroup(id);
+    if (!tabGroup || !task)
+        return;
+    // The edited fields over the tab group as it is now, whose items may have
+    // changed while the dialog was open.
+    const TabGroup value = dialog.value();
+    TabGroup changed = *tabGroup;
+    changed.name = value.name;
+    changed.colour = value.colour;
+    d->model.setTabGroup(task->id, changed);
+}
+
+void EntityActions::editItem(const QString &id)
+{
+    const Item *item = d->model.item(id);
+    if (!item)
+        return;
+    ItemDialog dialog(*item, d->kinds, false, d->dialogParent);
+    if (!d->exec(dialog))
+        return;
+    const TabGroup *tabGroup = d->model.tabGroupOfItem(id);
+    if (!tabGroup)
+        return;
+    d->model.setItem(tabGroup->id, dialog.value());
+}
+
+void EntityActions::setState(const QString &taskId, TaskState state)
+{
+    const Task *task = d->model.task(taskId);
+    if (!task || task->state == state)
+        return;
+    Task changed = *task;
+    changed.state = state;
+    d->model.setTask(changed);
+}
+
+void EntityActions::editRow(SidebarModel::Kind kind, const QString &id)
+{
+    switch (kind) {
+    case SidebarModel::Kind::Group:
+        editGroup(id);
+        break;
+    case SidebarModel::Kind::Project:
+        editProject(id);
+        break;
+    case SidebarModel::Kind::Task:
+        editTask(id);
+        break;
+    case SidebarModel::Kind::TabGroup:
+        editTabGroup(id);
+        break;
+    case SidebarModel::Kind::Item:
+        editItem(id);
+        break;
+    case SidebarModel::Kind::Inbox:
+    case SidebarModel::Kind::Trash:
+        break;
+    }
+}
+
+// Moving.
+
+void EntityActions::moveGroup(const QString &id, const QString &beforeId)
+{
+    const Group *group = d->model.group(id);
+    if (!group)
+        return;
+    std::vector<const Group *> others;
+    for (const Group *other : d->model.groups()) {
+        if (other->id != id)
+            others.push_back(other);
+    }
+    const int index = indexBefore(others, group, beforeId, sorting::groupBefore);
+    for (const Group &changed : edits::moveGroup(copies(d->model.groups()), id, index))
+        d->model.setGroup(changed);
+}
+
+void EntityActions::moveProject(const QString &id, const QString &groupId, const QString &beforeId)
+{
+    const Project *project = d->model.project(id);
+    if (!project || !d->model.group(groupId))
+        return;
+    std::vector<const Project *> others;
+    for (const Project *other : d->model.projectsOfGroup(groupId)) {
+        if (other->id != id)
+            others.push_back(other);
+    }
+    const bool sameGroup = project->groupId == groupId;
+    const int index = indexBefore(others, sameGroup ? project : nullptr, beforeId, sorting::projectBefore);
+    std::vector<Project> siblings = copies(others);
+    Project moved = *project;
+    moved.groupId = groupId;
+    siblings.push_back(moved);
+    for (const Project &changed : edits::moveProject(std::move(siblings), id, index))
+        d->model.setProject(changed);
+}
+
+void EntityActions::moveTask(const QString &id, const QString &projectId, const QString &beforeId)
+{
+    const Task *task = d->model.task(id);
+    if (!task || !d->model.project(projectId))
+        return;
+    std::vector<const Task *> others;
+    for (const Task *other : d->model.tasksOfProject(projectId)) {
+        if (other->id != id)
+            others.push_back(other);
+    }
+    const bool sameProject = task->projectId == projectId;
+    const int index = indexBefore(others, sameProject ? task : nullptr, beforeId, sorting::taskBefore);
+    std::vector<Task> siblings = copies(others);
+    Task moved = *task;
+    moved.projectId = projectId;
+    siblings.push_back(moved);
+    for (const Task &changed : edits::moveTask(std::move(siblings), id, index))
+        d->model.setTask(changed);
+}
+
+void EntityActions::moveTabGroup(const QString &id, const QString &taskId, const QString &beforeId)
+{
+    const Task *from = d->model.taskOfTabGroup(id);
+    const Task *to = d->model.task(taskId);
+    if (!from || !to)
+        return;
+    // The index among the destination's tab groups without the moved one.
+    int index = -1;
+    int position = 0;
+    for (const TabGroup &tabGroup : to->tabGroups) {
+        if (tabGroup.id == beforeId) {
+            index = position;
+            break;
+        }
+        if (tabGroup.id != id)
+            ++position;
+    }
+    d->model.moveTabGroup(id, taskId, index);
+}
+
+void EntityActions::moveItem(const QString &id, const QString &tabGroupId, const QString &beforeId)
+{
+    const TabGroup *to = d->model.tabGroup(tabGroupId);
+    if (!d->model.item(id) || !to)
+        return;
+    int index = -1;
+    int position = 0;
+    for (const Item &item : to->items) {
+        if (item.id == beforeId) {
+            index = position;
+            break;
+        }
+        if (item.id != id)
+            ++position;
+    }
+    d->model.moveItem(id, tabGroupId, index);
+}
+
+void EntityActions::moveRow(SidebarModel::Kind kind, const QString &id, const QString &parentId,
+                            const QString &beforeId)
+{
+    if (id == parentId)
+        return;
+    switch (kind) {
+    case SidebarModel::Kind::Group:
+        moveGroup(id, beforeId);
+        break;
+    case SidebarModel::Kind::Project:
+        moveProject(id, parentId, beforeId);
+        break;
+    case SidebarModel::Kind::Task:
+        moveTask(id, parentId, beforeId);
+        break;
+    case SidebarModel::Kind::TabGroup:
+        moveTabGroup(id, parentId, beforeId);
+        break;
+    case SidebarModel::Kind::Item:
+        moveItem(id, parentId, beforeId);
+        break;
+    case SidebarModel::Kind::Inbox:
+    case SidebarModel::Kind::Trash:
+        break;
+    }
+}
+
+void EntityActions::moveTabGroupTo(const QString &id)
+{
+    const Task *task = d->model.taskOfTabGroup(id);
+    if (!task)
+        return;
+    DestinationPicker picker(d->model, DestinationPicker::Mode::Task, {}, d->dialogParent);
+    picker.setExcluded(task->id);
+    QString taskId;
+    bool newTabGroup = false;
+    if (d->pick(picker, &taskId, &newTabGroup))
+        moveTabGroup(id, taskId, QString());
+}
+
+void EntityActions::moveItemTo(const QString &id)
+{
+    const TabGroup *tabGroup = d->model.tabGroupOfItem(id);
+    if (!tabGroup)
+        return;
+    DestinationPicker picker(d->model, DestinationPicker::Mode::TabGroup,
+                             d->settings.recentDestinations(d->workspaceDir), d->dialogParent);
+    picker.setExcluded(tabGroup->id);
+    QString chosenId;
+    bool newTabGroup = false;
+    if (!d->pick(picker, &chosenId, &newTabGroup))
+        return;
+    const QString destination = newTabGroup ? this->newTabGroup(chosenId) : chosenId;
+    if (destination.isEmpty() || !d->model.tabGroup(destination) || !d->model.item(id))
+        return;
+    moveItem(id, destination, QString());
+    d->addRecent(destination);
+}
+
+// The trash.
+
+void EntityActions::trashProject(const QString &id)
+{
+    const Project *project = d->model.project(id);
+    if (!project || project->isTrashed())
+        return;
+    Project changed = *project;
+    changed.trashedAt = edits::nowUtc();
+    d->model.setProject(changed);
+}
+
+void EntityActions::trashTask(const QString &id)
+{
+    const Task *task = d->model.task(id);
+    if (!task || task->isTrashed())
+        return;
+    Task changed = *task;
+    changed.trashedAt = edits::nowUtc();
+    d->model.setTask(changed);
+}
+
+void EntityActions::restoreProject(const QString &id)
+{
+    const Project *project = d->model.project(id);
+    if (!project || !project->isTrashed())
+        return;
+    Project changed = *project;
+    changed.trashedAt.clear();
+    d->model.setProject(changed);
+}
+
+// The project first, so the task never shows under a project in the trash.
+void EntityActions::restoreTask(const QString &id)
+{
+    const Task *task = d->model.task(id);
+    if (!task)
+        return;
+    restoreProject(task->projectId);
+    task = d->model.task(id);
+    if (!task || !task->isTrashed())
+        return;
+    Task changed = *task;
+    changed.trashedAt.clear();
+    d->model.setTask(changed);
+}
+
+int EntityActions::trashedProjectCount() const
+{
+    const auto projects = d->model.projects();
+    return static_cast<int>(
+        std::count_if(projects.begin(), projects.end(), [](const Project *p) { return p->isTrashed(); }));
+}
+
+int EntityActions::trashedTaskCount() const
+{
+    const auto tasks = d->model.tasks();
+    return static_cast<int>(std::count_if(tasks.begin(), tasks.end(),
+                                          [this](const Task *t) { return d->model.taskInTrash(t->id); }));
+}
+
+void EntityActions::emptyTrash()
+{
+    const int projectCount = trashedProjectCount();
+    const int taskCount = trashedTaskCount();
+    if (projectCount == 0 && taskCount == 0)
+        return;
+    QString what;
+    if (projectCount == 0)
+        what = tasksText(taskCount);
+    else if (taskCount == 0)
+        what = projectsText(projectCount);
+    else
+        what = tr("%1 and %2").arg(projectsText(projectCount), tasksText(taskCount));
+    if (!d->confirm(tr("Permanently delete %1 in the trash?").arg(what)))
+        return;
+
+    // The ids first, since each removal changes the model. A project takes
+    // its tasks with it.
+    QStringList projectIds;
+    QStringList taskIds;
+    for (const Project *project : d->model.projects()) {
+        if (project->isTrashed())
+            projectIds << project->id;
+    }
+    for (const Task *task : d->model.tasks()) {
+        if (task->isTrashed() && !projectIds.contains(task->projectId))
+            taskIds << task->id;
+    }
+    for (const QString &id : std::as_const(taskIds))
+        d->model.removeTask(id);
+    for (const QString &id : std::as_const(projectIds))
+        d->model.removeProject(id);
+}
+
+// Deleting.
+
+void EntityActions::removeGroup(const QString &id)
+{
+    const Group *group = d->model.group(id);
+    if (!group)
+        return;
+    const auto projects = d->model.projectsOfGroup(id);
+    int taskCount = 0;
+    for (const Project *project : projects)
+        taskCount += static_cast<int>(d->model.tasksOfProject(project->id).size());
+    const int projectCount = static_cast<int>(projects.size());
+
+    QString question;
+    if (projectCount == 0)
+        question = tr("Delete group %1?").arg(group->name);
+    else if (taskCount == 0)
+        question = tr("Delete group %1 and its %2?").arg(group->name, projectsText(projectCount));
+    else
+        question = tr("Delete group %1, its %2 and %3?").arg(group->name, projectsText(projectCount),
+                                                             tasksText(taskCount));
+    if (d->confirm(question))
+        d->model.removeGroup(id);
+}
+
+void EntityActions::removeProject(const QString &id)
+{
+    const Project *project = d->model.project(id);
+    if (!project)
+        return;
+    const int taskCount = static_cast<int>(d->model.tasksOfProject(id).size());
+    const QString question = taskCount == 0
+        ? tr("Delete project %1?").arg(project->name)
+        : tr("Delete project %1 and its %2?").arg(project->name, tasksText(taskCount));
+    if (d->confirm(question))
+        d->model.removeProject(id);
+}
+
+void EntityActions::removeTask(const QString &id)
+{
+    const Task *task = d->model.task(id);
+    if (!task)
+        return;
+    const int tabGroupCount = static_cast<int>(task->tabGroups.size());
+    const QString question = tabGroupCount == 0
+        ? tr("Delete task %1?").arg(task->title)
+        : tr("Delete task %1 and its %2?")
+              .arg(task->title, countText(tabGroupCount, tr("1 tab group"), tr("%1 tab groups")));
+    if (d->confirm(question))
+        d->model.removeTask(id);
+}
+
+void EntityActions::removeTabGroup(const QString &id)
+{
+    const TabGroup *tabGroup = d->model.tabGroup(id);
+    if (!tabGroup || !d->model.taskOfTabGroup(id))
+        return;
+    const QString name = displaynames::tabGroupName(*tabGroup);
+    if (!d->shiftHeld()) {
+        const int itemCount = static_cast<int>(tabGroup->items.size());
+        const QString question = itemCount == 0
+            ? tr("Remove tab group %1?").arg(name)
+            : tr("Remove tab group %1 and its %2?")
+                  .arg(name, countText(itemCount, tr("1 item"), tr("%1 items")));
+        if (!d->confirm(question))
+            return;
+    }
+    // Looked up again: the question let the model change.
+    tabGroup = d->model.tabGroup(id);
+    const Task *task = d->model.taskOfTabGroup(id);
+    if (!tabGroup || !task)
+        return;
+    Private::Removal removal;
+    removal.what = Private::Removal::What::TabGroup;
+    removal.parentId = task->id;
+    removal.tabGroup = *tabGroup;
+    for (std::size_t i = 0; i < task->tabGroups.size(); ++i) {
+        if (task->tabGroups[i].id == id) {
+            removal.index = static_cast<int>(i);
+            break;
+        }
+    }
+    d->model.removeTabGroup(id);
+    d->offerUndo(std::move(removal), tr("Removed '%1'.").arg(name));
+}
+
+void EntityActions::removeItem(const QString &id)
+{
+    const Item *item = d->model.item(id);
+    if (!item || !d->model.tabGroupOfItem(id))
+        return;
+    const QString title = d->itemTitle(*item);
+    if (!d->shiftHeld() && !d->confirm(tr("Remove %1?").arg(title)))
+        return;
+    item = d->model.item(id);
+    const TabGroup *tabGroup = d->model.tabGroupOfItem(id);
+    if (!item || !tabGroup)
+        return;
+    Private::Removal removal;
+    removal.what = Private::Removal::What::Item;
+    removal.parentId = tabGroup->id;
+    removal.item = *item;
+    for (std::size_t i = 0; i < tabGroup->items.size(); ++i) {
+        if (tabGroup->items[i].id == id) {
+            removal.index = static_cast<int>(i);
+            break;
+        }
+    }
+    d->model.removeItem(id);
+    d->offerUndo(std::move(removal), tr("Removed '%1'.").arg(title));
+}
+
+void EntityActions::removeRow(SidebarModel::Kind kind, const QString &id)
+{
+    switch (kind) {
+    case SidebarModel::Kind::Group:
+        removeGroup(id);
+        break;
+    case SidebarModel::Kind::Project:
+        if (d->shiftHeld())
+            removeProject(id);
+        else
+            trashProject(id);
+        break;
+    case SidebarModel::Kind::Task:
+        if (d->shiftHeld())
+            removeTask(id);
+        else
+            trashTask(id);
+        break;
+    case SidebarModel::Kind::TabGroup:
+        removeTabGroup(id);
+        break;
+    case SidebarModel::Kind::Item:
+        removeItem(id);
+        break;
+    case SidebarModel::Kind::Inbox:
+    case SidebarModel::Kind::Trash:
+        break;
+    }
+}
+
+// The Inbox.
+
+void EntityActions::fileEntries(const QStringList &entryIds, const QString &tabGroupId, const QString &beforeId)
+{
+    const TabGroup *tabGroup = d->model.tabGroup(tabGroupId);
+    const Task *task = d->model.taskOfTabGroup(tabGroupId);
+    const std::vector<const InboxEntry *> list = d->entries(entryIds);
+    if (!tabGroup || !task || list.empty())
+        return;
+    int index = -1;
+    for (std::size_t i = 0; i < tabGroup->items.size(); ++i) {
+        if (tabGroup->items[i].id == beforeId) {
+            index = static_cast<int>(i);
+            break;
+        }
+    }
+    Task changed = *task;
+    for (const Item &item : d->itemsOf(list)) {
+        changed = edits::insertItem(std::move(changed), tabGroupId, item, index);
+        if (index >= 0)
+            ++index;
+    }
+    // The task first, so its file is written before the entries' files are
+    // deleted.
+    d->model.setTask(changed);
+    d->removeEntries(list);
+    d->addRecent(tabGroupId);
+}
+
+void EntityActions::fileEntriesTo(const QStringList &entryIds)
+{
+    const std::vector<const InboxEntry *> list = d->entries(entryIds);
+    if (list.empty())
+        return;
+    const QString suggested = edits::suggestedName(list);
+    DestinationPicker picker(d->model, DestinationPicker::Mode::TabGroup,
+                             d->settings.recentDestinations(d->workspaceDir), d->dialogParent);
+    QString chosenId;
+    bool newTabGroup = false;
+    if (!d->pick(picker, &chosenId, &newTabGroup))
+        return;
+    // A new tab group is offered the entries' suggested name.
+    const QString destination = newTabGroup ? d->newTabGroup(chosenId, suggested) : chosenId;
+    if (!destination.isEmpty())
+        fileEntries(entryIds, destination);
+}
+
+QString EntityActions::newTabGroupFromEntries(const QStringList &entryIds)
+{
+    if (d->entries(entryIds).empty())
+        return {};
+    DestinationPicker picker(d->model, DestinationPicker::Mode::Task, {}, d->dialogParent);
+    QString taskId;
+    bool newTabGroup = false;
+    if (!d->pick(picker, &taskId, &newTabGroup) || !d->model.task(taskId))
+        return {};
+    TabGroupDialog dialog(edits::newTabGroup(edits::suggestedName(d->entries(entryIds))), d->dialogParent);
+    if (!d->exec(dialog))
+        return {};
+    // Looked up again: the dialogs let the model change.
+    const Task *task = d->model.task(taskId);
+    const std::vector<const InboxEntry *> list = d->entries(entryIds);
+    if (!task || list.empty())
+        return {};
+    TabGroup tabGroup = dialog.value();
+    tabGroup.items = d->itemsOf(list);
+    d->model.setTask(edits::insertTabGroup(*task, tabGroup, -1));
+    d->removeEntries(list);
+    d->addRecent(tabGroup.id);
+    emit created(SidebarModel::Kind::TabGroup, tabGroup.id);
+    return tabGroup.id;
+}
+
+void EntityActions::removeEntries(const QStringList &entryIds)
+{
+    const std::vector<const InboxEntry *> list = d->entries(entryIds);
+    if (list.empty())
+        return;
+    Private::Removal removal;
+    removal.what = Private::Removal::What::Entries;
+    for (const InboxEntry *entry : list)
+        removal.entries.push_back(*entry);
+    const QString text = list.size() == 1
+        ? tr("Removed '%1'.").arg(d->itemTitle(list.front()->item))
+        : tr("Removed %1 entries.").arg(static_cast<int>(list.size()));
+    d->removeEntries(list);
+    d->offerUndo(std::move(removal), text);
+}
+
+void EntityActions::undo()
+{
+    using What = Private::Removal::What;
+    const Private::Removal removal = std::exchange(d->removal, Private::Removal());
+    switch (removal.what) {
+    case What::None:
+        break;
+    case What::TabGroup:
+        if (const Task *task = d->model.task(removal.parentId); task && !d->model.tabGroup(removal.tabGroup.id))
+            d->model.setTask(edits::insertTabGroup(*task, removal.tabGroup, removal.index));
+        break;
+    case What::Item: {
+        const Task *task = d->model.taskOfTabGroup(removal.parentId);
+        if (task && !d->model.item(removal.item.id))
+            d->model.setTask(edits::insertItem(*task, removal.parentId, removal.item, removal.index));
+        break;
+    }
+    case What::Entries:
+        for (const InboxEntry &entry : removal.entries) {
+            if (!d->model.inboxEntry(entry.id))
+                d->model.setInboxEntry(entry);
+        }
+        break;
+    }
+}
+
+// Menus.
+
+namespace {
+
+void addStateMenu(QMenu *menu, EntityActions *actions, const QString &taskId, TaskState current)
+{
+    QMenu *sub = menu->addMenu(EntityActions::tr("State"));
+    auto *group = new QActionGroup(sub);
+    for (TaskState state : {TaskState::Active, TaskState::Done, TaskState::Archived}) {
+        QAction *action =
+            sub->addAction(stateName(state), actions, [actions, taskId, state] { actions->setState(taskId, state); });
+        action->setCheckable(true);
+        action->setChecked(state == current);
+        group->addAction(action);
+    }
+}
+
+} // namespace
+
+void EntityActions::fillMenu(QMenu *menu, SidebarModel::Kind kind, const QString &id)
+{
+    if (!menu)
+        return;
+    const Model &model = d->model;
+    switch (kind) {
+    case SidebarModel::Kind::Inbox:
+        menu->addAction(tr("Open"), this, [this] { emit openInboxRequested(); });
+        break;
+    case SidebarModel::Kind::Trash:
+        break;
+    case SidebarModel::Kind::Group:
+        if (!model.group(id))
+            return;
+        menu->addAction(tr("New Project…"), this, [this, id] { newProject(id); });
+        menu->addSeparator();
+        menu->addAction(tr("Edit Group…"), this, [this, id] { editGroup(id); });
+        menu->addSeparator();
+        menu->addAction(tr("Delete Group…"), this, [this, id] { removeGroup(id); });
+        break;
+    case SidebarModel::Kind::Project: {
+        const Project *project = model.project(id);
+        if (!project)
+            return;
+        menu->addAction(tr("New Task…"), this, [this, id] { newTask(id); });
+        menu->addSeparator();
+        menu->addAction(tr("Edit Project…"), this, [this, id] { editProject(id); });
+        QMenu *groups = menu->addMenu(tr("Move to Group"));
+        for (const Group *group : sorting::sortedGroups(model.groups())) {
+            if (group->id == project->groupId)
+                continue;
+            const QString groupId = group->id;
+            groups->addAction(group->name, this, [this, id, groupId] { moveProject(id, groupId, QString()); });
+        }
+        groups->menuAction()->setEnabled(!groups->isEmpty());
+        menu->addSeparator();
+        // Shift held when the command runs deletes for good, after a confirmation.
+        menu->addAction(tr("Delete Project…"), this, [this, id] { removeRow(SidebarModel::Kind::Project, id); });
+        break;
+    }
+    case SidebarModel::Kind::Task: {
+        const Task *task = model.task(id);
+        if (!task)
+            return;
+        menu->addAction(tr("New Tab Group…"), this, [this, id] { newTabGroup(id); });
+        menu->addSeparator();
+        menu->addAction(tr("Edit Task…"), this, [this, id] { editTask(id); });
+        addStateMenu(menu, this, id, task->state);
+        menu->addSeparator();
+        menu->addAction(tr("Delete Task…"), this, [this, id] { removeRow(SidebarModel::Kind::Task, id); });
+        break;
+    }
+    case SidebarModel::Kind::TabGroup:
+        if (!model.tabGroup(id))
+            return;
+        menu->addAction(tr("Open"), this, [this, id] { emit openTabGroupRequested(id, QString()); });
+        menu->addSeparator();
+        menu->addAction(tr("New Web Page…"), this, [this, id] { newItem(id, webKind); });
+        menu->addAction(tr("New Markdown Note"), this, [this, id] { newItem(id, markdownKind); });
+        menu->addSeparator();
+        menu->addAction(tr("Edit Tab Group…"), this, [this, id] { editTabGroup(id); });
+        menu->addAction(tr("Move to Task…"), this, [this, id] { moveTabGroupTo(id); });
+        menu->addSeparator();
+        menu->addAction(tr("Remove Tab Group…"), this, [this, id] { removeTabGroup(id); });
+        break;
+    case SidebarModel::Kind::Item: {
+        const TabGroup *tabGroup = model.tabGroupOfItem(id);
+        if (!tabGroup)
+            return;
+        const QString tabGroupId = tabGroup->id;
+        menu->addAction(tr("Open"), this, [this, tabGroupId, id] { emit openTabGroupRequested(tabGroupId, id); });
+        menu->addSeparator();
+        menu->addAction(tr("Edit Item…"), this, [this, id] { editItem(id); });
+        menu->addAction(tr("Move to…"), this, [this, id] { moveItemTo(id); });
+        menu->addSeparator();
+        menu->addAction(tr("Remove Item…"), this, [this, id] { removeItem(id); });
+        break;
+    }
+    }
+}
+
+void EntityActions::fillTrashMenu(QMenu *menu, SidebarModel::Kind kind, const QString &id)
+{
+    if (!menu)
+        return;
+    if (kind == SidebarModel::Kind::Project && d->model.project(id)) {
+        menu->addAction(tr("Restore"), this, [this, id] { restoreProject(id); });
+        menu->addSeparator();
+        menu->addAction(tr("Delete Permanently…"), this, [this, id] { removeProject(id); });
+    } else if (kind == SidebarModel::Kind::Task && d->model.task(id)) {
+        menu->addAction(tr("Restore"), this, [this, id] { restoreTask(id); });
+        menu->addSeparator();
+        menu->addAction(tr("Delete Permanently…"), this, [this, id] { removeTask(id); });
+    }
+}
+
+void EntityActions::fillAddMenu(QMenu *menu, SidebarModel::Kind selectedKind, const QString &selectedId)
+{
+    if (!menu)
+        return;
+    const Model &model = d->model;
+    // The group, project and task at or above the selected row.
+    const Task *task = nullptr;
+    const Project *project = nullptr;
+    const Group *group = nullptr;
+    switch (selectedKind) {
+    case SidebarModel::Kind::Item:
+        if (const TabGroup *tabGroup = model.tabGroupOfItem(selectedId))
+            task = model.taskOfTabGroup(tabGroup->id);
+        break;
+    case SidebarModel::Kind::TabGroup:
+        task = model.taskOfTabGroup(selectedId);
+        break;
+    case SidebarModel::Kind::Task:
+        task = model.task(selectedId);
+        break;
+    case SidebarModel::Kind::Project:
+        project = model.project(selectedId);
+        break;
+    case SidebarModel::Kind::Group:
+        group = model.group(selectedId);
+        break;
+    case SidebarModel::Kind::Inbox:
+    case SidebarModel::Kind::Trash:
+        break;
+    }
+    if (task)
+        project = model.project(task->projectId);
+    if (project)
+        group = model.group(project->groupId);
+
+    const QString groupId = group ? group->id : QString();
+    const QString projectId = project ? project->id : QString();
+    const QString taskId = task ? task->id : QString();
+    menu->addAction(tr("New Group…"), this, [this] { newGroup(); });
+    menu->addAction(tr("New Project…"), this, [this, groupId] { newProject(groupId); })->setEnabled(group != nullptr);
+    menu->addAction(tr("New Task…"), this, [this, projectId] { newTask(projectId); })->setEnabled(project != nullptr);
+    menu->addAction(tr("New Tab Group…"), this, [this, taskId] { newTabGroup(taskId); })->setEnabled(task != nullptr);
+}
 
 } // namespace mirantepages
