@@ -47,6 +47,7 @@ private slots:
     void ownWrites();
     void failedWriteIsRetried();
     void failedWriteHoldsBackLaterWrites();
+    void failedWriteKeepsItsPlaceWhenScheduledAgain();
     void discardDropsAndForgets();
 };
 
@@ -382,6 +383,37 @@ void TestFileWriter::discardDropsAndForgets()
     // Discarding a path with nothing pending or written is harmless.
     writer.discard(QStringLiteral("none.json"));
     QVERIFY(writer.pending());
+}
+
+// The new task file of a move fails, then the task is edited again before the
+// retry. The new content stays in front, so the old task file still waits.
+void TestFileWriter::failedWriteKeepsItsPlaceWhenScheduledAgain()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString to = QStringLiteral("tasks/to.json");
+    const QString from = QStringLiteral("tasks/from.json");
+    QVERIFY(QDir(dir.path()).mkpath(to));   // a folder: the write fails
+    FileWriter writer(dir.path());
+    QSignalSpy written(&writer, &FileWriter::written);
+
+    writer.schedule(to, QByteArray("to, with the tab group"));
+    writer.schedule(from, QByteArray("from, without it"));
+    writer.flush();
+    QCOMPARE(written.count(), 0);
+    QVERIFY(writer.isPending(from));
+
+    writer.schedule(to, QByteArray("to, with the tab group, renamed"));
+    writer.flush();
+    QCOMPARE(written.count(), 0);
+    QVERIFY(!QFile::exists(dir.filePath(from)));
+
+    QVERIFY(QDir(dir.filePath(to)).removeRecursively());
+    writer.flush();
+    QCOMPARE(written.count(), 2);
+    QCOMPARE(written.at(0).at(0).toString(), to);
+    QCOMPARE(written.at(1).at(0).toString(), from);
+    QCOMPARE(readFile(dir.filePath(to)), QByteArray("to, with the tab group, renamed"));
 }
 
 QTEST_GUILESS_MAIN(TestFileWriter)

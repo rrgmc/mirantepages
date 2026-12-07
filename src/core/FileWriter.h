@@ -25,7 +25,9 @@ public:
 
     // Schedules a write of relPath, such as "tasks/<id>.json". nullopt
     // deletes the file. A later call for the same path replaces the pending
-    // one and moves it to the end of the queue. Missing folders are made.
+    // one and moves it to the end of the queue, except a write that failed:
+    // it keeps its place at the front, with the new content, so the writes
+    // it holds back still wait for it. Missing folders are made.
     void schedule(const QString &relPath, std::optional<QByteArray> content);
 
     // Writes everything pending now, in the order last scheduled. A write

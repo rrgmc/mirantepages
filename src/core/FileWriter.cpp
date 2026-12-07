@@ -97,6 +97,14 @@ void FileWriter::setDelay(int ms)
 
 void FileWriter::schedule(const QString &relPath, std::optional<QByteArray> content)
 {
+    // A write that failed is at the front, and holds back the writes after
+    // it, such as the old task file of a move. It takes the new content in
+    // place, since moving it to the end would let those go first.
+    if (!d->pending.empty() && d->pending.front().relPath == relPath && d->reported.contains(relPath)) {
+        d->pending.front().content = std::move(content);
+        d->timer.start();
+        return;
+    }
     // A later call replaces the pending one and moves it to the end, so the
     // writes happen in the order last scheduled.
     d->pending.erase(std::remove_if(d->pending.begin(), d->pending.end(),
