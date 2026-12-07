@@ -2,7 +2,8 @@
 //
 // Tests DeviceSettings on a temporary INI file: the last workspace, the
 // recent list, the window geometry and splitter, the sidebar state, recent
-// destinations and open tabs of each workspace, and the two page counts.
+// destinations and open tabs of each workspace, the two page counts, and
+// whether the host's registration is off.
 #include "core/DeviceSettings.h"
 
 #include <QDir>
@@ -378,6 +379,26 @@ private slots:
         const DeviceSettings device(iniPath());
         QCOMPARE(device.loadAtOnce(), 10);
         QCOMPARE(device.hiddenPageLimit(), 12);
+    }
+
+    // Off after Unregister, kept in the file; Register turns it on again.
+    void hostRegistrationOff()
+    {
+        {
+            DeviceSettings device(iniPath());
+            QVERIFY(!device.hostRegistrationOff());
+            device.setHostRegistrationOff(true);
+            QVERIFY(device.hostRegistrationOff());
+        }
+        QVERIFY(DeviceSettings(iniPath()).hostRegistrationOff());
+        const QSettings file(iniPath(), QSettings::IniFormat);
+        QVERIFY(file.value(QStringLiteral("extension/hostRegistrationOff")).toBool());
+        {
+            DeviceSettings device(iniPath());
+            device.setHostRegistrationOff(false);
+            QVERIFY(!device.hostRegistrationOff());
+        }
+        QVERIFY(!DeviceSettings(iniPath()).hostRegistrationOff());
     }
 };
 

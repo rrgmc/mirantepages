@@ -1,12 +1,15 @@
 // Adapted from mirante-core src/main.cpp.
 #include "Version.h"
 #include "bridge/BrowserOpener.h"
+#include "bridge/ExtensionServer.h"
 #include "core/DeviceSettings.h"
 #include "core/Model.h"
 #include "core/Store.h"
+#include "host/ExtensionNames.h"
 #include "kinds/KindRegistry.h"
 #include "platform/AttachedDialogs.h"
 #include "platform/DialogScreens.h"
+#include "platform/base/HostRegistration.h"
 #include "ui/AppStyle.h"
 #include "ui/MainWindow.h"
 #include "web/IconCache.h"
@@ -129,7 +132,30 @@ int main(int argc, char *argv[])
     web.icons = &icons;
     web.opener = &opener;
 
+    // The native messaging host's manifest for Chrome, which names the host
+    // next to this executable. Unless Unregister in Settings turned it off,
+    // a missing manifest, or one for another path after the app moved, is
+    // written again. See docs/browser-extension.md#installing-the-host.
+    mirantepages::platform::HostRegistration registration(
+        QString::fromLatin1(mirantepages::extension::kHostName),
+        QString::fromLatin1(mirantepages::extension::kExtensionId),
+        QCoreApplication::applicationDirPath() + QLatin1Char('/') + mirantepages::extension::hostExecutableName());
+    if (!settings.hostRegistrationOff()) {
+        using State = mirantepages::platform::HostRegistration::State;
+        const State state = registration.state();
+        QString error;
+        if ((state == State::NotRegistered || state == State::OtherPath) && !registration.registerHost(&error))
+            qWarning("Cannot register the native messaging host: %s", qPrintable(error));
+    }
+    // The extension's server. Only the first instance on this computer gets
+    // its name; the others leave the extension to it.
+    mirantepages::ExtensionServer server(model, settings);
+    server.setStore(&store);
+    server.listen();
+    opener.setExtension(&server);
+
     mirantepages::MainWindow window(model, store, settings, kinds, web);
+    window.setExtension(&server, &registration);
     // Pending writes reach the disk before the app quits.
     QObject::connect(&app, &QCoreApplication::aboutToQuit, &store, &mirantepages::Store::flush);
     // The folder given with --workspace, else the last workspace used on this
@@ -148,12 +174,7 @@ int main(int argc, char *argv[])
                              && QDir(wanted).absolutePath() != QDir(window.workspace()).absolutePath();
                          if (other && !QApplication::activeModalWidget())
                              window.openWorkspace(wanted);
-                         if (window.isMinimized())
-                             window.showNormal();
-                         else
-                             window.show();
-                         window.raise();
-                         window.activateWindow();
+                         window.bringToFront();
                      });
 
     return QApplication::exec();
