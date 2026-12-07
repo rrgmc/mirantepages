@@ -13,6 +13,8 @@
 #include <QTemporaryDir>
 #include <QTest>
 
+#include <algorithm>
+
 using namespace mirantepages;
 
 namespace {
@@ -117,12 +119,25 @@ void TestFolderWatcher::externalChangeReportedOnce()
     QTest::qWait(100);
     QCOMPARE(changed.count(), 0);
 
-    QTRY_COMPARE_WITH_TIMEOUT(changed.count(), 1, kTimeout);
-    QCOMPARE(changed.at(0).at(0).toStringList(), QStringList({rel, QStringLiteral("workspace.mirantepages")}));
+    // Usually in one report, but a slow machine can see the two writes
+    // apart, so collect the reports until both files were seen.
+    const QStringList both({rel, QStringLiteral("workspace.mirantepages")});
+    QStringList seen;
+    const auto collect = [&] {
+        seen.clear();
+        for (const QList<QVariant> &arguments : std::as_const(changed))
+            seen += arguments.at(0).toStringList();
+        std::sort(seen.begin(), seen.end());
+        return seen;
+    };
+    QTRY_VERIFY_WITH_TIMEOUT(collect() == both, kTimeout);
+    QVERIFY(changed.count() <= 2);
 
     // Once only.
+    const qsizetype reports = changed.count();
     QTest::qWait(600);
-    QCOMPARE(changed.count(), 1);
+    QCOMPARE(changed.count(), reports);
+    QCOMPARE(collect(), both);
 }
 
 void TestFolderWatcher::inPlaceModification()

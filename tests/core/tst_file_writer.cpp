@@ -6,6 +6,7 @@
 #include "core/FileWriter.h"
 
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QSignalSpy>
 #include <QTemporaryDir>
@@ -67,23 +68,38 @@ void TestFileWriter::zeroDelayWritesOnNextTurn()
     QVERIFY(!writer.pending());
 }
 
+// The timer restarts with each schedule. Rather than check that nothing was
+// written at a given moment, which depends on how busy the machine is, this
+// measures when the writes happen: never sooner than the delay after the
+// last schedule. Without the restart they would happen 1200 ms after it.
 void TestFileWriter::debounceRestartsOnSchedule()
 {
+    constexpr int delay = 2000;
+    constexpr int gap = 800;
+    // A coarse QTimer may fire up to 5% early.
+    constexpr qint64 earliest = delay * 8 / 10;
+
     QTemporaryDir dir;
     QVERIFY(dir.isValid());
     FileWriter writer(dir.path());
-    writer.setDelay(300);
+    writer.setDelay(delay);
     QSignalSpy written(&writer, &FileWriter::written);
+    QElapsedTimer sinceLast;
+    qint64 writtenAfter = -1;
+    connect(&writer, &FileWriter::written, this, [&] {
+        if (writtenAfter < 0)
+            writtenAfter = sinceLast.elapsed();
+    });
 
     writer.schedule(QStringLiteral("a.json"), QByteArray("one"));
-    QTest::qWait(200);
-    writer.schedule(QStringLiteral("b.json"), QByteArray("two"));
-    QTest::qWait(200);
-    // 400 ms after the first schedule, but only 200 ms after the second.
+    QTest::qWait(gap);
+    // The gap is far below the delay, so nothing was written yet.
     QCOMPARE(written.count(), 0);
-    QVERIFY(!QFile::exists(dir.filePath(QStringLiteral("a.json"))));
+    writer.schedule(QStringLiteral("b.json"), QByteArray("two"));
+    sinceLast.start();
 
-    QTRY_COMPARE(written.count(), 2);
+    QTRY_COMPARE_WITH_TIMEOUT(written.count(), 2, 10000);
+    QVERIFY2(writtenAfter >= earliest, qPrintable(QString::number(writtenAfter)));
     QCOMPARE(readFile(dir.filePath(QStringLiteral("a.json"))), QByteArray("one"));
     QCOMPARE(readFile(dir.filePath(QStringLiteral("b.json"))), QByteArray("two"));
 }
