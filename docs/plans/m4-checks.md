@@ -21,7 +21,7 @@ The ticked boxes passed on macOS on 2026-12-07. Windows and Linux are not checke
 - [x] After the first start, the host's manifest exists (macOS `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.rrgmc.mirantepages.json`; Linux `~/.config/google-chrome/NativeMessagingHosts/`; Windows the registry key `HKCU\Software\Google\Chrome\NativeMessagingHosts\com.rrgmc.mirantepages`). Its `path` is the `mirantepages-host` next to the app.
 - [x] Settings shows the host as registered and the extension as connected, with its version.
 - [ ] Unregister removes the manifest, and the popup then says the helper is not registered. After a restart of the app it stays unregistered. Register writes it again.
-- [ ] Moving the build folder, or editing the manifest's `path` by hand, and starting the app again rewrites the manifest.
+- [x] Moving the build folder, or editing the manifest's `path` by hand, and starting the app again rewrites the manifest.
 - [ ] With a second instance started with `--web-data` and `--settings`, Settings in that instance says another Mirante Pages serves the extension, and the first one keeps serving it.
 
 ## Sending from Chrome
