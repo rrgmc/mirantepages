@@ -133,7 +133,11 @@ Projects and tasks deleted from the sidebar go to the trash first. See [decision
 
 ## Switcher
 
-`Ctrl+K` opens a switcher. It finds tab groups by name, and items by title or address, across the workspace. Choosing a tab group opens it. Choosing an item opens its tab group at that tab.
+`Ctrl+K`, or View > Go To…, opens a switcher over the current window. It finds tab groups by name, and items by title or address, across the workspace. Choosing a tab group opens it. Choosing an item opens its tab group at that tab. A tab group open in another window shows there.
+
+- The list holds every tab group and item except those in the trash. Those of done and archived tasks are dimmed and come after the others.
+- Each row shows the name or title, with the matched letters in bold, and where it is, such as "Work › backend › SW-1234".
+- Up and Down move the selection, `Enter` or a click chooses, and `Escape` closes the switcher.
 
 ## Profiles
 

@@ -122,7 +122,7 @@ Chrome finds the host through a manifest file:
 
 - The app writes the manifest at start when it is missing or names another path, for example after an update moved the app. Only the instance that serves the extension writes it. Settings shows the state and has Register and Unregister buttons, enabled only in that instance. Unregister is remembered on this computer, so the next start does not register again; Register clears it. The code is in `src/platform/base/`.
 - `allowed_origins` names the extension's id, `dnhfgobemfcoaoakclcnjdgeiiilgkgg`. The extension's `manifest.json` carries a fixed `key`, so the unpacked copy has the same id on every computer.
-- The Linux `.deb` installs into `/opt`, so the manifest's `path` points there.
+- The Linux `.deb` installs into `/opt/mirantepages`, so the manifest's `path` is `/opt/mirantepages/bin/mirantepages-host`.
 
 ## Installing the extension
 
@@ -131,7 +131,7 @@ The extension is not in the Chrome Web Store. The app's packages carry the built
 | System | Folder |
 |---|---|
 | macOS | `Mirante Pages.app/Contents/Resources/extension` |
-| Windows | `extension` next to `mirantepages.exe` |
+| Windows | `extension` in the install folder, beside `bin` |
 | Linux | `/opt/mirantepages/extension` |
 
 Settings > **Install the Extension…** shows the steps, with a button that shows the folder and one that copies `chrome://extensions`:

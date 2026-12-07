@@ -7,6 +7,9 @@ CMakeLists.txt, CMakePresets.json, Taskfile.yml, VERSION
 cmake/         target helpers, the precompiled header, Version.h.in
 resources/
   icons/       line icons, compiled into the app
+  app/         the app icon: .icns, .ico, PNG files, and the Windows resource file
+  linux/       the desktop file, the AppArmor profile and the .deb scripts
+  macos/       the entitlements of Qt WebEngine's helper
   sample/      the sample workspace, compiled into the app as :/sample
 src/
   main.cpp
@@ -14,13 +17,14 @@ src/
   kinds/       ItemKind, KindRegistry, registerKinds.cpp
     web/       the Web page kind
     markdown/  the Markdown kind
-  web/         ProfileManager, WebPage, PageArea, LoginDialog, ViewPool, SingleInstance, IconCache; PageFreezer in M5
-  ui/          AppStyle, SidebarDelegate, MainWindow, Sidebar, TabArea, TabGroupView, TabStrip, DetachedWindow, InboxView, dialogs, Switcher
+  web/         ProfileManager, WebPage, PageArea, LoginDialog, ViewPool, SingleInstance, IconCache, PageFreezer
+  ui/          AppStyle, SidebarDelegate, MainWindow, Sidebar, TabArea, TabGroupView, TabStrip, DetachedWindow, InboxView, dialogs, Switcher, InstallExtensionDialog
   bridge/      BrowserOpener, ExtensionServer (QLocalServer) and ProtocolHandler
   host/        the native messaging host's code, as a library: framing, HostRelay, StdioChannel
   platform/    code that differs per system: attached dialogs, dialog screens
     base/      the part that needs Qt Core only: host registration, starting the app, binary standard input and output
 host/          main.cpp of mirantepages-host (Qt Core and Qt Network only)
+tools/         the icon tool, the macOS signing and packaging scripts, the package check
 extension/     the Chrome extension (TypeScript, built with esbuild)
 tests/         Qt Test, one executable per test file, in a folder per area
 docs/
@@ -54,6 +58,9 @@ docs/
 | `HostRelay` | host | The host's work: relays messages between Chrome and the app, reconnects, answers `startApp`. |
 | `HostRegistration` | platform | Writes and removes the host's manifest for Chrome, and on Windows its registry key. |
 | `BrowserOpener` | bridge | Opens addresses in the browser: through `ExtensionServer` when the extension is connected, else with `QDesktopServices::openUrl()`. |
+| `PageFreezer` | web | Freezes the pages of minimised windows, and of every window while the app is hidden. |
+| `Switcher` | ui | The `Ctrl+K` switcher over tab groups and items. |
+| `InstallExtensionDialog` | ui | Settings > Install the Extension…: the steps, the folder of the packaged extension, Show Folder and Copy Address. |
 
 ## Data flow
 
@@ -86,8 +93,10 @@ Not copied: the layout tree and dashboards, the module system and manifests, set
 - CMake, with presets for `dev`, `release` and `ci`, and a `Taskfile.yml` for common commands, as in Mirante.
 - Qt 6.10 (6.10.3 to start). See [decision 0023](decisions/0023-qt-6-10.md). The presets find Qt through the environment variable `QT_ROOT_DIR`. CI installs the same version and sets that variable. See [decision 0024](decisions/0024-qt-from-qt-root-dir-and-modules-when-used.md).
 - A Qt module is added in the milestone that first uses it. M1 uses Core, Gui, Widgets, Svg and Test. WebEngineWidgets comes in M3, and Network with it, for the single instance's local server. No qtkeychain, since nothing is a secret yet.
-- `mirantepages-host` is a second executable target, linked to the `mp_host` library only, so it uses Qt Core and Qt Network. The libraries are `ui -> bridge -> host -> platform_base` and `ui -> platform -> platform_base`. It is placed next to the app: inside `Contents/MacOS/` of the macOS bundle, so it is signed and notarised with the app; next to the `.exe` on Windows; in `/opt/mirantepages` on Linux.
+- `mirantepages-host` is a second executable target, linked to the `mp_host` library only, so it uses Qt Core and Qt Network. The libraries are `ui -> bridge -> host -> platform_base` and `ui -> platform -> platform_base`. It is placed next to the app: inside `Contents/MacOS/` of the macOS bundle, so it is signed and notarised with the app; next to the `.exe` on Windows; in `/opt/mirantepages/bin` on Linux. The install layout of each package is in [decision 0029](decisions/0029-packages-from-cmake-install-and-cpack.md).
 - The extension builds with `npm run build` in `extension/`, with esbuild and TypeScript. CI builds it, and the app's packages carry the built extension in an `extension` folder. Its tests use Vitest with a fake `chrome` object.
+- Packages come from `cmake --install` and CPack, as in Mirante: a signed and notarised `.dmg` on macOS, an NSIS setup on Windows and a `.deb` on Ubuntu, each with the host and the built extension. `tools/check-package.py` checks the install. `.github/workflows/release.yml` builds them on a version tag and makes a draft release. See decisions [0029](decisions/0029-packages-from-cmake-install-and-cpack.md) and [0030](decisions/0030-releases-from-a-version-tag.md).
+- The app icon is drawn by `tools/make-icons.mjs`, as the extension's. Its output is committed.
 
 ## Tests
 

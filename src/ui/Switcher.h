@@ -1,0 +1,67 @@
+// Adapted from mirante-core src/ui/QuickSwitcher.h.
+#pragma once
+
+#include <QFrame>
+#include <QString>
+
+#include <memory>
+#include <vector>
+
+namespace mirantepages {
+
+class KindRegistry;
+class Model;
+
+// One entry the switcher can find: a tab group, or an item of a tab group.
+struct SwitcherEntry {
+    enum class Kind { TabGroup, Item };
+    Kind kind = Kind::TabGroup;
+    QString id;           // the tab group's or the item's id
+    QString tabGroupId;   // the tab group to open; a tab group's own id
+    QString label;        // the tab group's name or the item's title, as the sidebar shows them
+    QString address;      // an item's saved address, matched too; empty for others
+    QString detail;       // where it is, such as "Work › backend › SW-1234"
+    bool closed = false;  // its task is done or archived: ranked after open ones, dimmed
+};
+
+// The Ctrl+K switcher: a line edit over a list of tab groups and items,
+// ranked by fuzzyMatch(). It is a child widget near the top of the window it
+// shows over, as Mirante's QuickSwitcher. Enter or a click chooses the
+// current row; Escape, or the focus moving out, hides it. See
+// docs/ui.md#switcher and docs/plans/m5-finishing-and-release.md#switcher.
+class Switcher : public QFrame {
+    Q_OBJECT
+public:
+    // kinds gives an item's title when it has none, and its address.
+    Switcher(const Model &model, const KindRegistry &kinds, QWidget *parent = nullptr);
+    ~Switcher() override;
+
+    // Moves the switcher into window, if it is not there yet, clears the
+    // query, lists every candidate and takes the focus.
+    void popup(QWidget *window);
+
+    // Every tab group and item of the workspace, except those whose task or
+    // project is in the trash. Done and archived tasks' are included, closed.
+    static std::vector<SwitcherEntry> candidates(const Model &model, const KindRegistry &kinds);
+
+    // The entries that match the query, best first. An item matches by its
+    // label or its address, whichever scores higher; a match on the address
+    // scores less than the same match on the label. At equal scores, open
+    // entries come before closed ones, tab groups before items, then by
+    // label and detail. An empty query keeps every entry in that order.
+    static std::vector<SwitcherEntry> rank(const std::vector<SwitcherEntry> &entries, const QString &query);
+
+    // For tests: the labels of the rows shown, and the query field.
+    QStringList shownLabels() const;
+    void setQuery(const QString &query);
+    void activateRow(int row);
+
+signals:
+    void activated(const mirantepages::SwitcherEntry &entry);
+
+private:
+    struct Private;
+    std::unique_ptr<Private> d;
+};
+
+} // namespace mirantepages
