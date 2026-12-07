@@ -7,6 +7,7 @@
 #include "core/Store.h"
 #include "kinds/KindRegistry.h"
 #include "ui/ColourDot.h"
+#include "ui/DisplayNames.h"
 #include "ui/InboxView.h"
 #include "ui/LineIcons.h"
 #include "ui/Sidebar.h"
@@ -268,7 +269,7 @@ struct MainWindow::Private {
         const Task *task = model.taskOfTabGroup(tabGroupId);
         const Project *project = task ? model.project(task->projectId) : nullptr;
         const Group *group = project ? model.group(project->groupId) : nullptr;
-        tabBar->setTabText(index, tabGroup->name);
+        tabBar->setTabText(index, displaynames::tabGroupName(*tabGroup));
         tabBar->setTabIcon(index, colourDot(tints::tabGroupColour(tabGroup->colour, QApplication::palette())));
         tabBar->setTabToolTip(index, MainWindow::tr("%1 / %2 / %3")
                                          .arg(group ? group->name : QString(), project ? project->name : QString(),
@@ -413,7 +414,7 @@ void MainWindow::openTabGroup(const QString &tabGroupId, const QString &itemId)
         view->setCurrentItem(itemId);
     connect(view, &TabGroupView::tabGroupChanged, this, [this, tabGroupId] { d->updateTab(tabGroupId); });
     connect(view, &TabGroupView::tabGroupRemoved, this, [this, tabGroupId] { closeTab(tabGroupId); });
-    d->addTab(tabGroupId, view, QIcon(), tabGroup->name);
+    d->addTab(tabGroupId, view, QIcon(), displaynames::tabGroupName(*tabGroup));
     d->updateTab(tabGroupId);
 }
 

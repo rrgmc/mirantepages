@@ -3,6 +3,7 @@
 #include "core/GroupColours.h"
 #include "core/Model.h"
 #include "kinds/KindRegistry.h"
+#include "ui/DisplayNames.h"
 #include "ui/ItemPlaceholder.h"
 #include "ui/LineIcons.h"
 #include "ui/TabStrip.h"
@@ -105,7 +106,7 @@ struct TabGroupView::Private {
                 const ItemKind *kind = kinds.find(item.kind);
                 const int at = strip->indexOfItem(item.id);
                 if (at < 0) {
-                    strip->insertTab(i, iconOf(kind), item.title);
+                    strip->insertTab(i, iconOf(kind), displaynames::itemTitle(item, kind));
                     strip->setTabData(i, item.id);
                     auto *view = new ItemPlaceholder(item, kind);
                     views.insert(item.id, view);
@@ -115,7 +116,7 @@ struct TabGroupView::Private {
                 if (at != i)
                     strip->moveTab(at, i);
                 strip->setTabIcon(i, iconOf(kind));
-                strip->setTabText(i, item.title);
+                strip->setTabText(i, displaynames::itemTitle(item, kind));
                 views.value(item.id)->setItem(item, kind);
             }
         }

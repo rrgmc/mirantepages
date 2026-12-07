@@ -6,6 +6,7 @@
 #include "core/Sorting.h"
 #include "kinds/KindRegistry.h"
 #include "ui/ColourDot.h"
+#include "ui/DisplayNames.h"
 #include "ui/LineIcons.h"
 #include "ui/Tints.h"
 
@@ -370,7 +371,7 @@ QVariant SidebarModel::data(const QModelIndex &index, int role) const
         if (!tabGroup)
             return {};
         if (role == Qt::DisplayRole)
-            return tabGroup->name.isEmpty() ? tr("Untitled tab group") : tabGroup->name;
+            return displaynames::tabGroupName(*tabGroup);
         // Chrome's colour, in its dark variant when the window is dark.
         if (role == Qt::DecorationRole)
             return colourDot(tints::tabGroupColour(tabGroup->colour, QApplication::palette()));
@@ -386,13 +387,8 @@ QVariant SidebarModel::data(const QModelIndex &index, int role) const
             return {};
         const ItemKind *kind = d->kinds.find(item->kind);
         const QString address = kind ? kind->address(item->config) : QString();
-        if (role == Qt::DisplayRole) {
-            if (!item->title.isEmpty())
-                return item->title;
-            if (!address.isEmpty())
-                return address;
-            return kind ? kind->name() : tr("Untitled");
-        }
+        if (role == Qt::DisplayRole)
+            return displaynames::itemTitle(*item, kind);
         if (role == Qt::DecorationRole)
             return kind ? lineIcon(kind->iconName()) : lineIcon(QStringLiteral("unknown"));
         if (role == Qt::ToolTipRole) {

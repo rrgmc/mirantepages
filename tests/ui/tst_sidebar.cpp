@@ -405,6 +405,10 @@ private slots:
 
         f.model.reset(sampleData(QStringLiteral("Other")));
         QCOMPARE(name->text(), QStringLiteral("Other"));
+
+        // A workspace without a name.
+        f.model.reset(sampleData(QString()));
+        QCOMPARE(name->text(), QStringLiteral("Untitled workspace"));
     }
 
     // The selection keeps its colour when the tree loses the focus. The tree's

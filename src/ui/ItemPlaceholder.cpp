@@ -2,6 +2,7 @@
 
 #include "core/Entities.h"
 #include "kinds/ItemKind.h"
+#include "ui/DisplayNames.h"
 
 #include <QFont>
 #include <QLabel>
@@ -49,7 +50,7 @@ void ItemPlaceholder::setItem(const Item &item, const ItemKind *kind)
     auto *title = findChild<QLabel *>(QStringLiteral("title"), Qt::FindDirectChildrenOnly);
     auto *kindLabel = findChild<QLabel *>(QStringLiteral("kind"), Qt::FindDirectChildrenOnly);
     auto *address = findChild<QLabel *>(QStringLiteral("address"), Qt::FindDirectChildrenOnly);
-    title->setText(item.title);
+    title->setText(displaynames::itemTitle(item, kind));
     // An item of a kind this build does not know keeps its kind and config
     // in the model; only its view is missing.
     kindLabel->setText(kind ? kind->name()

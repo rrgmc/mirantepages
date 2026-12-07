@@ -2,6 +2,7 @@
 #include "ui/Sidebar.h"
 
 #include "core/Model.h"
+#include "ui/DisplayNames.h"
 #include "ui/LineIcons.h"
 #include "ui/SidebarDelegate.h"
 #include "ui/SidebarModel.h"
@@ -163,8 +164,9 @@ struct Sidebar::Private {
 
     void updateName()
     {
-        name->setText(model.workspace().name);
-        name->setToolTip(model.workspace().name);
+        const QString text = displaynames::workspaceName(model.workspace());
+        name->setText(text);
+        name->setToolTip(text);
     }
 };
 
