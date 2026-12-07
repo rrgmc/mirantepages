@@ -1,8 +1,8 @@
 // Adapted from mirante-core tests/core/tst_device_settings.cpp.
 //
 // Tests DeviceSettings on a temporary INI file: the last workspace, the
-// recent list, the window geometry and splitter, and the sidebar state of
-// each workspace.
+// recent list, the window geometry and splitter, and the sidebar state and
+// recent destinations of each workspace.
 #include "core/DeviceSettings.h"
 
 #include <QDir>
@@ -168,6 +168,67 @@ private slots:
         QCOMPARE(groups.size(), 1);
         QCOMPARE(groups.first().size(), 40);   // SHA-1 in hex
         QCOMPARE(DeviceSettings(iniPath()).sidebarState(workDir).collapsed, state.collapsed);
+    }
+
+    void recentDestinationsMostRecentFirst()
+    {
+        const QString workDir = dir->filePath(QStringLiteral("work"));
+        {
+            DeviceSettings device(iniPath());
+            QVERIFY(device.recentDestinations(workDir).isEmpty());
+            device.addRecentDestination(workDir, QStringLiteral("tg1"));
+            device.addRecentDestination(workDir, QStringLiteral("tg2"));
+            device.addRecentDestination(workDir, QStringLiteral("tg3"));
+            QCOMPARE(device.recentDestinations(workDir),
+                     (QStringList{QStringLiteral("tg3"), QStringLiteral("tg2"), QStringLiteral("tg1")}));
+
+            // Adding one again moves it first.
+            device.addRecentDestination(workDir, QStringLiteral("tg1"));
+            QCOMPARE(device.recentDestinations(workDir),
+                     (QStringList{QStringLiteral("tg1"), QStringLiteral("tg3"), QStringLiteral("tg2")}));
+
+            // An empty id or workspace is ignored.
+            device.addRecentDestination(workDir, QString());
+            device.addRecentDestination(QString(), QStringLiteral("tg9"));
+            QCOMPARE(device.recentDestinations(workDir).size(), 3);
+            QVERIFY(device.recentDestinations(QString()).isEmpty());
+        }
+        // Kept in the file.
+        QCOMPARE(DeviceSettings(iniPath()).recentDestinations(workDir),
+                 (QStringList{QStringLiteral("tg1"), QStringLiteral("tg3"), QStringLiteral("tg2")}));
+    }
+
+    void recentDestinationsAtMostEight()
+    {
+        const QString workDir = dir->filePath(QStringLiteral("work"));
+        DeviceSettings device(iniPath());
+        for (int i = 0; i < 11; ++i)
+            device.addRecentDestination(workDir, QStringLiteral("tg%1").arg(i));
+        const QStringList recent = device.recentDestinations(workDir);
+        QCOMPARE(recent.size(), 8);
+        QCOMPARE(recent.first(), QStringLiteral("tg10"));
+        QCOMPARE(recent.last(), QStringLiteral("tg3"));
+    }
+
+    // Each workspace has its own list, keyed by its cleaned path as the
+    // sidebar state is.
+    void recentDestinationsPerWorkspace()
+    {
+        const QString workDir = dir->filePath(QStringLiteral("work [1]"));
+        const QString homeDir = dir->filePath(QStringLiteral("home"));
+        DeviceSettings device(iniPath());
+        device.addRecentDestination(workDir, QStringLiteral("a"));
+        device.addRecentDestination(homeDir, QStringLiteral("b"));
+        device.addRecentDestination(homeDir, QStringLiteral("c"));
+        QCOMPARE(device.recentDestinations(workDir), QStringList{QStringLiteral("a")});
+        QCOMPARE(device.recentDestinations(homeDir), (QStringList{QStringLiteral("c"), QStringLiteral("b")}));
+        QCOMPARE(device.recentDestinations(dir->filePath(QStringLiteral("home/../work [1]/."))),
+                 QStringList{QStringLiteral("a")});
+        QVERIFY(device.recentDestinations(dir->filePath(QStringLiteral("other"))).isEmpty());
+
+        // The lists do not touch the sidebar state.
+        QVERIFY(device.sidebarState(workDir).collapsed.isEmpty());
+        QVERIFY(device.sidebarState(workDir).expanded.isEmpty());
     }
 };
 

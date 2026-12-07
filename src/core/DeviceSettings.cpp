@@ -21,6 +21,7 @@ const QString expandedKey = QStringLiteral("expanded");
 const QString showClosedTasksKey = QStringLiteral("showClosedTasks");
 
 constexpr int maxRecent = 10;
+constexpr int maxRecentDestinations = 8;
 
 // A key for one workspace under prefix. A path can hold characters a
 // settings key cannot, so the key is named by a hash of the cleaned absolute
@@ -34,6 +35,12 @@ QString workspaceKey(const QString &prefix, const QString &workspace)
 
 // The group holding one workspace's sidebar state.
 QString sidebarGroup(const QString &workspace) { return workspaceKey(QStringLiteral("sidebar/"), workspace); }
+
+// The key holding one workspace's recent destinations.
+QString destinationsKey(const QString &workspace)
+{
+    return workspaceKey(QStringLiteral("destinations/"), workspace);
+}
 
 } // namespace
 
@@ -141,8 +148,23 @@ void DeviceSettings::setSidebarState(const QString &workspaceDir, const SidebarS
     settings.endGroup();
 }
 
-// T0 stubs. Task T2 implements these.
-QStringList DeviceSettings::recentDestinations(const QString &) const { return {}; }
-void DeviceSettings::addRecentDestination(const QString &, const QString &) {}
+QStringList DeviceSettings::recentDestinations(const QString &workspaceDir) const
+{
+    if (workspaceDir.isEmpty())
+        return {};
+    return d->settings->value(destinationsKey(workspaceDir)).toStringList();
+}
+
+void DeviceSettings::addRecentDestination(const QString &workspaceDir, const QString &tabGroupId)
+{
+    if (workspaceDir.isEmpty() || tabGroupId.isEmpty())
+        return;
+    QStringList list = recentDestinations(workspaceDir);
+    list.removeAll(tabGroupId);
+    list.prepend(tabGroupId);
+    while (list.size() > maxRecentDestinations)
+        list.removeLast();
+    d->settings->setValue(destinationsKey(workspaceDir), list);
+}
 
 } // namespace mirantepages
