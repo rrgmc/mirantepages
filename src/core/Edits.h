@@ -31,14 +31,16 @@ int nextOrder(const std::vector<int> &orders);
 // siblings are every group, or every project of one group, or every task of
 // one project, hidden and trashed ones included, in any order; the moved one
 // is among them, with its new parent already set. index counts the others in
-// sorted order (Sorting.h) and is clamped. Returns only the siblings whose
-// order changed, the moved one included when it changed, ready for the setters.
+// sorted order (Sorting.h) and is clamped; a negative index is 0. Returns,
+// in their new order, the siblings whose order changed, and the moved one
+// always, since its parent may have changed. An unknown id returns nothing.
 std::vector<Group> moveGroup(std::vector<Group> groups, const QString &id, int index);
 std::vector<Project> moveProject(std::vector<Project> siblings, const QString &id, int index);
 std::vector<Task> moveTask(std::vector<Task> siblings, const QString &id, int index);
 
 // Within one task. index counts the list without the entry and is clamped;
-// -1 means the end. An unknown tab group returns the task unchanged.
+// a negative index means the end. Inserting an id the task already holds
+// moves it. An unknown tab group returns the task unchanged.
 Task insertTabGroup(Task task, const TabGroup &tabGroup, int index);
 Task removeTabGroup(Task task, const QString &tabGroupId);
 Task insertItem(Task task, const QString &tabGroupId, const Item &item, int index);
