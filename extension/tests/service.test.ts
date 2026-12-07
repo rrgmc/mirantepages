@@ -53,8 +53,9 @@ describe("Service and the waiting queue", () => {
 
     const first = await service.sendToInbox([page(1), page(2)], "Docs");
     const second = await service.sendToInbox([page(3)]);
-    expect(first).toEqual({ ok: true, queued: true, waiting: 2 });
-    expect(second).toEqual({ ok: true, queued: true, waiting: 3 });
+    const queued = { ok: true, answer: undefined, queued: true, waitReason: "appNotRunning" };
+    expect(first).toEqual({ ...queued, queuedPages: 2, waiting: 2 });
+    expect(second).toEqual({ ...queued, queuedPages: 1, waiting: 3 });
     expect(fake.badge.text).toBe("3");
     expect(fake.runtime.port.requests("addItems")).toHaveLength(0);
     expect(fake.local.data[QUEUE_KEY]).toHaveLength(2);

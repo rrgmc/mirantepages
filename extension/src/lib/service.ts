@@ -15,11 +15,14 @@ import {
   type StartAppResponse,
   type StatusInfo,
   type StatusResponse,
+  type WaitReason,
 } from "./messages";
 import { openTabs, parseOpenTabs } from "./openTabs";
 import {
   ErrorCode,
   RequestError,
+  START_APP_TIMEOUT_MS,
+  chunkItems,
   errorText,
   isUnreachable,
   type AddItemsAnswer,
@@ -100,16 +103,18 @@ export class Service {
     try {
       switch (request.kind) {
         case "status":
+          // A page that asks may follow the user registering the host: try at once.
+          this.connection.reconnectNow();
           return { ok: true, status: await this.status() };
         case "listDestinations":
           return await this.listDestinations();
-        case "addItems":
-          if ("inbox" in request.target) {
-            return await this.sendToInbox(request.items, request.target.suggestedName);
-          }
-          return { ok: true, answer: await this.addItems(request.target, request.items) };
+        case "addItems": {
+          const target = request.target;
+          if ("inbox" in target) return await this.sendToInbox(request.items, target.suggestedName);
+          return { ok: true, answer: await this.sendToTabGroup(target, request.items) };
+        }
         case "startApp": {
-          const answer = await this.connection.request("startApp");
+          const answer = await this.connection.request("startApp", {}, START_APP_TIMEOUT_MS);
           return { ok: true, running: answer.running === true };
         }
         case "openInApp":
@@ -128,29 +133,54 @@ export class Service {
    * still wait, the send joins the waiting queue instead.
    */
   async sendToInbox(items: Item[], suggestedName?: string): Promise<AddItemsResponse> {
+    // The app takes at most 500 items per request: each chunk is a request of its own.
+    const chunks = chunkItems(items);
+    const sent: AddItemsAnswer = { inbox: true, added: 0, skipped: 0 };
+    let next = 0;
     if (this.connection.connected && (await this.queue.pageCount()) === 0) {
-      try {
-        return { ok: true, answer: await this.addItems(inboxTarget(suggestedName), items) };
-      } catch (error) {
-        if (!(error instanceof RequestError) || !isUnreachable(error.code)) return failure(error);
+      for (; next < chunks.length; next++) {
+        try {
+          addAnswer(sent, await this.addItems(inboxTarget(suggestedName), chunks[next]!));
+        } catch (error) {
+          if (!(error instanceof RequestError) || !isUnreachable(error.code)) return failure(error);
+          break;
+        }
       }
+      if (next === chunks.length) return { ok: true, answer: sent };
     }
-    const entry = await this.queue.add(items, suggestedName);
-    this.awaited.set(entry.key, {});
+
+    // The rest waits in the queue, behind earlier sends.
+    const entries = await this.queue.addChunks(chunks.slice(next), suggestedName);
+    for (const entry of entries) this.awaited.set(entry.key, {});
     try {
-      if (this.connection.connected) await this.flushQueue();
-      const result = this.awaited.get(entry.key) ?? {};
-      const stillWaiting = (await this.queue.entries()).some((queued) => queued.key === entry.key);
-      if (!stillWaiting && result.answer) return { ok: true, answer: result.answer };
-      if (!stillWaiting && result.error !== undefined) return failure(result.error);
-      return { ok: true, queued: true, waiting: await this.queue.pageCount() };
+      let blockedBy: string | null = null;
+      if (this.connection.connected) blockedBy = await this.flushQueue();
+      const waitingKeys = new Set((await this.queue.entries()).map((queued) => queued.key));
+      let queuedPages = 0;
+      let firstError: unknown;
+      for (const entry of entries) {
+        const result = this.awaited.get(entry.key) ?? {};
+        if (waitingKeys.has(entry.key)) queuedPages += entry.items.length;
+        else if (result.answer) addAnswer(sent, result.answer);
+        else if (result.error !== undefined && firstError === undefined) firstError = result.error;
+      }
+      if (firstError !== undefined && queuedPages === 0 && sent.added === 0) return failure(firstError);
+      if (queuedPages === 0) return { ok: true, answer: sent };
+      return {
+        ok: true,
+        answer: sent.added > 0 || sent.skipped > 0 ? sent : undefined,
+        queued: true,
+        queuedPages,
+        waitReason: this.connection.connected ? waitReason(blockedBy) : "appNotRunning",
+        waiting: await this.queue.pageCount(),
+      };
     } finally {
-      this.awaited.delete(entry.key);
+      for (const entry of entries) this.awaited.delete(entry.key);
     }
   }
 
-  /** Sends the waiting queue, in order. */
-  flushQueue(): Promise<void> {
+  /** Sends the waiting queue, in order; gives the code that stopped it, or null. */
+  flushQueue(): Promise<string | null> {
     return this.queue.flush(async (entry) => {
       const result = this.awaited.get(entry.key);
       try {
@@ -162,6 +192,29 @@ export class Service {
         throw error;
       }
     });
+  }
+
+  /**
+   * Sends to a tab group, at most 500 items per request, in order. For a new
+   * tab group, the first request makes it and the rest go to the id its
+   * answer gives.
+   */
+  async sendToTabGroup(target: Exclude<Target, { inbox: true }>, items: Item[]): Promise<AddItemsAnswer> {
+    const chunks = chunkItems(items);
+    const sent: AddItemsAnswer = { added: 0, skipped: 0 };
+    let current: Target = target;
+    for (const [index, chunk] of chunks.entries()) {
+      const answer = await this.addItems(current, chunk);
+      addAnswer(sent, answer);
+      if (answer.tabGroupId) {
+        sent.tabGroupId = answer.tabGroupId;
+        current = { tabGroupId: answer.tabGroupId };
+      } else if ("newTabGroup" in current && index < chunks.length - 1) {
+        throw new RequestError(ErrorCode.badRequest, "Mirante Pages did not say which tab group it made.");
+      }
+    }
+    if (sent.tabGroupId === undefined && "tabGroupId" in target) sent.tabGroupId = target.tabGroupId;
+    return sent;
   }
 
   private async addItems(target: Target, items: Item[]): Promise<AddItemsAnswer> {
@@ -253,4 +306,16 @@ export class Service {
 
 function inboxTarget(suggestedName?: string): Target {
   return suggestedName ? { inbox: true, suggestedName } : { inbox: true };
+}
+
+function addAnswer(sum: AddItemsAnswer, answer: AddItemsAnswer): void {
+  sum.added += answer.added;
+  sum.skipped += answer.skipped;
+}
+
+/** Why the queue waits while the app runs, from the code that stopped it. */
+function waitReason(code: string | null): WaitReason {
+  if (code === ErrorCode.noWorkspace) return "noWorkspace";
+  if (code === ErrorCode.readOnly) return "readOnly";
+  return "appNotRunning";
 }

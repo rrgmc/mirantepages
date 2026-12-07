@@ -59,12 +59,17 @@ interface Pending {
   timer: ReturnType<typeof setTimeout>;
 }
 
-/** Says whether Chrome's error on a closed port means that the host is not registered. */
-export function isHostMissingError(message: string | undefined): boolean {
+/**
+ * Says whether Chrome's error on a closed port means that the host is not
+ * registered or cannot run. "Failed to start" and "has exited" count only
+ * when the port closed before the host sent anything.
+ */
+export function isHostMissingError(message: string | undefined, beforeFirstMessage = false): boolean {
   if (!message) return false;
-  return /native messaging host not found|access to the specified native messaging host is forbidden/i.test(
-    message,
-  );
+  if (/native messaging host not found|access to the specified native messaging host is forbidden/i.test(message)) {
+    return true;
+  }
+  return beforeFirstMessage && /failed to start native messaging host|native host has exited/i.test(message);
 }
 
 export class Connection {
@@ -100,11 +105,26 @@ export class Connection {
   }
 
   /**
+   * Connects at once when no port is open, as after the user registered the
+   * host, and starts the back-off again. Does nothing while a port is open.
+   */
+  reconnectNow(): void {
+    if (this.port) return;
+    if (this.reconnectTimer !== undefined) clearTimeout(this.reconnectTimer);
+    this.reconnectDelay = RECONNECT_FIRST_MS;
+    this.connect();
+  }
+
+  /**
    * Sends a request with a new id, and gives its answer. Fails with a
    * RequestError for an error answer, after the time limit, or when the port
    * closes first.
    */
-  request(type: string, fields: Record<string, unknown> = {}): Promise<IncomingMessage> {
+  request(
+    type: string,
+    fields: Record<string, unknown> = {},
+    timeoutMs: number = REQUEST_TIMEOUT_MS,
+  ): Promise<IncomingMessage> {
     const port = this.port;
     if (!port) {
       return Promise.reject(new RequestError(ErrorCode.disconnected, "Mirante Pages is not running."));
@@ -114,7 +134,7 @@ export class Connection {
       const timer = setTimeout(() => {
         this.pending.delete(id);
         reject(new RequestError(ErrorCode.timeout, "Mirante Pages did not answer in time."));
-      }, REQUEST_TIMEOUT_MS);
+      }, timeoutMs);
       this.pending.set(id, { type, resolve, reject, timer });
       try {
         port.postMessage({ ...fields, type, id });
@@ -137,20 +157,22 @@ export class Connection {
       return;
     }
     this.port = port;
+    let heard = false;
     port.onMessage.addListener((message: unknown) => {
+      heard = true;
       if (this.port === port) this.receive(message);
     });
     port.onDisconnect.addListener(() => {
       // Read lastError here, or Chrome reports it as unchecked.
       const error = this.options.lastErrorMessage();
-      if (this.port === port) this.closed(error);
+      if (this.port === port) this.closed(error, !heard);
     });
   }
 
-  private closed(error: string | undefined): void {
+  private closed(error: string | undefined, beforeFirstMessage = true): void {
     this.port = null;
     this.failPending(() => true, ErrorCode.disconnected, "Mirante Pages is not running.");
-    this.setStatus({ state: isHostMissingError(error) ? "hostMissing" : "appNotRunning" });
+    this.setStatus({ state: isHostMissingError(error, beforeFirstMessage) ? "hostMissing" : "appNotRunning" });
     const delay = this.reconnectDelay;
     this.reconnectDelay = Math.min(this.reconnectDelay * 2, RECONNECT_MOST_MS);
     this.reconnectTimer = setTimeout(() => this.connect(), delay);

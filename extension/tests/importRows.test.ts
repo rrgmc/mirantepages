@@ -67,7 +67,7 @@ describe("the import page's rows", () => {
     const responses: AddItemsResponse[] = [
       { ok: true, answer: { tabGroupId: "new", added: 1, skipped: 0 } },
       { ok: false, code: "unknownTask", message: "The task is gone." },
-      { ok: true, queued: true, waiting: 1 },
+      { ok: true, queued: true, queuedPages: 1, waitReason: "noWorkspace", waiting: 1 },
     ];
     const outcomes: [string, ImportOutcome][] = [];
     await runImport(
@@ -90,7 +90,7 @@ describe("the import page's rows", () => {
     expect(outcomes).toEqual([
       ["LOGS", { state: "done", added: 1, skipped: 1 }],
       ["Research", { state: "failed", message: "The task is gone." }],
-      ["Holiday", { state: "queued" }],
+      ["Holiday", { state: "queued", reason: "noWorkspace" }],
     ]);
   });
 });

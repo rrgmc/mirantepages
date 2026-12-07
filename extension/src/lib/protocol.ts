@@ -7,6 +7,20 @@ export const PROTOCOL_VERSION = 1;
 /** How long a request waits for its answer. */
 export const REQUEST_TIMEOUT_MS = 15_000;
 
+/** How long startApp waits: the host itself waits up to 20 seconds for the app. */
+export const START_APP_TIMEOUT_MS = 25_000;
+
+/** The most items the app takes in one addItems request. */
+export const MAX_ITEMS_PER_REQUEST = 500;
+
+/** Splits items into requests of at most MAX_ITEMS_PER_REQUEST, in order; no items give one empty chunk. */
+export function chunkItems<T>(items: T[], size = MAX_ITEMS_PER_REQUEST): T[][] {
+  if (items.length === 0) return [[]];
+  const chunks: T[][] = [];
+  for (let start = 0; start < items.length; start += size) chunks.push(items.slice(start, start + size));
+  return chunks;
+}
+
 /** One page to add: an address and a title. */
 export interface Item {
   url: string;
