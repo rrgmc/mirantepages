@@ -5,27 +5,46 @@
 // refused while the name is empty, and the item dialog checks the address.
 // Also the profile choice of the group, tab group and item dialogs.
 // The item dialog runs on fake kinds, so it does not depend on the web kind.
+// Then the browser extension's section of the settings dialog: the host's
+// state, Register and Unregister, and the extension's state.
+#include "Version.h"
+#include "bridge/ExtensionServer.h"
+#include "core/DeviceSettings.h"
 #include "core/GroupColours.h"
 #include "core/Model.h"
 #include "kinds/KindRegistry.h"
+#include "platform/base/HostRegistration.h"
 #include "ui/ColourChooser.h"
 #include "ui/GroupDialog.h"
 #include "ui/ItemDialog.h"
 #include "ui/ProfileChooser.h"
 #include "ui/ProjectDialog.h"
+#include "ui/SettingsDialog.h"
 #include "ui/TabGroupColourChooser.h"
 #include "ui/TabGroupDialog.h"
 #include "ui/TaskDialog.h"
 
 #include <QComboBox>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QGroupBox>
+#include <QJsonDocument>
 #include <QJsonObject>
 #include <QLabel>
 #include <QLineEdit>
+#include <QLocalSocket>
+#include <QPushButton>
 #include <QSignalSpy>
 #include <QStandardItemModel>
+#include <QTemporaryDir>
 #include <QTest>
 #include <QToolButton>
 #include <QUrl>
+
+#ifdef Q_OS_WIN
+#include <QSettings>
+#endif
 
 #include <memory>
 
@@ -148,6 +167,83 @@ ProfileChooser *profileChooser(const QDialog &dialog)
     return dialog.findChild<ProfileChooser *>(QStringLiteral("profile"));
 }
 
+// The browser extension's section: a host in a temporary folder, its
+// manifest in another, and on Windows a registry key under the tests' key.
+const QString extensionId = QStringLiteral("dnhfgobemfcoaoakclcnjdgeiiilgkgg");
+#ifdef Q_OS_WIN
+const QString testsKey = QStringLiteral("HKEY_CURRENT_USER\\Software\\rrgmc-mirantepages-tests");
+#endif
+
+struct ExtensionFixture {
+    QTemporaryDir dir;
+    DeviceSettings settings{dir.filePath(QStringLiteral("settings.ini"))};
+
+    QString hostPath() const { return dir.filePath(QStringLiteral("app/mirantepages-host")); }
+    QString manifestFolder() const { return dir.filePath(QStringLiteral("hosts")); }
+
+    bool makeHost() const
+    {
+        QDir().mkpath(QFileInfo(hostPath()).path());
+        QFile file(hostPath());
+        return file.open(QIODevice::WriteOnly) && file.write("host") == 4;
+    }
+
+    std::unique_ptr<platform::HostRegistration> registration(const QString &host) const
+    {
+        auto made = std::make_unique<platform::HostRegistration>(QStringLiteral("com.rrgmc.mirantepages"),
+                                                                 extensionId, host);
+        made->setManifestFolder(manifestFolder());
+#ifdef Q_OS_WIN
+        made->setRegistryKey(testsKey + QStringLiteral("\\dialogs"));
+#endif
+        return made;
+    }
+
+    ~ExtensionFixture()
+    {
+#ifdef Q_OS_WIN
+        // This test's key, then the tests' key once no other test uses it.
+        bool empty = false;
+        {
+            QSettings tests(testsKey, QSettings::NativeFormat);
+            tests.remove(QStringLiteral("dialogs"));
+            tests.sync();
+            empty = tests.childGroups().isEmpty() && tests.childKeys().isEmpty();
+        }
+        if (empty) {
+            QSettings parent(QStringLiteral("HKEY_CURRENT_USER\\Software"), QSettings::NativeFormat);
+            parent.remove(QStringLiteral("rrgmc-mirantepages-tests"));
+        }
+#endif
+    }
+};
+
+QLabel *extensionLabel(const QDialog &dialog, const QString &name)
+{
+    return dialog.findChild<QLabel *>(name);
+}
+
+QPushButton *extensionButton(const QDialog &dialog, const QString &name)
+{
+    return dialog.findChild<QPushButton *>(name);
+}
+
+// A unique name for a listening server, so tests never meet the app's.
+QString testServerName()
+{
+    return QStringLiteral("mirantepages-tst-dialogs-%1").arg(QCoreApplication::applicationPid());
+}
+
+// The line of a hello from the extension.
+QByteArray helloLine(const QString &version)
+{
+    const QJsonObject hello{{QStringLiteral("type"), QStringLiteral("hello")},
+                            {QStringLiteral("id"), QStringLiteral("1")},
+                            {QStringLiteral("protocol"), 1},
+                            {QStringLiteral("extensionVersion"), version}};
+    return QJsonDocument(hello).toJson(QJsonDocument::Compact) + '\n';
+}
+
 } // namespace
 
 class TestDialogs : public QObject
@@ -174,6 +270,13 @@ private slots:
     void groupProfile();
     void tabGroupProfile();
     void itemProfile();
+    void settingsWithoutExtension();
+    void settingsHostStates();
+    void settingsRegisterAndUnregister();
+    void settingsRegisterFails();
+    void settingsNotConnected();
+    void settingsListening();
+    void settingsConnected();
 
 private:
     Model model;
@@ -760,6 +863,228 @@ void TestDialogs::itemProfile()
     video.kind = QStringLiteral("video");
     ItemDialog videoDialog(video, kinds, false, someProfiles(), QStringLiteral("Same as tab group (Work)"));
     QVERIFY(!videoDialog.hasProfile());
+}
+
+// Without both the registration and the server, there is no extension
+// section.
+void TestDialogs::settingsWithoutExtension()
+{
+    ExtensionFixture fixture;
+    QVERIFY(fixture.dir.isValid());
+    const auto registration = fixture.registration(fixture.hostPath());
+    ExtensionServer server(model, fixture.settings);
+
+    SettingsDialog none(fixture.settings);
+    QVERIFY(!none.findChild<QGroupBox *>(QStringLiteral("extensionSection")));
+    QVERIFY(none.hostStateText().isEmpty());
+    QVERIFY(none.extensionStateText().isEmpty());
+    none.registerHost();
+    QVERIFY(!QFileInfo::exists(registration->manifestPath()));
+
+    SettingsDialog onlyRegistration(fixture.settings, nullptr, registration.get(), nullptr);
+    QVERIFY(!onlyRegistration.findChild<QGroupBox *>(QStringLiteral("extensionSection")));
+    SettingsDialog onlyServer(fixture.settings, nullptr, nullptr, &server);
+    QVERIFY(!onlyServer.findChild<QGroupBox *>(QStringLiteral("extensionSection")));
+
+    SettingsDialog both(fixture.settings, nullptr, registration.get(), &server);
+    QVERIFY(both.findChild<QGroupBox *>(QStringLiteral("extensionSection")));
+    QCOMPARE(both.findChild<QGroupBox *>(QStringLiteral("extensionSection"))->title(),
+             QStringLiteral("Browser extension"));
+}
+
+void TestDialogs::settingsHostStates()
+{
+    ExtensionFixture fixture;
+    QVERIFY(fixture.dir.isValid());
+    ExtensionServer server(model, fixture.settings);
+
+    // No host next to the app.
+    {
+        const auto registration = fixture.registration(fixture.hostPath());
+        SettingsDialog dialog(fixture.settings, nullptr, registration.get(), &server);
+        QCOMPARE(dialog.hostStateText(), QStringLiteral("The helper program mirantepages-host is missing"));
+        QVERIFY(!extensionButton(dialog, QStringLiteral("registerHost"))->isEnabled());
+        QVERIFY(!extensionButton(dialog, QStringLiteral("unregisterHost"))->isEnabled());
+    }
+
+    QVERIFY(fixture.makeHost());
+    const auto registration = fixture.registration(fixture.hostPath());
+    {
+        SettingsDialog dialog(fixture.settings, nullptr, registration.get(), &server);
+        QCOMPARE(dialog.hostStateText(), QStringLiteral("Not registered"));
+        QVERIFY(extensionButton(dialog, QStringLiteral("registerHost"))->isEnabled());
+        QVERIFY(!extensionButton(dialog, QStringLiteral("unregisterHost"))->isEnabled());
+    }
+
+    QVERIFY(registration->registerHost());
+    {
+        SettingsDialog dialog(fixture.settings, nullptr, registration.get(), &server);
+        QCOMPARE(dialog.hostStateText(), QStringLiteral("Registered"));
+        QVERIFY(!extensionButton(dialog, QStringLiteral("registerHost"))->isEnabled());
+        QVERIFY(extensionButton(dialog, QStringLiteral("unregisterHost"))->isEnabled());
+    }
+
+    // Another copy of the app registered itself.
+    const QString other = fixture.dir.filePath(QStringLiteral("other/mirantepages-host"));
+    {
+        QFile file(registration->manifestPath());
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(QJsonDocument(fixture.registration(other)->manifest()).toJson());
+    }
+    {
+        SettingsDialog dialog(fixture.settings, nullptr, registration.get(), &server);
+        QCOMPARE(dialog.hostStateText(), QStringLiteral("Registered for another copy of Mirante Pages at %1")
+                                             .arg(QDir::toNativeSeparators(other)));
+        QVERIFY(extensionButton(dialog, QStringLiteral("registerHost"))->isEnabled());
+        QVERIFY(extensionButton(dialog, QStringLiteral("unregisterHost"))->isEnabled());
+    }
+}
+
+// Register and Unregister act at once, update the texts and buttons, and
+// keep whether the registration is off.
+void TestDialogs::settingsRegisterAndUnregister()
+{
+    ExtensionFixture fixture;
+    QVERIFY(fixture.dir.isValid());
+    QVERIFY(fixture.makeHost());
+    const auto registration = fixture.registration(fixture.hostPath());
+    ExtensionServer server(model, fixture.settings);
+    fixture.settings.setHostRegistrationOff(true);
+
+    SettingsDialog dialog(fixture.settings, nullptr, registration.get(), &server);
+    QPushButton *registerButton = extensionButton(dialog, QStringLiteral("registerHost"));
+    QPushButton *unregisterButton = extensionButton(dialog, QStringLiteral("unregisterHost"));
+    QVERIFY(registerButton);
+    QVERIFY(unregisterButton);
+    QCOMPARE(registerButton->text(), QStringLiteral("Register"));
+    QCOMPARE(unregisterButton->text(), QStringLiteral("Unregister"));
+
+    QTest::mouseClick(registerButton, Qt::LeftButton);
+    QCOMPARE(registration->state(), platform::HostRegistration::State::Registered);
+    QCOMPARE(dialog.hostStateText(), QStringLiteral("Registered"));
+    QVERIFY(!fixture.settings.hostRegistrationOff());
+    QVERIFY(!registerButton->isEnabled());
+    QVERIFY(unregisterButton->isEnabled());
+    QVERIFY(extensionLabel(dialog, QStringLiteral("hostError"))->isHidden());
+
+    QTest::mouseClick(unregisterButton, Qt::LeftButton);
+    QCOMPARE(registration->state(), platform::HostRegistration::State::NotRegistered);
+    QCOMPARE(dialog.hostStateText(), QStringLiteral("Not registered"));
+    QVERIFY(fixture.settings.hostRegistrationOff());
+    QVERIFY(registerButton->isEnabled());
+    QVERIFY(!unregisterButton->isEnabled());
+
+    // Cancel does not undo them.
+    dialog.registerHost();
+    dialog.reject();
+    QCOMPARE(registration->state(), platform::HostRegistration::State::Registered);
+    QVERIFY(!fixture.settings.hostRegistrationOff());
+}
+
+// A failure shows its error under the buttons, and leaves the setting.
+void TestDialogs::settingsRegisterFails()
+{
+    ExtensionFixture fixture;
+    QVERIFY(fixture.dir.isValid());
+    QVERIFY(fixture.makeHost());
+    // A file where the manifest's folder should be.
+    {
+        QFile file(fixture.manifestFolder());
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("file");
+    }
+    const auto registration = fixture.registration(fixture.hostPath());
+    ExtensionServer server(model, fixture.settings);
+    fixture.settings.setHostRegistrationOff(true);
+
+    SettingsDialog dialog(fixture.settings, nullptr, registration.get(), &server);
+    QLabel *error = extensionLabel(dialog, QStringLiteral("hostError"));
+    QVERIFY(error);
+    QVERIFY(error->isHidden());
+    dialog.registerHost();
+    QVERIFY(!error->isHidden());
+    QVERIFY(!error->text().isEmpty());
+    QCOMPARE(dialog.hostStateText(), QStringLiteral("Not registered"));
+    QVERIFY(fixture.settings.hostRegistrationOff());
+
+    // The next success clears it.
+    QVERIFY(QFile::remove(fixture.manifestFolder()));
+    dialog.registerHost();
+    QVERIFY(error->isHidden());
+    QCOMPARE(dialog.hostStateText(), QStringLiteral("Registered"));
+}
+
+// A server that does not listen: not connected, and another instance serves
+// the extension.
+void TestDialogs::settingsNotConnected()
+{
+    ExtensionFixture fixture;
+    QVERIFY(fixture.dir.isValid());
+    const auto registration = fixture.registration(fixture.hostPath());
+    ExtensionServer server(model, fixture.settings);
+
+    SettingsDialog dialog(fixture.settings, nullptr, registration.get(), &server);
+    QCOMPARE(dialog.extensionStateText(), QStringLiteral("Not connected"));
+    QVERIFY(extensionLabel(dialog, QStringLiteral("reloadExtension"))->isHidden());
+    QLabel *other = extensionLabel(dialog, QStringLiteral("otherServer"));
+    QVERIFY(other);
+    QVERIFY(!other->isHidden());
+    QCOMPARE(other->text(), QStringLiteral("Another Mirante Pages on this computer serves the extension."));
+}
+
+void TestDialogs::settingsListening()
+{
+    ExtensionFixture fixture;
+    QVERIFY(fixture.dir.isValid());
+    const auto registration = fixture.registration(fixture.hostPath());
+    ExtensionServer server(model, fixture.settings);
+    if (!server.listen(testServerName()))
+        QSKIP("Needs the real ExtensionServer, which listens.");
+
+    SettingsDialog dialog(fixture.settings, nullptr, registration.get(), &server);
+    QCOMPARE(dialog.extensionStateText(), QStringLiteral("Not connected"));
+    QVERIFY(extensionLabel(dialog, QStringLiteral("otherServer"))->isHidden());
+}
+
+// The extension's state follows the connection, and the versions are
+// compared.
+void TestDialogs::settingsConnected()
+{
+    ExtensionFixture fixture;
+    QVERIFY(fixture.dir.isValid());
+    const auto registration = fixture.registration(fixture.hostPath());
+    ExtensionServer server(model, fixture.settings);
+    if (!server.listen(testServerName()))
+        QSKIP("Needs the real ExtensionServer, which listens.");
+
+    SettingsDialog dialog(fixture.settings, nullptr, registration.get(), &server);
+    QLabel *reload = extensionLabel(dialog, QStringLiteral("reloadExtension"));
+    QVERIFY(reload);
+    QCOMPARE(reload->text(), QStringLiteral("Reload the extension at chrome://extensions"));
+
+    // An older extension.
+    {
+        QLocalSocket socket;
+        socket.connectToServer(server.serverName());
+        QVERIFY(socket.waitForConnected(2000));
+        socket.write(helloLine(QStringLiteral("0.0.1")));
+        QTRY_COMPARE(dialog.extensionStateText(), QStringLiteral("Connected (version 0.0.1)"));
+        QVERIFY(!reload->isHidden());
+        socket.disconnectFromServer();
+        QTRY_COMPARE(dialog.extensionStateText(), QStringLiteral("Not connected"));
+        QVERIFY(reload->isHidden());
+    }
+
+    // The same version as the app.
+    {
+        QLocalSocket socket;
+        socket.connectToServer(server.serverName());
+        QVERIFY(socket.waitForConnected(2000));
+        socket.write(helloLine(QStringLiteral(MP_VERSION)));
+        QTRY_COMPARE(dialog.extensionStateText(),
+                     QStringLiteral("Connected (version %1)").arg(QStringLiteral(MP_VERSION)));
+        QVERIFY(reload->isHidden());
+    }
 }
 
 QTEST_MAIN(TestDialogs)

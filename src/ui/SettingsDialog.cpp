@@ -1,10 +1,17 @@
 #include "ui/SettingsDialog.h"
 
+#include "Version.h"
+#include "bridge/ExtensionServer.h"
 #include "core/DeviceSettings.h"
+#include "platform/base/HostRegistration.h"
 
 #include <QDialogButtonBox>
+#include <QDir>
 #include <QFormLayout>
+#include <QGroupBox>
+#include <QHBoxLayout>
 #include <QLabel>
+#include <QPushButton>
 #include <QSpinBox>
 #include <QVBoxLayout>
 
@@ -24,19 +31,131 @@ QLabel *help(const QString &text, QWidget *parent)
     return label;
 }
 
+// A label for a state. It wraps and can be selected, since a path in it may
+// be long.
+QLabel *stateLabel(const QString &objectName, QWidget *parent)
+{
+    auto *label = new QLabel(parent);
+    label->setObjectName(objectName);
+    label->setWordWrap(true);
+    label->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    return label;
+}
+
 } // namespace
 
 struct SettingsDialog::Private {
+    SettingsDialog *q = nullptr;
     DeviceSettings *settings = nullptr;
+    platform::HostRegistration *registration = nullptr;
+    ExtensionServer *server = nullptr;
     QSpinBox *loadAtOnce = nullptr;
     QSpinBox *hiddenPageLimit = nullptr;
+
+    // The extension's section; all null without it.
+    QLabel *hostState = nullptr;
+    QPushButton *registerButton = nullptr;
+    QPushButton *unregisterButton = nullptr;
+    QLabel *hostError = nullptr;
+    QLabel *extensionState = nullptr;
+    QLabel *reloadExtension = nullptr;
+    QLabel *otherServer = nullptr;
+
+    bool hasExtension() const { return registration && server; }
+
+    QGroupBox *buildExtension()
+    {
+        auto *box = new QGroupBox(SettingsDialog::tr("Browser extension"), q);
+        box->setObjectName(QStringLiteral("extensionSection"));
+
+        hostState = stateLabel(QStringLiteral("hostState"), box);
+        registerButton = new QPushButton(SettingsDialog::tr("Register"), box);
+        registerButton->setObjectName(QStringLiteral("registerHost"));
+        registerButton->setAutoDefault(false);
+        unregisterButton = new QPushButton(SettingsDialog::tr("Unregister"), box);
+        unregisterButton->setObjectName(QStringLiteral("unregisterHost"));
+        unregisterButton->setAutoDefault(false);
+        QObject::connect(registerButton, &QPushButton::clicked, q, &SettingsDialog::registerHost);
+        QObject::connect(unregisterButton, &QPushButton::clicked, q, &SettingsDialog::unregisterHost);
+        hostError = stateLabel(QStringLiteral("hostError"), box);
+        hostError->hide();
+
+        extensionState = stateLabel(QStringLiteral("extensionState"), box);
+        reloadExtension = help(SettingsDialog::tr("Reload the extension at chrome://extensions"), box);
+        reloadExtension->setObjectName(QStringLiteral("reloadExtension"));
+        otherServer = help(SettingsDialog::tr("Another Mirante Pages on this computer serves the extension."), box);
+        otherServer->setObjectName(QStringLiteral("otherServer"));
+
+        auto *buttons = new QHBoxLayout;
+        buttons->addWidget(registerButton);
+        buttons->addWidget(unregisterButton);
+        buttons->addStretch(1);
+
+        auto *form = new QFormLayout(box);
+        form->addRow(SettingsDialog::tr("Host:"), hostState);
+        form->addRow(QString(), help(SettingsDialog::tr("Chrome starts the helper program mirantepages-host to "
+                                                        "reach Mirante Pages. Registering tells Chrome where it is."),
+                                     box));
+        form->addRow(QString(), buttons);
+        form->addRow(QString(), hostError);
+        form->addRow(SettingsDialog::tr("Extension:"), extensionState);
+        form->addRow(QString(), reloadExtension);
+        form->addRow(QString(), otherServer);
+
+        QObject::connect(server, &ExtensionServer::extensionConnectedChanged, q, [this] { updateExtension(); });
+        updateHost();
+        updateExtension();
+        return box;
+    }
+
+    void updateHost()
+    {
+        using State = platform::HostRegistration::State;
+        const State state = registration->state();
+        switch (state) {
+        case State::NoHost:
+            hostState->setText(SettingsDialog::tr("The helper program mirantepages-host is missing"));
+            break;
+        case State::NotRegistered:
+            hostState->setText(SettingsDialog::tr("Not registered"));
+            break;
+        case State::Registered:
+            hostState->setText(SettingsDialog::tr("Registered"));
+            break;
+        case State::OtherPath:
+            hostState->setText(SettingsDialog::tr("Registered for another copy of Mirante Pages at %1")
+                                   .arg(QDir::toNativeSeparators(registration->registeredPath())));
+            break;
+        }
+        registerButton->setEnabled(state == State::NotRegistered || state == State::OtherPath);
+        unregisterButton->setEnabled(state == State::Registered || state == State::OtherPath);
+    }
+
+    void updateExtension()
+    {
+        const bool connected = server->extensionConnected();
+        const QString version = server->extensionVersion();
+        extensionState->setText(connected ? SettingsDialog::tr("Connected (version %1)").arg(version)
+                                          : SettingsDialog::tr("Not connected"));
+        reloadExtension->setVisible(connected && version != QStringLiteral(MP_VERSION));
+        otherServer->setVisible(!server->isListening());
+    }
+
+    void showError(const QString &error)
+    {
+        hostError->setText(error);
+        hostError->setVisible(!error.isEmpty());
+    }
 };
 
-SettingsDialog::SettingsDialog(DeviceSettings &settings, QWidget *parent, platform::HostRegistration *,
-                               ExtensionServer *)
+SettingsDialog::SettingsDialog(DeviceSettings &settings, QWidget *parent, platform::HostRegistration *registration,
+                               ExtensionServer *server)
     : QDialog(parent), d(std::make_unique<Private>())
 {
+    d->q = this;
     d->settings = &settings;
+    d->registration = registration;
+    d->server = server;
     setWindowTitle(tr("Settings"));
     resize(480, 220);
 
@@ -68,6 +187,8 @@ SettingsDialog::SettingsDialog(DeviceSettings &settings, QWidget *parent, platfo
     // The dialog is never smaller than its content, the wrapped help included.
     layout->setSizeConstraint(QLayout::SetMinimumSize);
     layout->addLayout(form);
+    if (d->hasExtension())
+        layout->addWidget(d->buildExtension());
     layout->addStretch(1);
     layout->addWidget(buttons);
 }
@@ -89,10 +210,37 @@ void SettingsDialog::accept()
     QDialog::accept();
 }
 
-// T0 stub: task T3 implements the extension's section.
-QString SettingsDialog::hostStateText() const { return {}; }
-QString SettingsDialog::extensionStateText() const { return {}; }
-void SettingsDialog::registerHost() {}
-void SettingsDialog::unregisterHost() {}
+QString SettingsDialog::hostStateText() const { return d->hostState ? d->hostState->text() : QString(); }
+
+QString SettingsDialog::extensionStateText() const
+{
+    return d->extensionState ? d->extensionState->text() : QString();
+}
+
+void SettingsDialog::registerHost()
+{
+    if (!d->hasExtension())
+        return;
+    QString error;
+    if (d->registration->registerHost(&error)) {
+        d->settings->setHostRegistrationOff(false);
+        error.clear();
+    }
+    d->showError(error);
+    d->updateHost();
+}
+
+void SettingsDialog::unregisterHost()
+{
+    if (!d->hasExtension())
+        return;
+    QString error;
+    if (d->registration->unregisterHost(&error)) {
+        d->settings->setHostRegistrationOff(true);
+        error.clear();
+    }
+    d->showError(error);
+    d->updateHost();
+}
 
 } // namespace mirantepages
