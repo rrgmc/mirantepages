@@ -1,7 +1,8 @@
 // Tests the Sidebar widget on a model made by hand: opening by click and by
 // Enter, branch arrows, the filter button, expansion and its state across
-// resets, the expand and collapse buttons, the name label, reveal, and the
-// colours in light and dark palettes.
+// resets and moves, the expand and collapse buttons, the name label, reveal,
+// the colours in light and dark palettes, the menus, the keys, the Trash row
+// and a drop.
 #include "core/Model.h"
 #include "kinds/KindRegistry.h"
 #include "ui/Sidebar.h"
@@ -9,14 +10,23 @@
 #include "ui/SidebarTree.h"
 #include "ui/Tints.h"
 
+#include <QAction>
 #include <QApplication>
+#include <QContextMenuEvent>
+#include <QDropEvent>
+#include <QKeySequence>
 #include <QLabel>
+#include <QMenu>
+#include <QMimeData>
 #include <QPalette>
 #include <QSignalSpy>
 #include <QTest>
+#include <QTimer>
 #include <QToolButton>
 
+#include <functional>
 #include <memory>
+#include <utility>
 
 using namespace mirantepages;
 
@@ -159,6 +169,53 @@ struct Fixture {
     }
 
     QToolButton *button(const QString &name) const { return sidebar->findChild<QToolButton *>(name); }
+
+    // Puts a task in the trash, so the Trash row shows.
+    void trash(const QString &taskId)
+    {
+        Task t = *model.task(taskId);
+        t.trashedAt = QStringLiteral("2026-12-01T00:00:00Z");
+        model.setTask(t);
+    }
+
+    // Closes the next popup menu that opens, choosing its first action first
+    // if choose is true. Returns whether one opened while run() ran.
+    static bool closePopup(const std::function<void()> &run, bool choose = false)
+    {
+        bool shown = false;
+        QTimer closer;
+        closer.setInterval(10);
+        QObject::connect(&closer, &QTimer::timeout, [&] {
+            auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+            if (!menu)
+                return;
+            shown = true;
+            closer.stop();
+            if (choose && !menu->actions().isEmpty())
+                menu->actions().first()->trigger();
+            menu->close();
+        });
+        closer.start();
+        run();
+        return shown;
+    }
+
+    // A right click on the row. Returns whether a menu showed.
+    bool contextMenu(const QString &id, bool choose = false)
+    {
+        const QRect rect = tree()->visualRect(at(id));
+        if (!rect.isValid())
+            return false;
+        return closePopup(
+            [&] {
+                QContextMenuEvent event(QContextMenuEvent::Mouse, rect.center(),
+                                        tree()->viewport()->mapToGlobal(rect.center()));
+                QApplication::sendEvent(tree()->viewport(), &event);
+            },
+            choose);
+    }
+
+    static void openMenu(QToolButton *button) { closePopup([button] { button->showMenu(); }); }
 };
 
 } // namespace
@@ -437,6 +494,240 @@ private slots:
         QApplication::setPalette(light);
         QCoreApplication::processEvents();
         check(light);
+    }
+
+    void trashOpensTrash()
+    {
+        Fixture f;
+        f.trash(upgradeGo);
+        QVERIFY(f.at(kTrashId).isValid());
+        QVERIFY(QTest::qWaitForWindowExposed(f.sidebar.get()));
+        QSignalSpy trash(f.sidebar.get(), &Sidebar::trashOpenRequested);
+        QSignalSpy inbox(f.sidebar.get(), &Sidebar::inboxOpenRequested);
+        f.click(kTrashId);
+        QCOMPARE(trash.count(), 1);
+        f.tree()->setCurrentIndex(f.at(kTrashId));
+        QTest::keyClick(f.tree(), Qt::Key_Return);
+        QCOMPARE(trash.count(), 2);
+        QCOMPARE(inbox.count(), 0);
+    }
+
+    void currentRow()
+    {
+        Fixture f;
+        f.tree()->setCurrentIndex({});
+        QCOMPARE(f.sidebar->currentKind(), SidebarModel::Kind::Inbox);
+        QVERIFY(f.sidebar->currentId().isEmpty());
+        f.tree()->setCurrentIndex(f.at(fixLogin));
+        QCOMPARE(f.sidebar->currentKind(), SidebarModel::Kind::Task);
+        QCOMPARE(f.sidebar->currentId(), fixLogin);
+        f.tree()->setCurrentIndex(f.at(kInboxId));
+        QCOMPARE(f.sidebar->currentKind(), SidebarModel::Kind::Inbox);
+        QCOMPARE(f.sidebar->currentId(), kInboxId);
+    }
+
+    // The filler gets the row under the mouse. An empty menu is not shown.
+    void contextMenuFilledForRow()
+    {
+        Fixture f;
+        QVERIFY(QTest::qWaitForWindowExposed(f.sidebar.get()));
+        f.show(pipeline);
+        // No filler: nothing happens.
+        f.contextMenu(reviewMr);
+
+        QList<std::pair<SidebarModel::Kind, QString>> calls;
+        f.sidebar->setMenuFiller([&](QMenu *, SidebarModel::Kind kind, const QString &id) { calls.append({kind, id}); });
+        const std::pair<QString, SidebarModel::Kind> rows[] = {
+            {kInboxId, SidebarModel::Kind::Inbox}, {work, SidebarModel::Kind::Group},
+            {backend, SidebarModel::Kind::Project}, {fixLogin, SidebarModel::Kind::Task},
+            {reviewMr, SidebarModel::Kind::TabGroup}, {pipeline, SidebarModel::Kind::Item}};
+        for (const auto &[id, kind] : rows) {
+            calls.clear();
+            QVERIFY2(!f.contextMenu(id), qPrintable(id));
+            QCOMPARE(calls.size(), 1);
+            QCOMPARE(calls.first().first, kind);
+            QCOMPARE(calls.first().second, id);
+        }
+
+        // A filled menu is shown, and the chosen action runs.
+        bool triggered = false;
+        f.sidebar->setMenuFiller([&](QMenu *menu, SidebarModel::Kind, const QString &) {
+            menu->addAction(QStringLiteral("Edit"), [&] { triggered = true; });
+        });
+        QVERIFY(f.contextMenu(work, true));
+        QVERIFY(triggered);
+    }
+
+    // The + button's menu is filled each time it opens, with the current row.
+    void addMenuFilledForCurrentRow()
+    {
+        Fixture f;
+        QVERIFY(QTest::qWaitForWindowExposed(f.sidebar.get()));
+        QToolButton *add = f.button(QStringLiteral("add"));
+        QVERIFY(add);
+        QVERIFY(add->menu());
+        QVERIFY(!add->toolTip().isEmpty());
+        QCOMPARE(add->popupMode(), QToolButton::InstantPopup);
+
+        QList<std::pair<SidebarModel::Kind, QString>> calls;
+        f.sidebar->setAddMenuFiller([&](QMenu *menu, SidebarModel::Kind kind, const QString &id) {
+            calls.append({kind, id});
+            menu->addAction(QStringLiteral("New Task…"));
+        });
+        f.tree()->setCurrentIndex({});
+        f.openMenu(add);
+        f.tree()->setCurrentIndex(f.at(backend));
+        f.openMenu(add);
+        QCOMPARE(calls.size(), 2);
+        QCOMPARE(calls.at(0).first, SidebarModel::Kind::Inbox);
+        QVERIFY(calls.at(0).second.isEmpty());
+        QCOMPARE(calls.at(1).first, SidebarModel::Kind::Project);
+        QCOMPARE(calls.at(1).second, backend);
+        // Filled again, not added to.
+        QCOMPARE(add->menu()->actions().size(), 1);
+    }
+
+    void keysOnRows()
+    {
+        Fixture f;
+        QSignalSpy remove(f.sidebar.get(), &Sidebar::removeRequested);
+        QSignalSpy edit(f.sidebar.get(), &Sidebar::editRequested);
+        f.tree()->setCurrentIndex(f.at(fixLogin));
+        QTest::keyClick(f.tree(), Qt::Key_Delete);
+        QTest::keyClick(f.tree(), Qt::Key_F2);
+        QCOMPARE(remove.count(), 1);
+        QCOMPARE(remove.first().at(0).value<SidebarModel::Kind>(), SidebarModel::Kind::Task);
+        QCOMPARE(remove.first().at(1).toString(), fixLogin);
+        QCOMPARE(edit.count(), 1);
+        QCOMPARE(edit.first().at(0).value<SidebarModel::Kind>(), SidebarModel::Kind::Task);
+        QCOMPARE(edit.first().at(1).toString(), fixLogin);
+
+        // Shift+Delete too: the command reads Shift to delete for good.
+        f.tree()->setCurrentIndex(f.at(work));
+        QTest::keyClick(f.tree(), Qt::Key_Delete, Qt::ShiftModifier);
+        QCOMPARE(remove.count(), 2);
+        QCOMPARE(remove.at(1).at(0).value<SidebarModel::Kind>(), SidebarModel::Kind::Group);
+
+        f.show(pipeline);
+        f.tree()->setCurrentIndex(f.at(pipeline));
+#ifdef Q_OS_MACOS
+        QTest::keyClick(f.tree(), Qt::Key_Backspace);
+#else
+        QTest::keyClick(f.tree(), Qt::Key_Delete);
+#endif
+        QCOMPARE(remove.count(), 3);
+        QCOMPARE(remove.at(2).at(0).value<SidebarModel::Kind>(), SidebarModel::Kind::Item);
+        QCOMPARE(remove.at(2).at(1).toString(), pipeline);
+
+        // Nothing for the Inbox or the Trash.
+        f.trash(upgradeGo);
+        for (const QString &id : {kInboxId, kTrashId}) {
+            f.tree()->setCurrentIndex(f.at(id));
+            QTest::keyClick(f.tree(), Qt::Key_Delete);
+            QTest::keyClick(f.tree(), Qt::Key_F2);
+        }
+        QCOMPARE(remove.count(), 3);
+        QCOMPARE(edit.count(), 1);
+    }
+
+    // A window shortcut on Delete does not take the key from a row.
+    void keysWinOverShortcuts()
+    {
+        Fixture f;
+        auto *action = new QAction(QStringLiteral("Delete"), f.sidebar.get());
+        action->setShortcut(QKeySequence(Qt::Key_Delete));
+        action->setShortcutContext(Qt::WindowShortcut);
+        f.sidebar->addAction(action);
+        QSignalSpy triggered(action, &QAction::triggered);
+        QSignalSpy remove(f.sidebar.get(), &Sidebar::removeRequested);
+        f.sidebar->activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(f.sidebar.get()));
+        f.tree()->setFocus();
+        f.tree()->setCurrentIndex(f.at(fixLogin));
+        QTest::keyClick(f.tree(), Qt::Key_Delete);
+        QCOMPARE(remove.count(), 1);
+        QCOMPARE(triggered.count(), 0);
+        // On the Inbox the row does not take it, so the shortcut does.
+        f.tree()->setCurrentIndex(f.at(kInboxId));
+        QTest::keyClick(f.tree(), Qt::Key_Delete);
+        QCOMPARE(remove.count(), 1);
+        QCOMPARE(triggered.count(), 1);
+    }
+
+    void dragAndDropSettings()
+    {
+        Fixture f;
+        QVERIFY(f.tree()->dragEnabled());
+        QCOMPARE(f.tree()->dragDropMode(), QAbstractItemView::DragDrop);
+        QCOMPARE(f.tree()->defaultDropAction(), Qt::MoveAction);
+        QVERIFY(f.tree()->showDropIndicator());
+    }
+
+    // A drop on a row of the tree reaches the model, which asks for the move.
+    void dropOnRowRequestsMove()
+    {
+        Fixture f;
+        QVERIFY(QTest::qWaitForWindowExposed(f.sidebar.get()));
+        QSignalSpy moves(f.sidebar->model(), &SidebarModel::moveRequested);
+        const std::unique_ptr<QMimeData> data(f.sidebar->model()->mimeData({f.at(holidays)}));
+        QVERIFY(data);
+        // Qt delivers a drop to the widget that accepted the drag's entry.
+        const QPoint centre = f.tree()->visualRect(f.at(backend)).center();
+        QDragEnterEvent enter(centre, Qt::MoveAction, data.get(), Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(f.tree()->viewport(), &enter);
+        QVERIFY(enter.isAccepted());
+        QDragMoveEvent move(centre, Qt::MoveAction, data.get(), Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(f.tree()->viewport(), &move);
+        QVERIFY(move.isAccepted());
+        QCOMPARE(moves.count(), 0);
+        QDropEvent drop(centre, Qt::MoveAction, data.get(), Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(f.tree()->viewport(), &drop);
+        // Not accepted: the model removes nothing, and the source neither.
+        QVERIFY(!drop.isAccepted());
+        QCOMPARE(moves.count(), 1);
+        QCOMPARE(moves.first().at(0).value<SidebarModel::Kind>(), SidebarModel::Kind::Task);
+        QCOMPARE(moves.first().at(1).toString(), holidays);
+        QCOMPARE(moves.first().at(2).toString(), backend);
+        QVERIFY(moves.first().at(3).toString().isEmpty());
+    }
+
+    // A move rebuilds the tree; expansion and the current row stay. The
+    // current row is shown, so its parents open where it now is.
+    void expansionSurvivesMove()
+    {
+        Fixture f;
+        f.tree()->collapse(f.at(home));
+        f.tree()->expand(f.at(fixLogin));
+        f.tree()->expand(f.at(reviewMr));
+        f.tree()->setCurrentIndex(f.at(fixLogin));
+        QSignalSpy reset(f.sidebar->model(), &QAbstractItemModel::modelReset);
+
+        f.model.moveTabGroup(reviewMr, holidays, 0);
+        QVERIFY(reset.count() > 0);
+        QCOMPARE(f.at(reviewMr).parent(), f.at(holidays));
+        QVERIFY(f.expanded(reviewMr));
+        QVERIFY(!f.expanded(holidays));
+        QVERIFY(!f.expanded(home));
+        QVERIFY(f.expanded(work));
+        QVERIFY(f.expanded(backend));
+        QCOMPARE(f.sidebar->currentId(), fixLogin);
+
+        Project project = *f.model.project(backend);
+        project.groupId = personal;
+        f.model.setProject(project);
+        QCOMPARE(f.at(backend).parent(), f.at(personal));
+        QVERIFY(f.expanded(backend));
+        QVERIFY(!f.expanded(home));
+        QVERIFY(f.expanded(reviewMr));
+        QCOMPARE(f.sidebar->currentId(), fixLogin);
+
+        // A current row moved under a closed parent opens it.
+        f.tree()->setCurrentIndex(f.at(hotel));
+        f.model.moveItem(hotel, reviewMr, 0);
+        QCOMPARE(f.sidebar->currentId(), hotel);
+        QVERIFY(f.expanded(reviewMr));
+        QVERIFY(f.expanded(holidays));
+        QVERIFY(f.expanded(home));
     }
 };
 

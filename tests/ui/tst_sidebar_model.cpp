@@ -2,10 +2,11 @@
 //
 // Tests SidebarModel on a model made by hand, shaped like the sample
 // workspace: structure and order, hidden and closed tasks, roles, indexes,
-// and how it follows the model's signals.
+// how it follows the model's signals, the Trash row, and drag and drop.
 #include "core/GroupColours.h"
 #include "core/Model.h"
 #include "kinds/KindRegistry.h"
+#include "ui/DragData.h"
 #include "ui/LineIcons.h"
 #include "ui/SidebarModel.h"
 #include "ui/Tints.h"
@@ -15,11 +16,14 @@
 #include <QFont>
 #include <QIcon>
 #include <QImage>
+#include <QMimeData>
 #include <QPalette>
 #include <QSignalSpy>
 #include <QTest>
 
 #include <memory>
+#include <optional>
+#include <utility>
 
 using namespace mirantepages;
 
@@ -198,7 +202,30 @@ struct Fixture {
     }
 
     QModelIndex at(const QString &id) const { return sidebar->indexOf(id); }
+
+    // Whether data can be dropped at row under the row with parentId; an
+    // empty parentId is the top level.
+    bool canDrop(const QMimeData &data, int row, const QString &parentId,
+                 Qt::DropAction action = Qt::MoveAction) const
+    {
+        return sidebar->canDropMimeData(&data, action, row, 0, parentId.isEmpty() ? QModelIndex() : at(parentId));
+    }
 };
+
+std::unique_ptr<QMimeData> rowData(SidebarModel::Kind kind, const QString &id)
+{
+    return std::unique_ptr<QMimeData>(dragdata::makeRow({kind, id}));
+}
+
+std::unique_ptr<QMimeData> inboxData(const QStringList &entryIds)
+{
+    return std::unique_ptr<QMimeData>(dragdata::makeInbox(entryIds));
+}
+
+using Kind = SidebarModel::Kind;
+
+// The row of a top-level row, such as a group.
+int rowOf(const Fixture &f, const QString &id) { return f.at(id).row(); }
 
 } // namespace
 
@@ -227,6 +254,23 @@ private slots:
     void inboxCountFollowsEntries();
     void modelResetResets();
     void testerThroughChanges();
+    void trashRow();
+    void trashRowFollowsTrashing();
+    void trashCountRepaints();
+    void dragFlags();
+    void mimeDataRoundTrip();
+    void dropGroups();
+    void dropProjects();
+    void dropTasks();
+    void dropTabGroups();
+    void dropItems();
+    void dropInboxEntries();
+    void dropRefusals();
+    void dropInClosedParts();
+    void dropMovesWithBeforeId();
+    void dropBeforeIdWithHiddenSiblings();
+    void dropFilesWithBeforeId();
+    void refusedDropEmitsNothing();
 };
 
 void TestSidebarModel::initTestCase() { originalPalette = QApplication::palette(); }
@@ -237,7 +281,7 @@ void TestSidebarModel::cleanup() { QApplication::setPalette(originalPalette); }
 void TestSidebarModel::structure()
 {
     Fixture f;
-    QCOMPARE(childIds(*f.sidebar, {}), (QStringList{kInboxId, work, personal}));
+    QCOMPARE(childIds(*f.sidebar, {}), (QStringList{kInboxId, kTrashId, work, personal}));
     const QModelIndex inbox = f.sidebar->index(0, 0);
     QCOMPARE(inbox.data(SidebarModel::KindRole).toInt(), int(SidebarModel::Kind::Inbox));
     QCOMPARE(inbox.data().toString(), QStringLiteral("Inbox"));
@@ -317,6 +361,7 @@ void TestSidebarModel::counts()
 {
     Fixture f;
     QCOMPARE(f.at(kInboxId).data(SidebarModel::CountRole).toInt(), 2);
+    QCOMPARE(f.at(kTrashId).data(SidebarModel::CountRole).toInt(), 3);
     QCOMPARE(f.at(reviewMr).data(SidebarModel::CountRole).toInt(), 2);
     QCOMPARE(f.at(docs).data(SidebarModel::CountRole).toInt(), 1);
     QCOMPARE(f.at(flights).data(SidebarModel::CountRole).toInt(), 3);
@@ -498,7 +543,7 @@ void TestSidebarModel::modelResetResets()
     data.groups.pop_back();   // the work group
     f.model.reset(data);
     QCOMPARE(reset.count(), 1);
-    QCOMPARE(childIds(*f.sidebar, {}), (QStringList{kInboxId, personal}));
+    QCOMPARE(childIds(*f.sidebar, {}), (QStringList{kInboxId, kTrashId, personal}));
 }
 
 // The tester stays attached through every kind of change.
@@ -514,7 +559,356 @@ void TestSidebarModel::testerThroughChanges()
     f.model.removeGroup(personal);
     f.sidebar->setShowClosedTasks(false);
     f.model.reset(sampleData());
+    QCOMPARE(childIds(*f.sidebar, {}), (QStringList{kInboxId, kTrashId, work, personal}));
+}
+
+// The Trash row: after the Inbox, with the number of projects and tasks in
+// the trash. The trashed project, its task and the trashed task make three.
+void TestSidebarModel::trashRow()
+{
+    Fixture f;
+    const QModelIndex trash = f.at(kTrashId);
+    QVERIFY(trash.isValid());
+    QCOMPARE(trash.row(), 1);
+    QVERIFY(!trash.parent().isValid());
+    QCOMPARE(trash.data(SidebarModel::KindRole).toInt(), int(Kind::Trash));
+    QCOMPARE(trash.data(SidebarModel::IdRole).toString(), kTrashId);
+    QCOMPARE(trash.data().toString(), QStringLiteral("Trash"));
+    QCOMPARE(trash.data(SidebarModel::CountRole).toInt(), 3);
+    QVERIFY(!trash.data(Qt::ToolTipRole).toString().isEmpty());
+    QVERIFY(!trash.data(SidebarModel::ClosedRole).toBool());
+    QCOMPARE(f.sidebar->rowCount(trash), 0);
+    QVERIFY(f.sidebar->flags(trash) & Qt::ItemNeverHasChildren);
+    QVERIFY(!(f.sidebar->flags(trash) & Qt::ItemIsDragEnabled));
+    QVERIFY(!(f.sidebar->flags(trash) & Qt::ItemIsDropEnabled));
+}
+
+// The row goes when the trash is empty and comes back when something is
+// trashed, with the count following.
+void TestSidebarModel::trashRowFollowsTrashing()
+{
+    Fixture f;
+    Project old = *f.model.project(oldProject);
+    old.trashedAt.clear();
+    f.model.setProject(old);
+    QCOMPARE(f.at(kTrashId).data(SidebarModel::CountRole).toInt(), 1);
+    QVERIFY(f.at(oldProject).isValid());
+
+    Task trashed = *f.model.task(trashedTask);
+    trashed.trashedAt.clear();
+    f.model.setTask(trashed);
+    QVERIFY(!f.at(kTrashId).isValid());
     QCOMPARE(childIds(*f.sidebar, {}), (QStringList{kInboxId, work, personal}));
+
+    Task fix = *f.model.task(fixLogin);
+    fix.trashedAt = QStringLiteral("2026-12-01T00:00:00Z");
+    f.model.setTask(fix);
+    QCOMPARE(childIds(*f.sidebar, {}), (QStringList{kInboxId, kTrashId, work, personal}));
+    QCOMPARE(f.at(kTrashId).data(SidebarModel::CountRole).toInt(), 1);
+    QVERIFY(!f.at(fixLogin).isValid());
+
+    // Trashing a project counts it and its task.
+    Project front = *f.model.project(frontend);
+    front.trashedAt = QStringLiteral("2026-12-01T00:00:00Z");
+    f.model.setProject(front);
+    QCOMPARE(f.at(kTrashId).data(SidebarModel::CountRole).toInt(), 3);
+
+    f.model.removeTask(fixLogin);
+    f.model.removeProject(frontend);
+    QVERIFY(!f.at(kTrashId).isValid());
+}
+
+// Deleting a trashed task for good keeps every row, so only the Trash row is
+// repainted with its new count.
+void TestSidebarModel::trashCountRepaints()
+{
+    Fixture f;
+    QSignalSpy reset(f.sidebar.get(), &QAbstractItemModel::modelReset);
+    QSignalSpy changed(f.sidebar.get(), &QAbstractItemModel::dataChanged);
+    f.model.removeTask(ghost);
+    QCOMPARE(reset.count(), 0);
+    bool sawTrash = false;
+    for (const QList<QVariant> &args : changed)
+        sawTrash = sawTrash || args.at(0).value<QModelIndex>() == f.at(kTrashId);
+    QVERIFY(sawTrash);
+    QCOMPARE(f.at(kTrashId).data(SidebarModel::CountRole).toInt(), 2);
+}
+
+void TestSidebarModel::dragFlags()
+{
+    Fixture f;
+    for (const QString &id : {work, backend, fixLogin, reviewMr, mrPage})
+        QVERIFY2(f.sidebar->flags(f.at(id)) & Qt::ItemIsDragEnabled, qPrintable(id));
+    for (const QString &id : {kInboxId, kTrashId})
+        QVERIFY2(!(f.sidebar->flags(f.at(id)) & Qt::ItemIsDragEnabled), qPrintable(id));
+    // Rows that hold rows take drops on them; the top level takes groups.
+    for (const QString &id : {work, backend, fixLogin, reviewMr})
+        QVERIFY2(f.sidebar->flags(f.at(id)) & Qt::ItemIsDropEnabled, qPrintable(id));
+    for (const QString &id : {kInboxId, kTrashId, mrPage})
+        QVERIFY2(!(f.sidebar->flags(f.at(id)) & Qt::ItemIsDropEnabled), qPrintable(id));
+    QVERIFY(f.sidebar->flags({}) & Qt::ItemIsDropEnabled);
+    QCOMPARE(f.sidebar->supportedDragActions(), Qt::MoveAction);
+    QCOMPARE(f.sidebar->supportedDropActions(), Qt::MoveAction);
+    QCOMPARE(f.sidebar->mimeTypes(), (QStringList{dragdata::rowMimeType(), dragdata::inboxMimeType()}));
+}
+
+// mimeData() writes the first draggable row; the Inbox and the Trash give none.
+void TestSidebarModel::mimeDataRoundTrip()
+{
+    Fixture f;
+    const std::pair<QString, Kind> rows[] = {{work, Kind::Group},    {backend, Kind::Project},
+                                             {fixLogin, Kind::Task}, {reviewMr, Kind::TabGroup},
+                                             {pipeline, Kind::Item}};
+    for (const auto &[id, kind] : rows) {
+        const std::unique_ptr<QMimeData> data(f.sidebar->mimeData({f.at(id)}));
+        QVERIFY2(data, qPrintable(id));
+        const std::optional<dragdata::Row> row = dragdata::readRow(data.get());
+        QVERIFY2(row, qPrintable(id));
+        QCOMPARE(row->kind, kind);
+        QCOMPARE(row->id, id);
+    }
+    const std::unique_ptr<QMimeData> first(f.sidebar->mimeData({f.at(kInboxId), f.at(docs), f.at(readme)}));
+    QVERIFY(first);
+    QCOMPARE(dragdata::readRow(first.get())->id, docs);
+    QVERIFY(!f.sidebar->mimeData({f.at(kInboxId)}));
+    QVERIFY(!f.sidebar->mimeData({f.at(kTrashId)}));
+    QVERIFY(!f.sidebar->mimeData({}));
+}
+
+// Groups go between groups only, after the Inbox and the Trash.
+void TestSidebarModel::dropGroups()
+{
+    Fixture f;
+    const auto data = rowData(Kind::Group, personal);
+    QVERIFY(f.canDrop(*data, rowOf(f, work), {}));      // before Work
+    QVERIFY(f.canDrop(*data, -1, {}));                  // on the empty space: at the end
+    QVERIFY(!f.canDrop(*data, 0, {}));                  // before the Inbox
+    QVERIFY(!f.canDrop(*data, 1, {}));                  // before the Trash
+    QVERIFY(!f.canDrop(*data, -1, work));               // on a group
+    QVERIFY(!f.canDrop(*data, 0, work));                // among projects
+    QVERIFY(!f.canDrop(*data, -1, backend));
+    const auto workData = rowData(Kind::Group, work);
+    QVERIFY(f.canDrop(*workData, 4, {}));               // after Personal: the end
+}
+
+void TestSidebarModel::dropProjects()
+{
+    Fixture f;
+    const auto data = rowData(Kind::Project, backend);
+    QVERIFY(f.canDrop(*data, -1, personal));            // on a group: at its end
+    QVERIFY(f.canDrop(*data, 0, personal));             // between projects of another group
+    QVERIFY(f.canDrop(*data, 1, personal));
+    QVERIFY(!f.canDrop(*data, -1, frontend));           // on a project
+    QVERIFY(!f.canDrop(*data, -1, {}));
+    QVERIFY(!f.canDrop(*data, rowOf(f, personal), {})); // between groups
+    QVERIFY(!f.canDrop(*data, 0, frontend));            // among tasks
+}
+
+void TestSidebarModel::dropTasks()
+{
+    Fixture f;
+    const auto data = rowData(Kind::Task, fixLogin);
+    QVERIFY(f.canDrop(*data, -1, home));                // on a project: at its end
+    QVERIFY(f.canDrop(*data, 0, home));                 // between tasks of another project
+    QVERIFY(f.canDrop(*data, -1, backend));             // its own project: to the end
+    QVERIFY(!f.canDrop(*data, -1, work));               // on a group
+    QVERIFY(!f.canDrop(*data, 0, work));                // among projects
+    QVERIFY(!f.canDrop(*data, -1, holidays));           // on a task
+    QVERIFY(!f.canDrop(*data, 0, holidays));            // among tab groups
+}
+
+void TestSidebarModel::dropTabGroups()
+{
+    Fixture f;
+    const auto data = rowData(Kind::TabGroup, reviewMr);
+    QVERIFY(f.canDrop(*data, -1, holidays));            // on a task: at its end
+    QVERIFY(f.canDrop(*data, 0, holidays));             // between tab groups of another task
+    QVERIFY(f.canDrop(*data, 1, holidays));
+    QVERIFY(f.canDrop(*data, 0, addCache));             // a task without tab groups
+    QVERIFY(!f.canDrop(*data, -1, flights));            // on a tab group
+    QVERIFY(!f.canDrop(*data, 0, flights));             // among items
+    QVERIFY(!f.canDrop(*data, -1, home));               // on a project
+}
+
+void TestSidebarModel::dropItems()
+{
+    Fixture f;
+    const auto data = rowData(Kind::Item, mrPage);
+    QVERIFY(f.canDrop(*data, -1, flights));             // on a tab group: at its end
+    QVERIFY(f.canDrop(*data, 1, flights));              // between items of another tab group
+    QVERIFY(f.canDrop(*data, 3, flights));
+    QVERIFY(f.canDrop(*data, -1, reviewMr));            // its own tab group: to the end
+    QVERIFY(!f.canDrop(*data, -1, hotel));              // on an item
+    QVERIFY(!f.canDrop(*data, -1, holidays));           // on a task
+    QVERIFY(!f.canDrop(*data, 0, holidays));            // among tab groups
+}
+
+void TestSidebarModel::dropInboxEntries()
+{
+    Fixture f;
+    const auto data = inboxData({QStringLiteral("e-1"), QStringLiteral("e-2")});
+    QVERIFY(f.canDrop(*data, -1, flights));             // on a tab group: at its end
+    QVERIFY(f.canDrop(*data, 0, flights));              // between items of a tab group
+    QVERIFY(f.canDrop(*data, 3, flights));
+    QVERIFY(!f.canDrop(*data, -1, hotel));              // on an item
+    QVERIFY(!f.canDrop(*data, -1, holidays));           // on a task
+    QVERIFY(!f.canDrop(*data, 0, holidays));
+    QVERIFY(!f.canDrop(*data, -1, {}));
+    QVERIFY(!f.canDrop(*data, -1, kInboxId));
+    QVERIFY(!f.canDrop(*inboxData({}), -1, flights));   // no entries
+}
+
+void TestSidebarModel::dropRefusals()
+{
+    Fixture f;
+    // On the Inbox and the Trash rows, whatever is dragged.
+    const std::pair<Kind, QString> dragged[] = {{Kind::Group, personal}, {Kind::Project, backend},
+                                                {Kind::Task, fixLogin},  {Kind::TabGroup, reviewMr},
+                                                {Kind::Item, mrPage}};
+    for (const auto &[kind, id] : dragged) {
+        const auto data = rowData(kind, id);
+        QVERIFY2(!f.canDrop(*data, -1, kInboxId), qPrintable(id));
+        QVERIFY2(!f.canDrop(*data, -1, kTrashId), qPrintable(id));
+        // On the row itself and on its own children.
+        QVERIFY2(!f.canDrop(*data, -1, id), qPrintable(id));
+        if (f.sidebar->rowCount(f.at(id)) > 0) {
+            const QString child = f.sidebar->index(0, 0, f.at(id)).data(SidebarModel::IdRole).toString();
+            QVERIFY2(!f.canDrop(*data, -1, child), qPrintable(id));
+            QVERIFY2(!f.canDrop(*data, 0, id), qPrintable(id));
+        }
+    }
+    QVERIFY(!f.canDrop(*inboxData({QStringLiteral("e-1")}), -1, kTrashId));
+
+    // Just above or just below the dragged row, which would leave it in place.
+    const auto task = rowData(Kind::Task, addCache);
+    QVERIFY(!f.canDrop(*task, 1, backend));
+    QVERIFY(!f.canDrop(*task, 2, backend));
+    QVERIFY(f.canDrop(*task, 0, backend));
+
+    // Only a move; a damaged or stale drag; a kind that does not match the row.
+    QVERIFY(!f.canDrop(*task, 0, backend, Qt::CopyAction));
+    QVERIFY(!f.canDrop(*rowData(Kind::Task, QStringLiteral("t-none")), -1, home));
+    QVERIFY(!f.canDrop(*rowData(Kind::Task, reviewMr), -1, home));
+    QVERIFY(!f.canDrop(*rowData(Kind::Inbox, kInboxId), -1, {}));
+    QVERIFY(!f.canDrop(*rowData(Kind::Trash, kTrashId), -1, {}));
+    QVERIFY(!f.canDrop(*rowData(Kind::Task, trashedTask), -1, home));   // not in the tree
+    QMimeData empty;
+    QVERIFY(!f.canDrop(empty, -1, flights));
+    QVERIFY(!f.sidebar->canDropMimeData(nullptr, Qt::MoveAction, -1, 0, f.at(flights)));
+}
+
+// Done and archived tasks, dimmed, take drops as active ones do.
+void TestSidebarModel::dropInClosedParts()
+{
+    Fixture f;
+    f.sidebar->setShowClosedTasks(true);
+    QVERIFY(f.canDrop(*rowData(Kind::TabGroup, reviewMr), -1, upgradeGo));
+    QVERIFY(f.canDrop(*rowData(Kind::Item, mrPage), -1, notes));
+    QVERIFY(f.canDrop(*rowData(Kind::Item, mrPage), 0, archive));
+    QVERIFY(f.canDrop(*inboxData({QStringLiteral("e-1")}), -1, notes));
+    QVERIFY(f.canDrop(*rowData(Kind::Task, upgradeGo), -1, home));
+    QVERIFY(f.canDrop(*rowData(Kind::Item, changelog), -1, flights));
+}
+
+void TestSidebarModel::dropMovesWithBeforeId()
+{
+    Fixture f;
+    QSignalSpy moves(f.sidebar.get(), &SidebarModel::moveRequested);
+    QSignalSpy files(f.sidebar.get(), &SidebarModel::fileRequested);
+    const auto drop = [&](Kind kind, const QString &id, int row, const QString &parentId) {
+        const auto data = rowData(kind, id);
+        // Returns false, so the view removes nothing.
+        return f.sidebar->dropMimeData(data.get(), Qt::MoveAction, row, 0,
+                                       parentId.isEmpty() ? QModelIndex() : f.at(parentId));
+    };
+    struct Expected {
+        Kind kind;
+        QString id;
+        int row;
+        QString parentId;
+        QString beforeId;
+    };
+    const Expected cases[] = {
+        {Kind::Group, personal, rowOf(f, work), QString(), work},
+        {Kind::Group, work, -1, QString(), QString()},
+        {Kind::Project, home, 1, work, frontend},
+        {Kind::Project, home, -1, work, QString()},
+        {Kind::Task, holidays, 0, backend, fixLogin},
+        {Kind::Task, addCache, 0, backend, fixLogin},
+        {Kind::Task, fixLogin, -1, frontend, QString()},
+        {Kind::TabGroup, flights, 1, fixLogin, docs},
+        {Kind::TabGroup, docs, 0, fixLogin, reviewMr},
+        {Kind::TabGroup, reviewMr, -1, addCache, QString()},
+        {Kind::Item, hotel, 1, reviewMr, pipeline},
+        {Kind::Item, airline, 3, flights, QString()},
+        {Kind::Item, mrPage, -1, flights, QString()},
+    };
+    for (const Expected &e : cases) {
+        QVERIFY2(!drop(e.kind, e.id, e.row, e.parentId), qPrintable(e.id));
+        QCOMPARE(moves.count(), 1);
+        const QList<QVariant> args = moves.takeFirst();
+        QCOMPARE(args.at(0).value<Kind>(), e.kind);
+        QCOMPARE(args.at(1).toString(), e.id);
+        QCOMPARE(args.at(2).toString(), e.parentId);
+        QCOMPARE(args.at(3).toString(), e.beforeId);
+    }
+    QCOMPARE(files.count(), 0);
+}
+
+// beforeId names a row, not a place: done and archived tasks hidden between
+// the visible ones are siblings too.
+void TestSidebarModel::dropBeforeIdWithHiddenSiblings()
+{
+    Fixture f;
+    QSignalSpy moves(f.sidebar.get(), &SidebarModel::moveRequested);
+    const auto data = rowData(Kind::Task, holidays);
+    // Hidden: Upgrade Go and Old migration come after Add cache.
+    QCOMPARE(childIds(*f.sidebar, f.at(backend)), (QStringList{fixLogin, addCache}));
+    f.sidebar->dropMimeData(data.get(), Qt::MoveAction, 1, 0, f.at(backend));
+    f.sidebar->dropMimeData(data.get(), Qt::MoveAction, 2, 0, f.at(backend));
+    QCOMPARE(moves.count(), 2);
+    QCOMPARE(moves.at(0).at(3).toString(), addCache);
+    QCOMPARE(moves.at(1).at(3).toString(), QString());   // after them all
+
+    f.sidebar->setShowClosedTasks(true);
+    QCOMPARE(childIds(*f.sidebar, f.at(backend)), (QStringList{fixLogin, addCache, upgradeGo, oldMigration}));
+    f.sidebar->dropMimeData(data.get(), Qt::MoveAction, 2, 0, f.at(backend));
+    QCOMPARE(moves.count(), 3);
+    QCOMPARE(moves.at(2).at(2).toString(), backend);
+    QCOMPARE(moves.at(2).at(3).toString(), upgradeGo);
+}
+
+void TestSidebarModel::dropFilesWithBeforeId()
+{
+    Fixture f;
+    QSignalSpy moves(f.sidebar.get(), &SidebarModel::moveRequested);
+    QSignalSpy files(f.sidebar.get(), &SidebarModel::fileRequested);
+    const QStringList entries{QStringLiteral("e-2"), QStringLiteral("e-1")};
+    const auto data = inboxData(entries);
+
+    QVERIFY(!f.sidebar->dropMimeData(data.get(), Qt::MoveAction, -1, 0, f.at(flights)));
+    QVERIFY(!f.sidebar->dropMimeData(data.get(), Qt::MoveAction, 1, 0, f.at(flights)));
+    QVERIFY(!f.sidebar->dropMimeData(data.get(), Qt::MoveAction, 3, 0, f.at(flights)));
+    QCOMPARE(files.count(), 3);
+    QCOMPARE(files.at(0).at(0).toStringList(), entries);
+    QCOMPARE(files.at(0).at(1).toString(), flights);
+    QCOMPARE(files.at(0).at(2).toString(), QString());
+    QCOMPARE(files.at(1).at(2).toString(), hotel);
+    QCOMPARE(files.at(2).at(2).toString(), QString());
+    QCOMPARE(moves.count(), 0);
+}
+
+void TestSidebarModel::refusedDropEmitsNothing()
+{
+    Fixture f;
+    QSignalSpy moves(f.sidebar.get(), &SidebarModel::moveRequested);
+    QSignalSpy files(f.sidebar.get(), &SidebarModel::fileRequested);
+    QVERIFY(!f.sidebar->dropMimeData(rowData(Kind::Task, fixLogin).get(), Qt::MoveAction, -1, 0, f.at(work)));
+    QVERIFY(!f.sidebar->dropMimeData(rowData(Kind::Task, fixLogin).get(), Qt::CopyAction, -1, 0, f.at(home)));
+    QVERIFY(!f.sidebar->dropMimeData(inboxData({QStringLiteral("e-1")}).get(), Qt::MoveAction, -1, 0,
+                                     f.at(kInboxId)));
+    QCOMPARE(moves.count(), 0);
+    QCOMPARE(files.count(), 0);
 }
 
 QTEST_MAIN(TestSidebarModel)
