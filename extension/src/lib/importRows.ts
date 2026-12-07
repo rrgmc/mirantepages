@@ -2,7 +2,7 @@
 // for each. See docs/browser-extension.md, "Importing Chrome's tab groups".
 
 import { toItems, type TabInfo } from "./choose";
-import type { AddItemsResponse } from "./messages";
+import type { AddItemsResponse, WaitReason } from "./messages";
 import { isChromeColour, type ChromeColour, type Destinations, type Item, type Target } from "./protocol";
 import { findTabGroupByName, type TabGroupEntry } from "./tree";
 
@@ -83,7 +83,7 @@ export function importRequest(row: ImportRow, destination: ImportDestination): {
 
 export type ImportOutcome =
   | { state: "done"; added: number; skipped: number }
-  | { state: "queued" }
+  | { state: "queued"; reason: WaitReason }
   | { state: "failed"; message: string };
 
 /**
@@ -100,7 +100,7 @@ export async function runImport(
     if (!response.ok) {
       report(row, { state: "failed", message: response.message });
     } else if (response.queued || !response.answer) {
-      report(row, { state: "queued" });
+      report(row, { state: "queued", reason: response.waitReason ?? "appNotRunning" });
     } else {
       report(row, { state: "done", added: response.answer.added, skipped: row.skipped + response.answer.skipped });
     }

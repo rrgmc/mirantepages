@@ -86,6 +86,53 @@ describe("Connection", () => {
     expect(connection.status.state).toBe("hostMissing");
     expect(isHostMissingError("Access to the specified native messaging host is forbidden.")).toBe(true);
     expect(isHostMissingError("Native host has exited.")).toBe(false);
+    expect(isHostMissingError("Native host has exited.", true)).toBe(true);
+    expect(isHostMissingError("Failed to start native messaging host.", true)).toBe(true);
+    expect(isHostMissingError("Failed to start native messaging host.", false)).toBe(false);
+  });
+
+  it("reports a missing host when the host closes before its first message", async () => {
+    const { fake, connection } = setup();
+    connection.start();
+    fake.runtime.port.close("Failed to start native messaging host.");
+    expect(connection.status.state).toBe("hostMissing");
+    await vi.advanceTimersByTimeAsync(2_000);
+    fake.runtime.port.close("Native host has exited.");
+    expect(connection.status.state).toBe("hostMissing");
+  });
+
+  it("reports the app not running when the host exits after it spoke", async () => {
+    const { fake, connection } = setup();
+    connection.start();
+    fake.runtime.port.receive({ type: "appStatus", running: false });
+    fake.runtime.port.close("Native host has exited.");
+    expect(connection.status.state).toBe("appNotRunning");
+  });
+
+  it("connects at once on reconnectNow, and starts the back-off again", async () => {
+    const { fake, connection } = setup();
+    connection.start();
+    for (const delay of [2_000, 4_000, 8_000, 16_000]) {
+      fake.runtime.port.close("Specified native messaging host not found.");
+      await vi.advanceTimersByTimeAsync(delay);
+    }
+    fake.runtime.port.close("Specified native messaging host not found.");
+    expect(connection.nextReconnectDelay).toBe(30_000);
+    expect(fake.runtime.ports).toHaveLength(5);
+
+    connection.reconnectNow();
+    expect(fake.runtime.ports).toHaveLength(6);
+    expect(connection.status.state).toBe("connecting");
+    connection.reconnectNow(); // a port is open: nothing more
+    expect(fake.runtime.ports).toHaveLength(6);
+
+    // The old timer is gone, and the next delay is the first again.
+    fake.runtime.port.close("Specified native messaging host not found.");
+    expect(connection.nextReconnectDelay).toBe(4_000);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(fake.runtime.ports).toHaveLength(7);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(fake.runtime.ports).toHaveLength(7);
   });
 
   it("numbers requests ext-<n> and matches answers by replyTo", async () => {
@@ -127,6 +174,19 @@ describe("Connection", () => {
     expect(failed?.code).toBe("timeout");
   });
 
+  it("gives a request its own time limit when asked", async () => {
+    const { connection } = setup();
+    connection.start();
+    let failed: RequestError | undefined;
+    connection.request("startApp", {}, 25_000).catch((error: RequestError) => {
+      failed = error;
+    });
+    await vi.advanceTimersByTimeAsync(24_999);
+    expect(failed).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(failed?.code).toBe("timeout");
+  });
+
   it("fails a request at once without a port", async () => {
     const { fake, connection } = setup();
     fake.runtime.connectError = "boom";
@@ -137,6 +197,7 @@ describe("Connection", () => {
   it("fails pending requests when the port closes, and reconnects with back-off", async () => {
     const { fake, connection } = setup();
     connection.start();
+    fake.runtime.port.receive({ type: "appStatus", running: false });
     const pending = connection.request("listDestinations");
     fake.runtime.port.close("Native host has exited.");
     expect((await rejection(pending)).code).toBe("disconnected");

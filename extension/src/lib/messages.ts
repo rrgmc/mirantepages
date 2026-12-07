@@ -23,8 +23,24 @@ export type Failure = { ok: false; code: string; message: string };
 
 export type StatusResponse = { ok: true; status: StatusInfo };
 export type DestinationsResponse = { ok: true; destinations: Destinations } | Failure;
-/** queued: the Inbox send waits for the app. */
-export type AddItemsResponse = { ok: true; answer?: AddItemsAnswer; queued?: boolean; waiting?: number } | Failure;
+/** Why waiting Inbox sends wait. */
+export type WaitReason = "appNotRunning" | "noWorkspace" | "readOnly";
+
+/**
+ * answer: what the app added, summed over the requests sent.
+ * queued: some or all of the Inbox send waits, queuedPages of its pages, for
+ * waitReason. waiting: all pages waiting, for the badge.
+ */
+export type AddItemsResponse =
+  | {
+      ok: true;
+      answer?: AddItemsAnswer;
+      queued?: boolean;
+      queuedPages?: number;
+      waitReason?: WaitReason;
+      waiting?: number;
+    }
+  | Failure;
 export type StartAppResponse = { ok: true; running: boolean } | Failure;
 export type OpenInAppResponse = { ok: true } | Failure;
 

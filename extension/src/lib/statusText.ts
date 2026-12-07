@@ -1,6 +1,6 @@
 // What the popup and the import page say about the connection.
 
-import type { StatusInfo } from "./messages";
+import type { StatusInfo, WaitReason } from "./messages";
 import { pages } from "./choose";
 import { PROTOCOL_VERSION, protocolMajor, type AddItemsAnswer } from "./protocol";
 
@@ -52,15 +52,31 @@ export function moveIndex(current: number, delta: number, count: number): number
  * tabs were skipped, or that the pages wait for the app.
  */
 export function sentMessage(
-  response: { answer?: AddItemsAnswer; queued?: boolean },
+  response: { answer?: AddItemsAnswer; queued?: boolean; queuedPages?: number; waitReason?: WaitReason },
   destination: string,
   itemCount: number,
   skippedHere: number,
 ): string {
-  if (response.queued || !response.answer) {
-    return `${pages(itemCount)} will go to the Inbox when Mirante Pages runs.`;
+  let sent = "";
+  if (response.answer) {
+    const skipped = skippedHere + response.answer.skipped;
+    sent = `Sent ${pages(response.answer.added)} to ${destination}`;
+    if (skipped > 0) sent += ` (${skipped} skipped)`;
   }
-  const skipped = skippedHere + response.answer.skipped;
-  const text = `Sent ${pages(response.answer.added)} to ${destination}`;
-  return skipped > 0 ? `${text} (${skipped} skipped)` : text;
+  if (!response.queued && response.answer) return sent;
+
+  const waiting = `${pages(response.queuedPages ?? itemCount)} ${waitText(response.waitReason ?? "appNotRunning")}`;
+  return sent ? `${sent}; ${waiting}` : waiting;
+}
+
+/** Why pages wait: the end of "6 pages will go to the Inbox when …". */
+function waitText(reason: WaitReason): string {
+  switch (reason) {
+    case "noWorkspace":
+      return "will go to the Inbox when a workspace is open in Mirante Pages.";
+    case "readOnly":
+      return "will go to the Inbox when the workspace open in Mirante Pages can be changed.";
+    case "appNotRunning":
+      return "will go to the Inbox when Mirante Pages runs.";
+  }
 }

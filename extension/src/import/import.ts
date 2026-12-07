@@ -37,7 +37,15 @@ function outcomeText(outcome: ImportOutcome | undefined): { text: string; classN
       return { text: `Imported ${pages(outcome.added)}${skipped}`, className: "state-done" };
     }
     case "queued":
-      return { text: "Waits for Mirante Pages", className: "state-done" };
+      return {
+        text:
+          outcome.reason === "noWorkspace"
+            ? "Waits for a workspace to be open in Mirante Pages"
+            : outcome.reason === "readOnly"
+              ? "Waits until the workspace in Mirante Pages can be changed"
+              : "Waits for Mirante Pages",
+        className: "state-done",
+      };
     case "failed":
       return { text: outcome.message, className: "state-failed" };
   }

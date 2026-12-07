@@ -2,7 +2,15 @@
 // count of waiting pages on the toolbar button's badge. See
 // docs/browser-extension.md, "The popup", and the plan's "Waiting queue".
 
-import { ErrorCode, RequestError, isUnreachable, type AddItemsAnswer, type Item } from "./protocol";
+import {
+  ErrorCode,
+  MAX_ITEMS_PER_REQUEST,
+  RequestError,
+  chunkItems,
+  isUnreachable,
+  type AddItemsAnswer,
+  type Item,
+} from "./protocol";
 
 export const QUEUE_KEY = "inboxQueue";
 
@@ -36,7 +44,8 @@ export function keepsInQueue(code: string): boolean {
 export class InboxQueue {
   private readonly options: QueueOptions;
   private lock: Promise<unknown> = Promise.resolve();
-  private flushing: Promise<void> | null = null;
+  private flushing: Promise<string | null> | null = null;
+  private again = false;
   private counter = 0;
 
   constructor(options: QueueOptions) {
@@ -57,10 +66,18 @@ export class InboxQueue {
 
   /** Adds a send at the end, and updates the badge. */
   async add(items: Item[], suggestedName?: string): Promise<QueuedSend> {
-    const entry: QueuedSend = { key: `${Date.now()}-${this.counter++}`, items };
-    if (suggestedName) entry.suggestedName = suggestedName;
-    await this.change((queue) => [...queue, entry]);
-    return entry;
+    const [entry] = await this.addChunks([items], suggestedName);
+    return entry!;
+  }
+
+  /**
+   * Adds one send per chunk at the end, in order and in one change, and
+   * updates the badge. Each chunk must hold at most MAX_ITEMS_PER_REQUEST.
+   */
+  async addChunks(chunks: Item[][], suggestedName?: string): Promise<QueuedSend[]> {
+    const entries = chunks.map((items) => this.entry(items, suggestedName));
+    await this.change((queue) => [...queue, ...entries]);
+    return entries;
   }
 
   /** Shows the count of waiting pages on the badge. */
@@ -71,10 +88,15 @@ export class InboxQueue {
   /**
    * Sends the waiting requests in order with send(). Each leaves the queue
    * only when its answer arrives. It stops at the first send that fails with
-   * an error that keeps it waiting. Calls made while a flush runs share it.
+   * an error that keeps it waiting, and gives that error's code; it gives
+   * null when the queue is empty. Calls made while a flush runs share it, and
+   * it also sends what they added.
    */
-  flush(send: (entry: QueuedSend) => Promise<AddItemsAnswer>): Promise<void> {
-    if (!this.flushing) {
+  flush(send: (entry: QueuedSend) => Promise<AddItemsAnswer>): Promise<string | null> {
+    if (this.flushing) {
+      this.again = true;
+    } else {
+      this.again = false;
       this.flushing = this.runFlush(send).finally(() => {
         this.flushing = null;
       });
@@ -82,19 +104,35 @@ export class InboxQueue {
     return this.flushing;
   }
 
-  private async runFlush(send: (entry: QueuedSend) => Promise<AddItemsAnswer>): Promise<void> {
+  private async runFlush(send: (entry: QueuedSend) => Promise<AddItemsAnswer>): Promise<string | null> {
     for (;;) {
       const [first] = await this.entries();
-      if (!first) return;
+      if (!first) {
+        if (!this.again) return null;
+        this.again = false;
+        continue;
+      }
+      if (first.items.length > MAX_ITEMS_PER_REQUEST) {
+        // Stored by an older version: split it in place, then send the parts.
+        const parts = chunkItems(first.items).map((items) => this.entry(items, first.suggestedName));
+        await this.change((queue) => queue.flatMap((entry) => (entry.key === first.key ? parts : [entry])));
+        continue;
+      }
       try {
         await send(first);
       } catch (error) {
         const code = error instanceof RequestError ? error.code : ErrorCode.badRequest;
-        if (keepsInQueue(code)) return;
+        if (keepsInQueue(code)) return code;
         // It would fail every time: drop it, as below, and go on.
       }
       await this.change((queue) => queue.filter((entry) => entry.key !== first.key));
     }
+  }
+
+  private entry(items: Item[], suggestedName?: string): QueuedSend {
+    const entry: QueuedSend = { key: `${Date.now()}-${this.counter++}`, items };
+    if (suggestedName) entry.suggestedName = suggestedName;
+    return entry;
   }
 
   /** Changes the stored queue, one change at a time, and updates the badge. */
