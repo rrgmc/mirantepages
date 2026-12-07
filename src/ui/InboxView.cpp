@@ -1,10 +1,14 @@
 #include "ui/InboxView.h"
 
 #include "core/Model.h"
+#include "core/Profiles.h"
+#include "kinds/ItemView.h"
 #include "kinds/KindRegistry.h"
 #include "ui/DisplayNames.h"
 #include "ui/DragData.h"
+#include "ui/ItemContexts.h"
 #include "ui/LineIcons.h"
+#include "ui/PageServices.h"
 
 #include <QAction>
 #include <QDateTime>
@@ -14,6 +18,9 @@
 #include <QMenu>
 #include <QMimeData>
 #include <QSet>
+#include <QStackedWidget>
+#include <QTabBar>
+#include <QWebEngineNewWindowRequest>
 #include <QToolBar>
 #include <QTreeWidget>
 #include <QVBoxLayout>
@@ -74,11 +81,27 @@ protected:
 
 } // namespace
 
-struct InboxView::Private {
-    Private(const Model &model, const KindRegistry &kinds) : model(model), kinds(kinds) {}
+// The Inbox's view is the TabHost of its previews: a page that opens a new
+// tab opens another preview.
+struct InboxView::Private : TabHost {
+    // One preview tab: its page, in a container with the page's toolbar.
+    struct Preview {
+        ItemView *view = nullptr;
+        QWidget *page = nullptr;
+        QString entryId;     // empty for a page opened by another preview
+        QString profileId;   // the profile its pages open in
+    };
 
+    Private(InboxView *q, const Model &model, const KindRegistry &kinds) : q(q), model(model), kinds(kinds) {}
+
+    InboxView *q;
     const Model &model;
     const KindRegistry &kinds;
+    PageServices *services = nullptr;
+    QTabBar *tabs = nullptr;            // "Entries", then the previews
+    QStackedWidget *stack = nullptr;    // the list's page, then the previews' pages
+    QWidget *entriesPage = nullptr;
+    std::vector<Preview> previews;      // in tab order, after "Entries"
     QTreeWidget *list = nullptr;
     QAction *moveAction = nullptr;
     QAction *newTabGroupAction = nullptr;
@@ -140,6 +163,127 @@ struct InboxView::Private {
         updateActions();
     }
 
+    // TabHost.
+
+    void setTabTitle(ItemView *view, const QString &title) override
+    {
+        const int index = tabOf(view);
+        if (index > 0 && !title.isEmpty()) {
+            tabs->setTabText(index, title);
+            tabs->setTabToolTip(index, title);
+        }
+    }
+
+    void setTabIcon(ItemView *view, const QIcon &icon) override
+    {
+        const int index = tabOf(view);
+        if (index > 0)
+            tabs->setTabIcon(index, icon);
+    }
+
+    void openTemporaryTab(ItemView *opener, const QUrl &url) override
+    {
+        if (ItemView *view = addPreview(url, profileOf(opener), {}, tabOf(opener) + 1)) {
+            view->load();
+            select(view);
+        }
+    }
+
+    void openNewWindow(ItemView *opener, QWebEngineNewWindowRequest &request) override
+    {
+        ItemView *view = addPreview(request.requestedUrl(), profileOf(opener), {}, tabOf(opener) + 1);
+        if (!view)
+            return;
+        if (!view->openRequest(request))
+            view->load();
+        if (request.destination() != QWebEngineNewWindowRequest::InNewBackgroundTab)
+            select(view);
+    }
+
+    // Previews.
+
+    // The tab of a preview's view; 0, the list's, for none.
+    int tabOf(const ItemView *view) const
+    {
+        for (std::size_t i = 0; i < previews.size(); ++i) {
+            if (previews[i].view == view)
+                return int(i) + 1;
+        }
+        return 0;
+    }
+
+    QString profileOf(const ItemView *view) const
+    {
+        const int index = tabOf(view);
+        return index > 0 ? previews[std::size_t(index - 1)].profileId : QString();
+    }
+
+    // Adds a preview tab at index, not loaded and not current. nullptr when
+    // no view can show the address.
+    ItemView *addPreview(const QUrl &url, const QString &profileId, const QString &entryId, int index)
+    {
+        if (!services || !url.isValid())
+            return nullptr;
+        ItemView *view = createTemporaryView(*services, url, profileId, *this);
+        if (!view)
+            return nullptr;
+        auto *page = new QWidget;
+        auto *layout = new QVBoxLayout(page);
+        layout->setContentsMargins(0, 0, 0, 0);
+        layout->setSpacing(0);
+        if (QWidget *toolbar = view->toolbar())
+            layout->addWidget(toolbar);
+        layout->addWidget(view, 1);
+        index = std::clamp(index, 1, tabs->count());
+        previews.insert(previews.begin() + (index - 1), Preview{view, page, entryId, profileId});
+        stack->addWidget(page);
+        const QSignalBlocker blocker(tabs);
+        const QString title = url.host().isEmpty() ? url.toString() : url.host();
+        tabs->insertTab(index, title);
+        tabs->setTabToolTip(index, url.toString());
+        return view;
+    }
+
+    void select(const ItemView *view)
+    {
+        const int index = tabOf(view);
+        if (index > 0)
+            tabs->setCurrentIndex(index);
+        showCurrent();
+    }
+
+    void showCurrent()
+    {
+        const int index = tabs->currentIndex();
+        stack->setCurrentWidget(index > 0 ? previews[std::size_t(index - 1)].page : entriesPage);
+    }
+
+    // Drops a preview's page. Its toolbar goes back to its view first, which
+    // owns it.
+    void dropPreview(int index, bool later)
+    {
+        if (index < 1 || index > int(previews.size()))
+            return;
+        const Preview preview = previews[std::size_t(index - 1)];
+        previews.erase(previews.begin() + (index - 1));
+        {
+            const QSignalBlocker blocker(tabs);
+            tabs->removeTab(index);
+        }
+        stack->removeWidget(preview.page);
+        if (QWidget *toolbar = preview.view->toolbar()) {
+            toolbar->hide();
+            toolbar->setParent(preview.view);
+        }
+        if (later) {
+            preview.page->hide();
+            preview.page->deleteLater();
+        } else {
+            delete preview.page;
+        }
+        showCurrent();
+    }
+
     void updateActions()
     {
         const bool any = !list->selectedItems().isEmpty();
@@ -150,9 +294,28 @@ struct InboxView::Private {
 };
 
 InboxView::InboxView(const Model &model, const KindRegistry &kinds, QWidget *parent)
-    : QWidget(parent), d(std::make_unique<Private>(model, kinds))
+    : QWidget(parent), d(std::make_unique<Private>(this, model, kinds))
 {
-    d->list = new InboxList(this);
+    // The tab bar of the list and the previews. The list's tab cannot close.
+    d->tabs = new QTabBar(this);
+    d->tabs->setObjectName(QStringLiteral("inboxTabs"));
+    d->tabs->setDocumentMode(true);
+    d->tabs->setDrawBase(false);
+    d->tabs->setExpanding(false);
+    d->tabs->setElideMode(Qt::ElideRight);
+    d->tabs->setUsesScrollButtons(true);
+    d->tabs->setTabsClosable(true);
+    d->tabs->addTab(tr("Entries"));
+    d->tabs->setTabButton(0, QTabBar::LeftSide, nullptr);
+    d->tabs->setTabButton(0, QTabBar::RightSide, nullptr);
+    d->stack = new QStackedWidget(this);
+    d->stack->setObjectName(QStringLiteral("inboxPages"));
+    d->entriesPage = new QWidget;
+    d->stack->addWidget(d->entriesPage);
+    connect(d->tabs, &QTabBar::currentChanged, this, [this] { d->showCurrent(); });
+    connect(d->tabs, &QTabBar::tabCloseRequested, this, [this](int index) { d->dropPreview(index, true); });
+
+    d->list = new InboxList(d->entriesPage);
     d->list->setObjectName(QStringLiteral("inboxList"));
     d->list->setColumnCount(ColumnCount);
     d->list->setHeaderLabels({tr("Title"), tr("Address"), tr("Arrived"), tr("From")});
@@ -198,7 +361,7 @@ InboxView::InboxView(const Model &model, const KindRegistry &kinds, QWidget *par
     d->removeAction = addCommand(QStringLiteral("inboxDelete"), tr("Delete"), removeKeys,
                                  &InboxView::removeRequested);
 
-    auto *toolBar = new QToolBar(this);
+    auto *toolBar = new QToolBar(d->entriesPage);
     toolBar->setObjectName(QStringLiteral("inboxToolBar"));
     toolBar->setToolButtonStyle(Qt::ToolButtonTextOnly);
     toolBar->addAction(d->moveAction);
@@ -217,11 +380,21 @@ InboxView::InboxView(const Model &model, const KindRegistry &kinds, QWidget *par
     });
     connect(d->list, &QTreeWidget::itemSelectionChanged, this, [this] { d->updateActions(); });
 
+    // Double-clicking an entry previews it.
+    connect(d->list, &QTreeWidget::itemDoubleClicked, this,
+            [this](QTreeWidgetItem *row) { preview(entryId(row)); });
+
+    auto *entriesLayout = new QVBoxLayout(d->entriesPage);
+    entriesLayout->setContentsMargins(0, 0, 0, 0);
+    entriesLayout->setSpacing(0);
+    entriesLayout->addWidget(toolBar);
+    entriesLayout->addWidget(d->list, 1);
+
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
-    layout->addWidget(toolBar);
-    layout->addWidget(d->list, 1);
+    layout->addWidget(d->tabs);
+    layout->addWidget(d->stack, 1);
 
     const auto refill = [this] { d->fill(); };
     connect(&model, &Model::modelReset, this, refill);
@@ -231,7 +404,12 @@ InboxView::InboxView(const Model &model, const KindRegistry &kinds, QWidget *par
     d->fill();
 }
 
-InboxView::~InboxView() = default;
+InboxView::~InboxView()
+{
+    // The previews go first, while the services and d still exist.
+    while (!d->previews.empty())
+        d->dropPreview(int(d->previews.size()), false);
+}
 
 int InboxView::rowCount() const { return d->list->topLevelItemCount(); }
 
@@ -243,11 +421,36 @@ void InboxView::setSelectedIds(const QStringList &ids)
     d->updateActions();
 }
 
-// Stubs from task T0 of the M3 plan.
-void InboxView::setPageServices(PageServices *) {}
+void InboxView::setPageServices(PageServices *services) { d->services = services; }
 
-void InboxView::preview(const QString &) {}
+// An entry's preview is a temporary tab in the entry item's profile, loaded at
+// once and made current. An entry already previewed only becomes current.
+void InboxView::preview(const QString &entryId)
+{
+    for (const Private::Preview &preview : d->previews) {
+        if (preview.entryId == entryId) {
+            d->select(preview.view);
+            return;
+        }
+    }
+    const InboxEntry *entry = d->model.inboxEntry(entryId);
+    if (!entry || !d->services)
+        return;
+    const ItemKind *kind = d->kinds.find(entry->item.kind);
+    const QString address = kind ? kind->address(entry->item.config) : QString();
+    if (address.isEmpty())
+        return;
+    const QString profileId = profiles::ofItem(d->model, entry->item.id);
+    ItemView *view = d->addPreview(QUrl(address), profileId, entryId, d->tabs->count());
+    if (!view)
+        return;
+    // The entry's title until the page reports its own.
+    if (!entry->item.title.isEmpty())
+        d->tabs->setTabText(d->tabOf(view), entry->item.title);
+    view->load();
+    d->select(view);
+}
 
-int InboxView::previewCount() const { return 0; }
+int InboxView::previewCount() const { return int(d->previews.size()); }
 
 } // namespace mirantepages

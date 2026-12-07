@@ -6,6 +6,8 @@
 #include "core/Model.h"
 #include "core/Store.h"
 #include "kinds/KindRegistry.h"
+#include "web/ProfileManager.h"
+#include "web/ViewPool.h"
 #include "ui/ColourDot.h"
 #include "ui/ConflictBar.h"
 #include "ui/DetachedWindow.h"
@@ -13,6 +15,8 @@
 #include "ui/EntityActions.h"
 #include "ui/InboxView.h"
 #include "ui/LineIcons.h"
+#include "ui/ProfilesDialog.h"
+#include "ui/SettingsDialog.h"
 #include "ui/Sidebar.h"
 #include "ui/SidebarModel.h"
 #include "ui/TabArea.h"
@@ -36,13 +40,14 @@
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QPalette>
+#include <QPointer>
 #include <QSignalBlocker>
 #include <QSplitter>
-#include <QStackedWidget>
 #include <QToolButton>
 #include <QVBoxLayout>
 
 #include <utility>
+#include <vector>
 
 namespace mirantepages {
 
@@ -81,12 +86,17 @@ struct MainWindow::Private {
     QFrame *warningBar = nullptr;
     QLabel *warningLabel = nullptr;
     UndoBar *undoBar = nullptr;
-    TopTabBar *tabBar = nullptr;
-    QStackedWidget *pages = nullptr;
-    QLabel *emptyLabel = nullptr;
-    QHash<QString, QWidget *> views;   // by tab id: a TabGroupView, the InboxView or the TrashView
+    TabArea *area = nullptr;
+    // The detached windows, in the order made. Each is deleted with the
+    // main window, before the services that its views use.
+    QList<DetachedWindow *> detached;
+    // Closed detached windows waiting for their deletion.
+    QList<QPointer<DetachedWindow>> closing;
+    // While tabs close and open for a workspace change, nothing is saved.
+    bool holdSaving = false;
     QAction *showClosedAction = nullptr;
     QAction *newGroupAction = nullptr;
+    QAction *manageProfilesAction = nullptr;
 
     QWidget *buildWarningBar()
     {
@@ -120,19 +130,10 @@ struct MainWindow::Private {
         return warningBar;
     }
 
+    // The bars, then the tab area, which is made with the services.
     QWidget *buildContent()
     {
         auto *content = new QWidget;
-        tabBar = new TopTabBar(content);
-        tabBar->setObjectName(QStringLiteral("topTabBar"));
-        pages = new QStackedWidget(content);
-        pages->setObjectName(QStringLiteral("pages"));
-        emptyLabel = new QLabel(MainWindow::tr("Open a tab group from the sidebar."));
-        emptyLabel->setObjectName(QStringLiteral("emptyLabel"));
-        emptyLabel->setAlignment(Qt::AlignCenter);
-        emptyLabel->setEnabled(false);   // dimmed
-        pages->addWidget(emptyLabel);
-
         auto *layout = new QVBoxLayout(content);
         layout->setContentsMargins(0, 0, 0, 0);
         layout->setSpacing(0);
@@ -143,13 +144,224 @@ struct MainWindow::Private {
         undoBar = new UndoBar(content);
         undoBar->setObjectName(QStringLiteral("undoBar"));
         layout->addWidget(undoBar);
-        layout->addWidget(tabBar);
-        layout->addWidget(pages, 1);
-
-        QObject::connect(tabBar, &QTabBar::currentChanged, q, [this] { showCurrent(); });
-        QObject::connect(tabBar, &QTabBar::tabCloseRequested, q,
-                         [this](int index) { q->closeTab(tabBar->idAt(index)); });
         return content;
+    }
+
+    void addArea(QWidget *content)
+    {
+        area = new TabArea(*services, true, content);
+        area->setObjectName(QStringLiteral("tabArea"));
+        static_cast<QVBoxLayout *>(content->layout())->addWidget(area, 1);
+        connectArea(area);
+    }
+
+    // What every area asks of the main window.
+    void connectArea(TabArea *tabArea)
+    {
+        QObject::connect(tabArea, &TabArea::tabsChanged, q, [this] { saveOpenTabs(); });
+        QObject::connect(tabArea, &TabArea::detachRequested, q, [this](const QString &id) { q->detachTab(id); });
+        QObject::connect(tabArea, &TabArea::moveToMainRequested, q, [this](const QString &id) { moveToMain(id); });
+    }
+
+    // The area that has the tab open, or nullptr.
+    TabArea *areaOf(const QString &id) const
+    {
+        if (area->view(id))
+            return area;
+        for (DetachedWindow *window : detached) {
+            if (window->tabArea()->view(id))
+                return window->tabArea();
+        }
+        return nullptr;
+    }
+
+    QList<TabArea *> areas() const
+    {
+        QList<TabArea *> all{area};
+        for (DetachedWindow *window : detached)
+            all << window->tabArea();
+        return all;
+    }
+
+    static void raiseWindow(QWidget *window)
+    {
+        if (window->isMinimized())
+            window->showNormal();
+        else
+            window->show();
+        window->raise();
+        window->activateWindow();
+    }
+
+    DetachedWindow *makeDetached()
+    {
+        auto *window = new DetachedWindow(*services);
+        detached.append(window);
+        connectArea(window->tabArea());
+        QObject::connect(window, &DetachedWindow::closed, q, [this, window] { forget(window); });
+        return window;
+    }
+
+    // A detached window closed: its tab groups are closed, and the open tabs
+    // are saved without it.
+    void forget(DetachedWindow *window)
+    {
+        if (!detached.removeOne(window))
+            return;
+        QObject::disconnect(window, nullptr, q, nullptr);
+        QObject::disconnect(window->tabArea(), nullptr, q, nullptr);
+        closing.append(window);
+        window->deleteLater();
+        saveOpenTabs();
+    }
+
+    // Closes the detached windows without saving, as when the workspace
+    // changes or the main window closes after saving.
+    void closeDetachedWindows()
+    {
+        const QList<DetachedWindow *> windows = std::exchange(detached, {});
+        for (DetachedWindow *window : windows) {
+            QObject::disconnect(window, nullptr, q, nullptr);
+            QObject::disconnect(window->tabArea(), nullptr, q, nullptr);
+            window->close();
+            delete window;
+        }
+    }
+
+    // Move to Main Window: the view moves with its pages, after the current
+    // tab, and the main window comes to the front.
+    void moveToMain(const QString &id)
+    {
+        TabArea *from = areaOf(id);
+        if (!from || from == area)
+            return;
+        QWidget *view = from->takeTab(id);
+        if (!view)
+            return;
+        area->addTab(id, view);
+        raiseWindow(q);
+        saveOpenTabs();
+    }
+
+    // Whether the id names a tab group that can open: it exists, and its
+    // task is not in the trash.
+    bool canOpen(const QString &tabGroupId) const
+    {
+        const Task *task = model.taskOfTabGroup(tabGroupId);
+        return model.tabGroup(tabGroupId) && task && !model.taskInTrash(task->id);
+    }
+
+    // The open tabs of every window, as DeviceSettings keeps them.
+    OpenTabsState openTabsState() const
+    {
+        OpenTabsState state;
+        state.main.tabs = area->openTabs();
+        state.main.current = area->currentTab();
+        for (DetachedWindow *window : detached) {
+            WindowTabs tabs;
+            tabs.tabs = window->tabArea()->openTabs();
+            tabs.current = window->tabArea()->currentTab();
+            tabs.geometry = window->saveGeometry();
+            state.detached.push_back(tabs);
+        }
+        for (TabArea *tabArea : areas()) {
+            for (const QString &id : tabArea->openTabs()) {
+                if (TabGroupView *view = tabArea->tabGroupView(id); view && !view->currentItemId().isEmpty())
+                    state.currentItems.insert(id, view->currentItemId());
+            }
+        }
+        return state;
+    }
+
+    void saveOpenTabs()
+    {
+        if (!holdSaving && !workspace.isEmpty())
+            settings.setOpenTabs(workspace, openTabsState());
+    }
+
+    // After a workspace opens: the main window's tabs, then each detached
+    // window at its place, then the current tabs. Each tab group opens at its
+    // current item. The areas stay hidden while they fill, so only the
+    // current tab group of each window is shown and loads its page at once.
+    void restoreOpenTabs()
+    {
+        holdSaving = true;
+        const OpenTabsState state = settings.openTabs(workspace);
+        const bool areaShown = !area->isHidden();
+        area->hide();
+        for (const QString &id : state.main.tabs) {
+            if (id == kInboxId)
+                q->openInbox();
+            else if (id == kTrashId)
+                q->openTrash();
+            else if (canOpen(id) && !areaOf(id))
+                area->openTabGroup(id, state.currentItems.value(id));
+        }
+        area->setCurrentTab(state.main.current);
+        for (const WindowTabs &tabs : state.detached) {
+            QStringList ids;
+            for (const QString &id : tabs.tabs) {
+                if (canOpen(id) && !areaOf(id) && !ids.contains(id))
+                    ids << id;
+            }
+            if (ids.isEmpty())
+                continue;
+            DetachedWindow *window = makeDetached();
+            if (!tabs.geometry.isEmpty())
+                window->restoreGeometry(tabs.geometry);
+            for (const QString &id : std::as_const(ids))
+                window->tabArea()->openTabGroup(id, state.currentItems.value(id));
+            window->tabArea()->setCurrentTab(tabs.current);
+            if (q->isVisible())
+                window->show();
+        }
+        area->setVisible(areaShown);
+        holdSaving = false;
+        saveOpenTabs();
+    }
+
+    // Manage Profiles…: the dialog edits the workspace's profiles. The
+    // deleted profiles' logins on this computer go with them.
+    void manageProfiles()
+    {
+        ProfilesDialog dialog(model.workspace(), q);
+        if (ProfileManager *profiles = web.profiles)
+            dialog.setClearData([profiles](const QString &id) { profiles->clearProfile(id); });
+        if (dialog.exec() != QDialog::Accepted)
+            return;
+        if (!store.canChange(store::workspaceFileName())) {
+            QMessageBox::information(q, QGuiApplication::applicationDisplayName(),
+                                     MainWindow::tr("The workspace file cannot be changed now."));
+            return;
+        }
+        model.setWorkspace(dialog.value());
+        if (ProfileManager *profiles = web.profiles) {
+            for (const QString &id : dialog.removedProfiles())
+                profiles->removeProfile(id);
+        }
+    }
+
+    // Settings…: the two page counts. The pool takes its limit at once; tab
+    // groups read the other count when they start loading.
+    void showSettings()
+    {
+        SettingsDialog dialog(settings, q);
+        if (dialog.exec() != QDialog::Accepted)
+            return;
+        if (web.pool)
+            web.pool->setLimit(settings.hiddenPageLimit());
+    }
+
+    // Before the main window goes: its detached windows, closed or not, then
+    // its own views, while the services they use still exist.
+    void deleteViews()
+    {
+        holdSaving = true;
+        closeDetachedWindows();
+        for (const QPointer<DetachedWindow> &window : std::as_const(closing))
+            delete window.data();
+        closing.clear();
+        delete q->takeCentralWidget();
     }
 
     void buildMenus()
@@ -191,6 +403,12 @@ struct MainWindow::Private {
         newGroupAction->setEnabled(false);   // until a workspace opens
         QObject::connect(newGroupAction, &QAction::triggered, q, [this] { actions->newGroup(); });
         file->addSeparator();
+        QAction *preferences = file->addAction(MainWindow::tr("Se&ttings…"));
+        preferences->setObjectName(QStringLiteral("settingsAction"));
+        preferences->setMenuRole(QAction::PreferencesRole);
+        preferences->setShortcut(QKeySequence::Preferences);
+        QObject::connect(preferences, &QAction::triggered, q, [this] { showSettings(); });
+        file->addSeparator();
         QAction *quit = file->addAction(MainWindow::tr("&Quit"));
         quit->setShortcut(QKeySequence::Quit);
         quit->setMenuRole(QAction::QuitRole);
@@ -211,6 +429,12 @@ struct MainWindow::Private {
         QObject::connect(expand, &QAction::triggered, q, [this] { sidebar->expandAll(); });
         QAction *collapse = view->addAction(MainWindow::tr("&Collapse All"));
         QObject::connect(collapse, &QAction::triggered, q, [this] { sidebar->collapseAll(); });
+
+        QMenu *profilesMenu = bar->addMenu(MainWindow::tr("&Profiles"));
+        manageProfilesAction = profilesMenu->addAction(MainWindow::tr("&Manage Profiles…"));
+        manageProfilesAction->setObjectName(QStringLiteral("manageProfilesAction"));
+        manageProfilesAction->setEnabled(false);   // until a workspace opens
+        QObject::connect(manageProfilesAction, &QAction::triggered, q, [this] { manageProfiles(); });
 
         QMenu *help = bar->addMenu(MainWindow::tr("&Help"));
         QAction *about = help->addAction(MainWindow::tr("&About %1").arg(QStringLiteral(MP_APP_NAME)));
@@ -296,53 +520,6 @@ struct MainWindow::Private {
         const QSignalBlocker blocker(showClosedAction);
         showClosedAction->setChecked(sidebar->showClosedTasks());
     }
-
-    // Shows the page of the current top tab, or the empty state.
-    void showCurrent()
-    {
-        QWidget *view = views.value(tabBar->idAt(tabBar->currentIndex()));
-        pages->setCurrentWidget(view ? view : emptyLabel);
-    }
-
-    // A tab group's top tab: its Chrome colour as a dot, its name, and the
-    // names of its group, project and task as the tooltip.
-    void updateTab(const QString &tabGroupId)
-    {
-        const int index = tabBar->indexOfTab(tabGroupId);
-        const TabGroup *tabGroup = model.tabGroup(tabGroupId);
-        if (index < 0 || !tabGroup)
-            return;
-        const Task *task = model.taskOfTabGroup(tabGroupId);
-        const Project *project = task ? model.project(task->projectId) : nullptr;
-        const Group *group = project ? model.group(project->groupId) : nullptr;
-        tabBar->setTabText(index, displaynames::tabGroupName(*tabGroup));
-        tabBar->setTabIcon(index, colourDot(tints::tabGroupColour(tabGroup->colour, QApplication::palette())));
-        tabBar->setTabToolTip(index, MainWindow::tr("%1 / %2 / %3")
-                                         .arg(group ? group->name : QString(), project ? project->name : QString(),
-                                              task ? task->title : QString()));
-    }
-
-    // Adds a top tab after the current one, makes it current and shows view.
-    void addTab(const QString &id, QWidget *view, const QIcon &icon, const QString &text)
-    {
-        views.insert(id, view);
-        pages->addWidget(view);
-        const int index = tabBar->currentIndex() + 1;
-        {
-            // The tab's id is set before anyone reads it.
-            const QSignalBlocker blocker(tabBar);
-            tabBar->insertTab(index, icon, text);
-            tabBar->setTabData(index, id);
-            tabBar->setCurrentIndex(index);
-        }
-        showCurrent();
-    }
-
-    void closeAllTabs()
-    {
-        while (tabBar->count() > 0)
-            q->closeTab(tabBar->idAt(tabBar->count() - 1));
-    }
 };
 
 MainWindow::MainWindow(Model &model, Store &store, DeviceSettings &settings, const KindRegistry &kinds,
@@ -358,7 +535,8 @@ MainWindow::MainWindow(Model &model, Store &store, DeviceSettings &settings, con
     d->splitter = new QSplitter(Qt::Horizontal, this);
     d->splitter->setChildrenCollapsible(false);
     d->splitter->addWidget(d->sidebar);
-    d->splitter->addWidget(d->buildContent());
+    QWidget *content = d->buildContent();
+    d->splitter->addWidget(content);
     d->splitter->setStretchFactor(0, 0);
     d->splitter->setStretchFactor(1, 1);
     d->splitter->setSizes({260, 1020});
@@ -370,6 +548,9 @@ MainWindow::MainWindow(Model &model, Store &store, DeviceSettings &settings, con
     d->actions->setStore(&store);
     d->actions->setBrowserOpener(web.opener);
     d->services = std::make_unique<PageServices>(PageServices{model, kinds, *d->actions, settings, web});
+    d->addArea(content);
+    if (web.pool)
+        web.pool->setLimit(settings.hiddenPageLimit());
     d->confirm = [this](const QString &question) {
         return QMessageBox::question(this, QGuiApplication::applicationDisplayName(), question) == QMessageBox::Yes;
     };
@@ -417,7 +598,7 @@ MainWindow::MainWindow(Model &model, Store &store, DeviceSettings &settings, con
     connect(&model, &Model::workspaceChanged, this, [this] { d->updateTitle(); });
 }
 
-MainWindow::~MainWindow() = default;
+MainWindow::~MainWindow() { d->deleteViews(); }
 
 bool MainWindow::openWorkspace(const QString &path)
 {
@@ -431,25 +612,36 @@ bool MainWindow::openWorkspace(const QString &path)
     }
     const QString absolute = isSample(folder) ? folder : QDir(folder).absolutePath();
 
-    // The sidebar state of the workspace being left, and its pending changes.
+    // The sidebar state and open tabs of the workspace being left, and its
+    // pending changes.
     d->saveSidebarState();
+    d->saveOpenTabs();
     d->store.flush();
     // Writes that keep failing are lost once the store leaves the folder.
     if (d->store.hasUnsavedChanges()
         && !d->confirm(tr("Some changes could not be saved. Open the other workspace anyway?")))
         return false;
-    // A refused folder leaves the model and the open tabs as they are.
+    // A refused folder leaves the model and the open tabs as they are. While
+    // the model changes under the open views, and until the next workspace's
+    // tabs are restored, nothing is saved: the saved state of the workspace
+    // left must not take the new model's changes.
+    d->holdSaving = true;
     const LoadResult result = d->store.open(absolute);
     if (!result.opened) {
+        d->holdSaving = false;
         d->refuse(result.error);
         return false;
     }
-    d->closeAllTabs();
+    // The detached windows close after their state was saved. The saved tabs
+    // of the next workspace bring back its own.
+    d->closeDetachedWindows();
+    d->area->closeAll();
     d->workspace = absolute;
     d->actions->setWorkspaceDir(absolute);
     // A removal in the workspace left cannot be undone here.
     d->undoBar->hide();
     d->newGroupAction->setEnabled(true);
+    d->manageProfilesAction->setEnabled(true);
     if (isSample(absolute)) {
         // The next start opens the sample again, which is not a recent folder.
         d->settings.setLastWorkspace(QString());
@@ -461,6 +653,11 @@ bool MainWindow::openWorkspace(const QString &path)
     d->refusal.clear();
     d->updateWarning();
     d->updateTitle();
+    // Each workspace keeps its own web logins, chosen before any page asks
+    // for a profile.
+    if (d->web.profiles)
+        d->web.profiles->setWorkspace(d->model.workspace().id);
+    d->restoreOpenTabs();
     return true;
 }
 
@@ -491,90 +688,88 @@ QString MainWindow::workspace() const { return d->workspace; }
 
 void MainWindow::openTabGroup(const QString &tabGroupId, const QString &itemId)
 {
-    const TabGroup *tabGroup = d->model.tabGroup(tabGroupId);
-    if (!tabGroup)
-        return;
-    if (auto *view = qobject_cast<TabGroupView *>(d->views.value(tabGroupId))) {
-        d->tabBar->setCurrentIndex(d->tabBar->indexOfTab(tabGroupId));
-        if (!itemId.isEmpty())
-            view->setCurrentItem(itemId);
+    // A tab group is open in one window at a time (decision 0027).
+    if (TabArea *area = d->areaOf(tabGroupId); area && area != d->area) {
+        area->openTabGroup(tabGroupId, itemId);
+        Private::raiseWindow(area->window());
         return;
     }
-    auto *view = new TabGroupView(*d->services, tabGroupId);
-    if (!itemId.isEmpty())
-        view->setCurrentItem(itemId);
-    connect(view, &TabGroupView::tabGroupChanged, this, [this, tabGroupId] { d->updateTab(tabGroupId); });
-    connect(view, &TabGroupView::tabGroupRemoved, this, [this, tabGroupId] { closeTab(tabGroupId); });
-    d->addTab(tabGroupId, view, QIcon(), displaynames::tabGroupName(*tabGroup));
-    d->updateTab(tabGroupId);
+    d->area->openTabGroup(tabGroupId, itemId);
 }
 
 void MainWindow::openInbox()
 {
-    if (d->views.contains(kInboxId)) {
-        d->tabBar->setCurrentIndex(d->tabBar->indexOfTab(kInboxId));
+    if (d->area->view(kInboxId)) {
+        d->area->setCurrentTab(kInboxId);
         return;
     }
     auto *inbox = new InboxView(d->model, d->kinds);
+    inbox->setPageServices(d->services.get());
     connect(inbox, &InboxView::moveRequested, d->actions, &EntityActions::fileEntriesTo);
     connect(inbox, &InboxView::newTabGroupRequested, d->actions,
             [this](const QStringList &entryIds) { d->actions->newTabGroupFromEntries(entryIds); });
     connect(inbox, &InboxView::removeRequested, d->actions, &EntityActions::removeEntries);
-    d->addTab(kInboxId, inbox, lineIcon(QStringLiteral("inbox")), tr("Inbox"));
+    d->area->addTab(kInboxId, inbox, lineIcon(QStringLiteral("inbox")), tr("Inbox"));
 }
 
 // The trash opens as a top tab, like the Inbox. See decision 0025.
 void MainWindow::openTrash()
 {
-    if (d->views.contains(kTrashId)) {
-        d->tabBar->setCurrentIndex(d->tabBar->indexOfTab(kTrashId));
+    if (d->area->view(kTrashId)) {
+        d->area->setCurrentTab(kTrashId);
         return;
     }
-    d->addTab(kTrashId, new TrashView(d->model, *d->actions), lineIcon(QStringLiteral("trash")), tr("Trash"));
+    d->area->addTab(kTrashId, new TrashView(d->model, *d->actions), lineIcon(QStringLiteral("trash")), tr("Trash"));
 }
 
-// Closing a tab drops its view. Nothing in the workspace changes. The view is
-// deleted later, since it may be the one asking to close.
+// Closing a tab drops its view, in whichever window has it. Nothing in the
+// workspace changes.
 void MainWindow::closeTab(const QString &id)
 {
-    const int index = d->tabBar->indexOfTab(id);
-    QWidget *view = d->views.take(id);
-    if (index >= 0)
-        d->tabBar->removeTab(index);
-    if (!view)
-        return;
-    view->disconnect(this);
-    d->pages->removeWidget(view);
-    view->deleteLater();
-    d->showCurrent();
+    if (TabArea *area = d->areaOf(id))
+        area->closeTab(id);
 }
 
-QStringList MainWindow::openTabs() const
-{
-    QStringList ids;
-    for (int i = 0; i < d->tabBar->count(); ++i)
-        ids << d->tabBar->idAt(i);
-    return ids;
-}
+QStringList MainWindow::openTabs() const { return d->area->openTabs(); }
 
-QString MainWindow::currentTab() const { return d->tabBar->idAt(d->tabBar->currentIndex()); }
+QString MainWindow::currentTab() const { return d->area->currentTab(); }
 
 Sidebar *MainWindow::sidebar() const { return d->sidebar; }
 
-TopTabBar *MainWindow::topTabBar() const { return d->tabBar; }
+TopTabBar *MainWindow::topTabBar() const { return d->area->tabBar(); }
 
 EntityActions *MainWindow::entityActions() const { return d->actions; }
 
-// Stubs from task T0 of the M3 plan.
-DetachedWindow *MainWindow::detachTab(const QString &) { return nullptr; }
+// The view moves with its pages to a new window, a little right of and below
+// the window it came from, and the same size. Only tab groups move.
+DetachedWindow *MainWindow::detachTab(const QString &id)
+{
+    TabArea *from = d->areaOf(id);
+    if (!from || !from->tabGroupView(id))
+        return nullptr;
+    QWidget *source = from->window();
+    const QPoint position = source->pos() + QPoint(32, 32);
+    const QSize size = source->size();
+    QWidget *view = from->takeTab(id);
+    if (!view)
+        return nullptr;
+    DetachedWindow *window = d->makeDetached();
+    window->tabArea()->addTab(id, view);
+    window->resize(size);
+    window->move(position);
+    Private::raiseWindow(window);
+    d->saveOpenTabs();
+    return window;
+}
 
-QList<DetachedWindow *> MainWindow::detachedWindows() const { return {}; }
+QList<DetachedWindow *> MainWindow::detachedWindows() const { return d->detached; }
 
-TabArea *MainWindow::tabArea() const { return nullptr; }
+TabArea *MainWindow::tabArea() const { return d->area; }
 
 TabGroupView *MainWindow::tabGroupView(const QString &tabGroupId) const
 {
-    return qobject_cast<TabGroupView *>(d->views.value(tabGroupId));
+    TabArea *area = d->areaOf(tabGroupId);
+    return area ? area->tabGroupView(tabGroupId) : nullptr;
 }
 
 QString MainWindow::warningText() const { return d->warningBar->isHidden() ? QString() : d->warningLabel->text(); }
@@ -593,20 +788,16 @@ void MainWindow::closeEvent(QCloseEvent *event)
     d->settings.setWindowGeometry(saveGeometry());
     d->settings.setSplitterState(d->splitter->saveState());
     d->saveSidebarState();
+    // The open tabs are saved before the detached windows close, so they
+    // come back at the next start.
+    d->saveOpenTabs();
+    d->holdSaving = true;
+    d->closeDetachedWindows();
+    d->holdSaving = false;
     QMainWindow::closeEvent(event);
 }
 
-// The top tabs' dots take the dark values of Chrome's colours in dark mode.
-// A change of the application palette reaches changeEvent() as PaletteChange.
-// Setting a tab's icon does not change the window's palette, so this does not
-// loop.
-void MainWindow::changeEvent(QEvent *event)
-{
-    if (event->type() == QEvent::ApplicationPaletteChange || event->type() == QEvent::PaletteChange) {
-        for (int i = 0; i < d->tabBar->count(); ++i)
-            d->updateTab(d->tabBar->idAt(i));
-    }
-    QMainWindow::changeEvent(event);
-}
+// The top tabs follow the palette in their TabArea.
+void MainWindow::changeEvent(QEvent *event) { QMainWindow::changeEvent(event); }
 
 } // namespace mirantepages

@@ -1,9 +1,11 @@
-// A smoke test from task T0: the ui library links and the main window constructs.
+// A smoke test from task T0: the ui library links and the main window
+// constructs, with its tab area.
 #include "core/DeviceSettings.h"
 #include "core/Model.h"
 #include "core/Store.h"
 #include "kinds/KindRegistry.h"
 #include "ui/MainWindow.h"
+#include "ui/TabArea.h"
 
 #include <QTemporaryDir>
 #include <QTest>
@@ -24,6 +26,8 @@ private slots:
         registerKinds(kinds);
         MainWindow window(model, store, settings, kinds);
         QVERIFY(window.centralWidget());
+        QVERIFY(window.tabArea());
+        QVERIFY(window.detachedWindows().isEmpty());
     }
 };
 
