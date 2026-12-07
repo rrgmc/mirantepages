@@ -27,7 +27,8 @@ namespace mirantepages {
 // drop on a top tab or a sidebar tab group. Tabs are closable: the close
 // button and a middle click ask for closeRequested(). A temporary tab shows
 // a Keep button. Links dropped on the strip, or pasted with Ctrl+V while it
-// has focus, are reported with the index they go to.
+// has focus, are reported with the index they go to. A click on a tab gives
+// the strip focus.
 class TabStrip : public QTabBar {
     Q_OBJECT
 public:

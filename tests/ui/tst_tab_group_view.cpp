@@ -1388,6 +1388,25 @@ private slots:
         QCOMPARE(model.tabGroup(tabGroupId)->items.size(), std::size_t(4));
     }
 
+    // Ctrl+V reaches the strip after a click on a tab.
+    void pasteAfterAClickOnATab()
+    {
+        TabGroupView view(*services, tabGroupId);
+        view.resize(800, 400);
+        view.show();
+        view.activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(&view));
+        TabStrip *strip = view.strip();
+        QTest::mouseClick(strip, Qt::LeftButton, Qt::NoModifier, strip->tabRect(1).center());
+        QCOMPARE(view.currentItemId(), noteId);
+        QVERIFY(strip->hasFocus());
+        QGuiApplication::clipboard()->setText(QStringLiteral("https://pasted.example.com/"));
+        QTest::keyClick(view.windowHandle(), Qt::Key_V, Qt::ControlModifier);
+        const TabGroup *tabGroup = model.tabGroup(tabGroupId);
+        QCOMPARE(tabGroup->items.size(), std::size_t(4));
+        QCOMPARE(tabGroup->items.at(2).config, urlConfig(QStringLiteral("https://pasted.example.com/")));
+    }
+
     // The tab menu.
 
     void tabMenus()

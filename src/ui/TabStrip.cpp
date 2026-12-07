@@ -80,7 +80,9 @@ TabStrip::TabStrip(QWidget *parent)
     setMovable(true);
     setTabsClosable(true);
     setAcceptDrops(true);
-    setFocusPolicy(Qt::TabFocus);
+    // Click focus too, so Ctrl+V reaches the strip after a click on a tab.
+    // A page or an address field keeps its own Ctrl+V while it has focus.
+    setFocusPolicy(Qt::StrongFocus);
     connect(this, &QTabBar::tabCloseRequested, this, &TabStrip::closeRequested);
 }
 
