@@ -521,7 +521,7 @@ void TestStoreWrite::newerFileIsNeverWrittenOver()
     QVERIFY(store.canChange(projectPath(uid('b', 1))));
 
     // A change here is refused, and the problem says so.
-    const int before = problems.count();
+    const int before = int(problems.count());
     Task task = *model.task(uid('c', 1));
     task.title = QStringLiteral("Changed here");
     model.setTask(task);

@@ -271,7 +271,7 @@ void TestFolderWatcher::conflictCopies()
                              kTimeout);
 
     // A copy that is resolved.
-    const int before = copies.count();
+    const int before = int(copies.count());
     QVERIFY(QFile::remove(dir.filePath(syncthing)));
     QVERIFY(QFile::remove(dir.filePath(workspace)));
     QTRY_VERIFY_WITH_TIMEOUT(copies.last().at(0).toStringList() == QStringList({onedrive}), kTimeout);
@@ -280,7 +280,7 @@ void TestFolderWatcher::conflictCopies()
     QCOMPARE(removed.count(), 0);
 
     // An unrelated change does not repeat an unchanged list.
-    const int settled = copies.count();
+    const int settled = int(copies.count());
     QVERIFY(writeFile(dir.filePath(original), "{\"changed\":true}"));
     QTRY_COMPARE_WITH_TIMEOUT(changed.count(), 1, kTimeout);
     QCOMPARE(copies.count(), settled);

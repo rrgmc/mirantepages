@@ -88,7 +88,7 @@ std::optional<FileRef> refOf(const QString &relPath)
 {
     if (relPath == kWorkspaceFile)
         return FileRef{FileKind::Workspace, {}};
-    const int slash = relPath.indexOf(QLatin1Char('/'));
+    const int slash = int(relPath.indexOf(QLatin1Char('/')));
     if (slash < 0 || !relPath.endsWith(kJson))
         return std::nullopt;
     const QString subfolder = relPath.left(slash);
@@ -400,7 +400,7 @@ Loaded loadFolder(const QString &dir, Model &model)
 // The file a conflict copy is a copy of, both relative to the workspace folder.
 QString originalPath(const QString &copy)
 {
-    const int slash = copy.lastIndexOf(QLatin1Char('/'));
+    const int slash = int(copy.lastIndexOf(QLatin1Char('/')));
     const QString original = conflicts::originalOf(copy.mid(slash + 1));
     if (original.isEmpty())
         return {};
