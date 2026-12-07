@@ -3,6 +3,12 @@
 // and their top tabs, the Inbox and Trash tabs, the device settings, and the
 // commands it passes to its EntityActions: creating, moving by a sidebar drop,
 // filing from the Inbox, removing with Undo, and writing pending changes.
+//
+// Then M3's windows: detaching a tab group and moving it back, closing a
+// detached window, the open tabs saved and restored with each workspace,
+// Manage Profiles… and Settings….
+#include "../support/WebTestMain.h"
+
 #include "core/DeviceSettings.h"
 #include "core/Model.h"
 #include "core/Store.h"
@@ -10,19 +16,25 @@
 #include "ui/ColourDot.h"
 #include "ui/ConflictBar.h"
 #include "ui/DestinationPicker.h"
+#include "ui/DetachedWindow.h"
 #include "ui/DragData.h"
 #include "ui/EntityActions.h"
 #include "ui/GroupDialog.h"
 #include "ui/InboxView.h"
 #include "ui/MainWindow.h"
+#include "ui/ProfilesDialog.h"
+#include "ui/SettingsDialog.h"
 #include "ui/Sidebar.h"
 #include "ui/SidebarModel.h"
+#include "ui/TabArea.h"
 #include "ui/TabGroupView.h"
 #include "ui/TabStrip.h"
 #include "ui/Tints.h"
 #include "ui/TopTabBar.h"
 #include "ui/TrashView.h"
 #include "ui/UndoBar.h"
+#include "web/ProfileManager.h"
+#include "web/ViewPool.h"
 
 #include <QAction>
 #include <QApplication>
@@ -41,6 +53,7 @@
 #include <QStackedWidget>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QTimer>
 #include <QTreeWidget>
 
 #include <memory>
@@ -95,6 +108,7 @@ const QString holidaysTaskId = QStringLiteral("c0000000-0000-4000-8000-000000000
 const QString vectorEntryId = QStringLiteral("f0000000-0000-4000-8000-000000000001");     // a web page
 const QString groceriesEntryId = QStringLiteral("f0000000-0000-4000-8000-000000000002");
 const QString vectorUrl = QStringLiteral("https://blog.example.com/vector-search-in-postgres");
+const QString workProfileId = QStringLiteral("10000000-0000-4000-8000-000000000001");
 
 QByteArray readFile(const QString &path)
 {
@@ -114,6 +128,20 @@ QStringList urlsOf(const Model &model, const QString &tabGroupId)
 }
 
 QString emptyText() { return QStringLiteral("Open a tab group from the sidebar."); }
+
+// Records the tab group views shown, by tab group id, in order.
+class ShowRecorder : public QObject {
+public:
+    QStringList shown;
+    bool eventFilter(QObject *watched, QEvent *event) override
+    {
+        if (event->type() == QEvent::Show) {
+            if (auto *view = qobject_cast<TabGroupView *>(watched))
+                shown << view->tabGroupId();
+        }
+        return false;
+    }
+};
 
 } // namespace
 
@@ -145,6 +173,27 @@ private:
     }
 
     UndoBar *undoBar() const { return window->findChild<UndoBar *>(QStringLiteral("undoBar")); }
+
+    // A window with these services in place of the one init() made.
+    void remakeWindow(const WebServices &web)
+    {
+        window.reset();
+        window = std::make_unique<MainWindow>(*model, *store, *settings, *kinds, web);
+    }
+
+    // Answers the next dialog of type Dialog that the window runs: fill
+    // changes it, then it is accepted.
+    template <typename Dialog>
+    void answerNext(std::function<void(Dialog &)> fill)
+    {
+        QTimer::singleShot(0, window.get(), [this, fill] {
+            auto *dialog = window->findChild<Dialog *>();
+            if (!dialog)
+                return;
+            fill(*dialog);
+            dialog->accept();
+        });
+    }
 
     // Dialogs and confirmations answered without a person: the group dialog
     // gets name, the destination picker chooses destination, and every
@@ -361,6 +410,8 @@ private slots:
         QCOMPARE(window->warningText(), QString());
     }
 
+    // From M3 each workspace brings back its own open tabs, so another
+    // workspace is opened here.
     void openingWorkspaceClosesTabs()
     {
         openSample();
@@ -368,7 +419,7 @@ private slots:
         window->openInbox();
         QPointer<TabGroupView> view = window->tabGroupView(reviewId);
         QVERIFY(view);
-        openSample();
+        QVERIFY(window->openWorkspace(dataDir + QStringLiteral("/problems")));
         QVERIFY(window->openTabs().isEmpty());
         QCOMPARE(window->tabGroupView(reviewId), nullptr);
         QTRY_VERIFY(view.isNull());
@@ -962,6 +1013,270 @@ private slots:
         QCOMPARE(bar->lineCount(), 0);
     }
 
+    void detachAndMoveBack()
+    {
+        openSample();
+        window->openTabGroup(reviewId, pipelineItemId);
+        window->openTabGroup(releaseNotesId);
+        QPointer<TabGroupView> view = window->tabGroupView(releaseNotesId);
+        QVERIFY(window->detachedWindows().isEmpty());
+        QVERIFY(window->tabArea());
+        QCOMPARE(window->tabArea()->tabBar(), window->topTabBar());
+
+        QPointer<DetachedWindow> detached = window->detachTab(releaseNotesId);
+        QVERIFY(detached);
+        QCOMPARE(window->openTabs(), QStringList{reviewId});
+        QCOMPARE(window->detachedWindows(), QList<DetachedWindow *>{detached.data()});
+        QCOMPARE(detached->tabArea()->openTabs(), QStringList{releaseNotesId});
+        // The view moves with its pages.
+        QCOMPARE(window->tabGroupView(releaseNotesId), view.data());
+        QCOMPARE(view->window(), detached.data());
+        QCOMPARE(detached->windowTitle(), QStringLiteral("Release notes - Mirante Pages"));
+        QVERIFY(detached->isVisible());
+        // The same size, a little right of and below the main window.
+        QCOMPARE(detached->size(), window->size());
+        QCOMPARE(detached->pos(), window->pos() + QPoint(32, 32));
+        // Saved at once.
+        const OpenTabsState saved = settings->openTabs(sampleDir);
+        QCOMPARE(saved.main.tabs, QStringList{reviewId});
+        QCOMPARE(saved.detached.size(), std::size_t(1));
+        QCOMPARE(saved.detached.front().tabs, QStringList{releaseNotesId});
+        QVERIFY(!saved.detached.front().geometry.isEmpty());
+
+        // Opening it from the sidebar shows it where it is.
+        window->openTabGroup(releaseNotesId);
+        QCOMPARE(window->openTabs(), QStringList{reviewId});
+        QCOMPARE(window->tabGroupView(releaseNotesId), view.data());
+
+        // Move to Main Window brings it back, and the empty window closes.
+        emit detached->tabArea()->moveToMainRequested(releaseNotesId);
+        QCOMPARE(window->openTabs(), (QStringList{reviewId, releaseNotesId}));
+        QCOMPARE(window->currentTab(), releaseNotesId);
+        QCOMPARE(window->tabGroupView(releaseNotesId), view.data());
+        QCOMPARE(view->window(), window.get());
+        QTRY_VERIFY(detached.isNull());
+        QVERIFY(window->detachedWindows().isEmpty());
+        QVERIFY(settings->openTabs(sampleDir).detached.empty());
+        QCOMPARE(settings->openTabs(sampleDir).main.tabs, (QStringList{reviewId, releaseNotesId}));
+    }
+
+    void onlyTabGroupsDetach()
+    {
+        openSample();
+        window->openInbox();
+        window->openTrash();
+        QCOMPARE(window->detachTab(kInboxId), nullptr);
+        QCOMPARE(window->detachTab(kTrashId), nullptr);
+        QCOMPARE(window->detachTab(reviewId), nullptr);   // not open
+        QVERIFY(window->detachedWindows().isEmpty());
+        QCOMPARE(window->openTabs(), (QStringList{kInboxId, kTrashId}));
+    }
+
+    void barAndMenuAskToDetach()
+    {
+        openSample();
+        window->openTabGroup(reviewId);
+        window->openTabGroup(releaseNotesId);
+        TopTabBar *bar = window->topTabBar();
+        emit bar->detachRequested(bar->indexOfTab(reviewId));
+        QCOMPARE(window->openTabs(), QStringList{releaseNotesId});
+        QCOMPARE(window->detachedWindows().size(), 1);
+        DetachedWindow *first = window->detachedWindows().front();
+        QCOMPARE(first->tabArea()->openTabs(), QStringList{reviewId});
+
+        // From a detached window to another one.
+        first->tabArea()->openTabGroup(mockupsId);
+        emit first->tabArea()->detachRequested(mockupsId);
+        QCOMPARE(window->detachedWindows().size(), 2);
+        QCOMPARE(first->tabArea()->openTabs(), QStringList{reviewId});
+        QCOMPARE(window->detachedWindows().at(1)->tabArea()->openTabs(), QStringList{mockupsId});
+
+        // A tab of the main window is closed wherever it is.
+        window->closeTab(mockupsId);
+        QTRY_COMPARE(window->detachedWindows().size(), 1);
+    }
+
+    void closingDetachedWindowClosesItsTabGroups()
+    {
+        openSample();
+        window->openTabGroup(reviewId);
+        window->openTabGroup(releaseNotesId);
+        QPointer<TabGroupView> view = window->tabGroupView(releaseNotesId);
+        QPointer<DetachedWindow> detached = window->detachTab(releaseNotesId);
+        QVERIFY(detached);
+        QVERIFY(detached->close());
+        QVERIFY(window->detachedWindows().isEmpty());
+        QCOMPARE(window->tabGroupView(releaseNotesId), nullptr);
+        QTRY_VERIFY(view.isNull());
+        QTRY_VERIFY(detached.isNull());
+        // Nothing in the workspace changes, and the window is not restored.
+        QVERIFY(model->tabGroup(releaseNotesId));
+        QVERIFY(settings->openTabs(sampleDir).detached.empty());
+        QCOMPARE(window->openTabs(), QStringList{reviewId});
+    }
+
+    void openTabsSavedAndRestoredWithWorkspace()
+    {
+        openSample();
+        window->openTabGroup(reviewId, pipelineItemId);
+        window->openTabGroup(releaseNotesId);
+        window->openInbox();
+        window->openTabGroup(mockupsId);
+        window->openTabGroup(referencesId);
+        DetachedWindow *detached = window->detachTab(mockupsId);
+        QVERIFY(detached);
+        window->detachTab(referencesId);
+        QCOMPARE(window->detachedWindows().size(), 2);
+        window->topTabBar()->setCurrentIndex(0);
+        QCOMPARE(window->openTabs(), (QStringList{reviewId, releaseNotesId, kInboxId}));
+
+        // Another workspace brings back its own, none here, and closes the
+        // detached windows.
+        QVERIFY(window->openWorkspace(dataDir + QStringLiteral("/problems")));
+        QVERIFY(window->openTabs().isEmpty());
+        QTRY_VERIFY(window->detachedWindows().isEmpty());
+        const OpenTabsState saved = settings->openTabs(sampleDir);
+        QCOMPARE(saved.main.tabs, (QStringList{reviewId, releaseNotesId, kInboxId}));
+        QCOMPARE(saved.main.current, reviewId);
+        QCOMPARE(saved.detached.size(), std::size_t(2));
+        QCOMPARE(saved.currentItems.value(reviewId), pipelineItemId);
+
+        openSample();
+        QCOMPARE(window->openTabs(), (QStringList{reviewId, releaseNotesId, kInboxId}));
+        QCOMPARE(window->currentTab(), reviewId);
+        QCOMPARE(window->tabGroupView(reviewId)->currentItemId(), pipelineItemId);
+        QCOMPARE(window->detachedWindows().size(), 2);
+        QCOMPARE(window->detachedWindows().at(0)->tabArea()->openTabs(), QStringList{mockupsId});
+        QCOMPARE(window->detachedWindows().at(1)->tabArea()->openTabs(), QStringList{referencesId});
+        QVERIFY(qobject_cast<InboxView *>(window->tabArea()->view(kInboxId)));
+    }
+
+    void openTabsRestoredAtNextStart()
+    {
+        openSample();
+        window->openTabGroup(reviewId);
+        window->openTabGroup(releaseNotesId);
+        window->detachTab(releaseNotesId);
+        window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(window.get()));
+        // Closing the main window saves the open tabs before the detached
+        // windows close.
+        QVERIFY(window->close());
+        QTRY_VERIFY(window->detachedWindows().isEmpty());
+        QCOMPARE(settings->openTabs(sampleDir).detached.size(), std::size_t(1));
+
+        remakeWindow({});
+        window->openStartWorkspace(sampleDir);
+        QCOMPARE(window->openTabs(), QStringList{reviewId});
+        QCOMPARE(window->detachedWindows().size(), 1);
+        QCOMPARE(window->detachedWindows().front()->tabArea()->openTabs(), QStringList{releaseNotesId});
+    }
+
+    void restoreSkipsWhatCannotOpen()
+    {
+        const QString unknown = QStringLiteral("d0000000-0000-4000-8000-000000000099");
+        OpenTabsState state;
+        state.main.tabs = {unknown, reviewId, kTrashId};
+        state.main.current = unknown;
+        WindowTabs gone;
+        gone.tabs = {unknown};
+        WindowTabs twice;
+        twice.tabs = {reviewId, mockupsId};
+        twice.current = mockupsId;
+        state.detached = {gone, twice};
+        state.currentItems.insert(mockupsId, QStringLiteral("e0000000-0000-4000-8000-000000000099"));
+        settings->setOpenTabs(sampleDir, state);
+
+        openSample();
+        QCOMPARE(window->openTabs(), (QStringList{reviewId, kTrashId}));
+        // A window with nothing to open is not made; a tab group opens once.
+        QCOMPARE(window->detachedWindows().size(), 1);
+        QCOMPARE(window->detachedWindows().front()->tabArea()->openTabs(), QStringList{mockupsId});
+        QCOMPARE(window->detachedWindows().front()->tabArea()->currentTab(), mockupsId);
+    }
+
+    void restoreLoadsOnlyCurrentTabGroups()
+    {
+        OpenTabsState state;
+        state.main.tabs = {reviewId, releaseNotesId};
+        state.main.current = releaseNotesId;
+        settings->setOpenTabs(sampleDir, state);
+        window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(window.get()));
+        ShowRecorder recorder;
+        qApp->installEventFilter(&recorder);
+        openSample();
+        qApp->removeEventFilter(&recorder);
+        // Only the current tab group was shown, so only it loads at once.
+        QCOMPARE(recorder.shown, QStringList{releaseNotesId});
+        QVERIFY(window->tabGroupView(releaseNotesId)->isVisible());
+        QVERIFY(window->tabArea()->isVisible());
+    }
+
+    void manageProfilesEditsWorkspace()
+    {
+        QTemporaryDir webData;
+        QVERIFY(webData.isValid());
+        ProfileManager profiles(webData.path());
+        remakeWindow(WebServices{&profiles, nullptr, nullptr, nullptr});
+        auto *action = window->findChild<QAction *>(QStringLiteral("manageProfilesAction"));
+        QVERIFY(action);
+        QCOMPARE(action->text(), QStringLiteral("&Manage Profiles…"));
+        QVERIFY(!action->isEnabled());
+        openSample();
+        QVERIFY(action->isEnabled());
+        // The workspace's id chooses its profiles' folder.
+        QCOMPARE(profiles.workspace(), model->workspace().id);
+
+        const QString workFolder = profiles.storagePath(workProfileId);
+        QVERIFY(QDir().mkpath(workFolder));
+        answerNext<ProfilesDialog>([](ProfilesDialog &dialog) {
+            dialog.setConfirm([](const QString &) { return true; });
+            dialog.deleteProfile(workProfileId);
+        });
+        action->trigger();
+        QCOMPARE(model->workspace().profiles.size(), std::size_t(1));
+        QCOMPARE(model->workspace().profiles.front().id, QStringLiteral("default"));
+        QTRY_VERIFY(!QDir(workFolder).exists());
+        window.reset();
+    }
+
+    void manageProfilesCancelled()
+    {
+        openSample();
+        const WorkspaceInfo before = model->workspace();
+        QTimer::singleShot(0, window.get(), [this] {
+            if (auto *dialog = window->findChild<ProfilesDialog *>()) {
+                dialog->setAskName([](const QString &, const QString &) { return QStringLiteral("Home"); });
+                dialog->addProfile();
+                dialog->reject();
+            }
+        });
+        window->findChild<QAction *>(QStringLiteral("manageProfilesAction"))->trigger();
+        QCOMPARE(model->workspace(), before);
+    }
+
+    void settingsSetsCountsAndPool()
+    {
+        ViewPool pool;
+        settings->setHiddenPageLimit(20);
+        remakeWindow(WebServices{nullptr, &pool, nullptr, nullptr});
+        QCOMPARE(pool.limit(), 20);
+        auto *action = window->findChild<QAction *>(QStringLiteral("settingsAction"));
+        QVERIFY(action);
+        QCOMPARE(action->menuRole(), QAction::PreferencesRole);
+        answerNext<SettingsDialog>([](SettingsDialog &dialog) {
+            dialog.setHiddenPageLimit(5);
+            dialog.setLoadAtOnce(2);
+        });
+        action->trigger();
+        QCOMPARE(settings->hiddenPageLimit(), 5);
+        QCOMPARE(settings->loadAtOnce(), 2);
+        QCOMPARE(pool.limit(), 5);
+        window.reset();
+    }
+
+
     void darkPaletteRecolorsDots()
     {
         openSample();
@@ -975,5 +1290,5 @@ private slots:
     }
 };
 
-QTEST_MAIN(TestMainWindow)
+MP_WEB_TEST_MAIN(TestMainWindow)
 #include "tst_main_window.moc"
