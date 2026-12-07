@@ -12,6 +12,7 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QPushButton>
+#include <QResizeEvent>
 #include <QSpinBox>
 #include <QVBoxLayout>
 
@@ -44,6 +45,10 @@ QLabel *stateLabel(const QString &objectName, QWidget *parent)
 
 } // namespace
 
+// The dialog's width when it opens, and the narrowest it may be.
+constexpr int kDefaultWidth = 560;
+constexpr int kMinimumWidth = 420;
+
 struct SettingsDialog::Private {
     SettingsDialog *q = nullptr;
     DeviceSettings *settings = nullptr;
@@ -62,6 +67,16 @@ struct SettingsDialog::Private {
     QLabel *otherServer = nullptr;
 
     bool hasExtension() const { return registration && server; }
+
+    // Sets the minimum height to what the layout needs at the dialog's
+    // width. A smaller dialog grows; a larger one keeps its height.
+    void fitHeight()
+    {
+        QLayout *layout = q->layout();
+        const int needed = layout ? layout->totalHeightForWidth(q->width()) : -1;
+        if (needed > 0 && q->minimumHeight() != needed)
+            q->setMinimumHeight(needed);
+    }
 
     QGroupBox *buildExtension()
     {
@@ -130,6 +145,7 @@ struct SettingsDialog::Private {
         }
         registerButton->setEnabled(state == State::NotRegistered || state == State::OtherPath);
         unregisterButton->setEnabled(state == State::Registered || state == State::OtherPath);
+        fitHeight();
     }
 
     void updateExtension()
@@ -140,12 +156,14 @@ struct SettingsDialog::Private {
                                           : SettingsDialog::tr("Not connected"));
         reloadExtension->setVisible(connected && version != QStringLiteral(MP_VERSION));
         otherServer->setVisible(!server->isListening());
+        fitHeight();
     }
 
     void showError(const QString &error)
     {
         hostError->setText(error);
         hostError->setVisible(!error.isEmpty());
+        fitHeight();
     }
 };
 
@@ -158,7 +176,6 @@ SettingsDialog::SettingsDialog(DeviceSettings &settings, QWidget *parent, platfo
     d->registration = registration;
     d->server = server;
     setWindowTitle(tr("Settings"));
-    resize(480, 220);
 
     d->loadAtOnce = new QSpinBox(this);
     d->loadAtOnce->setObjectName(QStringLiteral("loadAtOnce"));
@@ -185,13 +202,25 @@ SettingsDialog::SettingsDialog(DeviceSettings &settings, QWidget *parent, platfo
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
 
     auto *layout = new QVBoxLayout(this);
-    // The dialog is never smaller than its content, the wrapped help included.
-    layout->setSizeConstraint(QLayout::SetMinimumSize);
+    // The wrapped help lines need more height in a narrower dialog, which a
+    // layout's minimum size does not count. So the dialog sets its own
+    // minimum height from its width, when it is resized and when a text
+    // changes (Private::fitHeight()).
+    layout->setSizeConstraint(QLayout::SetNoConstraint);
     layout->addLayout(form);
     if (d->hasExtension())
         layout->addWidget(d->buildExtension());
     layout->addStretch(1);
     layout->addWidget(buttons);
+
+    setMinimumWidth(qMax(kMinimumWidth, layout->minimumSize().width()));
+    resize(kDefaultWidth, layout->totalHeightForWidth(kDefaultWidth));
+}
+
+void SettingsDialog::resizeEvent(QResizeEvent *event)
+{
+    QDialog::resizeEvent(event);
+    d->fitHeight();
 }
 
 SettingsDialog::~SettingsDialog() = default;

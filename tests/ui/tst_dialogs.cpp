@@ -25,6 +25,7 @@
 #include "ui/TaskDialog.h"
 
 #include <QComboBox>
+#include <QAbstractButton>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -277,6 +278,7 @@ private slots:
     void settingsNotConnected();
     void settingsListening();
     void settingsConnected();
+    void settingsTextsFit();
 
 private:
     Model model;
@@ -1085,6 +1087,53 @@ void TestDialogs::settingsConnected()
                      QStringLiteral("Connected (version %1)").arg(QStringLiteral(MP_VERSION)));
         QVERIFY(reload->isHidden());
     }
+}
+
+// Every wrapped text of the settings dialog has the height it needs, when
+// the dialog opens, when it is made narrower and lower, and when an error
+// appears.
+void TestDialogs::settingsTextsFit()
+{
+    ExtensionFixture fixture;
+    QVERIFY(fixture.dir.isValid());
+    QVERIFY(fixture.makeHost());
+    // A file where the manifest's folder should be, so Register fails.
+    {
+        QFile file(fixture.manifestFolder());
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("file");
+    }
+    const auto registration = fixture.registration(fixture.hostPath());
+    ExtensionServer server(model, fixture.settings);
+    SettingsDialog dialog(fixture.settings, nullptr, registration.get(), &server);
+    dialog.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+
+    const auto verifyFits = [&dialog](const char *when) {
+        QCoreApplication::processEvents();
+        const auto buttons = dialog.findChildren<QAbstractButton *>();
+        for (QAbstractButton *button : buttons) {
+            if (button->isVisible())
+                QVERIFY2(button->height() >= button->minimumSizeHint().height(), when);
+        }
+        const auto labels = dialog.findChildren<QLabel *>();
+        for (QLabel *label : labels) {
+            if (!label->isVisible() || !label->wordWrap() || label->text().isEmpty())
+                continue;
+            QVERIFY2(label->height() >= label->heightForWidth(label->width()),
+                     qPrintable(QStringLiteral("%1: %2").arg(QLatin1String(when), label->text())));
+        }
+    };
+    verifyFits("opened");
+
+    dialog.resize(dialog.minimumWidth(), 50);
+    verifyFits("narrow");
+    QVERIFY(dialog.height() > 50);
+
+    // The error under the buttons.
+    dialog.registerHost();
+    QVERIFY(!dialog.findChild<QLabel *>(QStringLiteral("hostError"))->isHidden());
+    verifyFits("error");
 }
 
 QTEST_MAIN(TestDialogs)

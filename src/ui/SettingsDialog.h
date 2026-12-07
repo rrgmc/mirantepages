@@ -2,6 +2,8 @@
 
 #include <QDialog>
 
+class QResizeEvent;
+
 #include <memory>
 
 namespace mirantepages {
@@ -38,6 +40,11 @@ public:
     // Register and Unregister act at once, not on OK, and update the texts.
     void registerHost();
     void unregisterHost();
+
+protected:
+    // Keeps the dialog tall enough for its wrapped text at its width.
+    void resizeEvent(QResizeEvent *event) override;
+
 private:
     struct Private;
     std::unique_ptr<Private> d;
