@@ -852,8 +852,48 @@ private slots:
         model->setGroup(work);
         const QString file = sampleDir + QStringLiteral("/groups/") + workGroupId + QStringLiteral(".json");
         QVERIFY(!readFile(file).contains("Office"));
-        window->close();
+        QStringList questions;
+        window->setConfirm([&questions](const QString &question) {
+            questions << question;
+            return false;
+        });
+        QVERIFY(window->close());
         QVERIFY(readFile(file).contains("Office"));
+        // Everything was saved: no question.
+        QVERIFY(questions.isEmpty());
+    }
+
+    // Writes that fail, here into a folder that cannot be written to, leave
+    // unsaved changes: closing asks first, and No keeps the window open.
+    void unsavedChangesAskBeforeClosing()
+    {
+        openSample();
+        store->setWriteDelay(60000);
+        const QString groups = sampleDir + QStringLiteral("/groups");
+        const QFile::Permissions permissions = QFile::permissions(groups);
+        QVERIFY(QFile::setPermissions(groups, QFile::ReadOwner | QFile::ExeOwner));
+        Group work = *model->group(workGroupId);
+        work.name = QStringLiteral("Office");
+        model->setGroup(work);
+
+        QStringList questions;
+        bool answer = false;
+        window->setConfirm([&questions, &answer](const QString &question) {
+            questions << question;
+            return answer;
+        });
+        window->show();
+        const bool closed = window->close();
+        const bool visible = window->isVisible();
+        answer = true;
+        const bool closedLater = window->close();
+        QFile::setPermissions(groups, permissions);
+
+        QVERIFY(!closed);
+        QVERIFY(visible);
+        QVERIFY(closedLater);
+        QVERIFY(!window->isVisible());
+        QCOMPARE(questions, QStringList(2, QStringLiteral("Some changes could not be saved. Quit anyway?")));
     }
 
     void flushBeforeOpeningAnother()

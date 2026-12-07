@@ -5,6 +5,7 @@
 #include <QString>
 #include <QStringList>
 
+#include <functional>
 #include <memory>
 
 class QCloseEvent;
@@ -51,6 +52,9 @@ public:
     EntityActions *entityActions() const;   // tests replace its dialogs and confirmations
     TabGroupView *tabGroupView(const QString &tabGroupId) const;   // nullptr if not open
     QString warningText() const;        // empty when the warning bar is hidden
+    // Asks the user to confirm, as before quitting with changes that could
+    // not be saved. The default shows a message box; tests answer instead.
+    void setConfirm(std::function<bool(const QString &question)> confirm);
 
 protected:
     void closeEvent(QCloseEvent *event) override;

@@ -40,6 +40,8 @@
 #include <QToolButton>
 #include <QVBoxLayout>
 
+#include <utility>
+
 namespace mirantepages {
 
 namespace {
@@ -67,6 +69,7 @@ struct MainWindow::Private {
     // Why the last folder was refused, shown above the store's problems until
     // another workspace opens.
     QString refusal;
+    std::function<bool(const QString &)> confirm;
 
     EntityActions *actions = nullptr;
     QSplitter *splitter = nullptr;
@@ -359,6 +362,10 @@ MainWindow::MainWindow(Model &model, Store &store, DeviceSettings &settings, con
     // that holds it.
     d->actions = new EntityActions(model, settings, kinds, this);
     d->actions->setParent(this);
+    d->actions->setStore(&store);
+    d->confirm = [this](const QString &question) {
+        return QMessageBox::question(this, QGuiApplication::applicationDisplayName(), question) == QMessageBox::Yes;
+    };
 
     // The window's place and size, and the sidebar's width, from the last
     // session on this computer.
@@ -554,10 +561,17 @@ TabGroupView *MainWindow::tabGroupView(const QString &tabGroupId) const
 
 QString MainWindow::warningText() const { return d->warningBar->isHidden() ? QString() : d->warningLabel->text(); }
 
+void MainWindow::setConfirm(std::function<bool(const QString &question)> confirm) { d->confirm = std::move(confirm); }
+
 void MainWindow::closeEvent(QCloseEvent *event)
 {
-    // Changes still waiting for the write delay are written now.
+    // Changes still waiting for the write delay are written now. Writes that
+    // keep failing would be lost: the user decides.
     d->store.flush();
+    if (d->store.hasUnsavedChanges() && !d->confirm(tr("Some changes could not be saved. Quit anyway?"))) {
+        event->ignore();
+        return;
+    }
     d->settings.setWindowGeometry(saveGeometry());
     d->settings.setSplitterState(d->splitter->saveState());
     d->saveSidebarState();
