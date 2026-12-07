@@ -1,0 +1,218 @@
+// Tests TabStrip on its own: item and temporary ids, the Keep button on the
+// side opposite the close button, the close button and middle click, the
+// context menu signal, and links dropped or pasted, with the index they go
+// to.
+#include "ui/TabStrip.h"
+
+#include <QApplication>
+#include <QClipboard>
+#include <QContextMenuEvent>
+#include <QDropEvent>
+#include <QMimeData>
+#include <QSignalSpy>
+#include <QStyle>
+#include <QTest>
+#include <QToolButton>
+
+#include <memory>
+
+using namespace mirantepages;
+
+namespace {
+
+const QString first = QStringLiteral("e0000000-0000-4000-8000-000000000001");
+const QString second = QStringLiteral("e0000000-0000-4000-8000-000000000002");
+
+QTabBar::ButtonPosition closeSide(const QTabBar &bar)
+{
+    return static_cast<QTabBar::ButtonPosition>(
+        bar.style()->styleHint(QStyle::SH_TabBar_CloseButtonPosition, nullptr, &bar));
+}
+
+QTabBar::ButtonPosition keepSide(const QTabBar &bar)
+{
+    return closeSide(bar) == QTabBar::LeftSide ? QTabBar::RightSide : QTabBar::LeftSide;
+}
+
+// Sends a drop of data at pos, as a drag from another program would.
+bool drop(TabStrip &strip, const QMimeData &data, const QPoint &pos)
+{
+    QDragEnterEvent enter(pos, Qt::CopyAction, &data, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(&strip, &enter);
+    if (!enter.isAccepted())
+        return false;
+    QDropEvent dropEvent(QPointF(pos), Qt::CopyAction, &data, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(&strip, &dropEvent);
+    return dropEvent.isAccepted();
+}
+
+} // namespace
+
+class TestTabStrip : public QObject {
+    Q_OBJECT
+
+    std::unique_ptr<TabStrip> strip;
+    QString temporary;
+
+private slots:
+    // Two items, then a temporary tab.
+    void init()
+    {
+        strip = std::make_unique<TabStrip>();
+        strip->addTab(QStringLiteral("First"));
+        strip->setTabData(0, first);
+        strip->addTab(QStringLiteral("Second"));
+        strip->setTabData(1, second);
+        temporary = TabStrip::temporaryId();
+        strip->addTab(QStringLiteral("Temporary"));
+        strip->setTabData(2, temporary);
+        strip->resize(600, 30);
+    }
+
+    void cleanup() { strip.reset(); }
+
+    void ids()
+    {
+        QCOMPARE(strip->itemAt(0), first);
+        QCOMPARE(strip->indexOfItem(second), 1);
+        QCOMPARE(strip->indexOfItem(temporary), 2);
+        QCOMPARE(strip->indexOfItem(QStringLiteral("nope")), -1);
+        QCOMPARE(strip->indexOfItem(QString()), -1);
+        QCOMPARE(strip->itemAt(7), QString());
+        QVERIFY(!strip->isTemporary(0));
+        QVERIFY(strip->isTemporary(2));
+        QVERIFY(TabStrip::isTemporaryId(temporary));
+        QVERIFY(!TabStrip::isTemporaryId(first));
+        const QString next = TabStrip::temporaryId();
+        QVERIFY(TabStrip::isTemporaryId(next));
+        QVERIFY(next != temporary);
+        QVERIFY(next.startsWith(QStringLiteral("temporary:")));
+    }
+
+    void movableAndClosable()
+    {
+        QVERIFY(strip->isMovable());
+        QVERIFY(strip->tabsClosable());
+        QVERIFY(strip->acceptDrops());
+    }
+
+    void keepButton()
+    {
+        QSignalSpy keep(strip.get(), &TabStrip::keepRequested);
+        strip->setKeepButton(2, true);
+        auto *button = qobject_cast<QToolButton *>(strip->tabButton(2, keepSide(*strip)));
+        QVERIFY(button);
+        QCOMPARE(button->objectName(), QStringLiteral("keepButton"));
+        QVERIFY(!button->icon().isNull());
+        QCOMPARE(button->toolTip(), QStringLiteral("Keep"));
+        // The close button stays.
+        QVERIFY(strip->tabButton(2, closeSide(*strip)));
+        // Shown twice: the same button.
+        strip->setKeepButton(2, true);
+        QCOMPARE(strip->tabButton(2, keepSide(*strip)), button);
+
+        button->click();
+        QCOMPARE(keep.count(), 1);
+        QCOMPARE(keep.at(0).at(0).toInt(), 2);
+        // It follows its tab.
+        strip->moveTab(2, 0);
+        button->click();
+        QCOMPARE(keep.at(1).at(0).toInt(), 0);
+
+        strip->setKeepButton(0, false);
+        QCOMPARE(strip->tabButton(0, keepSide(*strip)), nullptr);
+        QVERIFY(strip->tabButton(0, closeSide(*strip)));
+        // Out of range: nothing.
+        strip->setKeepButton(9, true);
+    }
+
+    void closeButtonAndMiddleClick()
+    {
+        QSignalSpy close(strip.get(), &TabStrip::closeRequested);
+        strip->show();
+        auto *button = qobject_cast<QAbstractButton *>(strip->tabButton(1, closeSide(*strip)));
+        QVERIFY(button);
+        button->click();
+        QCOMPARE(close.count(), 1);
+        QCOMPARE(close.at(0).at(0).toInt(), 1);
+
+        QTest::mouseClick(strip.get(), Qt::MiddleButton, Qt::NoModifier, strip->tabRect(2).center());
+        QCOMPARE(close.count(), 2);
+        QCOMPARE(close.at(1).at(0).toInt(), 2);
+        // Nothing closes by itself.
+        QCOMPARE(strip->count(), 3);
+    }
+
+    void contextMenuSignal()
+    {
+        QSignalSpy menu(strip.get(), &TabStrip::menuRequested);
+        const QPoint onTab = strip->tabRect(1).center();
+        QContextMenuEvent onTabEvent(QContextMenuEvent::Mouse, onTab, strip->mapToGlobal(onTab));
+        QApplication::sendEvent(strip.get(), &onTabEvent);
+        QCOMPARE(menu.count(), 1);
+        QCOMPARE(menu.at(0).at(0).toInt(), 1);
+        QCOMPARE(menu.at(0).at(1).toPoint(), strip->mapToGlobal(onTab));
+
+        const QPoint empty(strip->tabRect(2).right() + 40, strip->tabRect(2).center().y());
+        QContextMenuEvent emptyEvent(QContextMenuEvent::Mouse, empty, strip->mapToGlobal(empty));
+        QApplication::sendEvent(strip.get(), &emptyEvent);
+        QCOMPARE(menu.count(), 2);
+        QCOMPARE(menu.at(1).at(0).toInt(), -1);
+    }
+
+    void dropsReportUrlsAndPlace()
+    {
+        QSignalSpy dropped(strip.get(), &TabStrip::urlsDropped);
+        QMimeData links;
+        links.setUrls({QUrl(QStringLiteral("https://a.example.com/")), QUrl(QStringLiteral("https://b.example.com/"))});
+        // On the left half of the second tab: before it.
+        const QRect secondRect = strip->tabRect(1);
+        QVERIFY(drop(*strip, links, QPoint(secondRect.left() + 2, secondRect.center().y())));
+        QCOMPARE(dropped.count(), 1);
+        QCOMPARE(dropped.at(0).at(0).toInt(), 1);
+        QCOMPARE(dropped.at(0).at(1).value<QList<QUrl>>(),
+                 (QList<QUrl>{QUrl(QStringLiteral("https://a.example.com/")), QUrl(QStringLiteral("https://b.example.com/"))}));
+        // On its right half: after it.
+        QVERIFY(drop(*strip, links, QPoint(secondRect.right() - 2, secondRect.center().y())));
+        QCOMPARE(dropped.at(1).at(0).toInt(), 2);
+        // On the empty part: the end.
+        QVERIFY(drop(*strip, links, QPoint(strip->tabRect(2).right() + 40, secondRect.center().y())));
+        QCOMPARE(dropped.at(2).at(0).toInt(), 3);
+
+        // Plain text that is an address, one per line.
+        QMimeData text;
+        text.setText(QStringLiteral("https://c.example.com/x\nnot an address\nhttp://d.example.com"));
+        QVERIFY(drop(*strip, text, strip->tabRect(0).center()));
+        QCOMPARE(dropped.count(), 4);
+        QCOMPARE(dropped.at(3).at(1).value<QList<QUrl>>(),
+                 (QList<QUrl>{QUrl(QStringLiteral("https://c.example.com/x")), QUrl(QStringLiteral("http://d.example.com"))}));
+
+        // Text without an address, and local files, are refused.
+        QMimeData words;
+        words.setText(QStringLiteral("just words"));
+        QVERIFY(!drop(*strip, words, strip->tabRect(0).center()));
+        QMimeData file;
+        file.setUrls({QUrl::fromLocalFile(QStringLiteral("/tmp/file.txt"))});
+        QVERIFY(!drop(*strip, file, strip->tabRect(0).center()));
+        QCOMPARE(dropped.count(), 4);
+    }
+
+    void pasteReportsUrlsAfterTheCurrentTab()
+    {
+        QSignalSpy dropped(strip.get(), &TabStrip::urlsDropped);
+        strip->setCurrentIndex(1);
+        QApplication::clipboard()->setText(QStringLiteral("https://pasted.example.com/"));
+        QTest::keyClick(strip.get(), Qt::Key_V, Qt::ControlModifier);
+        QCOMPARE(dropped.count(), 1);
+        QCOMPARE(dropped.at(0).at(0).toInt(), 2);
+        QCOMPARE(dropped.at(0).at(1).value<QList<QUrl>>(), QList<QUrl>{QUrl(QStringLiteral("https://pasted.example.com/"))});
+
+        // Nothing to paste: no signal.
+        QApplication::clipboard()->setText(QStringLiteral("just words"));
+        QTest::keyClick(strip.get(), Qt::Key_V, Qt::ControlModifier);
+        QCOMPARE(dropped.count(), 1);
+    }
+};
+
+QTEST_MAIN(TestTabStrip)
+#include "tst_tab_strip.moc"

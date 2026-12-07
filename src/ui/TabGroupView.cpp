@@ -1,30 +1,121 @@
 #include "ui/TabGroupView.h"
 
+#include "bridge/BrowserOpener.h"
+#include "core/DeviceSettings.h"
+#include "core/Edits.h"
 #include "core/GroupColours.h"
 #include "core/Model.h"
+#include "core/Profiles.h"
+#include "kinds/ItemView.h"
 #include "kinds/KindRegistry.h"
 #include "ui/DisplayNames.h"
+#include "ui/EntityActions.h"
+#include "ui/ItemContexts.h"
 #include "ui/ItemPlaceholder.h"
 #include "ui/LineIcons.h"
 #include "ui/PageServices.h"
+#include "ui/TabLoader.h"
 #include "ui/TabStrip.h"
 #include "ui/Tints.h"
+#include "web/IconCache.h"
+#include "web/ProfileManager.h"
+#include "web/ViewPool.h"
 
+#include <QAction>
 #include <QApplication>
+#include <QClipboard>
 #include <QColor>
-#include <QPalette>
 #include <QEvent>
+#include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QHash>
+#include <QMenu>
+#include <QMimeData>
+#include <QPalette>
+#include <QPointer>
 #include <QSet>
 #include <QSignalBlocker>
 #include <QStackedWidget>
 #include <QStringList>
+#include <QToolButton>
 #include <QVBoxLayout>
+#include <QWebEngineNewWindowRequest>
+
+#include <algorithm>
+#include <functional>
 
 namespace mirantepages {
 
-struct TabGroupView::Private {
+namespace {
+
+const QString webKind = QStringLiteral("web");
+const QString markdownKind = QStringLiteral("markdown");
+
+// The config without the keys a view saves itself: a change here makes the
+// view again.
+QJsonObject withoutKeys(QJsonObject config, const QStringList &keys)
+{
+    for (const QString &key : keys)
+        config.remove(key);
+    return config;
+}
+
+// The addresses on the clipboard: its URLs, else each line of its text that
+// has a scheme and a host.
+QList<QUrl> clipboardAddresses()
+{
+    QList<QUrl> urls;
+    const QMimeData *data = QGuiApplication::clipboard()->mimeData();
+    if (!data)
+        return urls;
+    if (data->hasUrls()) {
+        for (const QUrl &url : data->urls()) {
+            if (url.isValid() && !url.isLocalFile())
+                urls << url;
+        }
+        if (!urls.isEmpty())
+            return urls;
+    }
+    const QStringList lines = data->text().split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+    for (const QString &line : lines) {
+        const QUrl url(line.trimmed(), QUrl::StrictMode);
+        if (url.isValid() && !url.scheme().isEmpty() && !url.host().isEmpty())
+            urls << url;
+    }
+    return urls;
+}
+
+// Reports the show and hide events of the views it watches.
+class ViewWatcher : public QObject {
+public:
+    std::function<void(ItemView *view, bool shown)> visibilityChanged;
+
+    bool eventFilter(QObject *watched, QEvent *event) override
+    {
+        const QEvent::Type type = event->type();
+        if (type == QEvent::Show || type == QEvent::Hide) {
+            if (auto *view = qobject_cast<ItemView *>(watched); view && visibilityChanged)
+                visibilityChanged(view, type == QEvent::Show);
+        }
+        return false;
+    }
+};
+
+} // namespace
+
+struct TabGroupView::Private : TabHost {
+    // One tab: an item's or a temporary one's.
+    struct Tab {
+        ItemView *view = nullptr;
+        QString kind;          // an item's kind when its view was made
+        QString profile;       // the effective profile when the view was made
+        QJsonObject config;    // the item's config that the view knows
+        QString anchor;        // a temporary tab's: the tab it stays right of; empty for the start
+        QUrl url;              // a temporary tab's first address
+        QString title;         // a temporary tab's page title
+        QIcon pageIcon;        // the page's own icon, once reported
+    };
+
     Private(TabGroupView *q, PageServices &services, const QString &tabGroupId)
         : q(q), services(services), model(services.model), kinds(services.kinds), tabGroupId(tabGroupId)
     {
@@ -42,39 +133,428 @@ struct TabGroupView::Private {
     // What the top tab shows: the tab group's name and colour, and the names
     // above it for the tooltip.
     QStringList shown;
-    QString currentItem;
+    QString currentTab;    // the current tab's id, an item's or a temporary one's
+    QString currentItem;   // empty while a temporary tab is current
     bool removed = false;
     bool checkQueued = false;   // gone from every task: checked again on the next turn
+    bool syncing = false;
+    bool syncAgain = false;
+    bool started = false;       // shown once: staged loading has begun
 
     QWidget *header = nullptr;
     TabStrip *strip = nullptr;
+    QToolButton *addButton = nullptr;
+    QStackedWidget *toolbars = nullptr;
     QStackedWidget *stack = nullptr;
-    QHash<QString, ItemPlaceholder *> views;   // by item id
+    TabLoader *loader = nullptr;
+    ViewWatcher *watcher = nullptr;
+    QHash<QString, Tab> tabs;      // by tab id
+    QHash<QString, QString> kept;  // Keep: the new item's id, to the temporary tab that becomes it
 
-    QIcon iconOf(const ItemKind *kind) const { return lineIcon(kind ? kind->iconName() : QStringLiteral("unknown")); }
+    // TabHost.
 
-    // Sets the header's palette only when its colour differs, so a palette
-    // change does not lead to another.
-    void tint()
+    void setTabTitle(ItemView *view, const QString &title) override
     {
-        const QColor colour(groupcolours::ofTabGroup(model, tabGroupId));
-        const QPalette app = QApplication::palette();
-        const QColor wanted = tints::mix(app.color(QPalette::Window),
-                                         colour.isValid() ? colour : app.color(QPalette::Highlight),
-                                         tints::itemStripStrength);
-        if (header->autoFillBackground() && header->palette().color(QPalette::Window) == wanted)
+        const QString id = idOf(view);
+        if (!TabStrip::isTemporaryId(id))
             return;
-        tints::tintHeader(header, tints::itemStripStrength, colour);
+        tabs[id].title = title;
+        refreshTab(id);
+    }
+
+    void setTabIcon(ItemView *view, const QIcon &icon) override
+    {
+        const QString id = idOf(view);
+        if (id.isEmpty())
+            return;
+        tabs[id].pageIcon = icon;
+        refreshTab(id);
+    }
+
+    void openTemporaryTab(ItemView *opener, const QUrl &url) override
+    {
+        const QString openerId = idOf(opener);
+        const QString id = addTemporary(openerId, url, tabs.value(openerId).profile);
+        if (id.isEmpty())
+            return;
+        tabs[id].view->load();
+        select(id);
+    }
+
+    void openNewWindow(ItemView *opener, QWebEngineNewWindowRequest &request) override
+    {
+        const QString openerId = idOf(opener);
+        const QString id = addTemporary(openerId, request.requestedUrl(), tabs.value(openerId).profile);
+        if (id.isEmpty())
+            return;
+        ItemView *view = tabs[id].view;
+        if (!view->openRequest(request))
+            view->load();
+        if (request.destination() != QWebEngineNewWindowRequest::InNewBackgroundTab)
+            select(id);
+    }
+
+    // Lookups.
+
+    QString idOf(const ItemView *view) const
+    {
+        if (!view)
+            return {};
+        for (auto it = tabs.begin(); it != tabs.end(); ++it) {
+            if (it->view == view)
+                return it.key();
+        }
+        return {};
+    }
+
+    QStringList tabIds() const
+    {
+        QStringList ids;
+        for (int i = 0; i < strip->count(); ++i)
+            ids << strip->itemAt(i);
+        return ids;
+    }
+
+    QStringList itemTabIds() const
+    {
+        QStringList ids;
+        for (int i = 0; i < strip->count(); ++i) {
+            if (!strip->isTemporary(i))
+                ids << strip->itemAt(i);
+        }
+        return ids;
+    }
+
+    // The first item tab at index or right of it: what a new item goes
+    // before. Empty for the end.
+    QString itemFrom(int index) const
+    {
+        for (int i = std::max(0, index); i < strip->count(); ++i) {
+            if (!strip->isTemporary(i))
+                return strip->itemAt(i);
+        }
+        return {};
+    }
+
+    QString profileOfItem(const QString &itemId) const { return profiles::ofItem(model, itemId); }
+
+    // The address a tab shows: its page's, else its saved or first one.
+    QUrl addressOf(const QString &id) const
+    {
+        const Tab tab = tabs.value(id);
+        if (tab.view && !tab.view->currentUrl().isEmpty())
+            return tab.view->currentUrl();
+        if (TabStrip::isTemporaryId(id))
+            return tab.url;
+        const Item *item = model.item(id);
+        const ItemKind *kind = item ? kinds.find(item->kind) : nullptr;
+        return kind ? QUrl(kind->address(item->config)) : QUrl();
+    }
+
+    // Tabs.
+
+    // The page's icon when known, else the cached icon of its host, else the
+    // kind's line icon; dimmed while a heavy view is unloaded.
+    QIcon iconOf(const QString &id) const
+    {
+        const Tab tab = tabs.value(id);
+        QIcon icon = tab.pageIcon;
+        if (icon.isNull() && services.web.icons) {
+            const QString host = addressOf(id).host();
+            if (!host.isEmpty())
+                icon = services.web.icons->icon(host);
+        }
+        if (icon.isNull()) {
+            const Item *item = TabStrip::isTemporaryId(id) ? nullptr : model.item(id);
+            const ItemKind *kind = kinds.find(item ? item->kind : webKind);
+            icon = lineIcon(kind ? kind->iconName() : QStringLiteral("unknown"));
+        }
+        if (tab.view && tab.view->isHeavy() && !tab.view->isLoaded()) {
+            QIcon dimmed;
+            dimmed.addPixmap(icon.pixmap(strip->iconSize(), strip->devicePixelRatioF(), QIcon::Disabled));
+            return dimmed;
+        }
+        return icon;
+    }
+
+    QString textOf(const QString &id) const
+    {
+        if (TabStrip::isTemporaryId(id)) {
+            const Tab tab = tabs.value(id);
+            if (!tab.title.isEmpty())
+                return tab.title;
+            const QUrl url = addressOf(id);
+            return url.isEmpty() ? TabGroupView::tr("New Tab") : url.toDisplayString();
+        }
+        const Item *item = model.item(id);
+        return item ? displaynames::itemTitle(*item, kinds.find(item->kind)) : QString();
+    }
+
+    void refreshTab(const QString &id)
+    {
+        const int index = strip->indexOfItem(id);
+        if (index < 0)
+            return;
+        strip->setTabText(index, textOf(id));
+        strip->setTabIcon(index, iconOf(id));
+        strip->setTabToolTip(index, addressOf(id).toDisplayString());
+    }
+
+    // Adds a tab at the end of the strip for a view made already. The caller
+    // arranges the strip after.
+    void addTab(const QString &id, Tab tab)
+    {
+        ItemView *view = tab.view;
+        tabs.insert(id, tab);
+        const int index = strip->addTab(QString());
+        strip->setTabData(index, id);
+        stack->addWidget(view);
+        view->installEventFilter(watcher);
+        QObject::connect(view, &ItemView::loadedChanged, q, [this, view](bool loaded) { loadedChanged(view, loaded); });
+        refreshTab(id);
+    }
+
+    // Takes a view out of the stack and the pool, and deletes it. Its toolbar
+    // goes back to it first, so it goes with the view, which owns it. A view
+    // made again is deleted later, since the change that makes it again may
+    // come from inside it.
+    void dropView(ItemView *view, bool later)
+    {
+        if (!view)
+            return;
+        if (services.web.pool)
+            services.web.pool->remove(view);
+        view->removeEventFilter(watcher);
+        QObject::disconnect(view, nullptr, q, nullptr);
+        if (QWidget *toolbar = view->toolbar(); toolbar && toolbars->indexOf(toolbar) >= 0) {
+            toolbars->removeWidget(toolbar);
+            toolbar->hide();
+            toolbar->setParent(view);
+        }
+        stack->removeWidget(view);
+        if (later) {
+            view->hide();
+            view->setParent(nullptr);
+            view->deleteLater();
+            return;
+        }
+        delete view;
+    }
+
+    // The temporary tabs whose anchor goes stay where they are: each takes
+    // the tab left of its anchor that stays, or the start.
+    void reanchor(const QSet<QString> &gone)
+    {
+        const QStringList order = tabIds();
+        for (auto it = tabs.begin(); it != tabs.end(); ++it) {
+            if (!TabStrip::isTemporaryId(it.key()) || !gone.contains(it->anchor))
+                continue;
+            QString anchor;
+            for (int i = int(order.indexOf(it->anchor)) - 1; i >= 0; --i) {
+                if (!gone.contains(order.at(i))) {
+                    anchor = order.at(i);
+                    break;
+                }
+            }
+            it->anchor = anchor;
+        }
+    }
+
+    // After the user moves a temporary tab, every temporary tab stays right
+    // of the tab now left of it, so the strip keeps the order made.
+    void anchorToLeft()
+    {
+        for (int i = 0; i < strip->count(); ++i) {
+            if (strip->isTemporary(i))
+                tabs[strip->itemAt(i)].anchor = i > 0 ? strip->itemAt(i - 1) : QString();
+        }
+    }
+
+    // Puts the tabs in order: the items in the order given, and each
+    // temporary tab right of its anchor, after the anchor's earlier temporary
+    // tabs and theirs.
+    void arrange(const QStringList &items)
+    {
+        QHash<QString, QStringList> children;
+        for (const QString &id : tabIds()) {
+            if (TabStrip::isTemporaryId(id))
+                children[tabs.value(id).anchor] << id;
+        }
+        QStringList order;
+        std::function<void(const QString &)> place = [&](const QString &id) {
+            order << id;
+            for (const QString &child : children.value(id))
+                place(child);
+        };
+        for (const QString &child : children.value(QString()))
+            place(child);
+        for (const QString &id : items)
+            place(id);
+        // A temporary tab whose anchor is not in the strip goes last.
+        for (const QString &id : tabIds()) {
+            if (!order.contains(id))
+                order << id;
+        }
+        for (int i = 0; i < order.size(); ++i) {
+            const int at = strip->indexOfItem(order.at(i));
+            if (at >= 0 && at != i)
+                strip->moveTab(at, i);
+        }
+    }
+
+    // Views.
+
+    void makeItemTab(const Item &item)
+    {
+        Tab tab;
+        tab.view = createItemView(services, item.id, *this);
+        if (!tab.view)
+            return;
+        tab.kind = item.kind;
+        tab.profile = profileOfItem(item.id);
+        tab.config = item.config;
+        addTab(item.id, tab);
+    }
+
+    // Makes an item's view again at the same place, current if it was, and
+    // loaded if it was.
+    void remakeView(const Item &item)
+    {
+        Tab &tab = tabs[item.id];
+        ItemView *old = tab.view;
+        const int at = stack->indexOf(old);
+        const bool wasCurrent = stack->currentWidget() == old;
+        const bool wasLoaded = old && old->isHeavy() && old->isLoaded();
+        dropView(old, true);
+        tab.view = nullptr;
+        ItemView *view = createItemView(services, item.id, *this);
+        if (!view) {
+            tabs.remove(item.id);
+            strip->removeTab(strip->indexOfItem(item.id));
+            return;
+        }
+        tab.view = view;
+        tab.kind = item.kind;
+        tab.profile = profileOfItem(item.id);
+        tab.config = item.config;
+        tab.pageIcon = QIcon();
+        stack->insertWidget(at < 0 ? stack->count() : at, view);
+        view->installEventFilter(watcher);
+        QObject::connect(view, &ItemView::loadedChanged, q, [this, view](bool loaded) { loadedChanged(view, loaded); });
+        if (wasCurrent) {
+            stack->setCurrentWidget(view);
+            showToolbar(view);
+        }
+        if (wasLoaded && !view->isLoaded())
+            view->load();
+    }
+
+    // Brings an item's tab up to date with the item.
+    void updateItemTab(const Item &item)
+    {
+        Tab &tab = tabs[item.id];
+        const ItemKind *kind = kinds.find(item.kind);
+        if (auto *placeholder = qobject_cast<ItemPlaceholder *>(tab.view); placeholder && !kind) {
+            if (item.kind == tab.kind) {
+                placeholder->setItem(item, kind);
+                tab.config = item.config;
+                return;
+            }
+        }
+        const QString profile = profileOfItem(item.id);
+        const QStringList keys = kind ? kind->viewKeys() : QStringList();
+        const bool profileChanged = kind && kind->usesProfile() && profile != tab.profile;
+        const bool otherKeysChanged = withoutKeys(item.config, keys) != withoutKeys(tab.config, keys);
+        if (item.kind != tab.kind || profileChanged || otherKeysChanged) {
+            remakeView(item);
+            return;
+        }
+        tab.profile = profile;
+        if (item.config != tab.config) {
+            tab.config = item.config;
+            tab.view->configChanged();
+        }
+    }
+
+    // Keep: the temporary tab becomes the item's tab, with its view.
+    void adopt(const QString &temporary, const Item &item)
+    {
+        const int index = strip->indexOfItem(temporary);
+        if (index < 0 || !tabs.contains(temporary))
+            return;
+        Tab tab = tabs.take(temporary);
+        for (auto it = tabs.begin(); it != tabs.end(); ++it) {
+            if (it->anchor == temporary)
+                it->anchor = item.id;
+        }
+        tab.anchor.clear();
+        tab.url.clear();
+        tab.title.clear();
+        tab.kind = item.kind;
+        tab.profile = profileOfItem(item.id);
+        tab.config = item.config;
+        if (QObject *context = tab.view->findChild<QObject *>(QStringLiteral("mirantepagesItemContext"),
+                                                               Qt::FindDirectChildrenOnly))
+            context->setProperty("itemId", item.id);
+        tabs.insert(item.id, tab);
+        strip->setTabData(index, item.id);
+        strip->setKeepButton(index, false);
+        if (currentTab == temporary)
+            currentTab = item.id;
+    }
+
+    QString addTemporary(const QString &anchor, const QUrl &url, const QString &profileId)
+    {
+        const QString profile = profileId.isEmpty() ? profiles::defaultProfile(model) : profileId;
+        Tab tab;
+        tab.view = createTemporaryView(services, url, profile, *this);
+        if (!tab.view)
+            return {};
+        tab.anchor = anchor;
+        tab.url = url;
+        tab.profile = profile;
+        const QString id = TabStrip::temporaryId();
+        {
+            const QSignalBlocker blocker(strip);
+            addTab(id, tab);
+            strip->setKeepButton(strip->indexOfItem(id), true);
+            arrange(itemTabIds());
+        }
+        showCurrent();
+        return id;
+    }
+
+    void select(const QString &id)
+    {
+        const int index = strip->indexOfItem(id);
+        if (index >= 0)
+            strip->setCurrentIndex(index);
     }
 
     // Matches the tabs and views to the tab group's items by id: tabs of
     // items that are gone are removed with their views, the others are moved
     // into the items' order, and new items get a tab and a view. The views of
-    // items that remain are kept. See docs/architecture.md#data-flow.
+    // items that remain are kept. Temporary tabs stay right of the tabs that
+    // opened them. See docs/architecture.md#data-flow.
     void sync()
     {
         if (removed)
             return;
+        // A view deleted here may save into the model, which calls back.
+        if (syncing) {
+            syncAgain = true;
+            return;
+        }
+        syncing = true;
+        do {
+            syncAgain = false;
+            syncOnce();
+        } while (syncAgain && !removed);
+        syncing = false;
+    }
+
+    void syncOnce()
+    {
         const TabGroup *tabGroup = model.tabGroup(tabGroupId);
         const Task *task = model.taskOfTabGroup(tabGroupId);
         // Gone from every task: a move made elsewhere may arrive as two task
@@ -98,52 +578,52 @@ struct TabGroupView::Private {
         taskId = task->id;
         projectId = project ? project->id : QString();
         groupId = group ? group->id : QString();
+        // The items, copied, since a view deleted below may change the model.
+        const std::vector<Item> items = tabGroup->items;
+        const QStringList nowShown{tabGroup->name, tabGroup->colour, group ? group->name : QString(),
+                                   project ? project->name : QString(), task->title};
 
         {
             // The strip's current tab is read once, at the end.
             const QSignalBlocker blocker(strip);
-            const QStringList before = tabItems();
+            const QStringList before = tabIds();
+            QStringList order;
             QSet<QString> wanted;
-            for (const Item &item : tabGroup->items)
+            for (const Item &item : items) {
+                order << item.id;
                 wanted.insert(item.id);
-            for (int i = strip->count() - 1; i >= 0; --i) {
-                const QString id = strip->itemAt(i);
-                if (wanted.contains(id))
-                    continue;
-                strip->removeTab(i);
-                if (ItemPlaceholder *view = views.take(id)) {
-                    stack->removeWidget(view);
-                    delete view;
-                }
+                if (kept.contains(item.id) && !tabs.contains(item.id))
+                    adopt(kept.take(item.id), item);
             }
-            for (int i = 0; i < int(tabGroup->items.size()); ++i) {
-                const Item &item = tabGroup->items[size_t(i)];
-                const ItemKind *kind = kinds.find(item.kind);
-                const int at = strip->indexOfItem(item.id);
-                if (at < 0) {
-                    strip->insertTab(i, iconOf(kind), displaynames::itemTitle(item, kind));
-                    strip->setTabData(i, item.id);
-                    auto *view = new ItemPlaceholder(item, kind);
-                    views.insert(item.id, view);
-                    stack->addWidget(view);
-                    continue;
-                }
-                if (at != i)
-                    strip->moveTab(at, i);
-                strip->setTabIcon(i, iconOf(kind));
-                strip->setTabText(i, displaynames::itemTitle(item, kind));
-                views.value(item.id)->setItem(item, kind);
+            QSet<QString> gone;
+            for (const QString &id : tabIds()) {
+                if (!TabStrip::isTemporaryId(id) && !wanted.contains(id))
+                    gone.insert(id);
             }
-            keepCurrent(before, wanted);
+            reanchor(gone);
+            for (const QString &id : std::as_const(gone)) {
+                strip->removeTab(strip->indexOfItem(id));
+                dropView(tabs.take(id).view, false);
+            }
+            for (const Item &item : items) {
+                if (!tabs.contains(item.id))
+                    makeItemTab(item);
+                else
+                    updateItemTab(item);
+                refreshTab(item.id);
+            }
+            arrange(order);
+            QSet<QString> remaining;
+            for (const QString &id : tabIds())
+                remaining.insert(id);
+            keepCurrent(before, remaining);
         }
         showCurrent();
         tint();
 
-        const QStringList now{tabGroup->name, tabGroup->colour, group ? group->name : QString(),
-                              project ? project->name : QString(), task->title};
-        if (now != shown) {
+        if (nowShown != shown) {
             const bool first = shown.isEmpty();
-            shown = now;
+            shown = nowShown;
             if (!first)
                 emit q->tabGroupChanged();
         }
@@ -152,6 +632,7 @@ struct TabGroupView::Private {
     void remove()
     {
         removed = true;
+        loader->stop();
         emit q->tabGroupRemoved();
     }
 
@@ -166,32 +647,24 @@ struct TabGroupView::Private {
             remove();
     }
 
-    QStringList tabItems() const
-    {
-        QStringList ids;
-        for (int i = 0; i < strip->count(); ++i)
-            ids << strip->itemAt(i);
-        return ids;
-    }
-
-    // Keeps the current item current. When it is gone, the tab after it in
+    // Keeps the current tab current. When it is gone, the tab after it in
     // the order before the change becomes current, else the one before it,
     // else the first.
-    void keepCurrent(const QStringList &before, const QSet<QString> &wanted)
+    void keepCurrent(const QStringList &before, const QSet<QString> &remaining)
     {
         if (strip->count() == 0)
             return;
         QString next;
-        const int at = int(before.indexOf(currentItem));
-        if (wanted.contains(currentItem)) {
-            next = currentItem;
+        const int at = int(before.indexOf(currentTab));
+        if (remaining.contains(currentTab)) {
+            next = currentTab;
         } else if (at >= 0) {
             for (int i = at + 1; i < before.size() && next.isEmpty(); ++i) {
-                if (wanted.contains(before.at(i)))
+                if (remaining.contains(before.at(i)))
                     next = before.at(i);
             }
             for (int i = at - 1; i >= 0 && next.isEmpty(); --i) {
-                if (wanted.contains(before.at(i)))
+                if (remaining.contains(before.at(i)))
                     next = before.at(i);
             }
         }
@@ -199,39 +672,287 @@ struct TabGroupView::Private {
         strip->setCurrentIndex(index >= 0 ? index : 0);
     }
 
+    void showToolbar(ItemView *view)
+    {
+        QWidget *toolbar = view ? view->toolbar() : nullptr;
+        if (toolbar) {
+            if (toolbars->indexOf(toolbar) < 0)
+                toolbars->addWidget(toolbar);
+            toolbars->setCurrentWidget(toolbar);
+        }
+        toolbars->setHidden(!toolbar);
+    }
+
     // Shows the view of the strip's current tab, and reports a new current item.
     void showCurrent()
     {
         const QString id = strip->itemAt(strip->currentIndex());
-        if (ItemPlaceholder *view = views.value(id))
+        ItemView *view = tabs.value(id).view;
+        if (view)
             stack->setCurrentWidget(view);
-        if (id != currentItem) {
-            currentItem = id;
-            emit q->currentItemChanged(id);
+        showToolbar(view);
+        currentTab = id;
+        const QString item = TabStrip::isTemporaryId(id) ? QString() : id;
+        if (item != currentItem) {
+            currentItem = item;
+            emit q->currentItemChanged(item);
         }
+    }
+
+    // Loading and the pool.
+
+    void visibilityChanged(ItemView *view, bool visible)
+    {
+        if (!view->isHeavy())
+            return;
+        if (visible && !view->isLoaded()) {
+            view->load();
+            return;
+        }
+        if (services.web.pool && view->isLoaded())
+            services.web.pool->setVisible(view, visible);
+    }
+
+    void loadedChanged(ItemView *view, bool loaded)
+    {
+        if (ViewPool *pool = services.web.pool) {
+            if (loaded) {
+                QPointer<ItemView> guarded(view);
+                pool->add(view, [guarded] {
+                    if (guarded)
+                        guarded->unload();
+                });
+                pool->setVisible(view, view->isVisible());
+            } else {
+                pool->remove(view);
+            }
+        }
+        refreshTab(idOf(view));
+    }
+
+    // The current tab has loaded by now, as it was shown: the others load
+    // in stages, those right of it first, then those left of it.
+    void startLoading()
+    {
+        QList<ItemView *> views;
+        const int current = strip->currentIndex();
+        for (int i = current + 1; i < strip->count(); ++i)
+            views << tabs.value(strip->itemAt(i)).view;
+        for (int i = 0; i < current; ++i)
+            views << tabs.value(strip->itemAt(i)).view;
+        loader->setAtOnce(services.settings.loadAtOnce());
+        loader->start(views);
+    }
+
+    void profileClearing(const QString &profileId)
+    {
+        for (const Tab &tab : std::as_const(tabs)) {
+            if (tab.profile == profileId && tab.view && tab.view->isHeavy() && tab.view->isLoaded())
+                tab.view->unload();
+        }
+    }
+
+    void profileCleared(const QString &profileId)
+    {
+        const Tab tab = tabs.value(currentTab);
+        if (tab.profile == profileId && tab.view && tab.view->isHeavy() && !tab.view->isLoaded())
+            tab.view->load();
+    }
+
+    // Commands.
+
+    void closeTab(int index)
+    {
+        if (index < 0 || index >= strip->count())
+            return;
+        const QString id = strip->itemAt(index);
+        if (!TabStrip::isTemporaryId(id)) {
+            services.actions.removeItem(id);
+            return;
+        }
+        {
+            const QSignalBlocker blocker(strip);
+            const QStringList before = tabIds();
+            reanchor({id});
+            strip->removeTab(index);
+            dropView(tabs.take(id).view, false);
+            QSet<QString> remaining;
+            for (const QString &other : tabIds())
+                remaining.insert(other);
+            keepCurrent(before, remaining);
+        }
+        showCurrent();
+    }
+
+    void keep(int index)
+    {
+        if (index < 0 || index >= strip->count() || !strip->isTemporary(index))
+            return;
+        const QString temporary = strip->itemAt(index);
+        const Tab tab = tabs.value(temporary);
+        const QUrl url = addressOf(temporary);
+        const QString itemId = edits::newId();
+        kept.insert(itemId, temporary);
+        services.actions.addPage(tabGroupId, url, tab.title, itemFrom(index + 1), itemId);
+        // Found by the sync that the new item caused, or refused.
+        kept.remove(itemId);
+    }
+
+    // The user moved a tab: an item goes before the next item tab right of
+    // it; a temporary tab stays where it was put.
+    void tabMoved(int to)
+    {
+        const QString id = strip->itemAt(to);
+        if (TabStrip::isTemporaryId(id)) {
+            anchorToLeft();
+            return;
+        }
+        services.actions.moveItem(id, tabGroupId, itemFrom(to + 1));
+        // Puts the strip back in the model's order if the move was refused.
+        sync();
+    }
+
+    void addUrls(int index, const QList<QUrl> &urls)
+    {
+        const QString before = itemFrom(index);
+        QString first;
+        for (const QUrl &url : urls) {
+            const QString id = services.actions.addPage(tabGroupId, url, QString(), before);
+            if (first.isEmpty())
+                first = id;
+        }
+        if (!first.isEmpty())
+            select(first);
+    }
+
+    void copyAddress(const QString &id)
+    {
+        const QUrl url = addressOf(id);
+        if (!url.isEmpty())
+            QGuiApplication::clipboard()->setText(url.toString());
+    }
+
+    void openInBrowser(const QString &id)
+    {
+        const QUrl url = addressOf(id);
+        if (services.web.opener && !url.isEmpty())
+            services.web.opener->open({url});
+    }
+
+    QString openInBrowserText() const
+    {
+        return services.web.opener ? services.web.opener->actionText() : TabGroupView::tr("Open in Browser");
+    }
+
+    // The tab's context menu, or the empty strip's for index -1. Commands
+    // find their tab again by id, since the menu lets the model change.
+    void fillMenu(QMenu *menu, int index)
+    {
+        if (index < 0 || index >= strip->count()) {
+            menu->addAction(TabGroupView::tr("New Web Page"), q, [this] { q->addBlankPage(); });
+            menu->addAction(TabGroupView::tr("New Markdown Note"), q, [this] { q->addMarkdownNote(); });
+            menu->addSeparator();
+            menu->addAction(TabGroupView::tr("Paste Address"), q, [this] { q->pasteAddress(); })
+                ->setEnabled(!clipboardAddresses().isEmpty());
+            return;
+        }
+        const QString id = strip->itemAt(index);
+        const bool hasAddress = !addressOf(id).isEmpty();
+        const auto close = [this, id] { closeTab(strip->indexOfItem(id)); };
+        if (TabStrip::isTemporaryId(id)) {
+            menu->addAction(TabGroupView::tr("Keep"), q, [this, id] { keep(strip->indexOfItem(id)); });
+            menu->addSeparator();
+        } else {
+            menu->addAction(TabGroupView::tr("Duplicate"), q, [this, id] { services.actions.duplicateItem(id); });
+            menu->addAction(TabGroupView::tr("Rename…"), q, [this, id] { services.actions.editItem(id); });
+            menu->addSeparator();
+        }
+        menu->addAction(TabGroupView::tr("Copy Address"), q, [this, id] { copyAddress(id); })->setEnabled(hasAddress);
+        menu->addAction(openInBrowserText(), q, [this, id] { openInBrowser(id); })
+            ->setEnabled(hasAddress && services.web.opener);
+        if (!TabStrip::isTemporaryId(id))
+            menu->addAction(TabGroupView::tr("Move to…"), q, [this, id] { services.actions.moveItemTo(id); });
+        menu->addSeparator();
+        menu->addAction(TabGroupView::tr("Close Tab"), q, close);
+    }
+
+    void showMenu(int index, const QPoint &globalPos)
+    {
+        QMenu menu(q);
+        menu.setObjectName(QStringLiteral("tabMenu"));
+        fillMenu(&menu, index);
+        menu.exec(globalPos);
+    }
+
+    // Sets the header's palette only when its colour differs, so a palette
+    // change does not lead to another.
+    void tint()
+    {
+        const QColor colour(groupcolours::ofTabGroup(model, tabGroupId));
+        const QPalette app = QApplication::palette();
+        const QColor wanted = tints::mix(app.color(QPalette::Window),
+                                         colour.isValid() ? colour : app.color(QPalette::Highlight),
+                                         tints::itemStripStrength);
+        if (header->autoFillBackground() && header->palette().color(QPalette::Window) == wanted)
+            return;
+        tints::tintHeader(header, tints::itemStripStrength, colour);
     }
 };
 
-// M2's view, adapted to the M3 headers by task T0: every tab still shows an
-// ItemPlaceholder.
 TabGroupView::TabGroupView(PageServices &services, const QString &tabGroupId, QWidget *parent)
     : QWidget(parent), d(std::make_unique<Private>(this, services, tabGroupId))
 {
     d->header = new QWidget(this);
     d->header->setObjectName(QStringLiteral("tabGroupHeader"));
     d->strip = new TabStrip(d->header);
-    auto *headerLayout = new QHBoxLayout(d->header);
+    d->addButton = new QToolButton(d->header);
+    d->addButton->setObjectName(QStringLiteral("addButton"));
+    d->addButton->setIcon(lineIcon(QStringLiteral("add")));
+    d->addButton->setAutoRaise(true);
+    d->addButton->setToolTip(tr("New Web Page"));
+    d->addButton->setPopupMode(QToolButton::MenuButtonPopup);
+    auto *addMenu = new QMenu(d->addButton);
+    addMenu->addAction(tr("New Web Page"), this, [this] { addBlankPage(); });
+    addMenu->addAction(tr("New Markdown Note"), this, [this] { addMarkdownNote(); });
+    d->addButton->setMenu(addMenu);
+    connect(d->addButton, &QToolButton::clicked, this, [this] { addBlankPage(); });
+    d->toolbars = new QStackedWidget(d->header);
+    d->toolbars->setObjectName(QStringLiteral("toolbars"));
+    d->toolbars->hide();
+
+    auto *stripRow = new QHBoxLayout;
+    stripRow->setContentsMargins(0, 0, 0, 0);
+    stripRow->setSpacing(2);
+    stripRow->addWidget(d->strip, 1);
+    stripRow->addWidget(d->addButton);
+    auto *headerLayout = new QVBoxLayout(d->header);
     headerLayout->setContentsMargins(6, 4, 6, 4);
-    headerLayout->addWidget(d->strip, 1);
+    headerLayout->setSpacing(2);
+    headerLayout->addLayout(stripRow);
+    headerLayout->addWidget(d->toolbars);
 
     d->stack = new QStackedWidget(this);
+    d->stack->setObjectName(QStringLiteral("views"));
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
     layout->addWidget(d->header);
     layout->addWidget(d->stack, 1);
 
+    d->loader = new TabLoader(this);
+    d->loader->setFull([this] { return d->services.web.pool && d->services.web.pool->isFull(); });
+    d->watcher = new ViewWatcher;
+    d->watcher->setParent(this);
+    d->watcher->visibilityChanged = [this](ItemView *view, bool shown) { d->visibilityChanged(view, shown); };
+
     connect(d->strip, &QTabBar::currentChanged, this, [this] { d->showCurrent(); });
+    connect(d->strip, &TabStrip::closeRequested, this, [this](int index) { d->closeTab(index); });
+    connect(d->strip, &TabStrip::keepRequested, this, [this](int index) { d->keep(index); });
+    connect(d->strip, &QTabBar::tabMoved, this, [this](int, int to) { d->tabMoved(to); });
+    connect(d->strip, &TabStrip::urlsDropped, this,
+            [this](int index, const QList<QUrl> &urls) { d->addUrls(index, urls); });
+    connect(d->strip, &TabStrip::menuRequested, this,
+            [this](int index, const QPoint &pos) { d->showMenu(index, pos); });
 
     // Only the tab group's own task, project and group matter, but a task
     // that gains it, as when it moves, is found through the model.
@@ -253,12 +974,30 @@ TabGroupView::TabGroupView(PageServices &services, const QString &tabGroupId, QW
     connect(&model, &Model::projectRemoved, this, projectOrGroup);
     connect(&model, &Model::groupChanged, this, projectOrGroup);
     connect(&model, &Model::groupRemoved, this, projectOrGroup);
+    // The workspace's default profile is the items' too.
+    connect(&model, &Model::workspaceChanged, this, [this] { d->sync(); });
     connect(&model, &Model::modelReset, this, [this] { d->sync(); });
+
+    if (ProfileManager *profiles = services.web.profiles) {
+        connect(profiles, &ProfileManager::profileClearing, this,
+                [this](const QString &id) { d->profileClearing(id); });
+        connect(profiles, &ProfileManager::profileCleared, this, [this](const QString &id) { d->profileCleared(id); });
+    }
 
     d->sync();
 }
 
-TabGroupView::~TabGroupView() = default;
+// The views go first, while this view can still hear them: a view's
+// destructor may save into the model.
+TabGroupView::~TabGroupView()
+{
+    d->removed = true;
+    disconnect(&d->model, nullptr, this, nullptr);
+    d->loader->stop();
+    const QList<QString> ids = d->tabs.keys();
+    for (const QString &id : ids)
+        d->dropView(d->tabs.take(id).view, false);
+}
 
 QString TabGroupView::tabGroupId() const { return d->tabGroupId; }
 
@@ -266,41 +1005,101 @@ QString TabGroupView::currentItemId() const { return d->currentItem; }
 
 void TabGroupView::setCurrentItem(const QString &itemId)
 {
-    const int index = d->strip->indexOfItem(itemId);
-    if (index >= 0)
-        d->strip->setCurrentIndex(index);
+    if (!itemId.isEmpty())
+        d->select(itemId);
 }
 
 TabStrip *TabGroupView::strip() const { return d->strip; }
 
 QWidget *TabGroupView::header() const { return d->header; }
 
-ItemView *TabGroupView::viewOf(const QString &itemId) const { return d->views.value(itemId); }
+ItemView *TabGroupView::viewOf(const QString &itemId) const { return d->tabs.value(itemId).view; }
 
-// Stubs from task T0 of the M3 plan.
-ItemView *TabGroupView::currentView() const { return d->views.value(d->currentItem); }
+ItemView *TabGroupView::currentView() const { return d->tabs.value(d->currentTab).view; }
 
-int TabGroupView::temporaryCount() const { return 0; }
+int TabGroupView::temporaryCount() const
+{
+    int count = 0;
+    for (int i = 0; i < d->strip->count(); ++i) {
+        if (d->strip->isTemporary(i))
+            ++count;
+    }
+    return count;
+}
 
-void TabGroupView::addBlankPage() {}
+void TabGroupView::addBlankPage()
+{
+    const QString id = d->services.actions.addBlankPage(d->tabGroupId);
+    if (id.isEmpty())
+        return;
+    setCurrentItem(id);
+    if (ItemView *view = viewOf(id))
+        view->focusAddress();
+}
 
-void TabGroupView::addMarkdownNote() {}
+void TabGroupView::addMarkdownNote()
+{
+    const QString id = d->services.actions.newItem(d->tabGroupId, markdownKind);
+    if (!id.isEmpty())
+        setCurrentItem(id);
+}
 
-void TabGroupView::closeCurrent() {}
+void TabGroupView::closeCurrent() { d->closeTab(d->strip->currentIndex()); }
 
-void TabGroupView::keepCurrent() {}
+void TabGroupView::keepCurrent() { d->keep(d->strip->currentIndex()); }
 
-void TabGroupView::selectNext() {}
+void TabGroupView::selectNext()
+{
+    const int count = d->strip->count();
+    if (count > 0)
+        d->strip->setCurrentIndex((d->strip->currentIndex() + 1) % count);
+}
 
-void TabGroupView::selectPrevious() {}
+void TabGroupView::selectPrevious()
+{
+    const int count = d->strip->count();
+    if (count > 0)
+        d->strip->setCurrentIndex((d->strip->currentIndex() - 1 + count) % count);
+}
 
-void TabGroupView::selectIndex(int) {}
+void TabGroupView::selectIndex(int index)
+{
+    const int count = d->strip->count();
+    if (count == 0)
+        return;
+    if (index < 0)
+        d->strip->setCurrentIndex(count - 1);
+    else if (index < count)
+        d->strip->setCurrentIndex(index);
+}
 
-void TabGroupView::pasteAddress() {}
+void TabGroupView::pasteAddress()
+{
+    const QList<QUrl> urls = clipboardAddresses();
+    if (!urls.isEmpty())
+        d->addUrls(d->strip->currentIndex() + 1, urls);
+}
 
-void TabGroupView::openTemporaryTab(const QUrl &) {}
+void TabGroupView::openTemporaryTab(const QUrl &url)
+{
+    const QString anchor = d->currentTab;
+    const QString id = d->addTemporary(anchor, url, d->tabs.value(anchor).profile);
+    if (id.isEmpty())
+        return;
+    d->tabs[id].view->load();
+    d->select(id);
+}
 
-void TabGroupView::showEvent(QShowEvent *event) { QWidget::showEvent(event); }
+// The current view loads as it is shown, before this; the others load in
+// stages from the first show on.
+void TabGroupView::showEvent(QShowEvent *event)
+{
+    QWidget::showEvent(event);
+    if (d->started || d->removed)
+        return;
+    d->started = true;
+    d->startLoading();
+}
 
 // The header's tint is mixed into the application's window colour, so it is
 // mixed again when the system changes between light and dark. Such a change

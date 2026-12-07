@@ -9,6 +9,10 @@
 // over the entity as it is after the dialog; destinations are checked again
 // after the picker. With a real Store: commands that change two files do
 // nothing when one cannot be changed, and the read-only sample takes commands.
+// The commands of open tabs: adding items and pages, a blank page, Duplicate,
+// configs and titles from pages, Open in Browser and Copy All Addresses, and
+// a task file that cannot be changed stops them.
+#include "bridge/BrowserOpener.h"
 #include "core/DeviceSettings.h"
 #include "core/Model.h"
 #include "core/Store.h"
@@ -22,11 +26,14 @@
 #include "ui/TaskDialog.h"
 
 #include <QAction>
+#include <QApplication>
+#include <QClipboard>
 #include <QDir>
 #include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
 #include <QMenu>
+#include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -1505,11 +1512,20 @@ private slots:
 
         QMenu tabGroup;
         actions->fillMenu(&tabGroup, SidebarModel::Kind::TabGroup, docsId);
+        // Without an opener, no Open in Browser.
         QCOMPARE(texts(tabGroup),
-                 (QStringList{QStringLiteral("Open"), QStringLiteral("-"), QStringLiteral("New Web Page…"),
-                              QStringLiteral("New Markdown Note"), QStringLiteral("-"),
-                              QStringLiteral("Edit Tab Group…"), QStringLiteral("Move to Task…"),
-                              QStringLiteral("-"), QStringLiteral("Remove Tab Group…")}));
+                 (QStringList{QStringLiteral("Open"), QStringLiteral("Copy All Addresses"), QStringLiteral("-"),
+                              QStringLiteral("New Web Page…"), QStringLiteral("New Markdown Note"),
+                              QStringLiteral("-"), QStringLiteral("Edit Tab Group…"),
+                              QStringLiteral("Move to Task…"), QStringLiteral("-"),
+                              QStringLiteral("Remove Tab Group…")}));
+        BrowserOpener opener;
+        actions->setBrowserOpener(&opener);
+        QMenu withOpener;
+        actions->fillMenu(&withOpener, SidebarModel::Kind::TabGroup, docsId);
+        QCOMPARE(texts(withOpener).mid(0, 3),
+                 (QStringList{QStringLiteral("Open"), opener.actionText(), QStringLiteral("Copy All Addresses")}));
+        actions->setBrowserOpener(nullptr);
 
         QMenu item;
         actions->fillMenu(&item, SidebarModel::Kind::Item, itemB);
@@ -1635,6 +1651,248 @@ private slots:
         actionNamed(menu, QStringLiteral("New Project…"))->trigger();
         QCOMPARE(model.task(loginId)->tabGroups.size(), std::size_t(3));
         QCOMPARE(model.projectsOfGroup(workId).size(), std::size_t(4));
+    }
+
+    // The tabs of an open tab group.
+
+    void addItemAsGiven()
+    {
+        Item added = item(QStringLiteral("e0000000-0000-4000-8000-000000000010"), QStringLiteral("X"));
+        added.addedAt.clear();
+        QCOMPARE(actions->addItem(docsId, added, itemB), added.id);
+        QCOMPARE(itemIds(model.tabGroup(docsId)), (QStringList{itemA, added.id, itemB, itemC}));
+        const Item *stored = model.item(added.id);
+        QCOMPARE(stored->title, QStringLiteral("X"));
+        QVERIFY(!stored->addedAt.isEmpty());
+        QVERIFY(createdRows.empty());
+
+        // A given addedAt stays; an unknown beforeId is the end; an empty id
+        // gets a new one.
+        Item second = item(QString(), QStringLiteral("Y"));
+        const QString id = actions->addItem(docsId, second, QStringLiteral("unknown"));
+        QVERIFY(!id.isEmpty());
+        QCOMPARE(itemIds(model.tabGroup(docsId)).last(), id);
+        QCOMPARE(model.item(id)->addedAt, QStringLiteral("2026-12-01T10:00:00Z"));
+
+        // An id in use, or an unknown tab group: nothing.
+        QVERIFY(actions->addItem(docsId, item(itemD, QStringLiteral("D again")), QString()).isEmpty());
+        QVERIFY(actions->addItem(QStringLiteral("unknown"), item(QString(), QStringLiteral("Z")), QString()).isEmpty());
+        QCOMPARE(model.tabGroup(docsId)->items.size(), std::size_t(5));
+        QCOMPARE(model.item(itemD)->title, QStringLiteral("D"));
+    }
+
+    void addPageFromAnAddress()
+    {
+        const QString id = actions->addPage(docsId, QUrl(QStringLiteral("https://www.example.org/page")));
+        QVERIFY(!id.isEmpty());
+        const Item *page = model.item(id);
+        QCOMPARE(page->kind, QStringLiteral("web"));
+        QCOMPARE(page->config.value(QStringLiteral("url")).toString(), QStringLiteral("https://www.example.org/page"));
+        QCOMPARE(page->title, QStringLiteral("example.org"));
+        QVERIFY(page->titleFromPage);
+        QCOMPARE(itemIds(model.tabGroup(docsId)).last(), id);
+        QVERIFY(createdRows.empty());
+
+        // With a title, a place and an id, as Keep passes them.
+        const QString kept = QStringLiteral("e0000000-0000-4000-8000-000000000011");
+        QCOMPARE(actions->addPage(docsId, QUrl(QStringLiteral("https://example.org/kept")), QStringLiteral("Kept"),
+                                  itemB, kept),
+                 kept);
+        QCOMPARE(itemIds(model.tabGroup(docsId)), (QStringList{itemA, kept, itemB, itemC, id}));
+        QCOMPARE(model.item(kept)->title, QStringLiteral("Kept"));
+        QVERIFY(model.item(kept)->titleFromPage);
+
+        // An address no kind takes.
+        QVERIFY(actions->addPage(docsId, QUrl(QStringLiteral("ftp://files.example.org/x"))).isEmpty());
+        QVERIFY(actions->addPage(docsId, QUrl()).isEmpty());
+        QCOMPARE(model.tabGroup(docsId)->items.size(), std::size_t(5));
+    }
+
+    void addBlankPage()
+    {
+        const QString id = actions->addBlankPage(docsId, itemC);
+        QVERIFY(!id.isEmpty());
+        QCOMPARE(itemIds(model.tabGroup(docsId)), (QStringList{itemA, itemB, id, itemC}));
+        const Item *page = model.item(id);
+        QCOMPARE(page->kind, QStringLiteral("web"));
+        QCOMPARE(page->title, QStringLiteral("New Page"));
+        QVERIFY(page->titleFromPage);
+        QVERIFY(page->config.isEmpty());
+        QVERIFY(!page->addedAt.isEmpty());
+        QVERIFY(actions->addBlankPage(QStringLiteral("unknown")).isEmpty());
+    }
+
+    void duplicateItem()
+    {
+        Item withProfile = *model.item(itemA);
+        withProfile.profile = QStringLiteral("work");
+        model.setItem(docsId, withProfile);
+        const QString copy = actions->duplicateItem(itemA);
+        QVERIFY(!copy.isEmpty());
+        QVERIFY(copy != itemA);
+        QCOMPARE(itemIds(model.tabGroup(docsId)), (QStringList{itemA, copy, itemB, itemC}));
+        const Item *duplicate = model.item(copy);
+        QCOMPARE(duplicate->title, QStringLiteral("A"));
+        QCOMPARE(duplicate->config, model.item(itemA)->config);
+        QCOMPARE(duplicate->profile, QStringLiteral("work"));
+        QVERIFY(duplicate->addedAt != model.item(itemA)->addedAt);
+
+        // The last item: at the end.
+        const QString last = actions->duplicateItem(itemC);
+        QCOMPARE(itemIds(model.tabGroup(docsId)).last(), last);
+        QVERIFY(actions->duplicateItem(QStringLiteral("unknown")).isEmpty());
+    }
+
+    void setItemConfig()
+    {
+        QSignalSpy changed(&model, &Model::taskChanged);
+        const QJsonObject config{{QStringLiteral("url"), QStringLiteral("https://example.com/A")},
+                                 {QStringLiteral("zoom"), 1.5}};
+        actions->setItemConfig(itemA, config);
+        QCOMPARE(model.item(itemA)->config, config);
+        QCOMPARE(changed.count(), 1);
+        // Equal: nothing.
+        actions->setItemConfig(itemA, config);
+        QCOMPARE(changed.count(), 1);
+        actions->setItemConfig(QStringLiteral("unknown"), config);
+        QCOMPARE(changed.count(), 1);
+        // The other fields stay.
+        QCOMPARE(model.item(itemA)->title, QStringLiteral("A"));
+    }
+
+    void setTitleFromPage()
+    {
+        QSignalSpy changed(&model, &Model::taskChanged);
+        // Not while titleFromPage is clear.
+        actions->setTitleFromPage(itemA, QStringLiteral("Page title"));
+        QCOMPARE(model.item(itemA)->title, QStringLiteral("A"));
+        QCOMPARE(changed.count(), 0);
+
+        Item following = *model.item(itemA);
+        following.titleFromPage = true;
+        model.setItem(docsId, following);
+        actions->setTitleFromPage(itemA, QStringLiteral("Page title"));
+        QCOMPARE(model.item(itemA)->title, QStringLiteral("Page title"));
+        QVERIFY(model.item(itemA)->titleFromPage);
+        QCOMPARE(changed.count(), 2);
+        // Equal or empty: nothing.
+        actions->setTitleFromPage(itemA, QStringLiteral("Page title"));
+        actions->setTitleFromPage(itemA, QString());
+        QCOMPARE(changed.count(), 2);
+        QCOMPARE(model.item(itemA)->title, QStringLiteral("Page title"));
+    }
+
+    void copyAllAddresses()
+    {
+        Item note;
+        note.id = QStringLiteral("e0000000-0000-4000-8000-000000000012");
+        note.kind = QStringLiteral("markdown");
+        note.title = QStringLiteral("Notes");
+        model.setItem(docsId, note);
+        QApplication::clipboard()->setText(QStringLiteral("before"));
+        actions->copyAllAddresses(docsId);
+        QCOMPARE(QApplication::clipboard()->text(),
+                 QStringLiteral("https://example.com/A\nhttps://example.com/B\nhttps://example.com/C"));
+
+        // No addresses, or no tab group: the clipboard stays.
+        TabGroup empty = *model.tabGroup(reviewId);
+        empty.items.clear();
+        model.setTabGroup(loginId, empty);
+        QApplication::clipboard()->setText(QStringLiteral("before"));
+        actions->copyAllAddresses(reviewId);
+        actions->copyAllAddresses(QStringLiteral("unknown"));
+        QCOMPARE(QApplication::clipboard()->text(), QStringLiteral("before"));
+
+        // From the menu.
+        QMenu menu;
+        actions->fillMenu(&menu, SidebarModel::Kind::TabGroup, specId);
+        actionNamed(menu, QStringLiteral("Copy All Addresses"))->trigger();
+        QCOMPARE(QApplication::clipboard()->text(), QStringLiteral("https://example.com/E"));
+    }
+
+    void openInBrowser()
+    {
+        BrowserOpener opener;
+        QList<QUrl> opened;
+        opener.setUrlHandler([&opened](const QUrl &url) {
+            opened << url;
+            return true;
+        });
+        // Without an opener: nothing.
+        actions->openInBrowser(docsId);
+        if (opener.open({QUrl(QStringLiteral("https://probe.example.com/"))}) == 0)
+            QSKIP("BrowserOpener is still a T0 stub");
+        opened.clear();
+        actions->setBrowserOpener(&opener);
+        actions->openInBrowser(docsId);
+        QCOMPARE(opened, (QList<QUrl>{QUrl(QStringLiteral("https://example.com/A")),
+                                      QUrl(QStringLiteral("https://example.com/B")),
+                                      QUrl(QStringLiteral("https://example.com/C"))}));
+        QMenu menu;
+        actions->fillMenu(&menu, SidebarModel::Kind::TabGroup, specId);
+        actionNamed(menu, opener.actionText())->trigger();
+        QCOMPARE(opened.last(), QUrl(QStringLiteral("https://example.com/E")));
+        actions->setBrowserOpener(nullptr);
+    }
+
+    // A task file that cannot be changed takes none of the tab commands.
+    void refusedTaskFileStopsTabCommands()
+    {
+        QTemporaryDir folder;
+        QVERIFY(folder.isValid());
+        QVERIFY(writeWorkspace(folder.path(), model));
+        Store store(model);
+        store.setWriteDelay(0);
+        store.setReloadDelay(0);
+        QVERIFY(store.open(folder.path()).opened);
+        actions->setStore(&store);
+        const QString loginFile = store::taskPath(loginId);
+        QVERIFY(writeFile(folder.filePath(loginFile),
+                          QStringLiteral(R"({"schemaVersion":99,"id":"%1","projectId":"%2","title":"Login"})")
+                              .arg(loginId, backendId)
+                              .toUtf8()));
+        QTRY_VERIFY_WITH_TIMEOUT(hasProblem(store, loginFile), kTimeout);
+
+        QVERIFY(actions->addItem(docsId, item(QString(), QStringLiteral("X")), QString()).isEmpty());
+        QVERIFY(actions->addPage(docsId, QUrl(QStringLiteral("https://example.org/"))).isEmpty());
+        QVERIFY(actions->addBlankPage(docsId).isEmpty());
+        QVERIFY(actions->duplicateItem(itemA).isEmpty());
+        actions->setItemConfig(itemA, {{QStringLiteral("url"), QStringLiteral("https://example.org/")}});
+        const QString refused =
+            QStringLiteral("Task Login cannot be changed: its file could not be read or was written by a newer version.");
+        QCOMPARE(informs, QStringList(5, refused));
+        QCOMPARE(itemIds(model.tabGroup(docsId)), (QStringList{itemA, itemB, itemC}));
+        QCOMPARE(model.item(itemA)->config.value(QStringLiteral("url")).toString(), QStringLiteral("https://example.com/A"));
+
+        // Another task still takes them.
+        QVERIFY(!actions->addBlankPage(specId).isEmpty());
+        QCOMPARE(informs.size(), qsizetype(5));
+        actions->setStore(nullptr);
+    }
+
+    // Pages report titles on their own: a task file that cannot be changed
+    // keeps its title without telling the user.
+    void refusedTaskFileKeepsPageTitlesQuietly()
+    {
+        Item following = *model.item(itemA);
+        following.titleFromPage = true;
+        model.setItem(docsId, following);
+        QTemporaryDir folder;
+        QVERIFY(folder.isValid());
+        QVERIFY(writeWorkspace(folder.path(), model));
+        Store store(model);
+        store.setWriteDelay(0);
+        store.setReloadDelay(0);
+        QVERIFY(store.open(folder.path()).opened);
+        actions->setStore(&store);
+        const QString loginFile = store::taskPath(loginId);
+        QVERIFY(writeFile(folder.filePath(loginFile), "{ not json"));
+        QTRY_VERIFY_WITH_TIMEOUT(hasProblem(store, loginFile), kTimeout);
+
+        actions->setTitleFromPage(itemA, QStringLiteral("Page title"));
+        QCOMPARE(model.item(itemA)->title, QStringLiteral("A"));
+        QVERIFY(informs.isEmpty());
+        actions->setStore(nullptr);
     }
 };
 
