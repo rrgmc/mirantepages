@@ -30,7 +30,6 @@
 #include <QHBoxLayout>
 #include <QHash>
 #include <QMenu>
-#include <QMimeData>
 #include <QPalette>
 #include <QPointer>
 #include <QSet>
@@ -60,30 +59,8 @@ QJsonObject withoutKeys(QJsonObject config, const QStringList &keys)
     return config;
 }
 
-// The addresses on the clipboard: its URLs, else each line of its text that
-// has a scheme and a host.
-QList<QUrl> clipboardAddresses()
-{
-    QList<QUrl> urls;
-    const QMimeData *data = QGuiApplication::clipboard()->mimeData();
-    if (!data)
-        return urls;
-    if (data->hasUrls()) {
-        for (const QUrl &url : data->urls()) {
-            if (url.isValid() && !url.isLocalFile())
-                urls << url;
-        }
-        if (!urls.isEmpty())
-            return urls;
-    }
-    const QStringList lines = data->text().split(QLatin1Char('\n'), Qt::SkipEmptyParts);
-    for (const QString &line : lines) {
-        const QUrl url(line.trimmed(), QUrl::StrictMode);
-        if (url.isValid() && !url.scheme().isEmpty() && !url.host().isEmpty())
-            urls << url;
-    }
-    return urls;
-}
+// The addresses on the clipboard, as TabStrip reads a paste.
+QList<QUrl> clipboardAddresses() { return TabStrip::addressesOf(QGuiApplication::clipboard()->mimeData()); }
 
 // Reports the show and hide events of the views it watches.
 class ViewWatcher : public QObject {
@@ -140,6 +117,7 @@ struct TabGroupView::Private : TabHost {
     bool syncing = false;
     bool syncAgain = false;
     bool started = false;       // shown once: staged loading has begun
+    bool constructed = false;   // the constructor has returned: the owner can hear signals
 
     QWidget *header = nullptr;
     TabStrip *strip = nullptr;
@@ -476,13 +454,22 @@ struct TabGroupView::Private : TabHost {
         }
     }
 
-    // Keep: the temporary tab becomes the item's tab, with its view.
+    // Keep: the temporary tab becomes the item's tab, with its view. The
+    // temporary tabs it opened, and those of its opener right of it, stay
+    // right of the item, so the kept tab does not move.
     void adopt(const QString &temporary, const Item &item)
     {
         const int index = strip->indexOfItem(temporary);
         if (index < 0 || !tabs.contains(temporary))
             return;
         Tab tab = tabs.take(temporary);
+        for (int i = index + 1; i < strip->count(); ++i) {
+            if (!strip->isTemporary(i))
+                continue;
+            Tab &other = tabs[strip->itemAt(i)];
+            if (other.anchor == tab.anchor)
+                other.anchor = item.id;
+        }
         for (auto it = tabs.begin(); it != tabs.end(); ++it) {
             if (it->anchor == temporary)
                 it->anchor = item.id;
@@ -627,11 +614,16 @@ struct TabGroupView::Private : TabHost {
         }
     }
 
+    // Inside the constructor, no one hears the signal yet, so it comes on
+    // the next turn of the event loop.
     void remove()
     {
         removed = true;
         loader->stop();
-        emit q->tabGroupRemoved();
+        if (constructed)
+            emit q->tabGroupRemoved();
+        else
+            QMetaObject::invokeMethod(q, [this] { emit q->tabGroupRemoved(); }, Qt::QueuedConnection);
     }
 
     void checkGone()
@@ -750,11 +742,25 @@ struct TabGroupView::Private : TabHost {
         }
     }
 
+    // Only a shown view loads: a hidden one loads when it is shown.
     void profileCleared(const QString &profileId)
     {
         const Tab tab = tabs.value(currentTab);
-        if (tab.profile == profileId && tab.view && tab.view->isHeavy() && !tab.view->isLoaded())
+        if (q->isVisible() && tab.profile == profileId && tab.view && tab.view->isHeavy() && !tab.view->isLoaded())
             tab.view->load();
+    }
+
+    // A removed profile's temporary tabs close. Items' views are made again
+    // by the sync that follows the workspace's change of their profile.
+    void profileRemoved(const QString &profileId)
+    {
+        QStringList gone;
+        for (auto it = tabs.cbegin(); it != tabs.cend(); ++it) {
+            if (TabStrip::isTemporaryId(it.key()) && it->profile == profileId)
+                gone << it.key();
+        }
+        for (const QString &id : std::as_const(gone))
+            closeTab(strip->indexOfItem(id));
     }
 
     // Commands.
@@ -765,6 +771,9 @@ struct TabGroupView::Private : TabHost {
             return;
         const QString id = strip->itemAt(index);
         if (!TabStrip::isTemporaryId(id)) {
+            // Saved first, so Undo brings the item back with its edits.
+            if (ItemView *view = tabs.value(id).view)
+                view->savePending();
             services.actions.removeItem(id);
             return;
         }
@@ -791,21 +800,52 @@ struct TabGroupView::Private : TabHost {
         const QUrl url = addressOf(temporary);
         const QString itemId = edits::newId();
         kept.insert(itemId, temporary);
-        services.actions.addPage(tabGroupId, url, tab.title, itemFrom(index + 1), itemId);
+        // A page opened from an item with its own profile is in that
+        // profile: the new item names it, unless it would inherit it.
+        if (tab.profile.isEmpty() || tab.profile == profiles::ofTabGroup(model, tabGroupId)) {
+            services.actions.addPage(tabGroupId, url, tab.title, itemFrom(index + 1), itemId);
+        } else if (const ItemKind *kind = kindFor(url)) {
+            const QJsonObject config = kind->configFromUrl(url);
+            Item item = edits::newItem(kind->id(), tab.title.isEmpty() ? kind->defaultTitle(config) : tab.title, config);
+            item.id = itemId;
+            item.titleFromPage = true;
+            item.profile = tab.profile;
+            services.actions.addItem(tabGroupId, item, itemFrom(index + 1));
+        }
         // Found by the sync that the new item caused, or refused.
         kept.remove(itemId);
     }
 
-    // The user moved a tab: an item goes before the next item tab right of
-    // it; a temporary tab stays where it was put.
-    void tabMoved(int to)
+    // The first kind that accepts the address, as EntityActions::addPage() finds it.
+    const ItemKind *kindFor(const QUrl &url) const
     {
-        const QString id = strip->itemAt(to);
-        if (TabStrip::isTemporaryId(id)) {
-            anchorToLeft();
-            return;
+        if (!url.isValid() || url.isEmpty())
+            return nullptr;
+        for (const ItemKind *kind : kinds.all()) {
+            if (kind->acceptsUrl(url))
+                return kind;
         }
-        services.actions.moveItem(id, tabGroupId, itemFrom(to + 1));
+        return nullptr;
+    }
+
+    // The user dragged a tab and let it go: the strip shows the order made.
+    // Every temporary tab stays where it is now. A dragged item goes before
+    // the next item tab right of it, when the items' order changed.
+    void tabDragged(const QString &id)
+    {
+        const int index = strip->indexOfItem(id);
+        if (index < 0)
+            return;
+        anchorToLeft();
+        if (TabStrip::isTemporaryId(id))
+            return;
+        QStringList modelOrder;
+        if (const TabGroup *tabGroup = model.tabGroup(tabGroupId)) {
+            for (const Item &item : tabGroup->items)
+                modelOrder << item.id;
+        }
+        if (itemTabIds() != modelOrder)
+            services.actions.moveItem(id, tabGroupId, itemFrom(index + 1));
         // Puts the strip back in the model's order if the move was refused.
         sync();
     }
@@ -946,7 +986,7 @@ TabGroupView::TabGroupView(PageServices &services, const QString &tabGroupId, QW
     connect(d->strip, &QTabBar::currentChanged, this, [this] { d->showCurrent(); });
     connect(d->strip, &TabStrip::closeRequested, this, [this](int index) { d->closeTab(index); });
     connect(d->strip, &TabStrip::keepRequested, this, [this](int index) { d->keep(index); });
-    connect(d->strip, &QTabBar::tabMoved, this, [this](int, int to) { d->tabMoved(to); });
+    connect(d->strip, &TabStrip::tabDragged, this, [this](const QString &id) { d->tabDragged(id); });
     connect(d->strip, &TabStrip::urlsDropped, this,
             [this](int index, const QList<QUrl> &urls) { d->addUrls(index, urls); });
     connect(d->strip, &TabStrip::menuRequested, this,
@@ -980,9 +1020,11 @@ TabGroupView::TabGroupView(PageServices &services, const QString &tabGroupId, QW
         connect(profiles, &ProfileManager::profileClearing, this,
                 [this](const QString &id) { d->profileClearing(id); });
         connect(profiles, &ProfileManager::profileCleared, this, [this](const QString &id) { d->profileCleared(id); });
+        connect(profiles, &ProfileManager::profileRemoved, this, [this](const QString &id) { d->profileRemoved(id); });
     }
 
     d->sync();
+    d->constructed = true;
 }
 
 // The views go first, while this view can still hear them: a view's

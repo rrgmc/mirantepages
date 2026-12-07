@@ -1,7 +1,8 @@
 // Tests TabStrip on its own: item and temporary ids, the Keep button on the
 // side opposite the close button, the close button and middle click, the
-// context menu signal, and links dropped or pasted, with the index they go
-// to.
+// context menu signal, links dropped or pasted, with the index they go to,
+// and drags with the mouse: a reorder reported once when the tab is let go,
+// and a drag out of the strip that takes the pressed tab's item.
 #include "ui/TabStrip.h"
 
 #include <QApplication>
@@ -9,11 +10,13 @@
 #include <QContextMenuEvent>
 #include <QDropEvent>
 #include <QMimeData>
+#include <QMouseEvent>
 #include <QSignalSpy>
 #include <QStyle>
 #include <QTest>
 #include <QToolButton>
 
+#include <algorithm>
 #include <memory>
 
 using namespace mirantepages;
@@ -46,19 +49,75 @@ bool drop(TabStrip &strip, const QMimeData &data, const QPoint &pos)
     return dropEvent.isAccepted();
 }
 
+void sendMouse(QWidget *widget, QEvent::Type type, const QPoint &pos, Qt::MouseButton button, Qt::MouseButtons buttons)
+{
+    QMouseEvent event(type, QPointF(pos), QPointF(widget->mapToGlobal(pos)), button, buttons, Qt::NoModifier);
+    QApplication::sendEvent(widget, &event);
+}
+
+void press(QWidget *widget, const QPoint &pos)
+{
+    sendMouse(widget, QEvent::MouseButtonPress, pos, Qt::LeftButton, Qt::LeftButton);
+}
+
+// Moves with the left button held from one point to another, two pixels at
+// a time, as a hand does.
+void moveTo(QWidget *widget, const QPoint &from, const QPoint &to)
+{
+    const int steps = std::max(1, (to - from).manhattanLength() / 2);
+    for (int i = 1; i <= steps; ++i)
+        sendMouse(widget, QEvent::MouseMove, from + (to - from) * i / steps, Qt::NoButton, Qt::LeftButton);
+}
+
+// Presses on the tab id and moves along the strip until QTabBar has moved it
+// to index, without letting go. Returns where the mouse is.
+QPoint dragUntil(TabStrip &strip, const QString &id, int index)
+{
+    QPoint pos = strip.tabRect(strip.indexOfItem(id)).center();
+    const QPoint step(index > strip.indexOfItem(id) ? 2 : -2, 0);
+    press(&strip, pos);
+    for (int i = 0; i < 1000 && strip.indexOfItem(id) != index; ++i) {
+        pos += step;
+        sendMouse(&strip, QEvent::MouseMove, pos, Qt::NoButton, Qt::LeftButton);
+    }
+    return pos;
+}
+
+void release(QWidget *widget, const QPoint &pos)
+{
+    sendMouse(widget, QEvent::MouseButtonRelease, pos, Qt::LeftButton, Qt::NoButton);
+}
+
+QStringList order(const TabStrip &strip)
+{
+    QStringList ids;
+    for (int i = 0; i < strip.count(); ++i)
+        ids << strip.itemAt(i);
+    return ids;
+}
+
+// Records the item drags out of the strip instead of running them.
+class RecordingStrip : public TabStrip {
+public:
+    QStringList started;
+
+protected:
+    void startItemDrag(const QString &id) override { started << id; }
+};
+
 } // namespace
 
 class TestTabStrip : public QObject {
     Q_OBJECT
 
-    std::unique_ptr<TabStrip> strip;
+    std::unique_ptr<RecordingStrip> strip;
     QString temporary;
 
 private slots:
     // Two items, then a temporary tab.
     void init()
     {
-        strip = std::make_unique<TabStrip>();
+        strip = std::make_unique<RecordingStrip>();
         strip->addTab(QStringLiteral("First"));
         strip->setTabData(0, first);
         strip->addTab(QStringLiteral("Second"));
@@ -94,6 +153,61 @@ private slots:
         QVERIFY(strip->isMovable());
         QVERIFY(strip->tabsClosable());
         QVERIFY(strip->acceptDrops());
+        // A click gives it focus, for Ctrl+V.
+        QVERIFY(strip->focusPolicy() & Qt::ClickFocus);
+    }
+
+    // QTabBar moves the tabs during the drag and reports each tab passed;
+    // the strip reports the dragged tab once, when it is let go.
+    void dragReportsOnceWhenLetGo()
+    {
+        strip->show();
+        QSignalSpy moved(strip.get(), &QTabBar::tabMoved);
+        QSignalSpy dragged(strip.get(), &TabStrip::tabDragged);
+        const QPoint to = dragUntil(*strip, first, 2);
+        QCOMPARE(order(*strip), (QStringList{second, temporary, first}));
+        QCOMPARE(moved.count(), 2);
+        QCOMPARE(dragged.count(), 0);
+        release(strip.get(), to);
+        QCOMPARE(dragged.count(), 1);
+        QCOMPARE(dragged.at(0).at(0).toString(), first);
+        QCOMPARE(order(*strip), (QStringList{second, temporary, first}));
+
+        // A drag that ends where it began reports nothing.
+        const QPoint start = strip->tabRect(1).center();
+        press(strip.get(), start);
+        moveTo(strip.get(), start, start + QPoint(12, 0));
+        moveTo(strip.get(), start + QPoint(12, 0), start);
+        release(strip.get(), start);
+        QCOMPARE(dragged.count(), 1);
+        QCOMPARE(order(*strip), (QStringList{second, temporary, first}));
+        QVERIFY(strip->started.isEmpty());
+    }
+
+    // After passing a tab, the tab dragged out is still the one pressed, and
+    // the tab passed goes back.
+    void dragOutTakesThePressedItem()
+    {
+        strip->show();
+        QSignalSpy dragged(strip.get(), &TabStrip::tabDragged);
+        const QPoint along = dragUntil(*strip, first, 1);
+        QCOMPARE(order(*strip), (QStringList{second, first, temporary}));
+        const QPoint out(along.x(), strip->height() + 60);
+        moveTo(strip.get(), along, out);
+        QCOMPARE(strip->started, QStringList{first});
+        QCOMPARE(order(*strip), (QStringList{first, second, temporary}));
+        release(strip.get(), out);
+        QCOMPARE(dragged.count(), 0);
+        QCOMPARE(strip->started.size(), 1);
+
+        // A temporary tab stays in the strip.
+        const QPoint temporaryAt = strip->tabRect(2).center();
+        const QPoint below(temporaryAt.x(), strip->height() + 60);
+        press(strip.get(), temporaryAt);
+        moveTo(strip.get(), temporaryAt, below);
+        release(strip.get(), below);
+        QCOMPARE(strip->started.size(), 1);
+        QCOMPARE(order(*strip), (QStringList{first, second, temporary}));
     }
 
     void keepButton()
@@ -211,6 +325,19 @@ private slots:
         QApplication::clipboard()->setText(QStringLiteral("just words"));
         QTest::keyClick(strip.get(), Qt::Key_V, Qt::ControlModifier);
         QCOMPARE(dropped.count(), 1);
+    }
+
+    void addressesOfData()
+    {
+        QCOMPARE(TabStrip::addressesOf(nullptr), QList<QUrl>());
+        QMimeData mixed;
+        mixed.setUrls({QUrl::fromLocalFile(QStringLiteral("/tmp/file.txt")), QUrl(QStringLiteral("https://a.example.com/"))});
+        QCOMPARE(TabStrip::addressesOf(&mixed), QList<QUrl>{QUrl(QStringLiteral("https://a.example.com/"))});
+        // Only local files: the text is read instead.
+        QMimeData files;
+        files.setUrls({QUrl::fromLocalFile(QStringLiteral("/tmp/file.txt"))});
+        files.setText(QStringLiteral(" https://b.example.com/x \nmailto:someone"));
+        QCOMPARE(TabStrip::addressesOf(&files), QList<QUrl>{QUrl(QStringLiteral("https://b.example.com/x"))});
     }
 };
 
