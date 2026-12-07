@@ -44,7 +44,7 @@ The base of the app, reading a fixed workspace. Nothing is written and there are
 
 ## M4: Browser extension
 
-- [ ] `ExtensionServer` with the whole [protocol](browser-extension.md#protocol), and its tests.
+- [x] `ExtensionServer` with the whole [protocol](browser-extension.md#protocol), and its tests.
 - [ ] `mirantepages-host`, built and placed next to the app, with registration of its manifest from Settings and at start, on each system.
 - [ ] The extension: connection, popup with what to send and where, Send to Inbox, recent destinations, context menus, keyboard shortcut, waiting queue while the app is closed, Start Mirante Pages.
 - [ ] A Chrome tab group arrives as a new tab group with its name and colour.
