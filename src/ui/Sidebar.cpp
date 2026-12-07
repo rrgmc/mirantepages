@@ -12,7 +12,9 @@
 #include <QApplication>
 #include <QEvent>
 #include <QHBoxLayout>
+#include <QKeyEvent>
 #include <QLabel>
+#include <QMenu>
 #include <QPainter>
 #include <QSet>
 #include <QSignalBlocker>
@@ -22,6 +24,7 @@
 
 #include <algorithm>
 #include <functional>
+#include <utility>
 
 namespace mirantepages {
 
@@ -82,6 +85,54 @@ QToolButton *headerButton(QWidget *parent, const QString &objectName, const QStr
     return button;
 }
 
+// The keys on the tree that act on the current row: Delete, and Backspace on
+// macOS, remove it; F2 edits it. When the row takes the key, the filter
+// accepts its ShortcutOverride, so a menu shortcut on the same key does not
+// take it while the tree has the focus.
+class KeyFilter : public QObject {
+public:
+    // Whether the current row takes the key; it acts on it only if act is true.
+    using Handler = std::function<bool(int key, bool act)>;
+
+    KeyFilter(QObject *parent, Handler handler) : QObject(parent), handler(std::move(handler)) {}
+
+    static bool isRowKey(const QKeyEvent *event)
+    {
+        if (event->modifiers() & ~(Qt::KeypadModifier | Qt::ShiftModifier))
+            return false;
+        switch (event->key()) {
+        case Qt::Key_Delete:
+        case Qt::Key_F2:
+            return true;
+#ifdef Q_OS_MACOS
+        case Qt::Key_Backspace:
+            return true;
+#endif
+        default:
+            return false;
+        }
+    }
+
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override
+    {
+        if (event->type() == QEvent::ShortcutOverride || event->type() == QEvent::KeyPress) {
+            auto *key = static_cast<QKeyEvent *>(event);
+            if (isRowKey(key)) {
+                const bool act = event->type() == QEvent::KeyPress;
+                if (handler(key->key(), act)) {
+                    event->accept();
+                    return true;
+                }
+            }
+        }
+        return QObject::eventFilter(watched, event);
+    }
+
+private:
+    Handler handler;
+};
+
 } // namespace
 
 struct Sidebar::Private {
@@ -90,6 +141,10 @@ struct Sidebar::Private {
     SidebarTree *tree = nullptr;
     ElidedLabel *name = nullptr;
     QToolButton *filter = nullptr;
+    QToolButton *add = nullptr;
+    QObject *keyFilter = nullptr;
+    MenuFiller menuFiller;
+    MenuFiller addMenuFiller;
 
     // Expansion survives a reset of the model, by id. Groups and projects
     // start expanded, so the user's collapsed ones are kept; tasks and tab
@@ -205,9 +260,28 @@ Sidebar::Sidebar(const Model &model, const KindRegistry &kinds, QWidget *parent)
         headerButton(this, QStringLiteral("collapseAll"), QStringLiteral("collapse-all"), tr("Collapse all"));
     connect(collapse, &QToolButton::clicked, this, &Sidebar::collapseAll);
 
+    // The + button: a menu of what can be made, filled when it opens, for
+    // the current row. There is no plus line icon in resources/icons yet, so
+    // it shows a plus sign as text.
+    d->add = new QToolButton(this);
+    d->add->setObjectName(QStringLiteral("add"));
+    d->add->setText(tr("+"));
+    d->add->setToolTip(tr("New group, project, task or tab group"));
+    d->add->setAutoRaise(true);
+    d->add->setPopupMode(QToolButton::InstantPopup);
+    auto *addMenu = new QMenu(d->add);
+    addMenu->setObjectName(QStringLiteral("addMenu"));
+    d->add->setMenu(addMenu);
+    connect(addMenu, &QMenu::aboutToShow, this, [this, addMenu] {
+        addMenu->clear();
+        if (d->addMenuFiller)
+            d->addMenuFiller(addMenu, currentKind(), currentId());
+    });
+
     auto *header = new QHBoxLayout;
     header->setContentsMargins(12, 4, 4, 4);
     header->addWidget(d->name, 1);
+    header->addWidget(d->add);
     header->addWidget(d->filter);
     header->addWidget(expand);
     header->addWidget(collapse);
@@ -219,6 +293,13 @@ Sidebar::Sidebar(const Model &model, const KindRegistry &kinds, QWidget *parent)
     d->tree->setHeaderHidden(true);
     d->tree->setFrameShape(QFrame::NoFrame);
     d->tree->setSelectionMode(QAbstractItemView::SingleSelection);
+    // Rows are dragged among their siblings and onto their parents, and Inbox
+    // entries onto tab groups. The model asks for the move; see SidebarModel.
+    d->tree->setDragEnabled(true);
+    d->tree->setDragDropMode(QAbstractItemView::DragDrop);
+    d->tree->setDefaultDropAction(Qt::MoveAction);
+    d->tree->setDropIndicatorShown(true);
+    d->tree->setContextMenuPolicy(Qt::CustomContextMenu);
 
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -249,12 +330,16 @@ Sidebar::Sidebar(const Model &model, const KindRegistry &kinds, QWidget *parent)
     });
     d->applyExpansion({});
 
-    // Opening: a click on the Inbox, a tab group or an item, or Enter on it.
+    // Opening: a click on the Inbox, the Trash, a tab group or an item, or
+    // Enter on it.
     // A click on a branch arrow only expands or collapses, and emits no click.
     const auto open = [this](const QModelIndex &index) {
         switch (d->kind(index)) {
         case SidebarModel::Kind::Inbox:
             emit inboxOpenRequested();
+            break;
+        case SidebarModel::Kind::Trash:
+            emit trashOpenRequested();
             break;
         case SidebarModel::Kind::TabGroup:
             emit tabGroupOpenRequested(d->id(index), {});
@@ -268,12 +353,45 @@ Sidebar::Sidebar(const Model &model, const KindRegistry &kinds, QWidget *parent)
     };
     connect(d->tree, &QTreeView::clicked, this, open);
     connect(d->tree, &SidebarTree::enterPressed, this, open);
+
+    // The context menu of a row, filled by the menu filler. Nothing shows
+    // when it stays empty.
+    connect(d->tree, &QWidget::customContextMenuRequested, this, [this](const QPoint &pos) {
+        const QModelIndex index = d->tree->indexAt(pos);
+        if (!index.isValid() || !d->menuFiller)
+            return;
+        QMenu menu(this);
+        d->menuFiller(&menu, d->kind(index), d->id(index));
+        if (menu.isEmpty())
+            return;
+        menu.exec(d->tree->viewport()->mapToGlobal(pos));
+    });
+
+    // Delete and F2 act on the current row, unless it is the Inbox or the Trash.
+    d->keyFilter = new KeyFilter(d->tree, [this](int key, bool act) {
+        const QModelIndex index = d->tree->currentIndex();
+        if (!index.isValid())
+            return false;
+        const SidebarModel::Kind kind = d->kind(index);
+        if (kind == SidebarModel::Kind::Inbox || kind == SidebarModel::Kind::Trash)
+            return false;
+        if (!act)
+            return true;
+        if (key == Qt::Key_F2)
+            emit editRequested(kind, d->id(index));
+        else
+            emit removeRequested(kind, d->id(index));
+        return true;
+    });
+    d->tree->installEventFilter(d->keyFilter);
 }
 
 Sidebar::~Sidebar()
 {
     // The children outlive d, so their signals must not reach it.
+    delete d->keyFilter;
     d->filter->disconnect(this);
+    d->add->menu()->disconnect(this);
     d->tree->disconnect(this);
     d->sidebarModel->disconnect(this);
 }
@@ -368,10 +486,20 @@ void Sidebar::changeEvent(QEvent *event)
     }
 }
 
-// T0 stubs. Task T6 implements these.
-void Sidebar::setMenuFiller(MenuFiller) {}
-void Sidebar::setAddMenuFiller(MenuFiller) {}
-SidebarModel::Kind Sidebar::currentKind() const { return SidebarModel::Kind::Inbox; }
-QString Sidebar::currentId() const { return {}; }
+void Sidebar::setMenuFiller(MenuFiller filler) { d->menuFiller = std::move(filler); }
+
+void Sidebar::setAddMenuFiller(MenuFiller filler) { d->addMenuFiller = std::move(filler); }
+
+SidebarModel::Kind Sidebar::currentKind() const
+{
+    const QModelIndex index = d->tree->currentIndex();
+    return index.isValid() ? d->kind(index) : SidebarModel::Kind::Inbox;
+}
+
+QString Sidebar::currentId() const
+{
+    const QModelIndex index = d->tree->currentIndex();
+    return index.isValid() ? d->id(index) : QString();
+}
 
 } // namespace mirantepages
