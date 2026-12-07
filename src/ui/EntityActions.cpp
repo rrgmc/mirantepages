@@ -1,6 +1,7 @@
 // Adapted from mirante-core src/ui/EntityActions.cpp.
 #include "ui/EntityActions.h"
 
+#include "bridge/BrowserOpener.h"
 #include "core/DeviceSettings.h"
 #include "core/Edits.h"
 #include "core/Model.h"
@@ -18,6 +19,7 @@
 
 #include <QAction>
 #include <QActionGroup>
+#include <QClipboard>
 #include <QDialog>
 #include <QGuiApplication>
 #include <QMenu>
@@ -147,6 +149,7 @@ struct EntityActions::Private
     std::function<Qt::KeyboardModifiers()> modifiers;
     std::function<void(const QString &)> inform;
     const Store *store = nullptr;
+    BrowserOpener *opener = nullptr;
     Removal removal;
 
     Private(EntityActions *q, Model &model, DeviceSettings &settings, const KindRegistry &kinds,
@@ -239,6 +242,42 @@ struct EntityActions::Private
             }
         }
         return true;
+    }
+
+    // The index of beforeId among the tab group's items; -1, the end, when
+    // it is not one of them.
+    static int indexOfItem(const TabGroup &tabGroup, const QString &beforeId)
+    {
+        for (std::size_t i = 0; i < tabGroup.items.size(); ++i) {
+            if (tabGroup.items[i].id == beforeId)
+                return static_cast<int>(i);
+        }
+        return -1;
+    }
+
+    // The first kind that accepts the address, in the order added.
+    const ItemKind *kindFor(const QUrl &url) const
+    {
+        if (!url.isValid() || url.isEmpty())
+            return nullptr;
+        for (const ItemKind *kind : kinds.all()) {
+            if (kind->acceptsUrl(url))
+                return kind;
+        }
+        return nullptr;
+    }
+
+    // The saved addresses of the tab group's items, in order.
+    QList<QUrl> addresses(const TabGroup &tabGroup) const
+    {
+        QList<QUrl> urls;
+        for (const Item &item : tabGroup.items) {
+            const ItemKind *kind = kinds.find(item.kind);
+            const QString address = kind ? kind->address(item.config) : QString();
+            if (!address.isEmpty())
+                urls << QUrl(address);
+        }
+        return urls;
     }
 
     // Runs the tab group dialog for a new tab group, named name, and adds it
@@ -1142,6 +1181,9 @@ void EntityActions::fillMenu(QMenu *menu, SidebarModel::Kind kind, const QString
         if (!model.tabGroup(id))
             return;
         menu->addAction(tr("Open"), this, [this, id] { emit openTabGroupRequested(id, QString()); });
+        if (d->opener)
+            menu->addAction(d->opener->actionText(), this, [this, id] { openInBrowser(id); });
+        menu->addAction(tr("Copy All Addresses"), this, [this, id] { copyAllAddresses(id); });
         menu->addSeparator();
         menu->addAction(tr("New Web Page…"), this, [this, id] { newItem(id, webKind); });
         menu->addAction(tr("New Markdown Note"), this, [this, id] { newItem(id, markdownKind); });
@@ -1226,26 +1268,117 @@ void EntityActions::fillAddMenu(QMenu *menu, SidebarModel::Kind selectedKind, co
     menu->addAction(tr("New Tab Group…"), this, [this, taskId] { newTabGroup(taskId); })->setEnabled(task != nullptr);
 }
 
-// Stubs from task T0 of the M3 plan.
-void EntityActions::setBrowserOpener(BrowserOpener *) {}
+void EntityActions::setBrowserOpener(BrowserOpener *opener) { d->opener = opener; }
 
-QString EntityActions::addItem(const QString &, Item, const QString &) { return {}; }
+// The tabs of an open tab group.
 
-QString EntityActions::addPage(const QString &, const QUrl &, const QString &, const QString &, const QString &)
+QString EntityActions::addItem(const QString &tabGroupId, Item item, const QString &beforeId)
 {
-    return {};
+    const TabGroup *tabGroup = d->model.tabGroup(tabGroupId);
+    const Task *task = d->model.taskOfTabGroup(tabGroupId);
+    if (!tabGroup || !task)
+        return {};
+    if (item.id.isEmpty())
+        item.id = edits::newId();
+    if (d->model.item(item.id) || !d->canChange({task}))
+        return {};
+    if (item.addedAt.isEmpty())
+        item.addedAt = edits::nowUtc();
+    d->model.setTask(edits::insertItem(*task, tabGroupId, item, d->indexOfItem(*tabGroup, beforeId)));
+    return item.id;
 }
 
-QString EntityActions::addBlankPage(const QString &, const QString &) { return {}; }
+// The title given is the page's own, as Keep passes it, so the item follows
+// the page's title in both cases.
+QString EntityActions::addPage(const QString &tabGroupId, const QUrl &url, const QString &title,
+                               const QString &beforeId, const QString &id)
+{
+    const ItemKind *kind = d->kindFor(url);
+    if (!kind)
+        return {};
+    const QJsonObject config = kind->configFromUrl(url);
+    Item item = edits::newItem(kind->id(), title.isEmpty() ? kind->defaultTitle(config) : title, config);
+    item.titleFromPage = true;
+    if (!id.isEmpty())
+        item.id = id;
+    return addItem(tabGroupId, item, beforeId);
+}
 
-QString EntityActions::duplicateItem(const QString &) { return {}; }
+QString EntityActions::addBlankPage(const QString &tabGroupId, const QString &beforeId)
+{
+    const ItemKind *kind = d->kinds.find(webKind);
+    if (!kind)
+        return {};
+    Item item = edits::newItem(webKind, tr("New Page"), kind->newConfig());
+    item.titleFromPage = true;
+    return addItem(tabGroupId, item, beforeId);
+}
 
-void EntityActions::setItemConfig(const QString &, const QJsonObject &) {}
+QString EntityActions::duplicateItem(const QString &id)
+{
+    const Item *item = d->model.item(id);
+    const TabGroup *tabGroup = d->model.tabGroupOfItem(id);
+    if (!item || !tabGroup)
+        return {};
+    // Right after the item: before the one that follows it.
+    QString beforeId;
+    for (std::size_t i = 0; i + 1 < tabGroup->items.size(); ++i) {
+        if (tabGroup->items[i].id == id) {
+            beforeId = tabGroup->items[i + 1].id;
+            break;
+        }
+    }
+    Item copy = *item;
+    copy.id = edits::newId();
+    copy.addedAt = edits::nowUtc();
+    return addItem(tabGroup->id, copy, beforeId);
+}
 
-void EntityActions::setTitleFromPage(const QString &, const QString &) {}
+void EntityActions::setItemConfig(const QString &id, const QJsonObject &config)
+{
+    const Item *item = d->model.item(id);
+    const TabGroup *tabGroup = d->model.tabGroupOfItem(id);
+    if (!item || !tabGroup || item->config == config || !d->canChange({d->model.taskOfTabGroup(tabGroup->id)}))
+        return;
+    Item changed = *item;
+    changed.config = config;
+    d->model.setItem(tabGroup->id, changed);
+}
 
-void EntityActions::openInBrowser(const QString &) {}
+// Pages report their titles on their own, so a task file that cannot be
+// changed keeps the title without telling the user each time.
+void EntityActions::setTitleFromPage(const QString &id, const QString &title)
+{
+    const Item *item = d->model.item(id);
+    const TabGroup *tabGroup = d->model.tabGroupOfItem(id);
+    if (!item || !tabGroup || !item->titleFromPage || title.isEmpty() || item->title == title)
+        return;
+    const Task *task = d->model.taskOfTabGroup(tabGroup->id);
+    if (d->store && task && !d->store->canChange(store::taskPath(task->id)))
+        return;
+    Item changed = *item;
+    changed.title = title;
+    d->model.setItem(tabGroup->id, changed);
+}
 
-void EntityActions::copyAllAddresses(const QString &) {}
+void EntityActions::openInBrowser(const QString &tabGroupId)
+{
+    const TabGroup *tabGroup = d->model.tabGroup(tabGroupId);
+    if (!d->opener || !tabGroup)
+        return;
+    d->opener->open(d->addresses(*tabGroup), displaynames::tabGroupName(*tabGroup), tabGroup->colour);
+}
+
+void EntityActions::copyAllAddresses(const QString &tabGroupId)
+{
+    const TabGroup *tabGroup = d->model.tabGroup(tabGroupId);
+    if (!tabGroup)
+        return;
+    QStringList lines;
+    for (const QUrl &url : d->addresses(*tabGroup))
+        lines << url.toString();
+    if (!lines.isEmpty())
+        QGuiApplication::clipboard()->setText(lines.join(QLatin1Char('\n')));
+}
 
 } // namespace mirantepages
