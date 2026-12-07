@@ -8,7 +8,9 @@
 #include "ui/TabStrip.h"
 #include "ui/Tints.h"
 
+#include <QApplication>
 #include <QColor>
+#include <QPalette>
 #include <QEvent>
 #include <QHBoxLayout>
 #include <QHash>
@@ -47,10 +49,18 @@ struct TabGroupView::Private {
 
     QIcon iconOf(const ItemKind *kind) const { return lineIcon(kind ? kind->iconName() : QStringLiteral("unknown")); }
 
+    // Sets the header's palette only when its colour differs, so a palette
+    // change does not lead to another.
     void tint()
     {
-        tints::tintHeader(header, tints::itemStripStrength,
-                          QColor(groupcolours::ofTabGroup(model, tabGroupId)));
+        const QColor colour(groupcolours::ofTabGroup(model, tabGroupId));
+        const QPalette app = QApplication::palette();
+        const QColor wanted = tints::mix(app.color(QPalette::Window),
+                                         colour.isValid() ? colour : app.color(QPalette::Highlight),
+                                         tints::itemStripStrength);
+        if (header->autoFillBackground() && header->palette().color(QPalette::Window) == wanted)
+            return;
+        tints::tintHeader(header, tints::itemStripStrength, colour);
     }
 
     // Matches the tabs and views to the tab group's items by id: tabs of
@@ -198,9 +208,9 @@ QWidget *TabGroupView::header() const { return d->header; }
 QWidget *TabGroupView::viewOf(const QString &itemId) const { return d->views.value(itemId); }
 
 // The header's tint is mixed into the application's window colour, so it is
-// mixed again when the system changes between light and dark. Qt sends
-// ApplicationPaletteChange to a window, and PaletteChange to the widgets in
-// it, so both are handled.
+// mixed again when the system changes between light and dark. Such a change
+// reaches changeEvent() as PaletteChange; ApplicationPaletteChange is handled
+// too, in case a later Qt delivers it.
 void TabGroupView::changeEvent(QEvent *event)
 {
     if (event->type() == QEvent::ApplicationPaletteChange || event->type() == QEvent::PaletteChange)
