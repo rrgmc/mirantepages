@@ -11,6 +11,7 @@
 
 #include <QApplication>
 #include <QLabel>
+#include <QPalette>
 #include <QSignalSpy>
 #include <QTest>
 #include <QToolButton>
@@ -165,7 +166,14 @@ struct Fixture {
 class TestSidebar : public QObject {
     Q_OBJECT
 
+    QPalette originalPalette;
+
 private slots:
+    void initTestCase() { originalPalette = QApplication::palette(); }
+
+    // Restored here, so a failed test does not leave its palette behind.
+    void cleanup() { QApplication::setPalette(originalPalette); }
+
     void clickOpensTabGroup()
     {
         Fixture f;

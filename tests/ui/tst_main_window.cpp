@@ -22,6 +22,7 @@
 #include <QImage>
 #include <QLabel>
 #include <QLocale>
+#include <QPalette>
 #include <QPointer>
 #include <QSignalSpy>
 #include <QStackedWidget>
@@ -59,6 +60,7 @@ private:
     std::unique_ptr<DeviceSettings> settings;
     std::unique_ptr<KindRegistry> kinds;
     std::unique_ptr<MainWindow> window;
+    QPalette originalPalette;
 
     QString iniFile() const { return dir->filePath(QStringLiteral("settings.ini")); }
 
@@ -76,6 +78,8 @@ private:
     }
 
 private slots:
+    void initTestCase() { originalPalette = QApplication::palette(); }
+
     void init()
     {
         dir = std::make_unique<QTemporaryDir>();
@@ -96,6 +100,8 @@ private slots:
         store.reset();
         model.reset();
         dir.reset();
+        // Restored here, so a failed test does not leave its palette behind.
+        QApplication::setPalette(originalPalette);
     }
 
     void startsEmpty()
@@ -563,13 +569,11 @@ private slots:
         openSample();
         window->openTabGroup(reviewId);
         const QImage light = window->topTabBar()->tabIcon(0).pixmap(16, 16).toImage();
-        const QPalette original = QApplication::palette();
-        QPalette dark = original;
+        QPalette dark = QApplication::palette();
         dark.setColor(QPalette::Window, QColor(0x1e, 0x1e, 0x1e));
         dark.setColor(QPalette::WindowText, QColor(0xe6, 0xe6, 0xe6));
         QApplication::setPalette(dark);
         QTRY_VERIFY(window->topTabBar()->tabIcon(0).pixmap(16, 16).toImage() != light);
-        QApplication::setPalette(original);
     }
 };
 

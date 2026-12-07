@@ -205,7 +205,11 @@ struct Fixture {
 class TestSidebarModel : public QObject {
     Q_OBJECT
 
+    QPalette originalPalette;
+
 private slots:
+    void initTestCase();
+    void cleanup();
     void structure();
     void hidesTrashedAndClosed();
     void showsClosedTasks();
@@ -223,6 +227,11 @@ private slots:
     void modelResetResets();
     void testerThroughChanges();
 };
+
+void TestSidebarModel::initTestCase() { originalPalette = QApplication::palette(); }
+
+// Restored here, so a failed test does not leave its palette behind.
+void TestSidebarModel::cleanup() { QApplication::setPalette(originalPalette); }
 
 void TestSidebarModel::structure()
 {
@@ -331,7 +340,6 @@ void TestSidebarModel::tabGroupDot()
 void TestSidebarModel::tabGroupDotFollowsDarkPalette()
 {
     Fixture f;
-    const QPalette light = QApplication::palette();
     const auto centre = [&] {
         const QImage image = iconImage(f.at(reviewMr).data(Qt::DecorationRole).value<QIcon>());
         return image.pixelColor(image.width() / 2, image.height() / 2).rgb();
@@ -339,7 +347,6 @@ void TestSidebarModel::tabGroupDotFollowsDarkPalette()
     const QRgb lightDot = centre();
     QApplication::setPalette(darkPalette());
     const QRgb darkDot = centre();
-    QApplication::setPalette(light);
     QCOMPARE(darkDot, QColor(tabgroupcolours::hex(QStringLiteral("blue"), true)).rgb());
     QVERIFY(darkDot != lightDot);
 }
