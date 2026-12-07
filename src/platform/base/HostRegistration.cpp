@@ -12,6 +12,16 @@
 
 #ifdef Q_OS_WIN
 #include <QSettings>
+
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+
+#include <string>
 #endif
 
 namespace mirantepages::platform {
@@ -63,12 +73,45 @@ QJsonObject readManifest(const QString &path, bool *found)
 }
 
 #ifdef Q_OS_WIN
-// The registry key's parent and its last part, to remove the key itself.
-void splitKey(const QString &key, QString *parent, QString *child)
+// The key's path under HKEY_CURRENT_USER, or empty for a key elsewhere.
+std::wstring currentUserSubKey(const QString &key)
 {
-    const qsizetype slash = key.lastIndexOf(QLatin1Char('\\'));
-    *parent = slash < 0 ? QString() : key.left(slash);
-    *child = slash < 0 ? key : key.mid(slash + 1);
+    const QString prefix = QStringLiteral("HKEY_CURRENT_USER\\");
+    if (!key.startsWith(prefix, Qt::CaseInsensitive))
+        return {};
+    return key.mid(prefix.size()).toStdWString();
+}
+
+// The key's default value, or empty when the key or the value is missing.
+// It uses the registry functions, not QSettings, which would make the key
+// when it opens a missing one.
+QString readDefaultValue(const QString &key)
+{
+    const std::wstring subKey = currentUserSubKey(key);
+    if (subKey.empty())
+        return {};
+    DWORD size = 0;
+    if (RegGetValueW(HKEY_CURRENT_USER, subKey.c_str(), nullptr, RRF_RT_REG_SZ, nullptr, nullptr, &size) != ERROR_SUCCESS
+        || size < sizeof(wchar_t))
+        return {};
+    std::wstring value(size / sizeof(wchar_t), L'\0');
+    if (RegGetValueW(HKEY_CURRENT_USER, subKey.c_str(), nullptr, RRF_RT_REG_SZ, nullptr, value.data(), &size)
+        != ERROR_SUCCESS)
+        return {};
+    value.resize(size / sizeof(wchar_t));
+    while (!value.empty() && value.back() == L'\0')
+        value.pop_back();
+    return QString::fromStdWString(value);
+}
+
+// Deletes the key, which holds no subkeys. A missing key is a success.
+bool deleteKey(const QString &key)
+{
+    const std::wstring subKey = currentUserSubKey(key);
+    if (subKey.empty())
+        return false;
+    const LSTATUS status = RegDeleteKeyW(HKEY_CURRENT_USER, subKey.c_str());
+    return status == ERROR_SUCCESS || status == ERROR_FILE_NOT_FOUND;
 }
 #endif
 
@@ -111,8 +154,7 @@ QString HostRegistration::registryKey() const
 static QString foundManifestPath(const HostRegistration &registration)
 {
 #ifdef Q_OS_WIN
-    const QSettings key(registration.registryKey(), QSettings::NativeFormat);
-    return key.value(defaultValueKey).toString();
+    return readDefaultValue(registration.registryKey());
 #else
     return registration.manifestPath();
 #endif
@@ -174,13 +216,7 @@ bool HostRegistration::registerHost(QString *error) const
 bool HostRegistration::unregisterHost(QString *error) const
 {
 #ifdef Q_OS_WIN
-    QString parentKey;
-    QString childKey;
-    splitKey(registryKey(), &parentKey, &childKey);
-    QSettings parent(parentKey, QSettings::NativeFormat);
-    parent.remove(childKey);
-    parent.sync();
-    if (parent.status() != QSettings::NoError) {
+    if (!deleteKey(registryKey())) {
         setError(error, translate("Cannot remove the registry key %1.").arg(registryKey()));
         return false;
     }
