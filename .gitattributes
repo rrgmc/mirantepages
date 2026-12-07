@@ -1,0 +1,11 @@
+# Adapted from mirante-core .gitattributes.
+#
+# Every text file uses LF, in the repository and in checkouts, on every
+# platform. This overrides core.autocrlf, so Git never converts line endings
+# and never warns about them. MSVC, CMake, Qt and PowerShell all read LF.
+* text=auto eol=lf
+
+# Binary files are never converted.
+*.png binary
+*.ico binary
+*.icns binary

@@ -1,0 +1,48 @@
+# Adapted from mirante-core Taskfile.yml.
+#
+# Common tasks, for https://taskfile.dev. Run "task" to list them. Set the
+# environment variable QT_ROOT_DIR to the Qt folder first, such as
+# ~/Qt/6.10.3/macos.
+#
+#   task build                   build the dev preset
+#   task test PRESET=release     build and test another preset
+#   task run -- --workspace <folder>   pass arguments on to the app
+version: '3'
+
+vars:
+  PRESET: '{{.PRESET | default "dev"}}'
+
+tasks:
+  default:
+    desc: List the tasks
+    silent: true
+    cmds:
+      - task --list
+
+  build:
+    desc: Build a preset (PRESET=dev), without running the tests
+    cmds:
+      - cmake --preset {{.PRESET}}
+      - cmake --build --preset {{.PRESET}}
+
+  test:
+    desc: Build a preset (PRESET=dev) and run its tests
+    cmds:
+      - task: build
+      - ctest --preset {{.PRESET}}
+
+  run:
+    desc: Build a preset (PRESET=dev) and start the app. Pass its arguments after --
+    cmds:
+      - task: build
+      - cmd: open build/{{.PRESET}}/src/mirantepages.app --args {{.CLI_ARGS}}
+        platforms: [darwin]
+      - cmd: build/{{.PRESET}}/src/mirantepages {{.CLI_ARGS}}
+        platforms: [linux]
+      - cmd: build\{{.PRESET}}\src\mirantepages.exe {{.CLI_ARGS}}
+        platforms: [windows]
+
+  clean:
+    desc: Remove the build folder of a preset (PRESET=dev)
+    cmds:
+      - cmake -E rm -rf build/{{.PRESET}}

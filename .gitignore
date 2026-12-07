@@ -18,3 +18,7 @@ CLAUDE.local.md
 /extension/dist/
 
 .DS_Store
+
+# Qt installed locally by aqtinstall, and its log
+/.qt/
+aqtinstall.log

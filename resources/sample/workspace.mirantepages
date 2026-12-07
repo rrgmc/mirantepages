@@ -1,0 +1,12 @@
+{
+    "defaultProfile": "default",
+    "id": "90000000-0000-4000-8000-000000000001",
+    "name": "Sample workspace",
+    "profiles": [
+        {
+            "id": "default",
+            "name": "Default"
+        }
+    ],
+    "schemaVersion": 1
+}

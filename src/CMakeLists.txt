@@ -1,0 +1,24 @@
+# Adapted from mirante-core src/CMakeLists.txt.
+#
+# One static library per folder. Dependencies point downwards only:
+# ui -> kinds -> core, and ui -> platform. See docs/plans/m1-app-skeleton.md.
+
+add_subdirectory(core)
+add_subdirectory(kinds)
+add_subdirectory(platform)
+add_subdirectory(ui)
+
+qt_add_executable(mirantepages WIN32 MACOSX_BUNDLE main.cpp)
+if(APPLE)
+    set_target_properties(mirantepages PROPERTIES
+        MACOSX_BUNDLE_GUI_IDENTIFIER com.rrgmc.mirantepages
+        MACOSX_BUNDLE_BUNDLE_NAME "Mirante Pages"
+        MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
+        MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
+        MACOSX_BUNDLE_COPYRIGHT "Copyright (c) 2026 Rangel Reale")
+endif()
+target_link_libraries(mirantepages PRIVATE mp_ui)
+# The icons are SVG files, which Qt loads with the plugins of Qt Svg. Linking
+# it makes the deploy tools copy those plugins into the packages.
+target_link_libraries(mirantepages PRIVATE Qt6::Svg)
+mp_set_warnings(mirantepages)

@@ -1,0 +1,11 @@
+# The widgets: the look, the sidebar, the tab bars and the main window.
+mp_add_library(mp_ui LIBS mp_kinds mp_platform Qt6::Widgets Qt6::Svg)
+
+# The line icons, opened as :/icons/<name>.svg.
+file(GLOB icon_files CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/resources/icons/*.svg")
+if(icon_files)
+    qt_add_resources(mp_ui icons
+        PREFIX /icons
+        BASE "${PROJECT_SOURCE_DIR}/resources/icons"
+        FILES ${icon_files})
+endif()
