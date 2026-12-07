@@ -1,6 +1,6 @@
 // Tests IconCache in a temporary folder: storing an icon and reading it back,
-// the file names, ignored input, and a second cache that reads the files of
-// the first.
+// writes that wait a moment and skip equal icons, the file names, ignored
+// input, and a second cache that reads the files of the first.
 #include "web/IconCache.h"
 
 #include <QColor>
@@ -39,6 +39,13 @@ private slots:
         QCOMPARE(IconCache::fileName(QStringLiteral("Mail.Example-1.COM")), QStringLiteral("mail.example-1.com.png"));
         QCOMPARE(IconCache::fileName(QStringLiteral("a/b\\c:d")), QStringLiteral("a_b_c_d.png"));
         QCOMPARE(IconCache::fileName(QStringLiteral("[::1]")), QStringLiteral("___1_.png"));
+        // Names that Windows keeps for devices, also with an extension.
+        QCOMPARE(IconCache::fileName(QStringLiteral("con")), QStringLiteral("_con.png"));
+        QCOMPARE(IconCache::fileName(QStringLiteral("NUL")), QStringLiteral("_nul.png"));
+        QCOMPARE(IconCache::fileName(QStringLiteral("com1.example")), QStringLiteral("_com1.example.png"));
+        QCOMPARE(IconCache::fileName(QStringLiteral("lpt9")), QStringLiteral("_lpt9.png"));
+        QCOMPARE(IconCache::fileName(QStringLiteral("console.example")), QStringLiteral("console.example.png"));
+        QCOMPARE(IconCache::fileName(QStringLiteral("www.con")), QStringLiteral("www.con.png"));
     }
 
     void storeAndReadBack()
@@ -55,14 +62,50 @@ private slots:
         QVERIFY(!icon.isNull());
         QCOMPARE(centre(icon), QColor(Qt::red));
 
+        // The file is written a moment later, or by flush().
         const QString path = QDir(folder).filePath(QStringLiteral("example.com.png"));
+        QVERIFY(!QFile::exists(path));
+        cache.flush();
         QVERIFY(QFile::exists(path));
+        // Big enough for a 2x screen.
         QImage image(path);
-        QCOMPARE(image.size(), QSize(32, 32));
+        QCOMPARE(image.size(), QSize(64, 64));
 
         // Storing again replaces the icon.
         cache.store(QStringLiteral("example.com"), filled(Qt::blue));
         QCOMPARE(centre(cache.icon(QStringLiteral("example.com"))), QColor(Qt::blue));
+        cache.flush();
+        QCOMPARE(QImage(path).pixelColor(16, 16), QColor(Qt::blue));
+
+        // A small icon is kept at its own size.
+        cache.store(QStringLiteral("small.example"), filled(Qt::red, 16));
+        cache.flush();
+        QCOMPARE(QImage(QDir(folder).filePath(QStringLiteral("small.example.png"))).size(), QSize(16, 16));
+    }
+
+    // Changes close together are written once, after a moment; an icon
+    // equal to the one written is not written again.
+    void writesOnceAfterAMoment()
+    {
+        QTemporaryDir dir;
+        IconCache cache(dir.path());
+        const QString path = QDir(dir.path()).filePath(QStringLiteral("example.com.png"));
+        cache.store(QStringLiteral("example.com"), filled(Qt::red));
+        cache.store(QStringLiteral("example.com"), filled(Qt::green));
+        QVERIFY(!QFile::exists(path));
+        QTRY_VERIFY_WITH_TIMEOUT(QFile::exists(path), 5000);
+        QCOMPARE(QImage(path).pixelColor(16, 16), QColor(Qt::green));
+
+        QVERIFY(QFile::remove(path));
+        cache.store(QStringLiteral("example.com"), filled(Qt::green));
+        cache.flush();
+        QVERIFY(!QFile::exists(path));
+
+        // A change after that is written again, also by the destructor.
+        {
+            IconCache other(dir.path());
+            other.store(QStringLiteral("example.com"), filled(Qt::blue));
+        }
         QCOMPARE(QImage(path).pixelColor(16, 16), QColor(Qt::blue));
     }
 
