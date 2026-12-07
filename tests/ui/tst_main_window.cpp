@@ -351,7 +351,7 @@ private slots:
         QCOMPARE(window->workspace(), QDir(dataDir + QStringLiteral("/problems")).absolutePath());
         const std::vector<LoadProblem> &problems = store->lastResult().problems;
         QVERIFY(problems.size() > 1);
-        const QString expected = QStringLiteral("%1 files could not be read. The first is %2: %3")
+        const QString expected = QStringLiteral("%1 files could not be read or saved. The first is %2: %3")
                                      .arg(QString::number(problems.size()), problems.front().file,
                                           problems.front().message);
         QCOMPARE(window->warningText(), expected);

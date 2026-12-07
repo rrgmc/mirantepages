@@ -230,8 +230,8 @@ struct MainWindow::Private {
             return {};
         const LoadProblem &first = problems.front();
         if (problems.size() == 1)
-            return MainWindow::tr("1 file could not be read. %1: %2").arg(first.file, first.message);
-        return MainWindow::tr("%1 files could not be read. The first is %2: %3")
+            return MainWindow::tr("1 file could not be read or saved. %1: %2").arg(first.file, first.message);
+        return MainWindow::tr("%1 files could not be read or saved. The first is %2: %3")
             .arg(QString::number(problems.size()), first.file, first.message);
     }
 

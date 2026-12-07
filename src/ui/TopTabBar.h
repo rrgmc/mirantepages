@@ -9,13 +9,13 @@ class QPaintEvent;
 
 namespace mirantepages {
 
-// The bar of open tab groups and the Inbox. Each tab holds a tab group id, or
-// kInboxId.
+// The bar of open tab groups, the Inbox and the Trash. Each tab holds a tab
+// group id, kInboxId or kTrashId.
 class TopTabBar : public QTabBar {
     Q_OBJECT
 public:
     explicit TopTabBar(QWidget *parent = nullptr);
-    int indexOfTab(const QString &id) const;   // tab group id or kInboxId; -1 if absent
+    int indexOfTab(const QString &id) const;   // tab group id, kInboxId or kTrashId; -1 if absent
     QString idAt(int index) const;
 signals:
     void tabPressed(int index);
