@@ -557,6 +557,22 @@ As in M1 and Mirante's [decision 0017](https://github.com/rrgmc/mirante-core/blo
 - **Review:** a review agent at high effort reads the milestone's diff and this plan, and lists problems. The coordinator fixes or answers each one.
 - **By hand:** [m2-checks.md](m2-checks.md), on macOS, including two instances on one folder.
 
+## Changes during implementation
+
+These were decided while M2 was built, most of them after the review.
+
+- **Writing order holds through failures.** A write that fails stops the flush. It and every write after it stay pending, in order, and are tried again every 5 seconds. A failed write whose file changes again keeps its place in front. So the old task file of a move, or the deletion of a filed Inbox entry, never lands before the file it depends on.
+- **Changes made elsewhere win.** When the watcher reports a file changed or removed elsewhere, `Store` drops a pending local write of it and forgets what it last wrote there (`FileWriter::discard()`). The local change is lost if it was still waiting; the file and the model then agree.
+- **Unreadable files are protected at reload too.** A file that becomes unreadable or unusable at a reload is never written over, as one found at load is not, until a good version is read or the file is removed.
+- **Commands that change two files check both first.** `Store::canChange()` says whether a file's changes are written. Moving a tab group or item to another task, filing Inbox entries and making a tab group from them do nothing, and say why, when either file is refused.
+- **Unsaved changes.** `Store::hasUnsavedChanges()` reports writes that keep failing. Quitting, and opening another workspace, ask first.
+- **Moves made elsewhere keep open views.** A reload applies task files that gain a tab group or item before those that drop it. An open tab group that disappears from every task closes one event-loop turn later, and only if it is still gone.
+- **Drops on a row.** A row dropped on the middle of a row of its own kind goes before that row, as in Mirante.
+- **Edit dialogs** apply only the fields the user changed onto the entity as it is when the dialog closes, so a reload while a dialog is open is kept. "Move to…" checks the chosen destination again after the picker closes.
+- **Smaller choices.** The move functions of `edits` return the moved entity always. Deleting a task names its tab groups. A new group keeps no stored colour, so it shows its palette colour. Filing into a new tab group suggests the entries' Chrome tab group name. The item dialog shows an address field for a kind that accepts a sample `https` address. The Compare view marks the differing lines without JSON colouring. The warning bar says files "could not be read or saved".
+- **Tests never open the source tree's sample**, since a workspace opened by `Store` is now written to. The window test opens a fresh copy before each test.
+- **Two line icons** were drawn: `trash` and `add`.
+
 ## Out of scope
 
 - The tab strip's `+`, paste, drop, close, reorder and "Move to…" of tabs, and dropping a tab on a sidebar tab group: M3, with the tab strip.

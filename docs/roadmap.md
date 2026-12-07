@@ -22,13 +22,13 @@ The base of the app, reading a fixed workspace. Nothing is written and there are
 
 ## M2: Editing and sync
 
-- [ ] `Store` writes changes with `QSaveFile`, delayed by 500 ms, and reloads external changes.
-- [ ] Groups, projects, tasks, tab groups and items can be created, renamed, recoloured, moved, reordered and deleted, from menus and by dragging.
-- [ ] Task states and the trash work.
-- [ ] Conflict copies show in the warning bar with keep, use and compare.
-- [ ] The Inbox: entries as files, the Inbox list, filing by drag and by "Move to…", the destination picker.
+- [x] `Store` writes changes with `QSaveFile`, delayed by 500 ms, and reloads external changes.
+- [x] Groups, projects, tasks, tab groups and items can be created, renamed, recoloured, moved, reordered and deleted, from menus and by dragging.
+- [x] Task states and the trash work.
+- [x] Conflict copies show in the warning bar with keep, use and compare.
+- [x] The Inbox: entries as files, the Inbox list, filing by drag and by "Move to…", the destination picker.
 - [ ] Two instances pointed at one folder, with separate settings, see each other's changes.
-- [ ] Tests cover writing, reloading, conflict copies, moving a tab group between tasks and filing.
+- [x] Tests cover writing, reloading, conflict copies, moving a tab group between tasks and filing.
 
 ## M3: Tabs and pages
 

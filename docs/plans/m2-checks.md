@@ -61,4 +61,5 @@ Add Inbox entries by copying `tests/data` files, or by hand, as `inbox/<uuid>.js
 - [ ] Editing a task file in a text editor while the app runs updates the sidebar. A file made invalid shows in the warning bar; fixing it clears the warning.
 - [ ] Copy a task file to `tasks/<uuid> (conflicted copy).json` with a changed title. The conflict bar names the task. Compare shows both, with the changed line marked. Use other takes the copy's title and removes the copy; Keep current removes the copy.
 - [ ] Quitting right after a change still writes it.
+- [ ] With a task file made unwritable (for example, replaced by a folder of the same name), a change to it shows in the warning bar, and quitting asks "Some changes could not be saved. Quit anyway?".
 - [ ] The sample workspace writes nothing: its title bar says "(read-only)".
