@@ -14,6 +14,7 @@
 
 class QCloseEvent;
 class QEvent;
+class QShowEvent;
 
 namespace mirantepages {
 
@@ -75,6 +76,7 @@ public:
 protected:
     void closeEvent(QCloseEvent *event) override;
     void changeEvent(QEvent *event) override;
+    void showEvent(QShowEvent *event) override;
 
 private:
     struct Private;
