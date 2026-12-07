@@ -56,6 +56,7 @@ The base of the app, reading a fixed workspace. Nothing is written and there are
 
 - [ ] `Ctrl+K` switcher and the keyboard shortcuts in [ui](ui.md).
 - [ ] Freezing pages while the app is hidden.
+- [ ] The app icon, matching the extension's: `.icns` for macOS, `.ico` for Windows, PNG files for Linux, set in the build as Mirante does.
 - [ ] Packages: signed and notarised macOS `.dmg`, Windows setup, Ubuntu `.deb`, each with the host. A release workflow on version tags.
 - [ ] The packages carry the built extension, and Settings > Install the Extension… shows the steps.
 - [ ] README with installation and first steps.
