@@ -2,12 +2,33 @@
 // extension. It relays messages between Chrome and the app. See
 // docs/browser-extension.md#native-messaging-host.
 //
-// T0 stub: task T1 implements this file.
+// Chrome passes the extension's origin, and on Windows a parent window, as
+// arguments; the host needs neither. Its log goes to standard error, which
+// Chrome keeps, since standard output carries the messages.
+
+#include "host/ExtensionNames.h"
+#include "host/HostRelay.h"
+#include "host/StdioChannel.h"
 
 #include <QCoreApplication>
+#include <QObject>
 
 int main(int argc, char *argv[])
 {
     QCoreApplication app(argc, argv);
-    return 0;
+    QCoreApplication::setApplicationName(QStringLiteral("mirantepages-host"));
+
+    mirantepages::StdioChannel channel;
+    mirantepages::HostRelay relay(mirantepages::extension::serverName());
+
+    QObject::connect(&channel, &mirantepages::StdioChannel::message, &relay,
+                     &mirantepages::HostRelay::fromChrome);
+    QObject::connect(&relay, &mirantepages::HostRelay::toChrome, &channel,
+                     &mirantepages::StdioChannel::write);
+    // Chrome closed the port.
+    QObject::connect(&channel, &mirantepages::StdioChannel::closed, &app, &QCoreApplication::quit);
+
+    relay.start();
+    channel.start();
+    return QCoreApplication::exec();
 }
