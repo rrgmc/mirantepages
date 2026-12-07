@@ -7,7 +7,9 @@
 #include "core/Store.h"
 #include "kinds/KindRegistry.h"
 #include "ui/ColourDot.h"
+#include "ui/ConflictBar.h"
 #include "ui/DisplayNames.h"
+#include "ui/EntityActions.h"
 #include "ui/InboxView.h"
 #include "ui/LineIcons.h"
 #include "ui/Sidebar.h"
@@ -15,6 +17,8 @@
 #include "ui/TabGroupView.h"
 #include "ui/Tints.h"
 #include "ui/TopTabBar.h"
+#include "ui/TrashView.h"
+#include "ui/UndoBar.h"
 
 #include <QAction>
 #include <QApplication>
@@ -60,16 +64,22 @@ struct MainWindow::Private {
     const KindRegistry &kinds;
 
     QString workspace;   // the open folder; empty when none is open
+    // Why the last folder was refused, shown above the store's problems until
+    // another workspace opens.
+    QString refusal;
 
+    EntityActions *actions = nullptr;
     QSplitter *splitter = nullptr;
     Sidebar *sidebar = nullptr;
     QFrame *warningBar = nullptr;
     QLabel *warningLabel = nullptr;
+    UndoBar *undoBar = nullptr;
     TopTabBar *tabBar = nullptr;
     QStackedWidget *pages = nullptr;
     QLabel *emptyLabel = nullptr;
-    QHash<QString, QWidget *> views;   // by tab id: a TabGroupView or the InboxView
+    QHash<QString, QWidget *> views;   // by tab id: a TabGroupView, the InboxView or the TrashView
     QAction *showClosedAction = nullptr;
+    QAction *newGroupAction = nullptr;
 
     QWidget *buildWarningBar()
     {
@@ -120,6 +130,12 @@ struct MainWindow::Private {
         layout->setContentsMargins(0, 0, 0, 0);
         layout->setSpacing(0);
         layout->addWidget(buildWarningBar());
+        auto *conflictBar = new ConflictBar(store, model, content);
+        conflictBar->setObjectName(QStringLiteral("conflictBar"));
+        layout->addWidget(conflictBar);
+        undoBar = new UndoBar(content);
+        undoBar->setObjectName(QStringLiteral("undoBar"));
+        layout->addWidget(undoBar);
         layout->addWidget(tabBar);
         layout->addWidget(pages, 1);
 
@@ -163,6 +179,11 @@ struct MainWindow::Private {
         QAction *sample = file->addAction(MainWindow::tr("Open &Sample Workspace"));
         QObject::connect(sample, &QAction::triggered, q, &MainWindow::openSampleWorkspace);
         file->addSeparator();
+        newGroupAction = file->addAction(MainWindow::tr("New &Group…"));
+        newGroupAction->setObjectName(QStringLiteral("newGroup"));
+        newGroupAction->setEnabled(false);   // until a workspace opens
+        QObject::connect(newGroupAction, &QAction::triggered, q, [this] { actions->newGroup(); });
+        file->addSeparator();
         QAction *quit = file->addAction(MainWindow::tr("&Quit"));
         quit->setShortcut(QKeySequence::Quit);
         quit->setMenuRole(QAction::QuitRole);
@@ -200,26 +221,38 @@ struct MainWindow::Private {
                                     QString::fromLatin1(qVersion())));
     }
 
-    void showWarning(const QString &text)
+    // The files the store could not read or write: how many, and the first
+    // of them.
+    QString problemsText() const
     {
-        warningLabel->setText(text);
-        warningBar->setVisible(!text.isEmpty());
-    }
-
-    // The files a load left out: how many, and the first of them.
-    void showLoadProblems(const LoadResult &result)
-    {
-        const std::vector<LoadProblem> &problems = result.problems;
-        if (problems.empty()) {
-            showWarning({});
-            return;
-        }
+        const std::vector<LoadProblem> problems = store.problems();
+        if (problems.empty())
+            return {};
         const LoadProblem &first = problems.front();
         if (problems.size() == 1)
-            showWarning(MainWindow::tr("1 file could not be read. %1: %2").arg(first.file, first.message));
-        else
-            showWarning(MainWindow::tr("%1 files could not be read. The first is %2: %3")
-                            .arg(QString::number(problems.size()), first.file, first.message));
+            return MainWindow::tr("1 file could not be read. %1: %2").arg(first.file, first.message);
+        return MainWindow::tr("%1 files could not be read. The first is %2: %3")
+            .arg(QString::number(problems.size()), first.file, first.message);
+    }
+
+    // The warning bar: the refusal of the last folder, if any, then the
+    // store's problems. Hidden when there are neither.
+    void updateWarning()
+    {
+        QStringList lines;
+        if (!refusal.isEmpty())
+            lines << refusal;
+        const QString problems = problemsText();
+        if (!problems.isEmpty())
+            lines << problems;
+        warningLabel->setText(lines.join(QLatin1Char('\n')));
+        warningBar->setVisible(!lines.isEmpty());
+    }
+
+    void refuse(const QString &text)
+    {
+        refusal = text;
+        updateWarning();
     }
 
     QString workspaceName() const
@@ -229,11 +262,17 @@ struct MainWindow::Private {
         return workspace.isEmpty() ? QString() : QDir(workspace).dirName();
     }
 
+    // The sample is read-only: its changes stay in memory, and the title
+    // says so.
     void updateTitle()
     {
         const QString name = workspaceName();
-        q->setWindowTitle(name.isEmpty() ? QStringLiteral(MP_APP_NAME)
-                                         : MainWindow::tr("%1 - %2").arg(name, QStringLiteral(MP_APP_NAME)));
+        if (name.isEmpty())
+            q->setWindowTitle(QStringLiteral(MP_APP_NAME));
+        else if (!workspace.isEmpty() && store.isReadOnly())
+            q->setWindowTitle(MainWindow::tr("%1 (read-only) - %2").arg(name, QStringLiteral(MP_APP_NAME)));
+        else
+            q->setWindowTitle(MainWindow::tr("%1 - %2").arg(name, QStringLiteral(MP_APP_NAME)));
     }
 
     void saveSidebarState()
@@ -316,6 +355,10 @@ MainWindow::MainWindow(Model &model, Store &store, DeviceSettings &settings, con
     d->splitter->setStretchFactor(1, 1);
     d->splitter->setSizes({260, 1020});
     setCentralWidget(d->splitter);
+    // A child made after the views, so it is deleted after the TrashView
+    // that holds it.
+    d->actions = new EntityActions(model, settings, kinds, this);
+    d->actions->setParent(this);
 
     // The window's place and size, and the sidebar's width, from the last
     // session on this computer.
@@ -331,6 +374,31 @@ MainWindow::MainWindow(Model &model, Store &store, DeviceSettings &settings, con
     connect(d->sidebar, &Sidebar::tabGroupOpenRequested, this,
             [this](const QString &tabGroupId, const QString &itemId) { openTabGroup(tabGroupId, itemId); });
     connect(d->sidebar, &Sidebar::inboxOpenRequested, this, &MainWindow::openInbox);
+    connect(d->sidebar, &Sidebar::trashOpenRequested, this, &MainWindow::openTrash);
+
+    // The sidebar's menus, keys and drops go to the EntityActions.
+    EntityActions *actions = d->actions;
+    d->sidebar->setMenuFiller([actions](QMenu *menu, SidebarModel::Kind kind, const QString &id) {
+        actions->fillMenu(menu, kind, id);
+    });
+    d->sidebar->setAddMenuFiller([actions](QMenu *menu, SidebarModel::Kind kind, const QString &id) {
+        actions->fillAddMenu(menu, kind, id);
+    });
+    connect(d->sidebar, &Sidebar::removeRequested, actions, &EntityActions::removeRow);
+    connect(d->sidebar, &Sidebar::editRequested, actions, &EntityActions::editRow);
+    connect(d->sidebar->model(), &SidebarModel::moveRequested, actions, &EntityActions::moveRow);
+    connect(d->sidebar->model(), &SidebarModel::fileRequested, actions, &EntityActions::fileEntries);
+
+    // What the EntityActions ask of the window.
+    connect(actions, &EntityActions::created, this,
+            [this](SidebarModel::Kind, const QString &id) { d->sidebar->reveal(id); });
+    connect(actions, &EntityActions::openTabGroupRequested, this,
+            [this](const QString &tabGroupId, const QString &itemId) { openTabGroup(tabGroupId, itemId); });
+    connect(actions, &EntityActions::openInboxRequested, this, &MainWindow::openInbox);
+    connect(actions, &EntityActions::undoOffered, d->undoBar, &UndoBar::showMessage);
+    connect(d->undoBar, &UndoBar::undoRequested, actions, &EntityActions::undo);
+
+    connect(&store, &Store::problemsChanged, this, [this] { d->updateWarning(); });
     connect(&model, &Model::modelReset, this, [this] { d->updateTitle(); });
     connect(&model, &Model::workspaceChanged, this, [this] { d->updateTitle(); });
 }
@@ -344,21 +412,26 @@ bool MainWindow::openWorkspace(const QString &path)
     const QString folder = info.isFile() ? info.absolutePath() : path;
     if (folder.isEmpty() || !QDir(folder).exists()) {
         d->settings.removeRecentWorkspace(folder);
-        d->showWarning(tr("The workspace folder %1 does not exist.").arg(QDir::toNativeSeparators(folder)));
+        d->refuse(tr("The workspace folder %1 does not exist.").arg(QDir::toNativeSeparators(folder)));
         return false;
     }
     const QString absolute = isSample(folder) ? folder : QDir(folder).absolutePath();
 
-    // The sidebar state of the workspace being left.
+    // The sidebar state of the workspace being left, and its pending changes.
     d->saveSidebarState();
+    d->store.flush();
     // A refused folder leaves the model and the open tabs as they are.
     const LoadResult result = d->store.open(absolute);
     if (!result.opened) {
-        d->showWarning(result.error);
+        d->refuse(result.error);
         return false;
     }
     d->closeAllTabs();
     d->workspace = absolute;
+    d->actions->setWorkspaceDir(absolute);
+    // A removal in the workspace left cannot be undone here.
+    d->undoBar->hide();
+    d->newGroupAction->setEnabled(true);
     if (isSample(absolute)) {
         // The next start opens the sample again, which is not a recent folder.
         d->settings.setLastWorkspace(QString());
@@ -367,7 +440,8 @@ bool MainWindow::openWorkspace(const QString &path)
         d->settings.addRecentWorkspace(absolute);
     }
     d->applySidebarState();
-    d->showLoadProblems(result);
+    d->refusal.clear();
+    d->updateWarning();
     d->updateTitle();
     return true;
 }
@@ -389,10 +463,9 @@ void MainWindow::openStartWorkspace(const QString &requested)
     // Opening the sample replaces the warning, so the refusal is shown again,
     // before any problems of the sample. The sample stands in for this start
     // only: the last workspace stays as it was.
-    const QString refusal = warningText();
+    const QString refusal = d->refusal;
     openSampleWorkspace();
-    const QString problems = warningText();
-    d->showWarning(problems.isEmpty() ? refusal : refusal + QLatin1Char('\n') + problems);
+    d->refuse(refusal);
     d->settings.setLastWorkspace(last);
 }
 
@@ -424,7 +497,22 @@ void MainWindow::openInbox()
         d->tabBar->setCurrentIndex(d->tabBar->indexOfTab(kInboxId));
         return;
     }
-    d->addTab(kInboxId, new InboxView(d->model, d->kinds), lineIcon(QStringLiteral("inbox")), tr("Inbox"));
+    auto *inbox = new InboxView(d->model, d->kinds);
+    connect(inbox, &InboxView::moveRequested, d->actions, &EntityActions::fileEntriesTo);
+    connect(inbox, &InboxView::newTabGroupRequested, d->actions,
+            [this](const QStringList &entryIds) { d->actions->newTabGroupFromEntries(entryIds); });
+    connect(inbox, &InboxView::removeRequested, d->actions, &EntityActions::removeEntries);
+    d->addTab(kInboxId, inbox, lineIcon(QStringLiteral("inbox")), tr("Inbox"));
+}
+
+// The trash opens as a top tab, like the Inbox. See decision 0025.
+void MainWindow::openTrash()
+{
+    if (d->views.contains(kTrashId)) {
+        d->tabBar->setCurrentIndex(d->tabBar->indexOfTab(kTrashId));
+        return;
+    }
+    d->addTab(kTrashId, new TrashView(d->model, *d->actions), lineIcon(QStringLiteral("trash")), tr("Trash"));
 }
 
 // Closing a tab drops its view. Nothing in the workspace changes. The view is
@@ -457,6 +545,8 @@ Sidebar *MainWindow::sidebar() const { return d->sidebar; }
 
 TopTabBar *MainWindow::topTabBar() const { return d->tabBar; }
 
+EntityActions *MainWindow::entityActions() const { return d->actions; }
+
 TabGroupView *MainWindow::tabGroupView(const QString &tabGroupId) const
 {
     return qobject_cast<TabGroupView *>(d->views.value(tabGroupId));
@@ -466,6 +556,8 @@ QString MainWindow::warningText() const { return d->warningBar->isHidden() ? QSt
 
 void MainWindow::closeEvent(QCloseEvent *event)
 {
+    // Changes still waiting for the write delay are written now.
+    d->store.flush();
     d->settings.setWindowGeometry(saveGeometry());
     d->settings.setSplitterState(d->splitter->saveState());
     d->saveSidebarState();

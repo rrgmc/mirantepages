@@ -13,6 +13,7 @@ class QEvent;
 namespace mirantepages {
 
 class DeviceSettings;
+class EntityActions;
 class KindRegistry;
 class Model;
 class Sidebar;
@@ -20,7 +21,9 @@ class Store;
 class TabGroupView;
 class TopTabBar;
 
-// The sidebar, the top tab bar, the open tab groups and the warning bar.
+// The sidebar, the top tab bar, the open tab groups, the Inbox and the
+// Trash, and the warning, conflict and Undo bars. Every command that changes
+// the workspace goes through its EntityActions.
 class MainWindow : public QMainWindow {
     Q_OBJECT
 public:
@@ -38,12 +41,14 @@ public:
 
     void openTabGroup(const QString &tabGroupId, const QString &itemId = {});
     void openInbox();
-    void closeTab(const QString &id);   // tab group id or kInboxId
+    void openTrash();
+    void closeTab(const QString &id);   // tab group id, kInboxId or kTrashId
     QStringList openTabs() const;       // in tab order
     QString currentTab() const;
 
     Sidebar *sidebar() const;
     TopTabBar *topTabBar() const;
+    EntityActions *entityActions() const;   // tests replace its dialogs and confirmations
     TabGroupView *tabGroupView(const QString &tabGroupId) const;   // nullptr if not open
     QString warningText() const;        // empty when the warning bar is hidden
 

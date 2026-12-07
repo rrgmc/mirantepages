@@ -1,11 +1,18 @@
 // Tests MainWindow with the real Store on the sample workspace and the test
 // workspaces: the title, the recent list, the warning bar, the open tab groups
-// and their top tabs, the Inbox tab, and the device settings.
+// and their top tabs, the Inbox and Trash tabs, the device settings, and the
+// commands it passes to its EntityActions: creating, moving by a sidebar drop,
+// filing from the Inbox, removing with Undo, and writing pending changes.
 #include "core/DeviceSettings.h"
 #include "core/Model.h"
 #include "core/Store.h"
 #include "kinds/KindRegistry.h"
 #include "ui/ColourDot.h"
+#include "ui/ConflictBar.h"
+#include "ui/DestinationPicker.h"
+#include "ui/DragData.h"
+#include "ui/EntityActions.h"
+#include "ui/GroupDialog.h"
 #include "ui/InboxView.h"
 #include "ui/MainWindow.h"
 #include "ui/Sidebar.h"
@@ -14,6 +21,8 @@
 #include "ui/TabStrip.h"
 #include "ui/Tints.h"
 #include "ui/TopTabBar.h"
+#include "ui/TrashView.h"
+#include "ui/UndoBar.h"
 
 #include <QAction>
 #include <QApplication>
@@ -25,6 +34,7 @@
 #include <QImage>
 #include <QLabel>
 #include <QLocale>
+#include <QMimeData>
 #include <QPalette>
 #include <QPointer>
 #include <QSignalSpy>
@@ -77,6 +87,31 @@ const QString mockupsId = QStringLiteral("d0000000-0000-4000-8000-000000000005")
 const QString referencesId = QStringLiteral("d0000000-0000-4000-8000-000000000006");    // References
 const QString reviewTaskId = QStringLiteral("c0000000-0000-4000-8000-000000000001");
 const QString pipelineItemId = QStringLiteral("e0000000-0000-4000-8000-000000000002");
+const QString workGroupId = QStringLiteral("a0000000-0000-4000-8000-000000000001");
+const QString redesignTaskId = QStringLiteral("c0000000-0000-4000-8000-000000000004");   // Work / Website
+const QString oldTripProjectId = QStringLiteral("b0000000-0000-4000-8000-000000000004");  // in the trash
+const QString flightsTaskId = QStringLiteral("c0000000-0000-4000-8000-000000000006");     // of Old trip
+const QString holidaysTaskId = QStringLiteral("c0000000-0000-4000-8000-000000000005");    // in the trash
+const QString vectorEntryId = QStringLiteral("f0000000-0000-4000-8000-000000000001");     // a web page
+const QString groceriesEntryId = QStringLiteral("f0000000-0000-4000-8000-000000000002");
+const QString vectorUrl = QStringLiteral("https://blog.example.com/vector-search-in-postgres");
+
+QByteArray readFile(const QString &path)
+{
+    QFile file(path);
+    return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+}
+
+// The addresses of a tab group's items, in order.
+QStringList urlsOf(const Model &model, const QString &tabGroupId)
+{
+    QStringList urls;
+    if (const TabGroup *tabGroup = model.tabGroup(tabGroupId)) {
+        for (const Item &item : tabGroup->items)
+            urls << item.config.value(QStringLiteral("url")).toString();
+    }
+    return urls;
+}
 
 QString emptyText() { return QStringLiteral("Open a tab group from the sidebar."); }
 
@@ -107,6 +142,30 @@ private:
     {
         auto *pages = window->findChild<QStackedWidget *>(QStringLiteral("pages"));
         return pages ? pages->currentWidget() : nullptr;
+    }
+
+    UndoBar *undoBar() const { return window->findChild<UndoBar *>(QStringLiteral("undoBar")); }
+
+    // Dialogs and confirmations answered without a person: the group dialog
+    // gets name, the destination picker chooses destination, and every
+    // question is answered yes.
+    void answerDialogs(const QString &name, const QString &destination = {})
+    {
+        EntityActions *actions = window->entityActions();
+        QVERIFY(actions);
+        actions->setExec([name, destination](QDialog &dialog) {
+            if (auto *group = qobject_cast<GroupDialog *>(&dialog)) {
+                group->setName(name);
+                return true;
+            }
+            if (auto *picker = qobject_cast<DestinationPicker *>(&dialog)) {
+                picker->choose(destination);
+                return true;
+            }
+            return false;
+        });
+        actions->setConfirm([](const QString &) { return true; });
+        actions->setModifiers([] { return Qt::KeyboardModifiers(); });
     }
 
 private slots:
@@ -167,8 +226,9 @@ private slots:
         openSample();
         SidebarModel *sidebarModel = window->sidebar()->model();
         QVERIFY(sidebarModel);
-        // The Inbox, Work and Personal.
-        QCOMPARE(sidebarModel->rowCount(), 3);
+        // The Inbox, the Trash, since the sample has trashed entries, Work and
+        // Personal.
+        QCOMPARE(sidebarModel->rowCount(), 4);
     }
 
     void openThroughWorkspaceFile()
@@ -183,7 +243,8 @@ private slots:
         settings->setLastWorkspace(sampleDir);
         window->openSampleWorkspace();
         QCOMPARE(window->workspace(), QStringLiteral(":/sample"));
-        QCOMPARE(window->windowTitle(), QStringLiteral("Sample workspace - Mirante Pages"));
+        // The compiled-in sample is read-only, and the title says so.
+        QCOMPARE(window->windowTitle(), QStringLiteral("Sample workspace (read-only) - Mirante Pages"));
         // The compiled-in sample is not a recent folder, and the next start
         // opens it again.
         QVERIFY(settings->recentWorkspaces().isEmpty());
@@ -594,6 +655,243 @@ private slots:
         QVERIFY(window->sidebar()->showClosedTasks());
         window->sidebar()->setShowClosedTasks(false);
         QVERIFY(!action->isChecked());
+    }
+
+    void readOnlyOnlyForTheSample()
+    {
+        window->openSampleWorkspace();
+        QCOMPARE(window->windowTitle(), QStringLiteral("Sample workspace (read-only) - Mirante Pages"));
+        openSample();
+        QCOMPARE(window->windowTitle(), QStringLiteral("Sample workspace - Mirante Pages"));
+    }
+
+    void newGroupCommandRevealsRow()
+    {
+        auto *action = window->findChild<QAction *>(QStringLiteral("newGroup"));
+        QVERIFY(action);
+        QCOMPARE(action->text(), QStringLiteral("New &Group…"));
+        QVERIFY(!action->isEnabled());
+        openSample();
+        QVERIFY(action->isEnabled());
+        answerDialogs(QStringLiteral("Errands"));
+        action->trigger();
+        const Group *created = nullptr;
+        for (const Group *group : model->groups()) {
+            if (group->name == QStringLiteral("Errands"))
+                created = group;
+        }
+        QVERIFY(created);
+        QCOMPARE(window->sidebar()->currentKind(), SidebarModel::Kind::Group);
+        QCOMPARE(window->sidebar()->currentId(), created->id);
+    }
+
+    void createRevealsRow()
+    {
+        openSample();
+        answerDialogs(QString());
+        // A note needs no dialog. Its tab group starts collapsed in the
+        // sidebar, so revealing it expands the tab group.
+        const QString noteId = window->entityActions()->newItem(releaseNotesId, QStringLiteral("markdown"));
+        QVERIFY(!noteId.isEmpty());
+        QCOMPARE(window->sidebar()->currentKind(), SidebarModel::Kind::Item);
+        QCOMPARE(window->sidebar()->currentId(), noteId);
+    }
+
+    void editRequestRunsDialog()
+    {
+        openSample();
+        answerDialogs(QStringLiteral("Office"));
+        emit window->sidebar()->editRequested(SidebarModel::Kind::Group, workGroupId);
+        QCOMPARE(model->group(workGroupId)->name, QStringLiteral("Office"));
+    }
+
+    void sidebarDropMovesTabGroup()
+    {
+        openSample();
+        window->openTabGroup(reviewId, pipelineItemId);
+        TabGroupView *view = window->tabGroupView(reviewId);
+        SidebarModel *sidebarModel = window->sidebar()->model();
+        const std::unique_ptr<QMimeData> mime(dragdata::makeRow({SidebarModel::Kind::TabGroup, reviewId}));
+        const QModelIndex redesign = sidebarModel->indexOf(redesignTaskId);
+        QVERIFY(redesign.isValid());
+        QVERIFY(sidebarModel->canDropMimeData(mime.get(), Qt::MoveAction, -1, 0, redesign));
+        sidebarModel->dropMimeData(mime.get(), Qt::MoveAction, -1, 0, redesign);
+
+        QCOMPARE(model->taskOfTabGroup(reviewId)->id, redesignTaskId);
+        // The open tab group keeps its view and its current tab.
+        QCOMPARE(window->openTabs(), QStringList{reviewId});
+        QCOMPARE(window->tabGroupView(reviewId), view);
+        QCOMPARE(view->currentItemId(), pipelineItemId);
+        QCOMPARE(window->topTabBar()->tabToolTip(0), QStringLiteral("Work / Website / Redesign"));
+    }
+
+    void inboxDropFilesEntries()
+    {
+        openSample();
+        SidebarModel *sidebarModel = window->sidebar()->model();
+        const std::unique_ptr<QMimeData> mime(dragdata::makeInbox({vectorEntryId}));
+        const QModelIndex mockups = sidebarModel->indexOf(mockupsId);
+        QVERIFY(mockups.isValid());
+        QVERIFY(sidebarModel->canDropMimeData(mime.get(), Qt::MoveAction, -1, 0, mockups));
+        sidebarModel->dropMimeData(mime.get(), Qt::MoveAction, -1, 0, mockups);
+        QCOMPARE(model->inboxEntry(vectorEntryId), nullptr);
+        QCOMPARE(urlsOf(*model, mockupsId).last(), vectorUrl);
+    }
+
+    void inboxMoveToFilesEntries()
+    {
+        openSample();
+        window->openInbox();
+        auto *inbox = qobject_cast<InboxView *>(currentPage());
+        QVERIFY(inbox);
+        answerDialogs(QString(), releaseNotesId);
+        inbox->setSelectedIds({vectorEntryId});
+        emit inbox->moveRequested(inbox->selectedIds());
+        QCOMPARE(model->inboxEntry(vectorEntryId), nullptr);
+        QVERIFY(model->inboxEntry(groceriesEntryId));
+        QCOMPARE(urlsOf(*model, releaseNotesId).last(), vectorUrl);
+        QCOMPARE(inbox->rowCount(), 1);
+        // Recorded as a recent destination of this workspace.
+        QCOMPARE(settings->recentDestinations(sampleDir).value(0), releaseNotesId);
+    }
+
+    void inboxDeleteOffersUndo()
+    {
+        openSample();
+        window->openInbox();
+        auto *inbox = qobject_cast<InboxView *>(currentPage());
+        QVERIFY(inbox);
+        UndoBar *bar = undoBar();
+        QVERIFY(bar);
+        QVERIFY(bar->isHidden());
+        emit inbox->removeRequested({vectorEntryId, groceriesEntryId});
+        QCOMPARE(inbox->rowCount(), 0);
+        QVERIFY(!bar->isHidden());
+        QCOMPARE(bar->text(), QStringLiteral("Removed 2 entries."));
+        emit bar->undoRequested();
+        QVERIFY(model->inboxEntry(vectorEntryId));
+        QVERIFY(model->inboxEntry(groceriesEntryId));
+        QCOMPARE(inbox->rowCount(), 2);
+    }
+
+    void removeRowOffersUndo()
+    {
+        openSample();
+        window->openTabGroup(releaseNotesId);
+        answerDialogs(QString());
+        emit window->sidebar()->removeRequested(SidebarModel::Kind::TabGroup, releaseNotesId);
+        QCOMPARE(model->tabGroup(releaseNotesId), nullptr);
+        QVERIFY(window->openTabs().isEmpty());
+        UndoBar *bar = undoBar();
+        QVERIFY(!bar->isHidden());
+        QCOMPARE(bar->text(), QStringLiteral("Removed 'Release notes'."));
+        emit bar->undoRequested();
+        QVERIFY(model->tabGroup(releaseNotesId));
+        QCOMPARE(model->taskOfTabGroup(releaseNotesId)->id, reviewTaskId);
+
+        // Opening another workspace hides the bar.
+        emit window->sidebar()->removeRequested(SidebarModel::Kind::TabGroup, releaseNotesId);
+        QVERIFY(!bar->isHidden());
+        openSample();
+        QVERIFY(bar->isHidden());
+    }
+
+    void trashTab()
+    {
+        openSample();
+        window->openTabGroup(reviewId);
+        emit window->sidebar()->trashOpenRequested();
+        QCOMPARE(window->openTabs(), (QStringList{reviewId, kTrashId}));
+        QCOMPARE(window->currentTab(), kTrashId);
+        TopTabBar *bar = window->topTabBar();
+        const int index = bar->indexOfTab(kTrashId);
+        QCOMPARE(bar->tabText(index), QStringLiteral("Trash"));
+        QVERIFY(!bar->tabIcon(index).isNull());
+        QVERIFY(!isColourDot(bar->tabIcon(index)));
+        QCOMPARE(window->tabGroupView(kTrashId), nullptr);
+        auto *trash = qobject_cast<TrashView *>(currentPage());
+        QVERIFY(trash);
+        // The trashed project with its task, then the trashed task.
+        QCOMPARE(trash->shownIds(), (QStringList{oldTripProjectId, flightsTaskId, holidaysTaskId}));
+
+        // Opening it again only selects it.
+        bar->setCurrentIndex(0);
+        window->openTrash();
+        QCOMPARE(window->openTabs(), (QStringList{reviewId, kTrashId}));
+        QCOMPARE(window->currentTab(), kTrashId);
+
+        window->closeTab(kTrashId);
+        QCOMPARE(window->openTabs(), QStringList{reviewId});
+    }
+
+    void trashedTaskClosesItsTabGroups()
+    {
+        openSample();
+        window->openTabGroup(reviewId);
+        window->openTabGroup(mockupsId);
+        window->openTrash();
+        answerDialogs(QString());
+        // Delete on a task row moves it to the trash without a question.
+        window->entityActions()->setConfirm([](const QString &) { return false; });
+        emit window->sidebar()->removeRequested(SidebarModel::Kind::Task, redesignTaskId);
+        QVERIFY(model->taskInTrash(redesignTaskId));
+        QVERIFY(model->tabGroup(mockupsId));
+        QCOMPARE(window->openTabs(), (QStringList{reviewId, kTrashId}));
+        auto *trash = qobject_cast<TrashView *>(window->findChild<TrashView *>());
+        QVERIFY(trash);
+        QVERIFY(trash->shownIds().contains(redesignTaskId));
+    }
+
+    void flushOnClose()
+    {
+        openSample();
+        store->setWriteDelay(60000);
+        Group work = *model->group(workGroupId);
+        work.name = QStringLiteral("Office");
+        model->setGroup(work);
+        const QString file = sampleDir + QStringLiteral("/groups/") + workGroupId + QStringLiteral(".json");
+        QVERIFY(!readFile(file).contains("Office"));
+        window->close();
+        QVERIFY(readFile(file).contains("Office"));
+    }
+
+    void flushBeforeOpeningAnother()
+    {
+        openSample();
+        store->setWriteDelay(60000);
+        Group work = *model->group(workGroupId);
+        work.name = QStringLiteral("Office");
+        model->setGroup(work);
+        const QString file = sampleDir + QStringLiteral("/groups/") + workGroupId + QStringLiteral(".json");
+        QVERIFY(!readFile(file).contains("Office"));
+        window->openSampleWorkspace();
+        QVERIFY(readFile(file).contains("Office"));
+    }
+
+    void warningFollowsProblems()
+    {
+        openSample();
+        store->setReloadDelay(0);
+        QCOMPARE(window->warningText(), QString());
+        const QString bad = sampleDir + QStringLiteral("/tasks/c0000000-0000-4000-8000-000000000099.json");
+        {
+            QFile file(bad);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write("{ not json");
+        }
+        QTRY_VERIFY2(window->warningText().contains(QStringLiteral("c0000000-0000-4000-8000-000000000099.json")),
+                     qPrintable(window->warningText()));
+        QVERIFY(QFile::remove(bad));
+        QTRY_COMPARE(window->warningText(), QString());
+    }
+
+    void conflictBarHiddenWithoutConflicts()
+    {
+        openSample();
+        auto *bar = window->findChild<ConflictBar *>(QStringLiteral("conflictBar"));
+        QVERIFY(bar);
+        QVERIFY(bar->isHidden());
+        QCOMPARE(bar->lineCount(), 0);
     }
 
     void darkPaletteRecolorsDots()
