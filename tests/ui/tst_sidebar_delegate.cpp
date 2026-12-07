@@ -5,6 +5,7 @@
 // pill's fill, taller group rows, and the selected row's text colour.
 #include "ui/SidebarDelegate.h"
 #include "ui/SidebarModel.h"
+#include "ui/SidebarTree.h"
 #include "ui/Tints.h"
 
 #include <QImage>
@@ -126,8 +127,9 @@ private slots:
         QVERIFY(!SidebarDelegate::countRect(option, model.index(0, 0)).isValid());
         const QRect count = SidebarDelegate::countRect(option, withCount);
         QVERIFY(count.isValid());
-        QVERIFY(count.right() <= rowRect.right());
-        QVERIFY(count.right() >= rowRect.right() - 8);
+        // Inside the selection, which SidebarTree insets from the row's edge.
+        QVERIFY(count.right() < rowRect.right() - SidebarTree::selectionInset);
+        QVERIFY(count.right() >= rowRect.right() - SidebarTree::selectionInset - 8);
         QCOMPARE(count.top(), rowRect.top());
         QCOMPARE(count.height(), rowRect.height());
 

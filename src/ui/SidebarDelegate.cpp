@@ -2,6 +2,7 @@
 #include "ui/SidebarDelegate.h"
 
 #include "ui/SidebarModel.h"
+#include "ui/SidebarTree.h"
 #include "ui/Tints.h"
 
 #include <QApplication>
@@ -13,8 +14,13 @@ namespace mirantepages {
 namespace {
 
 // The space between the count and the text, and between the count and the
-// right edge of the row. Mirante's attention badge keeps the same gaps.
+// right edge of the selection. Mirante's attention badge keeps the same gaps.
 constexpr int countGap = 4;
+
+// From the right edge of the row to the count's right edge. The row reaches
+// the viewport's edge, and the selection is inset from it, so the count sits
+// inside the selection.
+constexpr int countMargin = SidebarTree::selectionInset + countGap;
 
 SidebarModel::Kind kindOf(const QModelIndex &index)
 {
@@ -45,7 +51,7 @@ int countWidth(const QStyleOptionViewItem &option, const QModelIndex &index)
 // The width the count takes from the row, gaps included, or 0 without one.
 int countSpace(const QStyleOptionViewItem &option, const QModelIndex &index)
 {
-    return hasCount(index) ? countWidth(option, index) + 2 * countGap : 0;
+    return hasCount(index) ? countWidth(option, index) + countMargin + countGap : 0;
 }
 
 bool isClosed(const QModelIndex &index)
@@ -97,7 +103,7 @@ QRect SidebarDelegate::countRect(const QStyleOptionViewItem &option, const QMode
         return {};
     const int width = countWidth(option, index);
     const QRect &rect = option.rect;
-    return QRect(rect.right() - countGap - width + 1, rect.top(), width, rect.height());
+    return QRect(rect.right() - countMargin - width + 1, rect.top(), width, rect.height());
 }
 
 void SidebarDelegate::paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const

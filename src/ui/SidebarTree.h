@@ -14,6 +14,8 @@ class SidebarTree : public QTreeView {
     Q_OBJECT
 public:
     explicit SidebarTree(QWidget *parent = nullptr);
+    // The rounded selection's distance from each side of the viewport.
+    static constexpr int selectionInset = 6;
 signals:
     void enterPressed(const QModelIndex &index);   // Enter or Return, on every platform
 protected:

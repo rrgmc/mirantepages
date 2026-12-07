@@ -12,7 +12,6 @@ namespace mirantepages {
 
 namespace {
 
-constexpr int inset = 6;
 constexpr qreal radius = 5.0;
 
 // The window colour behind the rows, which Sidebar sets to its own grey, and
@@ -48,7 +47,7 @@ SidebarTree::SidebarTree(QWidget *parent) : QTreeView(parent)
 void SidebarTree::drawRow(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const
 {
     // The whole width of the row, indentation included, inset on both sides.
-    const QRectF row(inset, option.rect.top() + 1, viewport()->width() - 2 * inset, option.rect.height() - 2);
+    const QRectF row(selectionInset, option.rect.top() + 1, viewport()->width() - 2 * selectionInset, option.rect.height() - 2);
     const bool selected = selectionModel() && selectionModel()->isSelected(index);
     const auto kind = SidebarModel::Kind(index.data(SidebarModel::KindRole).toInt());
 
