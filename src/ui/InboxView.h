@@ -27,7 +27,9 @@ public:
     // Previews. Double-clicking an entry opens its page in a temporary tab
     // of the Inbox's own tab bar, whose first tab is the list. A preview
     // closes with its tab's close button, and is never saved. The window
-    // gives the services; without them, double-clicking does nothing. See
+    // gives the services; without them, double-clicking does nothing. While
+    // a profile's data is cleared, its previews drop their pages and load
+    // again when shown; when a profile is deleted, its previews close. See
     // docs/ui.md#inbox.
     void setPageServices(PageServices *services);
     void preview(const QString &entryId);

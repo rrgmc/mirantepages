@@ -41,8 +41,10 @@
 #include <QMessageBox>
 #include <QPalette>
 #include <QPointer>
+#include <QSessionManager>
 #include <QSignalBlocker>
 #include <QSplitter>
+#include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
 
@@ -57,6 +59,25 @@ namespace {
 const QString sampleWorkspace = QStringLiteral(":/sample");
 
 bool isSample(const QString &folder) { return folder.startsWith(QLatin1Char(':')); }
+
+// Sees the application's Quit event before Qt closes the windows for it.
+// When onQuit returns false, the quit stops.
+class QuitWatcher : public QObject {
+public:
+    QuitWatcher(std::function<bool()> onQuit, QObject *parent) : QObject(parent), onQuit(std::move(onQuit)) {}
+
+    bool eventFilter(QObject *watched, QEvent *event) override
+    {
+        if (event->type() == QEvent::Quit && watched == QCoreApplication::instance() && !onQuit()) {
+            event->ignore();
+            return true;
+        }
+        return false;
+    }
+
+private:
+    std::function<bool()> onQuit;
+};
 
 } // namespace
 
@@ -94,6 +115,9 @@ struct MainWindow::Private {
     QList<QPointer<DetachedWindow>> closing;
     // While tabs close and open for a workspace change, nothing is saved.
     bool holdSaving = false;
+    // The app is quitting: everything was saved before any window closed,
+    // and the windows close in no fixed order without saving again.
+    bool quitting = false;
     QAction *showClosedAction = nullptr;
     QAction *newGroupAction = nullptr;
     QAction *manageProfilesAction = nullptr;
@@ -215,6 +239,55 @@ struct MainWindow::Private {
         saveOpenTabs();
     }
 
+    // Every window's open views write the edits they have not saved yet,
+    // such as a note's last typing, before the store writes or leaves the
+    // workspace.
+    void savePendingEdits()
+    {
+        for (TabArea *tabArea : areas())
+            tabArea->savePending();
+    }
+
+    // Before the main window closes or the app quits: the views' last edits,
+    // then the store, then this computer's state of the workspace. Writes
+    // that keep failing would be lost: the user decides. False when the user
+    // keeps the window.
+    bool saveBeforeClosing()
+    {
+        savePendingEdits();
+        store.flush();
+        if (store.hasUnsavedChanges() && !confirm(MainWindow::tr("Some changes could not be saved. Quit anyway?")))
+            return false;
+        settings.setWindowGeometry(q->saveGeometry());
+        settings.setSplitterState(splitter->saveState());
+        saveSidebarState();
+        saveOpenTabs();
+        return true;
+    }
+
+    // The app was asked to quit, from the Dock, by logging out or at the end
+    // of the session. Qt then closes the windows in no fixed order, so the
+    // open tabs are saved first, with every detached window, and nothing is
+    // saved while the windows close. False when the user keeps the app open.
+    // Quit from the menu closes the main window first, which saves there.
+    bool prepareToQuit()
+    {
+        if (quitting || !q->isVisible())
+            return true;
+        if (!saveBeforeClosing())
+            return false;
+        quitting = true;
+        holdSaving = true;
+        // Saving resumes if the quit was cancelled and the window stays.
+        QTimer::singleShot(0, q, [this] {
+            if (q->isVisible()) {
+                quitting = false;
+                holdSaving = false;
+            }
+        });
+        return true;
+    }
+
     // Closes the detached windows without saving, as when the workspace
     // changes or the main window closes after saving.
     void closeDetachedWindows()
@@ -334,7 +407,13 @@ struct MainWindow::Private {
                                      MainWindow::tr("The workspace file cannot be changed now."));
             return;
         }
-        model.setWorkspace(dialog.value());
+        // Only the profiles come from the dialog. The rest of the workspace
+        // may have changed while it was open, as from another computer.
+        const WorkspaceInfo edited = dialog.value();
+        WorkspaceInfo info = model.workspace();
+        info.profiles = edited.profiles;
+        info.defaultProfile = edited.defaultProfile;
+        model.setWorkspace(info);
         if (ProfileManager *profiles = web.profiles) {
             for (const QString &id : dialog.removedProfiles())
                 profiles->removeProfile(id);
@@ -593,6 +672,21 @@ MainWindow::MainWindow(Model &model, Store &store, DeviceSettings &settings, con
     connect(actions, &EntityActions::undoOffered, d->undoBar, &UndoBar::showMessage);
     connect(d->undoBar, &UndoBar::undoRequested, actions, &EntityActions::undo);
 
+    // A quit from outside the window, such as from the Dock or at logout,
+    // saves before Qt closes the windows. At the end of the session the
+    // state is saved too, in case the app is not asked to quit.
+    qApp->installEventFilter(new QuitWatcher([this] { return d->prepareToQuit(); }, this));
+#ifndef QT_NO_SESSIONMANAGER
+    connect(qApp, &QGuiApplication::commitDataRequest, this, [this](QSessionManager &) {
+        if (!isVisible() || d->quitting)
+            return;
+        d->savePendingEdits();
+        d->store.flush();
+        d->saveSidebarState();
+        d->saveOpenTabs();
+    });
+#endif
+
     connect(&store, &Store::problemsChanged, this, [this] { d->updateWarning(); });
     connect(&model, &Model::modelReset, this, [this] { d->updateTitle(); });
     connect(&model, &Model::workspaceChanged, this, [this] { d->updateTitle(); });
@@ -613,9 +707,10 @@ bool MainWindow::openWorkspace(const QString &path)
     const QString absolute = isSample(folder) ? folder : QDir(folder).absolutePath();
 
     // The sidebar state and open tabs of the workspace being left, and its
-    // pending changes.
+    // pending changes, with the views' last edits.
     d->saveSidebarState();
     d->saveOpenTabs();
+    d->savePendingEdits();
     d->store.flush();
     // Writes that keep failing are lost once the store leaves the folder.
     if (d->store.hasUnsavedChanges()
@@ -688,6 +783,9 @@ QString MainWindow::workspace() const { return d->workspace; }
 
 void MainWindow::openTabGroup(const QString &tabGroupId, const QString &itemId)
 {
+    // A tab group of a task in the trash does not open.
+    if (!d->canOpen(tabGroupId))
+        return;
     // A tab group is open in one window at a time (decision 0027).
     if (TabArea *area = d->areaOf(tabGroupId); area && area != d->area) {
         area->openTabGroup(tabGroupId, itemId);
@@ -778,23 +876,28 @@ void MainWindow::setConfirm(std::function<bool(const QString &question)> confirm
 
 void MainWindow::closeEvent(QCloseEvent *event)
 {
-    // Changes still waiting for the write delay are written now. Writes that
-    // keep failing would be lost: the user decides.
-    d->store.flush();
-    if (d->store.hasUnsavedChanges() && !d->confirm(tr("Some changes could not be saved. Quit anyway?"))) {
+    // Changes still waiting for the write delay are written now. The open
+    // tabs are saved before the detached windows close, so they come back at
+    // the next start. A quit saved all this before any window closed.
+    if (!d->quitting && !d->saveBeforeClosing()) {
         event->ignore();
         return;
     }
-    d->settings.setWindowGeometry(saveGeometry());
-    d->settings.setSplitterState(d->splitter->saveState());
-    d->saveSidebarState();
-    // The open tabs are saved before the detached windows close, so they
-    // come back at the next start.
-    d->saveOpenTabs();
     d->holdSaving = true;
     d->closeDetachedWindows();
-    d->holdSaving = false;
+    d->holdSaving = d->quitting;
     QMainWindow::closeEvent(event);
+}
+
+// Detached windows restored while the main window was hidden, as at start,
+// show with it.
+void MainWindow::showEvent(QShowEvent *event)
+{
+    QMainWindow::showEvent(event);
+    for (DetachedWindow *window : std::as_const(d->detached)) {
+        if (window->isHidden())
+            window->show();
+    }
 }
 
 // The top tabs follow the palette in their TabArea.

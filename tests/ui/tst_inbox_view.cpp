@@ -5,7 +5,9 @@
 //
 // Then the previews, with a fake web kind whose views make no pages: opened
 // by a double-click, loaded at once and current, in the entry's profile,
-// reused, closed with their tab, and a page's new tab as another preview.
+// reused, closed with their tab, a page's new tab as another preview, the
+// commands' keys that do not act in a preview, and a profile cleared or
+// deleted.
 #include "../support/WebTestMain.h"
 
 #include "core/DeviceSettings.h"
@@ -106,12 +108,14 @@ public:
     ~PreviewView() override { made.removeOne(this); }
     QWidget *toolbar() const override { return bar; }
     bool isHeavy() const override { return true; }
-    bool isLoaded() const override { return loads > 0; }
+    bool isLoaded() const override { return loaded; }
     void load() override
     {
         ++loads;
+        loaded = true;
         profile = context.profile();
     }
+    void unload() override { loaded = false; }
     QUrl currentUrl() const override { return url; }
 
     static inline QList<PreviewView *> made;
@@ -119,6 +123,7 @@ public:
     QWidget *bar;
     QUrl url;
     int loads = 0;
+    bool loaded = false;
     QWebEngineProfile *profile = nullptr;
 };
 
@@ -354,6 +359,90 @@ private slots:
             PreviewView::made.at(0)->context.openTemporaryTab(QUrl(QStringLiteral("https://example.com/next")));
             QCOMPARE(PreviewView::made.at(2)->profile, profiles.profile(QStringLiteral("work")));
         }
+    }
+
+    // Clearing a profile's data unloads its previews, which load again once
+    // it is cleared, if current, or when shown. Deleting it closes them.
+    void previewsFollowTheirProfile()
+    {
+        QTemporaryDir webData;
+        QVERIFY(webData.isValid());
+        ProfileManager profiles(webData.path());
+        profiles.setWorkspace(QStringLiteral("workspace"));
+        ModelData data = modelData();
+        data.workspace.profiles = {Profile{QStringLiteral("default"), QStringLiteral("Default"), {}},
+                                   Profile{QStringLiteral("work"), QStringLiteral("Work"), {}}};
+        data.workspace.defaultProfile = QStringLiteral("default");
+        data.inbox[0].item.profile = QStringLiteral("work");
+        model.reset(data);
+        PageServices withProfiles{model, fakeKinds, *actions, *settings, WebServices{&profiles, nullptr, nullptr, nullptr}};
+        {
+            InboxView view(model, fakeKinds);
+            view.setPageServices(&withProfiles);
+            view.preview(firstId);    // in "work"
+            view.preview(secondId);   // in "default", current
+            QCOMPARE(PreviewView::made.size(), 2);
+            QPointer<PreviewView> work = PreviewView::made.at(0);
+            PreviewView *other = PreviewView::made.at(1);
+            QTabBar *tabs = tabsOf(view);
+
+            emit profiles.profileClearing(QStringLiteral("work"));
+            QVERIFY(!work->isLoaded());
+            QVERIFY(other->isLoaded());
+            emit profiles.profileCleared(QStringLiteral("work"));
+            QVERIFY(!work->isLoaded());
+            tabs->setCurrentIndex(1);
+            QVERIFY(work->isLoaded());
+            QCOMPARE(work->loads, 2);
+
+            emit profiles.profileClearing(QStringLiteral("work"));
+            QVERIFY(!work->isLoaded());
+            emit profiles.profileCleared(QStringLiteral("work"));
+            QVERIFY(work->isLoaded());
+            QCOMPARE(other->loads, 1);
+
+            emit profiles.profileRemoved(QStringLiteral("work"));
+            QCOMPARE(view.previewCount(), 1);
+            QCOMPARE(tabs->count(), 2);
+            QCOMPARE(tabs->tabText(1), QStringLiteral("Login bug"));
+            QTRY_VERIFY(work.isNull());
+            QCOMPARE(other->loads, 1);
+        }
+    }
+
+    // M and Delete act on the list's selection only while the focus is on
+    // the list's page. In a preview they belong to the page.
+    void keysDoNothingInPreviews()
+    {
+        InboxView view(model, fakeKinds);
+        view.setPageServices(services.get());
+        view.show();
+        view.activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(&view));
+        view.setSelectedIds({firstId});
+        view.preview(secondId);
+        QCOMPARE(PreviewView::made.size(), 1);
+        PreviewView *page = PreviewView::made.front();
+        page->setFocusPolicy(Qt::StrongFocus);
+        page->setFocus();
+        QTRY_VERIFY(page->hasFocus());
+
+        QSignalSpy moveSpy(&view, &InboxView::moveRequested);
+        QSignalSpy removeSpy(&view, &InboxView::removeRequested);
+        QTest::keyClick(page, Qt::Key_M);
+        QTest::keyClick(page, Qt::Key_Delete);
+        QTest::keyClick(page, Qt::Key_Backspace);
+        QCOMPARE(moveSpy.count(), 0);
+        QCOMPARE(removeSpy.count(), 0);
+        QCOMPARE(view.selectedIds(), QStringList{firstId});
+
+        // Back on the list, they act.
+        tabsOf(view)->setCurrentIndex(0);
+        QTreeWidget *list = listOf(view);
+        list->setFocus();
+        QTRY_VERIFY(list->hasFocus());
+        QTest::keyClick(list, Qt::Key_M);
+        QCOMPARE(moveSpy.count(), 1);
     }
 
     void columns()

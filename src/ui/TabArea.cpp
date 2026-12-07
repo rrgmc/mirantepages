@@ -19,6 +19,7 @@
 #include <QKeySequence>
 #include <QLabel>
 #include <QMenu>
+#include <QPointer>
 #include <QSignalBlocker>
 #include <QStackedWidget>
 #include <QVBoxLayout>
@@ -81,8 +82,13 @@ struct TabArea::Private {
         if (!tabGroupView)
             return;
         QObject::connect(tabGroupView, &TabGroupView::tabGroupChanged, q, [this, id] { updateTab(id); });
-        // Closed later, since the view may be the one emitting.
-        QObject::connect(tabGroupView, &TabGroupView::tabGroupRemoved, q, [this, id] { q->closeTab(id); });
+        // The view may say so in a queued call, right after it was added or
+        // after it moved here. Only the view still open under the id closes.
+        const QPointer<TabGroupView> guarded(tabGroupView);
+        QObject::connect(tabGroupView, &TabGroupView::tabGroupRemoved, q, [this, id, guarded] {
+            if (guarded && views.value(id) == guarded.data())
+                q->closeTab(id);
+        });
         QObject::connect(tabGroupView, &TabGroupView::currentItemChanged, q, [this] { emit q->tabsChanged(); });
     }
 
@@ -258,8 +264,10 @@ TabGroupView *TabArea::openTabGroup(const QString &tabGroupId, const QString &it
         view->setCurrentItem(itemId);
         return view;
     }
+    // A tab group of a task in the trash does not open.
     const TabGroup *tabGroup = d->services.model.tabGroup(tabGroupId);
-    if (!tabGroup || !isTabGroupId(tabGroupId))
+    const Task *task = d->services.model.taskOfTabGroup(tabGroupId);
+    if (!tabGroup || !task || d->services.model.taskInTrash(task->id) || !isTabGroupId(tabGroupId))
         return nullptr;
     auto *view = new TabGroupView(d->services, tabGroupId);
     view->setCurrentItem(itemId);

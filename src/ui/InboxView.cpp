@@ -9,6 +9,7 @@
 #include "ui/ItemContexts.h"
 #include "ui/LineIcons.h"
 #include "ui/PageServices.h"
+#include "web/ProfileManager.h"
 
 #include <QAction>
 #include <QDateTime>
@@ -252,10 +253,44 @@ struct InboxView::Private : TabHost {
         showCurrent();
     }
 
+    // Shows the current tab's page. A preview unloaded while its profile was
+    // cleared loads again.
     void showCurrent()
     {
         const int index = tabs->currentIndex();
+        if (index > 0) {
+            const Preview &preview = previews[std::size_t(index - 1)];
+            if (preview.view->isHeavy() && !preview.view->isLoaded())
+                preview.view->load();
+        }
         stack->setCurrentWidget(index > 0 ? previews[std::size_t(index - 1)].page : entriesPage);
+    }
+
+    // A profile's data is being cleared: its previews drop their pages. The
+    // current one loads again once the profile is cleared, the others when
+    // they are shown.
+    void profileClearing(const QString &profileId)
+    {
+        for (const Preview &preview : previews) {
+            if (preview.profileId == profileId && preview.view->isHeavy() && preview.view->isLoaded())
+                preview.view->unload();
+        }
+    }
+
+    void profileCleared(const QString &profileId)
+    {
+        const int index = tabs->currentIndex();
+        if (index > 0 && previews[std::size_t(index - 1)].profileId == profileId)
+            showCurrent();
+    }
+
+    // A profile was deleted: its previews close.
+    void profileRemoved(const QString &profileId)
+    {
+        for (int index = int(previews.size()); index >= 1; --index) {
+            if (previews[std::size_t(index - 1)].profileId == profileId)
+                dropPreview(index, true);
+        }
     }
 
     // Drops a preview's page. Its toolbar goes back to its view first, which
@@ -334,7 +369,8 @@ InboxView::InboxView(const Model &model, const KindRegistry &kinds, QWidget *par
     d->list->header()->setSectionResizeMode(FromColumn, QHeaderView::ResizeToContents);
 
     // The commands act on the selection. Their keys work while the focus is
-    // in the view.
+    // on the list's page, not in a preview, where M and Delete belong to the
+    // page.
     const auto addCommand = [this](const QString &objectName, const QString &text,
                                    const QList<QKeySequence> &keys,
                                    void (InboxView::*signal)(const QStringList &)) {
@@ -347,7 +383,7 @@ InboxView::InboxView(const Model &model, const KindRegistry &kinds, QWidget *par
             if (!ids.isEmpty())
                 emit(this->*signal)(ids);
         });
-        addAction(action);
+        d->entriesPage->addAction(action);
         return action;
     };
     QList<QKeySequence> removeKeys{QKeySequence(Qt::Key_Delete)};
@@ -421,7 +457,18 @@ void InboxView::setSelectedIds(const QStringList &ids)
     d->updateActions();
 }
 
-void InboxView::setPageServices(PageServices *services) { d->services = services; }
+void InboxView::setPageServices(PageServices *services)
+{
+    if (d->services && d->services->web.profiles)
+        disconnect(d->services->web.profiles, nullptr, this, nullptr);
+    d->services = services;
+    if (ProfileManager *profiles = services ? services->web.profiles : nullptr) {
+        connect(profiles, &ProfileManager::profileClearing, this,
+                [this](const QString &id) { d->profileClearing(id); });
+        connect(profiles, &ProfileManager::profileCleared, this, [this](const QString &id) { d->profileCleared(id); });
+        connect(profiles, &ProfileManager::profileRemoved, this, [this](const QString &id) { d->profileRemoved(id); });
+    }
+}
 
 // An entry's preview is a temporary tab in the entry item's profile, loaded at
 // once and made current. An entry already previewed only becomes current.

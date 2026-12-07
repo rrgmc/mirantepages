@@ -5,7 +5,9 @@
 // filing from the Inbox, removing with Undo, and writing pending changes.
 //
 // Then M3's windows: detaching a tab group and moving it back, closing a
-// detached window, the open tabs saved and restored with each workspace,
+// detached window, the open tabs saved and restored with each workspace and
+// before a quit closes the windows, the views' last edits saved before the
+// store writes, tab groups in the trash that do not open,
 // Manage Profiles… and Settings….
 #include "../support/LightKinds.h"
 #include "../support/WebTestMain.h"
@@ -13,6 +15,8 @@
 #include "core/DeviceSettings.h"
 #include "core/Model.h"
 #include "core/Store.h"
+#include "kinds/ItemContext.h"
+#include "kinds/ItemView.h"
 #include "kinds/KindRegistry.h"
 #include "ui/ColourDot.h"
 #include "ui/ConflictBar.h"
@@ -45,6 +49,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QImage>
+#include <QJsonObject>
 #include <QLabel>
 #include <QLocale>
 #include <QMimeData>
@@ -129,6 +134,48 @@ QStringList urlsOf(const Model &model, const QString &tabGroupId)
 }
 
 QString emptyText() { return QStringLiteral("Open a tab group from the sidebar."); }
+
+// A note view that keeps its last typing until savePending(), as a note's
+// view does during its write delay.
+class PendingNoteView : public ItemView {
+public:
+    explicit PendingNoteView(ItemContext &context) : context(context) { made << this; }
+    ~PendingNoteView() override { made.removeOne(this); }
+    void savePending() override
+    {
+        QJsonObject config = context.config();
+        config.insert(QStringLiteral("text"), pendingText());
+        context.updateConfig(config);
+    }
+    static QString pendingText() { return QStringLiteral("Typed just before leaving"); }
+    static inline QList<PendingNoteView *> made;
+    ItemContext &context;
+};
+
+class PendingNoteKind : public MarkdownKind {
+public:
+    ItemView *createView(ItemContext &context) const override { return new PendingNoteView(context); }
+};
+
+// On the application's Quit event, closes the windows in the order given,
+// as Qt may, and stops the event so that the test goes on. Installed before
+// the main window, it sees the event after the window's own filter.
+class QuitInOrder : public QObject {
+public:
+    QList<QPointer<QWidget>> windows;
+    bool seen = false;
+    bool eventFilter(QObject *watched, QEvent *event) override
+    {
+        if (watched != QCoreApplication::instance() || event->type() != QEvent::Quit)
+            return false;
+        seen = true;
+        for (const QPointer<QWidget> &window : std::as_const(windows)) {
+            if (window)
+                window->close();
+        }
+        return true;
+    }
+};
 
 // Records the tab group views shown, by tab group id, in order.
 class ShowRecorder : public QObject {
@@ -1171,7 +1218,119 @@ private slots:
         window->openStartWorkspace(sampleDir);
         QCOMPARE(window->openTabs(), QStringList{reviewId});
         QCOMPARE(window->detachedWindows().size(), 1);
-        QCOMPARE(window->detachedWindows().front()->tabArea()->openTabs(), QStringList{releaseNotesId});
+        DetachedWindow *restored = window->detachedWindows().front();
+        QCOMPARE(restored->tabArea()->openTabs(), QStringList{releaseNotesId});
+        // As at start, the workspace opens before the main window shows. The
+        // detached window shows with it.
+        QVERIFY(!restored->isVisible());
+        window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(window.get()));
+        QVERIFY(restored->isVisible());
+    }
+
+    // A quit from the Dock or at logout closes the windows in no fixed
+    // order. The open tabs are saved first, with the detached windows.
+    void quitSavesDetachedWindowsFirst()
+    {
+        QuitInOrder order;
+        qApp->installEventFilter(&order);
+        remakeWindow({});
+        openSample();
+        window->openTabGroup(reviewId);
+        window->openTabGroup(releaseNotesId);
+        QPointer<DetachedWindow> detached = window->detachTab(releaseNotesId);
+        QVERIFY(detached);
+        window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(window.get()));
+
+        order.windows = {detached.data(), window.get()};
+        QEvent quit(QEvent::Quit);
+        QCoreApplication::sendEvent(qApp, &quit);
+        qApp->removeEventFilter(&order);
+        QVERIFY(order.seen);
+        QVERIFY(!window->isVisible());
+        QTRY_VERIFY(detached.isNull());
+        const OpenTabsState saved = settings->openTabs(sampleDir);
+        QCOMPARE(saved.main.tabs, QStringList{reviewId});
+        QCOMPARE(saved.detached.size(), std::size_t(1));
+        QCOMPARE(saved.detached.front().tabs, QStringList{releaseNotesId});
+    }
+
+    // Changes that could not be saved: No stops the quit, and the windows
+    // and the saving of the open tabs go on.
+    void quitCancelledKeepsWindows()
+    {
+        QuitInOrder order;
+        qApp->installEventFilter(&order);
+        remakeWindow({});
+        openSample();
+        window->openTabGroup(reviewId);
+        window->openTabGroup(releaseNotesId);
+        QPointer<DetachedWindow> detached = window->detachTab(releaseNotesId);
+        window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(window.get()));
+        store->setWriteDelay(60000);
+        // A folder in the group file's place makes its write fail.
+        const QString file = sampleDir + QStringLiteral("/groups/") + workGroupId + QStringLiteral(".json");
+        QVERIFY(QFile::remove(file));
+        QVERIFY(QDir().mkpath(file));
+        Group work = *model->group(workGroupId);
+        work.name = QStringLiteral("Office");
+        model->setGroup(work);
+        QStringList questions;
+        window->setConfirm([&questions](const QString &question) {
+            questions << question;
+            return false;
+        });
+
+        order.windows = {detached.data(), window.get()};
+        QEvent quit(QEvent::Quit);
+        QCoreApplication::sendEvent(qApp, &quit);
+        qApp->removeEventFilter(&order);
+        QVERIFY(!quit.isAccepted());
+        QVERIFY(!order.seen);
+        QCOMPARE(questions, QStringList{QStringLiteral("Some changes could not be saved. Quit anyway?")});
+        QVERIFY(window->isVisible());
+        QVERIFY(detached);
+        QCOMPARE(window->detachedWindows().size(), 1);
+
+        QCoreApplication::processEvents();
+        window->openTabGroup(mockupsId);
+        QCOMPARE(settings->openTabs(sampleDir).main.tabs, (QStringList{reviewId, mockupsId}));
+    }
+
+    // A note's last typing reaches its file when the workspace changes or
+    // the window closes: the views write it before the store does.
+    void pendingEditsSaved_data()
+    {
+        QTest::addColumn<bool>("close");
+        QTest::newRow("other workspace") << false;
+        QTest::newRow("close") << true;
+    }
+
+    void pendingEditsSaved()
+    {
+        QFETCH(bool, close);
+        const QString releaseNotesItemId = QStringLiteral("e0000000-0000-4000-8000-000000000004");
+        window.reset();
+        kinds = std::make_unique<KindRegistry>();
+        kinds->add(std::make_unique<LightWebKind>());
+        kinds->add(std::make_unique<PendingNoteKind>());
+        remakeWindow({});
+        openSample();
+        store->setWriteDelay(60000);
+        window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(window.get()));
+        window->openTabGroup(releaseNotesId, releaseNotesItemId);
+        QTRY_COMPARE(PendingNoteView::made.size(), 1);
+        const QString file = sampleDir + QStringLiteral("/tasks/") + reviewTaskId + QStringLiteral(".json");
+        QVERIFY(!readFile(file).contains(PendingNoteView::pendingText().toUtf8()));
+
+        if (close)
+            QVERIFY(window->close());
+        else
+            QVERIFY(window->openWorkspace(dataDir + QStringLiteral("/problems")));
+        QVERIFY(readFile(file).contains(PendingNoteView::pendingText().toUtf8()));
     }
 
     void restoreSkipsWhatCannotOpen()
@@ -1256,6 +1415,40 @@ private slots:
         });
         window->findChild<QAction *>(QStringLiteral("manageProfilesAction"))->trigger();
         QCOMPARE(model->workspace(), before);
+    }
+
+    // Only the profiles come from the dialog: a change made elsewhere while
+    // it was open stays.
+    void manageProfilesKeepsOtherChanges()
+    {
+        openSample();
+        answerNext<ProfilesDialog>([this](ProfilesDialog &dialog) {
+            WorkspaceInfo info = model->workspace();
+            info.name = QStringLiteral("Renamed elsewhere");
+            model->setWorkspace(info);
+            dialog.setConfirm([](const QString &) { return true; });
+            dialog.deleteProfile(workProfileId);
+        });
+        window->findChild<QAction *>(QStringLiteral("manageProfilesAction"))->trigger();
+        QCOMPARE(model->workspace().name, QStringLiteral("Renamed elsewhere"));
+        QCOMPARE(model->workspace().profiles.size(), std::size_t(1));
+        QCOMPARE(model->workspace().profiles.front().id, QStringLiteral("default"));
+    }
+
+    // A tab group whose task, or whose task's project, is in the trash does
+    // not open.
+    void trashedTabGroupsDoNotOpen()
+    {
+        openSample();
+        const QString holidaysTabGroupId = QStringLiteral("d0000000-0000-4000-8000-000000000007");
+        const QString flightsTabGroupId = QStringLiteral("d0000000-0000-4000-8000-000000000008");
+        QVERIFY(model->tabGroup(holidaysTabGroupId));
+        QVERIFY(model->tabGroup(flightsTabGroupId));
+        window->openTabGroup(holidaysTabGroupId);
+        window->openTabGroup(flightsTabGroupId);
+        QVERIFY(window->openTabs().isEmpty());
+        QCOMPARE(window->tabArea()->openTabGroup(holidaysTabGroupId), nullptr);
+        QVERIFY(window->openTabs().isEmpty());
     }
 
     void settingsSetsCountsAndPool()
