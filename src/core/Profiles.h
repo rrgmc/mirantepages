@@ -1,3 +1,4 @@
+// Adapted from mirante-core src/core/Profiles.h.
 #pragma once
 
 #include "core/Entities.h"

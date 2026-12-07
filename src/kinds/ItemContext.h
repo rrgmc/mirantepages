@@ -12,8 +12,10 @@ class QWebEngineProfile;
 namespace mirantepages {
 
 // What an item's view may use: its item's configuration and the services
-// around its tab. The tab group view makes one per tab. A context outlives
-// its view. See docs/item-kinds.md#the-kind-interface.
+// around its tab. The tab group view makes one per tab, as a child of the
+// tab's view. It is deleted with the view, after the view's own destructor
+// has run, so the view can use it until then, such as to save its last
+// edits. See docs/item-kinds.md#the-kind-interface.
 //
 // A temporary tab has a context too: its config is {"url": the address it
 // opened}, it has no item, updateConfig() does nothing, and the page's title
