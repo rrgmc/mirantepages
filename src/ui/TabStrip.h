@@ -22,9 +22,12 @@ namespace mirantepages {
 // title, and its temporary tabs in italics. Each tab's data is its item id,
 // or an id made by temporaryId() for a temporary tab. See docs/ui.md#tabs.
 //
-// Tabs can be dragged to reorder them; a tab dragged well below the strip
-// starts a drag of its item, as a sidebar item row (dragdata::makeRow), to
-// drop on a top tab or a sidebar tab group. Tabs are closable: the close
+// Tabs can be dragged to reorder them. QTabBar moves the tabs while the drag
+// goes on, and its tabMoved() reports each tab passed over, so the strip
+// reports a finished reorder once, with tabDragged(), when the tab is let
+// go. A tab dragged well below the strip starts a drag of its item, as a
+// sidebar item row (dragdata::makeRow), to drop on a top tab or a sidebar
+// tab group; the tabs it passed go back first. Tabs are closable: the close
 // button and a middle click ask for closeRequested(). A temporary tab shows
 // a Keep button. Links dropped on the strip, or pasted with Ctrl+V while it
 // has focus, are reported with the index they go to. A click on a tab gives
@@ -52,8 +55,15 @@ signals:
     void keepRequested(int index);
     void urlsDropped(int index, const QList<QUrl> &urls);   // also pasted, at the current tab + 1
     void menuRequested(int index, const QPoint &globalPos); // index -1 on the empty part of the strip
+    // A tab dragged along the strip was let go, and the order changed. id
+    // is the dragged tab's. The strip shows the order the user made.
+    void tabDragged(const QString &id);
 
 protected:
+    // Starts the drag of an item's tab out of the strip, and returns when
+    // it ends. Virtual for tests.
+    virtual void startItemDrag(const QString &id);
+
     void paintEvent(QPaintEvent *event) override;
     void mousePressEvent(QMouseEvent *event) override;
     void mouseMoveEvent(QMouseEvent *event) override;

@@ -36,6 +36,7 @@
 #include <QImage>
 #include <QLabel>
 #include <QMenu>
+#include <QMouseEvent>
 #include <QPainter>
 #include <QPalette>
 #include <QPixmap>
@@ -380,6 +381,45 @@ QStringList menuTexts(TabGroupView &view, int index, const QString &trigger = {}
     });
     emit view.strip()->menuRequested(index, QPoint(10, 10));
     return texts;
+}
+
+void sendMouse(QWidget *widget, QEvent::Type type, const QPoint &pos, Qt::MouseButton button, Qt::MouseButtons buttons)
+{
+    QMouseEvent event(type, QPointF(pos), QPointF(widget->mapToGlobal(pos)), button, buttons, Qt::NoModifier);
+    QApplication::sendEvent(widget, &event);
+}
+
+// Drags the tab at from with the mouse, two pixels at a time as a hand does,
+// until QTabBar has moved it to index to, and lets it go there. QTabBar
+// moves the tabs along the way, one tab passed at a time.
+void dragTab(TabStrip *strip, int from, int to)
+{
+    const QString id = strip->itemAt(from);
+    const QPoint start = strip->tabRect(from).center();
+    const QPoint step(to > from ? 2 : -2, 0);
+    QPoint pos = start;
+    sendMouse(strip, QEvent::MouseButtonPress, pos, Qt::LeftButton, Qt::LeftButton);
+    for (int i = 0; i < 1000 && strip->indexOfItem(id) != to; ++i) {
+        pos += step;
+        sendMouse(strip, QEvent::MouseMove, pos, Qt::NoButton, Qt::LeftButton);
+    }
+    sendMouse(strip, QEvent::MouseButtonRelease, pos, Qt::LeftButton, Qt::NoButton);
+}
+
+// Two profiles, work the default and home, with the web page in home.
+ModelData profilesData()
+{
+    ModelData data = modelData();
+    Profile work;
+    work.id = QStringLiteral("work");
+    work.name = QStringLiteral("Work");
+    Profile home;
+    home.id = QStringLiteral("home");
+    home.name = QStringLiteral("Home");
+    data.workspace.profiles = {work, home};
+    data.workspace.defaultProfile = work.id;
+    data.tasks.front().tabGroups.front().items.front().profile = home.id;
+    return data;
 }
 
 } // namespace
@@ -1296,18 +1336,76 @@ private slots:
         QCOMPARE(tabItems(strip), (QStringList{webId, noteId, pdfId, kept, b}));
     }
 
+    // Keep leaves the kept tab where it is: the other temporary tabs of its
+    // opener right of it stay right of it.
+    void keepStaysInPlace()
+    {
+        TabGroupView view(*services, tabGroupId);
+        TabStrip *strip = view.strip();
+        view.openTemporaryTab(QUrl(QStringLiteral("https://example.com/a")));
+        view.setCurrentItem(webId);
+        view.openTemporaryTab(QUrl(QStringLiteral("https://example.com/b")));
+        const QString b = strip->itemAt(2);
+        QCOMPARE(tabItems(strip).mid(3), (QStringList{noteId, pdfId}));
+        strip->setCurrentIndex(1);
+        view.keepCurrent();
+        const QString kept = strip->itemAt(1);
+        QVERIFY(!TabStrip::isTemporaryId(kept));
+        QCOMPARE(itemIds(model.tabGroup(tabGroupId)), (QStringList{webId, kept, noteId, pdfId}));
+        QCOMPARE(tabItems(strip), (QStringList{webId, kept, b, noteId, pdfId}));
+        QCOMPARE(view.currentItemId(), kept);
+        // Through a later sync too.
+        Item item = *model.item(webId);
+        item.title = QStringLiteral("Renamed");
+        model.setItem(tabGroupId, item);
+        QCOMPARE(tabItems(strip), (QStringList{webId, kept, b, noteId, pdfId}));
+    }
+
+    // A page opened from an item with its own profile is kept in it.
+    void keptTabKeepsItsProfile()
+    {
+        model.reset(profilesData());
+        TabGroupView view(*services, tabGroupId);
+        TabStrip *strip = view.strip();
+        heavy(view.viewOf(webId))->context.openTemporaryTab(QUrl(QStringLiteral("https://example.com/a")));
+        HeavyView *page = heavy(view.currentView());
+        QVERIFY(page && page->context.isTemporary());
+        view.keepCurrent();
+        const QString kept = strip->itemAt(1);
+        QCOMPARE(model.item(kept)->profile, QStringLiteral("home"));
+        QCOMPARE(profiles::ofItem(model, kept), QStringLiteral("home"));
+        QCOMPARE(view.viewOf(kept), page);
+
+        // From an item that inherits its profile, the new item names none.
+        view.setCurrentItem(noteId);
+        view.openTemporaryTab(QUrl(QStringLiteral("https://example.com/b")));
+        page = heavy(view.currentView());
+        view.keepCurrent();
+        const QString inherited = view.currentItemId();
+        QVERIFY(!inherited.isEmpty());
+        QCOMPARE(model.item(inherited)->profile, QString());
+        QCOMPARE(profiles::ofItem(model, inherited), QStringLiteral("work"));
+        QCOMPARE(view.viewOf(inherited), page);
+    }
+
     // Reorder, close, drops and paste.
 
     void reorderMovesItems()
     {
         TabGroupView view(*services, tabGroupId);
+        view.resize(800, 400);
+        view.show();
         TabStrip *strip = view.strip();
         QWidget *web = view.viewOf(webId);
-        strip->moveTab(0, 2);
+        QSignalSpy written(&model, &Model::taskChanged);
+        dragTab(strip, 0, 2);
+        // One write, when the tab is let go.
+        QCOMPARE(written.count(), 1);
         QCOMPARE(itemIds(model.tabGroup(tabGroupId)), (QStringList{noteId, pdfId, webId}));
         QCOMPARE(tabItems(strip), (QStringList{noteId, pdfId, webId}));
         QCOMPARE(view.viewOf(webId), web);
-        strip->moveTab(2, 1);
+        dragTab(strip, 2, 1);
+        QCOMPARE(written.count(), 2);
         QCOMPARE(itemIds(model.tabGroup(tabGroupId)), (QStringList{noteId, webId, pdfId}));
         QCOMPARE(tabItems(strip), (QStringList{noteId, webId, pdfId}));
     }
@@ -1315,21 +1413,70 @@ private slots:
     void temporaryTabMovesFreely()
     {
         TabGroupView view(*services, tabGroupId);
+        view.resize(800, 400);
+        view.show();
         TabStrip *strip = view.strip();
         view.openTemporaryTab(QUrl(QStringLiteral("https://example.com/a")));
         const QString a = strip->itemAt(1);
-        strip->moveTab(1, 3);
+        QSignalSpy written(&model, &Model::taskChanged);
+        dragTab(strip, 1, 3);
         QCOMPARE(tabItems(strip), (QStringList{webId, noteId, pdfId, a}));
         QCOMPARE(itemIds(model.tabGroup(tabGroupId)), (QStringList{webId, noteId, pdfId}));
+        QCOMPARE(written.count(), 0);
         // A later change keeps it there.
         Item item = *model.item(webId);
         item.title = QStringLiteral("Renamed");
         model.setItem(tabGroupId, item);
         QCOMPARE(tabItems(strip), (QStringList{webId, noteId, pdfId, a}));
         // An item moved past it still moves in the model.
-        strip->moveTab(0, 3);
+        written.clear();
+        dragTab(strip, 0, 3);
+        QCOMPARE(written.count(), 1);
         QCOMPARE(itemIds(model.tabGroup(tabGroupId)), (QStringList{noteId, pdfId, webId}));
         QCOMPARE(tabItems(strip), (QStringList{noteId, pdfId, a, webId}));
+    }
+
+    // A temporary tab dragged past an item, or an item past a temporary tab,
+    // stays where it was let go, and the items' order is not written.
+    void dragPastTemporaryTabStays()
+    {
+        TabGroupView view(*services, tabGroupId);
+        view.resize(800, 400);
+        view.show();
+        TabStrip *strip = view.strip();
+        view.openTemporaryTab(QUrl(QStringLiteral("https://example.com/a")));
+        const QString a = strip->itemAt(1);
+        QCOMPARE(tabItems(strip), (QStringList{webId, a, noteId, pdfId}));
+        QSignalSpy written(&model, &Model::taskChanged);
+        dragTab(strip, 1, 2);
+        QCOMPARE(tabItems(strip), (QStringList{webId, noteId, a, pdfId}));
+        QCOMPARE(written.count(), 0);
+        dragTab(strip, 3, 2);
+        QCOMPARE(tabItems(strip), (QStringList{webId, noteId, pdfId, a}));
+        QCOMPARE(written.count(), 0);
+        // A sync keeps the order made.
+        Item item = *model.item(webId);
+        item.title = QStringLiteral("Renamed");
+        model.setItem(tabGroupId, item);
+        QCOMPARE(tabItems(strip), (QStringList{webId, noteId, pdfId, a}));
+        QCOMPARE(itemIds(model.tabGroup(tabGroupId)), (QStringList{webId, noteId, pdfId}));
+    }
+
+    // The order is written once, from the dragged tab, though QTabBar
+    // reports each tab passed with tabMoved() during the drag.
+    void reorderIgnoresMovesDuringTheDrag()
+    {
+        TabGroupView view(*services, tabGroupId);
+        TabStrip *strip = view.strip();
+        QSignalSpy written(&model, &Model::taskChanged);
+        // The web page passes the note, then the PDF.
+        strip->moveTab(1, 0);
+        strip->moveTab(2, 1);
+        QCOMPARE(written.count(), 0);
+        emit strip->tabDragged(webId);
+        QCOMPARE(written.count(), 1);
+        QCOMPARE(itemIds(model.tabGroup(tabGroupId)), (QStringList{noteId, pdfId, webId}));
+        QCOMPARE(tabItems(strip), (QStringList{noteId, pdfId, webId}));
     }
 
     void closeAsksUnlessShift()

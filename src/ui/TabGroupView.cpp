@@ -453,13 +453,22 @@ struct TabGroupView::Private : TabHost {
         }
     }
 
-    // Keep: the temporary tab becomes the item's tab, with its view.
+    // Keep: the temporary tab becomes the item's tab, with its view. The
+    // temporary tabs it opened, and those of its opener right of it, stay
+    // right of the item, so the kept tab does not move.
     void adopt(const QString &temporary, const Item &item)
     {
         const int index = strip->indexOfItem(temporary);
         if (index < 0 || !tabs.contains(temporary))
             return;
         Tab tab = tabs.take(temporary);
+        for (int i = index + 1; i < strip->count(); ++i) {
+            if (!strip->isTemporary(i))
+                continue;
+            Tab &other = tabs[strip->itemAt(i)];
+            if (other.anchor == tab.anchor)
+                other.anchor = item.id;
+        }
         for (auto it = tabs.begin(); it != tabs.end(); ++it) {
             if (it->anchor == temporary)
                 it->anchor = item.id;
@@ -768,21 +777,52 @@ struct TabGroupView::Private : TabHost {
         const QUrl url = addressOf(temporary);
         const QString itemId = edits::newId();
         kept.insert(itemId, temporary);
-        services.actions.addPage(tabGroupId, url, tab.title, itemFrom(index + 1), itemId);
+        // A page opened from an item with its own profile is in that
+        // profile: the new item names it, unless it would inherit it.
+        if (tab.profile.isEmpty() || tab.profile == profiles::ofTabGroup(model, tabGroupId)) {
+            services.actions.addPage(tabGroupId, url, tab.title, itemFrom(index + 1), itemId);
+        } else if (const ItemKind *kind = kindFor(url)) {
+            const QJsonObject config = kind->configFromUrl(url);
+            Item item = edits::newItem(kind->id(), tab.title.isEmpty() ? kind->defaultTitle(config) : tab.title, config);
+            item.id = itemId;
+            item.titleFromPage = true;
+            item.profile = tab.profile;
+            services.actions.addItem(tabGroupId, item, itemFrom(index + 1));
+        }
         // Found by the sync that the new item caused, or refused.
         kept.remove(itemId);
     }
 
-    // The user moved a tab: an item goes before the next item tab right of
-    // it; a temporary tab stays where it was put.
-    void tabMoved(int to)
+    // The first kind that accepts the address, as EntityActions::addPage() finds it.
+    const ItemKind *kindFor(const QUrl &url) const
     {
-        const QString id = strip->itemAt(to);
-        if (TabStrip::isTemporaryId(id)) {
-            anchorToLeft();
-            return;
+        if (!url.isValid() || url.isEmpty())
+            return nullptr;
+        for (const ItemKind *kind : kinds.all()) {
+            if (kind->acceptsUrl(url))
+                return kind;
         }
-        services.actions.moveItem(id, tabGroupId, itemFrom(to + 1));
+        return nullptr;
+    }
+
+    // The user dragged a tab and let it go: the strip shows the order made.
+    // Every temporary tab stays where it is now. A dragged item goes before
+    // the next item tab right of it, when the items' order changed.
+    void tabDragged(const QString &id)
+    {
+        const int index = strip->indexOfItem(id);
+        if (index < 0)
+            return;
+        anchorToLeft();
+        if (TabStrip::isTemporaryId(id))
+            return;
+        QStringList modelOrder;
+        if (const TabGroup *tabGroup = model.tabGroup(tabGroupId)) {
+            for (const Item &item : tabGroup->items)
+                modelOrder << item.id;
+        }
+        if (itemTabIds() != modelOrder)
+            services.actions.moveItem(id, tabGroupId, itemFrom(index + 1));
         // Puts the strip back in the model's order if the move was refused.
         sync();
     }
@@ -923,7 +963,7 @@ TabGroupView::TabGroupView(PageServices &services, const QString &tabGroupId, QW
     connect(d->strip, &QTabBar::currentChanged, this, [this] { d->showCurrent(); });
     connect(d->strip, &TabStrip::closeRequested, this, [this](int index) { d->closeTab(index); });
     connect(d->strip, &TabStrip::keepRequested, this, [this](int index) { d->keep(index); });
-    connect(d->strip, &QTabBar::tabMoved, this, [this](int, int to) { d->tabMoved(to); });
+    connect(d->strip, &TabStrip::tabDragged, this, [this](const QString &id) { d->tabDragged(id); });
     connect(d->strip, &TabStrip::urlsDropped, this,
             [this](int index, const QList<QUrl> &urls) { d->addUrls(index, urls); });
     connect(d->strip, &TabStrip::menuRequested, this,

@@ -45,10 +45,27 @@ QUrl addressOf(const QString &text)
 } // namespace
 
 struct TabStrip::Private {
-    // The left button's press on a tab, for a drag out of the strip.
-    int pressIndex = -1;
+    // The left button's press on a tab: the tab's id, since QTabBar moves
+    // tabs during the drag, and the order of the tabs then.
+    QString pressId;
+    QStringList pressOrder;
     QPoint pressPos;
     bool dragging = false;   // the press moved: QTabBar is moving the tab
+
+    void clearPress()
+    {
+        pressId.clear();
+        pressOrder.clear();
+        dragging = false;
+    }
+
+    static QStringList order(const TabStrip *strip)
+    {
+        QStringList ids;
+        for (int i = 0; i < strip->count(); ++i)
+            ids << strip->itemAt(i);
+        return ids;
+    }
 
     // The side opposite the close button, which macOS puts on the left.
     static QTabBar::ButtonPosition keepSide(const QTabBar *bar)
@@ -188,10 +205,10 @@ void TabStrip::paintEvent(QPaintEvent *event)
 
 void TabStrip::mousePressEvent(QMouseEvent *event)
 {
-    d->dragging = false;
-    d->pressIndex = -1;
+    d->clearPress();
     if (event->button() == Qt::LeftButton) {
-        d->pressIndex = tabAt(event->position().toPoint());
+        d->pressId = itemAt(tabAt(event->position().toPoint()));
+        d->pressOrder = Private::order(this);
         d->pressPos = event->position().toPoint();
     }
     QTabBar::mousePressEvent(event);
@@ -199,27 +216,31 @@ void TabStrip::mousePressEvent(QMouseEvent *event)
 
 // A drag along the strip reorders, as QTabBar does. An item's tab dragged
 // well above or below the strip leaves it as a sidebar item row, to drop on
-// a top tab or a tab group in the sidebar. A temporary tab stays.
+// a top tab or a tab group in the sidebar. The tabs it passed on the way go
+// back to where they were. A temporary tab stays.
 void TabStrip::mouseMoveEvent(QMouseEvent *event)
 {
     const QPoint pos = event->position().toPoint();
-    if (d->pressIndex >= 0 && (event->buttons() & Qt::LeftButton)) {
+    if (!d->pressId.isEmpty() && (event->buttons() & Qt::LeftButton)) {
         if ((pos - d->pressPos).manhattanLength() >= QApplication::startDragDistance())
             d->dragging = true;
         const bool out = pos.y() < -leaveDistance || pos.y() > height() + leaveDistance;
-        if (out && !isTemporary(d->pressIndex)) {
-            const QString id = itemAt(d->pressIndex);
+        if (out && !isTemporaryId(d->pressId)) {
+            const QString id = d->pressId;
+            const QStringList order = d->pressOrder;
+            d->clearPress();
             // Ends QTabBar's own move first, so the tab settles in the strip.
             QMouseEvent release(QEvent::MouseButtonRelease, event->position(), event->globalPosition(),
                                 Qt::LeftButton, Qt::NoButton, event->modifiers());
             QTabBar::mouseReleaseEvent(&release);
-            d->pressIndex = -1;
-            d->dragging = false;
+            for (int i = 0; i < order.size(); ++i) {
+                const int at = indexOfItem(order.at(i));
+                if (at >= 0 && at != i)
+                    moveTab(at, i);
+            }
             update();
             QPointer<TabStrip> self(this);
-            auto *drag = new QDrag(this);
-            drag->setMimeData(dragdata::makeRow({SidebarModel::Kind::Item, id}));
-            drag->exec(Qt::MoveAction);
+            startItemDrag(id);
             if (self)
                 update();
             return;
@@ -230,7 +251,16 @@ void TabStrip::mouseMoveEvent(QMouseEvent *event)
     QTabBar::mouseMoveEvent(event);
 }
 
-// A middle click on a tab asks to close it, as in web browsers.
+void TabStrip::startItemDrag(const QString &id)
+{
+    auto *drag = new QDrag(this);
+    drag->setMimeData(dragdata::makeRow({SidebarModel::Kind::Item, id}));
+    drag->exec(Qt::MoveAction);
+}
+
+// A middle click on a tab asks to close it, as in web browsers. A tab let go
+// after a drag that changed the order reports it once, after QTabBar has
+// settled the tab.
 void TabStrip::mouseReleaseEvent(QMouseEvent *event)
 {
     if (event->button() == Qt::MiddleButton) {
@@ -240,12 +270,16 @@ void TabStrip::mouseReleaseEvent(QMouseEvent *event)
             return;
         }
     }
+    QString dragged;
     if (event->button() == Qt::LeftButton) {
-        d->pressIndex = -1;
-        d->dragging = false;
+        if (!d->pressId.isEmpty() && Private::order(this) != d->pressOrder)
+            dragged = d->pressId;
+        d->clearPress();
     }
     QTabBar::mouseReleaseEvent(event);
     update();
+    if (!dragged.isEmpty() && indexOfItem(dragged) >= 0)
+        emit tabDragged(dragged);
 }
 
 void TabStrip::contextMenuEvent(QContextMenuEvent *event)
