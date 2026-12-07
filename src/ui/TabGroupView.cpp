@@ -999,6 +999,13 @@ TabGroupView::~TabGroupView()
 
 QString TabGroupView::tabGroupId() const { return d->tabGroupId; }
 
+void TabGroupView::savePending()
+{
+    for (const auto &tab : std::as_const(d->tabs))
+        if (tab.view)
+            tab.view->savePending();
+}
+
 QString TabGroupView::currentItemId() const { return d->currentItem; }
 
 void TabGroupView::setCurrentItem(const QString &itemId)

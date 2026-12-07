@@ -52,6 +52,9 @@ public:
     void pasteAddress();          // Ctrl+V on the strip: adds a web item after the current tab
     void openTemporaryTab(const QUrl &url);   // right of the current tab, made current
 
+    // Calls ItemView::savePending() on every view.
+    void savePending();
+
 signals:
     void currentItemChanged(const QString &itemId);
     void tabGroupChanged();   // name or colour: the window updates the top tab

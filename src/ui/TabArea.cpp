@@ -340,6 +340,13 @@ TabGroupView *TabArea::tabGroupView(const QString &id) const
     return qobject_cast<TabGroupView *>(d->views.value(id));
 }
 
+void TabArea::savePending()
+{
+    for (const QString &id : openTabs())
+        if (TabGroupView *view = tabGroupView(id))
+            view->savePending();
+}
+
 TabGroupView *TabArea::currentTabGroupView() const { return tabGroupView(currentTab()); }
 
 // The top tabs' dots take the dark values of Chrome's colours in dark mode.

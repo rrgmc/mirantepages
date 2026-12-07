@@ -54,6 +54,12 @@ public:
     // Puts the focus in the address field, for a new web page.
     virtual void focusAddress() {}
 
+    // Writes edits not saved yet, such as a note's last typing, through
+    // ItemContext::updateConfig() now. The window calls it before it saves
+    // or leaves the workspace, and the tab group view before an item's tab
+    // closes, so Undo brings the item back with them.
+    virtual void savePending() {}
+
 signals:
     // A load that load() started has ended, with success or not. Staged
     // loading then starts the next one.

@@ -53,6 +53,8 @@ public:
     // another area. nullptr if absent.
     QWidget *takeTab(const QString &id);
     void closeAll();
+    // Calls TabGroupView::savePending() on every open tab group.
+    void savePending();
 
     QStringList openTabs() const;   // ids in tab order
     QString currentTab() const;

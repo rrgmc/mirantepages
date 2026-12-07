@@ -51,7 +51,8 @@ public:
 
     // Removes a profile's logins on this computer, after the user deleted
     // the profile: clears its cookies and cache, then removes its folder once
-    // no page uses it.
+    // no page uses it. profileRemoved() comes first, so views close the
+    // pages that no item holds, such as temporary tabs and Inbox previews.
     void removeProfile(const QString &profileId);
     // Deletes a profile's logins, cookies, cache and site data on this
     // computer, and keeps the profile. profileClearing() comes first, so
@@ -69,6 +70,7 @@ public:
 signals:
     void profileClearing(const QString &profileId);
     void profileCleared(const QString &profileId);
+    void profileRemoved(const QString &profileId);
 
 private:
     struct Private;
