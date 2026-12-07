@@ -1,0 +1,17 @@
+#pragma once
+
+#include "kinds/ItemKind.h"
+
+namespace mirantepages {
+
+// The Web page kind: icon "page", address config.url. See
+// docs/item-kinds.md#web-page.
+class WebKind : public ItemKind {
+public:
+    QString id() const override;
+    QString name() const override;
+    QString iconName() const override;
+    QString address(const QJsonObject &config) const override;
+};
+
+} // namespace mirantepages

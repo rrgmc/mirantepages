@@ -1,0 +1,17 @@
+#pragma once
+
+#include "kinds/ItemKind.h"
+
+namespace mirantepages {
+
+// The Markdown kind: icon "note", no address. See
+// docs/item-kinds.md#markdown.
+class MarkdownKind : public ItemKind {
+public:
+    QString id() const override;
+    QString name() const override;
+    QString iconName() const override;
+    QString address(const QJsonObject &config) const override;
+};
+
+} // namespace mirantepages

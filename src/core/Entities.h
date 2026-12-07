@@ -1,0 +1,135 @@
+// Adapted from mirante-core src/core/Entities.h.
+#pragma once
+
+#include <QJsonObject>
+#include <QString>
+
+#include <optional>
+#include <vector>
+
+namespace mirantepages {
+
+// The entities of a workspace, as stored in its JSON files. See
+// docs/data-model.md.
+//
+// fromJson() returns std::nullopt and sets *error when the object cannot be
+// used, such as an entity without an id or an item without a kind. A field of
+// the wrong type falls back to its default, and its value stays in extra, so
+// it is written back unchanged. Unknown keys go to extra. toJson() writes the
+// known fields, then extra over them. Dates are kept as the strings read.
+
+enum class TaskState { Active, Done, Archived };
+
+struct Profile {
+    QString id;
+    QString name;
+    QJsonObject extra;
+    static std::optional<Profile> fromJson(const QJsonObject &json, QString *error = nullptr);
+    QJsonObject toJson() const;
+};
+
+// workspace.mirantepages, without schemaVersion.
+struct WorkspaceInfo {
+    QString id;
+    QString name;
+    std::vector<Profile> profiles;   // stored order; bad or duplicate entries skipped
+    QString defaultProfile;          // as stored
+    QJsonObject extra;
+    static std::optional<WorkspaceInfo> fromJson(const QJsonObject &json, QString *error = nullptr);
+    QJsonObject toJson() const;
+};
+
+struct Group {
+    QString id;
+    QString name;
+    int order = 0;
+    QString colour;    // "#rrggbb"; empty or invalid: a palette colour by id
+    QString profile;   // written only when set
+    QJsonObject extra;
+    static std::optional<Group> fromJson(const QJsonObject &json, QString *error = nullptr);
+    QJsonObject toJson() const;
+};
+
+struct Project {
+    QString id;
+    QString groupId;
+    QString name;
+    int order = 0;
+    QString trashedAt;   // ISO 8601 UTC; empty when not in the trash
+    QJsonObject extra;
+    bool isTrashed() const { return !trashedAt.isEmpty(); }
+    static std::optional<Project> fromJson(const QJsonObject &json, QString *error = nullptr);
+    QJsonObject toJson() const;
+};
+
+struct Item {
+    QString id;
+    QString kind;               // required
+    QString title;
+    bool titleFromPage = false; // written only when true
+    QJsonObject config;         // the kind's fields; kept as is for unknown kinds
+    QString profile;            // written only when set
+    QString addedAt;            // ISO 8601 UTC
+    QString source;             // "extension" or empty; written only when set
+    QJsonObject extra;
+    static std::optional<Item> fromJson(const QJsonObject &json, QString *error = nullptr);
+    QJsonObject toJson() const;
+};
+
+struct TabGroup {
+    QString id;
+    QString name;
+    QString colour = QStringLiteral("grey");  // a Chrome colour name; unknown names kept
+    QString profile;                          // written only when set
+    std::vector<Item> items;                  // tab order
+    QJsonObject extra;
+    static std::optional<TabGroup> fromJson(const QJsonObject &json, QString *error = nullptr);
+    QJsonObject toJson() const;
+};
+
+struct Task {
+    QString id;
+    QString projectId;
+    QString title;
+    TaskState state = TaskState::Active;
+    int order = 0;
+    std::vector<TabGroup> tabGroups;   // sidebar order
+    QString trashedAt;
+    QJsonObject extra;
+    bool isTrashed() const { return !trashedAt.isEmpty(); }
+    bool isClosed() const { return state != TaskState::Active; }
+    static std::optional<Task> fromJson(const QJsonObject &json, QString *error = nullptr);
+    QJsonObject toJson() const;
+};
+
+struct InboxEntry {
+    QString id;
+    Item item;              // required
+    QString suggestedName;  // written only when set
+    QJsonObject extra;
+    static std::optional<InboxEntry> fromJson(const QJsonObject &json, QString *error = nullptr);
+    QJsonObject toJson() const;
+};
+
+QString taskStateToString(TaskState state);
+std::optional<TaskState> taskStateFromString(const QString &text);
+
+// Equal when their JSON is equal.
+bool operator==(const Profile &a, const Profile &b);
+bool operator!=(const Profile &a, const Profile &b);
+bool operator==(const WorkspaceInfo &a, const WorkspaceInfo &b);
+bool operator!=(const WorkspaceInfo &a, const WorkspaceInfo &b);
+bool operator==(const Group &a, const Group &b);
+bool operator!=(const Group &a, const Group &b);
+bool operator==(const Project &a, const Project &b);
+bool operator!=(const Project &a, const Project &b);
+bool operator==(const Item &a, const Item &b);
+bool operator!=(const Item &a, const Item &b);
+bool operator==(const TabGroup &a, const TabGroup &b);
+bool operator!=(const TabGroup &a, const TabGroup &b);
+bool operator==(const Task &a, const Task &b);
+bool operator!=(const Task &a, const Task &b);
+bool operator==(const InboxEntry &a, const InboxEntry &b);
+bool operator!=(const InboxEntry &a, const InboxEntry &b);
+
+} // namespace mirantepages
