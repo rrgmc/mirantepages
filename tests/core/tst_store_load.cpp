@@ -436,7 +436,7 @@ void TestStoreLoad::openAndClose()
     QVERIFY(result.problems.empty());
     QCOMPARE(spy.count(), 1);
     QCOMPARE(store.dir(), kSample);
-    QVERIFY(store.isReadOnly());
+    QVERIFY(!store.isReadOnly());   // only the sample in the resources is read-only
     QVERIFY(store.lastResult().opened);
     checkSampleCounts(model);
 

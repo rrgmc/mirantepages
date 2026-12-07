@@ -19,6 +19,9 @@
 #include <QApplication>
 #include <QDateTime>
 #include <QDir>
+#include <QDirIterator>
+#include <QFile>
+#include <QFileInfo>
 #include <QImage>
 #include <QLabel>
 #include <QLocale>
@@ -36,7 +39,36 @@ using namespace mirantepages;
 
 namespace {
 
-const QString sampleDir = QDir(QStringLiteral(MP_SAMPLE_DIR)).absolutePath();
+// A copy of the sample. From M2 a workspace that the window opens is written
+// to, so the source tree's sample is never opened. Its path stays the same for
+// the run; init() makes it a fresh copy before each test.
+QTemporaryDir &sampleCopy()
+{
+    static QTemporaryDir dir;
+    return dir;
+}
+
+void refreshSampleCopy()
+{
+    QDir to(sampleCopy().path());
+    for (const QString &name : to.entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot)) {
+        const QFileInfo info(to.filePath(name));
+        if (info.isDir())
+            QDir(info.filePath()).removeRecursively();
+        else
+            QFile::remove(info.filePath());
+    }
+    const QDir from(QStringLiteral(MP_SAMPLE_DIR));
+    QDirIterator it(from.absolutePath(), QDir::Files | QDir::Hidden, QDirIterator::Subdirectories);
+    while (it.hasNext()) {
+        const QString path = it.next();
+        const QString relPath = from.relativeFilePath(path);
+        to.mkpath(QFileInfo(relPath).path());
+        QFile::copy(path, to.filePath(relPath));
+    }
+}
+
+const QString sampleDir = QFileInfo(sampleCopy().path()).canonicalFilePath();
 const QString dataDir = QStringLiteral(MP_TEST_DATA_DIR);
 
 const QString reviewId = QStringLiteral("d0000000-0000-4000-8000-000000000001");      // Review MR 13500
@@ -82,6 +114,7 @@ private slots:
 
     void init()
     {
+        refreshSampleCopy();
         dir = std::make_unique<QTemporaryDir>();
         QVERIFY(dir->isValid());
         model = std::make_unique<Model>();
