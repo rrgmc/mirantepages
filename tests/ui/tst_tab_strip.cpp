@@ -212,6 +212,19 @@ private slots:
         QTest::keyClick(strip.get(), Qt::Key_V, Qt::ControlModifier);
         QCOMPARE(dropped.count(), 1);
     }
+
+    void addressesOfData()
+    {
+        QCOMPARE(TabStrip::addressesOf(nullptr), QList<QUrl>());
+        QMimeData mixed;
+        mixed.setUrls({QUrl::fromLocalFile(QStringLiteral("/tmp/file.txt")), QUrl(QStringLiteral("https://a.example.com/"))});
+        QCOMPARE(TabStrip::addressesOf(&mixed), QList<QUrl>{QUrl(QStringLiteral("https://a.example.com/"))});
+        // Only local files: the text is read instead.
+        QMimeData files;
+        files.setUrls({QUrl::fromLocalFile(QStringLiteral("/tmp/file.txt"))});
+        files.setText(QStringLiteral(" https://b.example.com/x \nmailto:someone"));
+        QCOMPARE(TabStrip::addressesOf(&files), QList<QUrl>{QUrl(QStringLiteral("https://b.example.com/x"))});
+    }
 };
 
 QTEST_MAIN(TestTabStrip)

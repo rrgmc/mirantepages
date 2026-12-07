@@ -30,7 +30,6 @@
 #include <QHBoxLayout>
 #include <QHash>
 #include <QMenu>
-#include <QMimeData>
 #include <QPalette>
 #include <QPointer>
 #include <QSet>
@@ -60,30 +59,8 @@ QJsonObject withoutKeys(QJsonObject config, const QStringList &keys)
     return config;
 }
 
-// The addresses on the clipboard: its URLs, else each line of its text that
-// has a scheme and a host.
-QList<QUrl> clipboardAddresses()
-{
-    QList<QUrl> urls;
-    const QMimeData *data = QGuiApplication::clipboard()->mimeData();
-    if (!data)
-        return urls;
-    if (data->hasUrls()) {
-        for (const QUrl &url : data->urls()) {
-            if (url.isValid() && !url.isLocalFile())
-                urls << url;
-        }
-        if (!urls.isEmpty())
-            return urls;
-    }
-    const QStringList lines = data->text().split(QLatin1Char('\n'), Qt::SkipEmptyParts);
-    for (const QString &line : lines) {
-        const QUrl url(line.trimmed(), QUrl::StrictMode);
-        if (url.isValid() && !url.scheme().isEmpty() && !url.host().isEmpty())
-            urls << url;
-    }
-    return urls;
-}
+// The addresses on the clipboard, as TabStrip reads a paste.
+QList<QUrl> clipboardAddresses() { return TabStrip::addressesOf(QGuiApplication::clipboard()->mimeData()); }
 
 // Reports the show and hide events of the views it watches.
 class ViewWatcher : public QObject {

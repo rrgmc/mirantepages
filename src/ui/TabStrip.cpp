@@ -42,32 +42,6 @@ QUrl addressOf(const QString &text)
     return url;
 }
 
-// The addresses of dropped or pasted data: its URLs, else each line of its
-// text that is an address.
-QList<QUrl> addressesOf(const QMimeData *data)
-{
-    QList<QUrl> urls;
-    if (!data)
-        return urls;
-    if (data->hasUrls()) {
-        for (const QUrl &url : data->urls()) {
-            if (url.isValid() && !url.isLocalFile())
-                urls << url;
-        }
-        if (!urls.isEmpty())
-            return urls;
-    }
-    if (data->hasText()) {
-        const QStringList lines = data->text().split(QLatin1Char('\n'), Qt::SkipEmptyParts);
-        for (const QString &line : lines) {
-            const QUrl url = addressOf(line);
-            if (!url.isEmpty())
-                urls << url;
-        }
-    }
-    return urls;
-}
-
 } // namespace
 
 struct TabStrip::Private {
@@ -134,6 +108,30 @@ QString TabStrip::temporaryId()
 }
 
 bool TabStrip::isTemporaryId(const QString &id) { return id.startsWith(temporaryPrefix); }
+
+QList<QUrl> TabStrip::addressesOf(const QMimeData *data)
+{
+    QList<QUrl> urls;
+    if (!data)
+        return urls;
+    if (data->hasUrls()) {
+        for (const QUrl &url : data->urls()) {
+            if (url.isValid() && !url.isLocalFile())
+                urls << url;
+        }
+        if (!urls.isEmpty())
+            return urls;
+    }
+    if (data->hasText()) {
+        const QStringList lines = data->text().split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+        for (const QString &line : lines) {
+            const QUrl url = addressOf(line);
+            if (!url.isEmpty())
+                urls << url;
+        }
+    }
+    return urls;
+}
 
 // The button finds its tab when clicked, since tabs move.
 void TabStrip::setKeepButton(int index, bool shown)

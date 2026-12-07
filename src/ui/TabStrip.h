@@ -12,6 +12,7 @@ class QDragEnterEvent;
 class QDragMoveEvent;
 class QDropEvent;
 class QKeyEvent;
+class QMimeData;
 class QMouseEvent;
 class QPaintEvent;
 
@@ -41,6 +42,9 @@ public:
     // Shows or hides the Keep button of a temporary tab. TabGroupView calls it
     // when it adds one.
     void setKeepButton(int index, bool shown);
+    // The addresses of dropped or pasted data: its URLs that are not local
+    // files, else each line of its text that has a scheme and a host.
+    static QList<QUrl> addressesOf(const QMimeData *data);
 
 signals:
     void closeRequested(int index);
