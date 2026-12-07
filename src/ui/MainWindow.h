@@ -30,6 +30,10 @@ public:
 
     bool openWorkspace(const QString &path);   // folder or its workspace.mirantepages
     void openSampleWorkspace();
+    // At start: requested, else the last workspace if it is still one, else
+    // the sample. If the workspace is refused, the sample opens and the
+    // warning bar keeps the refusal.
+    void openStartWorkspace(const QString &requested = {});
     QString workspace() const;
 
     void openTabGroup(const QString &tabGroupId, const QString &itemId = {});

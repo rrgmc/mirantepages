@@ -189,6 +189,51 @@ private slots:
         QVERIFY(settings->recentWorkspaces().isEmpty());
     }
 
+    void startOpensRequestedWorkspace()
+    {
+        window->openStartWorkspace(dataDir + QStringLiteral("/problems"));
+        QCOMPARE(window->workspace(), QDir(dataDir + QStringLiteral("/problems")).absolutePath());
+    }
+
+    void startOpensLastWorkspace()
+    {
+        const QString problems = QDir(dataDir + QStringLiteral("/problems")).absolutePath();
+        settings->setLastWorkspace(problems);
+        window->openStartWorkspace();
+        QCOMPARE(window->workspace(), problems);
+    }
+
+    void startWithoutLastOpensSample()
+    {
+        settings->setLastWorkspace(dir->filePath(QStringLiteral("gone")));
+        window->openStartWorkspace();
+        QCOMPARE(window->workspace(), QStringLiteral(":/sample"));
+        QCOMPARE(window->warningText(), QString());
+    }
+
+    // A refused start workspace opens the sample and keeps the refusal shown.
+    void refusedStartOpensSample_data()
+    {
+        QTest::addColumn<QString>("folder");
+        QTest::addColumn<bool>("asLast");
+        QTest::newRow("newer") << dataDir + QStringLiteral("/newer") << false;
+        QTest::newRow("newer as last") << dataDir + QStringLiteral("/newer") << true;
+        QTest::newRow("missing") << QDir(dataDir).filePath(QStringLiteral("missing")) << false;
+    }
+
+    void refusedStartOpensSample()
+    {
+        QFETCH(QString, folder);
+        QFETCH(bool, asLast);
+        if (asLast)
+            settings->setLastWorkspace(folder);
+        window->openStartWorkspace(asLast ? QString() : folder);
+        QCOMPARE(window->workspace(), QStringLiteral(":/sample"));
+        QVERIFY(model->tabGroup(reviewId));
+        QVERIFY2(window->warningText().contains(QDir::toNativeSeparators(folder)), qPrintable(window->warningText()));
+        QCOMPARE(settings->lastWorkspace(), asLast ? folder : QString());
+    }
+
     void missingRecentFolderLeavesList()
     {
         const QString missing = dir->filePath(QStringLiteral("gone"));

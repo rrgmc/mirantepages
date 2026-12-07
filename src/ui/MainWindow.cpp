@@ -373,6 +373,28 @@ bool MainWindow::openWorkspace(const QString &path)
 
 void MainWindow::openSampleWorkspace() { openWorkspace(sampleWorkspace); }
 
+void MainWindow::openStartWorkspace(const QString &requested)
+{
+    const QString last = d->settings.lastWorkspace();
+    QString start = requested;
+    if (start.isEmpty() && !last.isEmpty() && store::isWorkspace(last))
+        start = last;
+    if (start.isEmpty()) {
+        openSampleWorkspace();
+        return;
+    }
+    if (openWorkspace(start))
+        return;
+    // Opening the sample replaces the warning, so the refusal is shown again,
+    // before any problems of the sample. The sample stands in for this start
+    // only: the last workspace stays as it was.
+    const QString refusal = warningText();
+    openSampleWorkspace();
+    const QString problems = warningText();
+    d->showWarning(problems.isEmpty() ? refusal : refusal + QLatin1Char('\n') + problems);
+    d->settings.setLastWorkspace(last);
+}
+
 QString MainWindow::workspace() const { return d->workspace; }
 
 void MainWindow::openTabGroup(const QString &tabGroupId, const QString &itemId)
