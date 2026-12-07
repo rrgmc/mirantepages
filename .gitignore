@@ -1,0 +1,20 @@
+# Personal instructions for Claude Code on this computer
+CLAUDE.local.md
+
+# Git worktrees created by Claude Code
+.claude/worktrees/
+.claude/settings.local.json
+
+# Build folders, one per CMake preset
+/build/
+
+# Local presets and editor settings
+/CMakeUserPresets.json
+.vscode/
+*.user
+
+# The browser extension's dependencies and build
+/extension/node_modules/
+/extension/dist/
+
+.DS_Store

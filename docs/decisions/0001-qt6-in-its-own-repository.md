@@ -1,6 +1,6 @@
 # 0001. Qt 6 in its own repository, copying from Mirante
 
-- Status: Accepted
+- Status: Accepted; the Qt version superseded by [0023](0023-qt-6-10.md)
 - Date: 2026-12-07
 
 ## Context

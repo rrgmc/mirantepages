@@ -1,0 +1,30 @@
+# Mirante Pages
+
+A personal desktop app that keeps web pages in groups, projects, tasks and tab groups, and opens them as tabs, with a Chrome extension. Qt 6.10, Qt Widgets and Qt WebEngine, C++17, CMake; the extension is TypeScript. It is a sibling of Mirante and copies code from it. Start with [docs/README.md](docs/README.md).
+
+## Git workflow
+
+- Never work on `master`. Each piece of work gets its own branch, named after the work, such as `m1-app-skeleton`.
+- Commit as work progresses, one focused commit per finished piece.
+- There are no pull requests for now. When the user asks, merge the finished branch into `master` (fast-forward when possible), push `master`, and delete the branch. The user will say when pull requests start.
+- Ask before any push.
+- Parallel agents that write code each work in their own Git worktree under `.claude/worktrees/`, on their own branch, and change separate files. The coordinating session merges their branches into the milestone branch.
+
+## Documentation
+
+- The design lives in `docs/`. Read the documents that apply before changing behaviour, and update them in the same commit when behaviour changes.
+- Use the terms of the glossary in `docs/README.md`.
+- Record each significant design decision as a new file in `docs/decisions/`, with the template in its `README.md`, and add it to the index. Never rewrite an accepted decision; add one that supersedes it.
+- Write the detailed code plan of a milestone in `docs/plans/` just before implementing it, with a checklist of manual checks in `docs/plans/<milestone>-checks.md`. Tick the milestone's boxes in `docs/roadmap.md` as they are met.
+
+## Code copied from Mirante
+
+- Mirante's code is MIT licensed, as this repository is. Copy it, then adapt it; never link Mirante's libraries.
+- Start each copied file with a comment that names its source, such as `// Adapted from mirante-core src/ui/AppStyle.cpp.`, so later fixes in Mirante can be found and copied.
+- `docs/architecture.md` lists what is copied and what is left out.
+
+## Code
+
+- Every text the user sees goes through `tr()`, in English. There are no translation files yet.
+- Code that differs per platform lives in `src/platform/`. It must build on macOS, Windows and Linux; CI checks all three.
+- Tests use Qt Test, one executable per area, as `docs/architecture.md` lists.

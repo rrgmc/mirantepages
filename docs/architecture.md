@@ -62,7 +62,7 @@ Not copied: the layout tree and dashboards, the module system and manifests, set
 ## Build
 
 - CMake, with presets for `dev`, `release` and `ci`, and a `Taskfile.yml` for common commands, as in Mirante.
-- Qt 6.8 LTS: Widgets, WebEngineWidgets, WebChannel and Network. No qtkeychain, since nothing is a secret yet.
+- Qt 6.10 (6.10.3 to start): Widgets, WebEngineWidgets, WebChannel and Network. CI installs the same version with these modules. See [decision 0023](decisions/0023-qt-6-10.md). No qtkeychain, since nothing is a secret yet.
 - `mirantepages-host` is a second executable target. It is placed next to the app: inside `Contents/MacOS/` of the macOS bundle, so it is signed and notarised with the app; next to the `.exe` on Windows; in `/opt/mirantepages` on Linux.
 - The extension builds with `npm run build` in `extension/`, with esbuild and TypeScript. CI builds it, and the app's packages carry the built extension in an `extension` folder. Its tests use Vitest with a fake `chrome` object.
 

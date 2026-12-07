@@ -8,7 +8,7 @@ Each file records one design decision: what was decided, what else was considere
 
 | No. | Decision | Status |
 |---|---|---|
-| [0001](0001-qt6-in-its-own-repository.md) | Qt 6 in its own repository, copying from Mirante | Accepted |
+| [0001](0001-qt6-in-its-own-repository.md) | Qt 6 in its own repository, copying from Mirante | Accepted; Qt version by 0023 |
 | [0002](0002-files-in-a-synced-folder.md) | One JSON file per entity in a synced folder | Accepted |
 | [0003](0003-tab-groups-only-in-tasks.md) | Tab groups live only in tasks | Accepted |
 | [0004](0004-tab-groups-and-items-in-the-task-file.md) | Tab groups and items are stored in their task's file | Proposed |
@@ -30,6 +30,7 @@ Each file records one design decision: what was decided, what else was considere
 | [0020](0020-no-priority-or-focus.md) | No priority and no Focus view | Accepted |
 | [0021](0021-load-all-tabs-a-few-at-a-time.md) | An opened tab group loads all its tabs, a few at a time | Accepted |
 | [0022](0022-mirante-look.md) | Mirante's look, through its `AppStyle` | Accepted |
+| [0023](0023-qt-6-10.md) | Qt 6.10 instead of 6.8 LTS | Accepted |
 
 ## Template
 
