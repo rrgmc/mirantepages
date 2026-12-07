@@ -1,10 +1,13 @@
 # Adapted from mirante-core src/CMakeLists.txt.
 #
 # One static library per folder. Dependencies point downwards only:
-# ui -> kinds -> core, and ui -> platform. See docs/plans/m1-app-skeleton.md.
+# ui -> kinds -> web -> core, ui -> bridge, and ui -> platform. See
+# docs/plans/m1-app-skeleton.md and docs/plans/m3-tabs-and-pages.md.
 
 add_subdirectory(core)
+add_subdirectory(web)
 add_subdirectory(kinds)
+add_subdirectory(bridge)
 add_subdirectory(platform)
 add_subdirectory(ui)
 

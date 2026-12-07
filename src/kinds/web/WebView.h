@@ -1,0 +1,68 @@
+#pragma once
+
+#include "kinds/ItemView.h"
+
+#include <QUrl>
+
+#include <memory>
+
+class QAbstractButton;
+class QLineEdit;
+
+namespace mirantepages {
+
+class ItemContext;
+class PageArea;
+
+// The view of a Web page item, or of a temporary tab: the page toolbar and
+// a PageArea in the item's profile. See docs/ui.md#the-page-toolbar,
+// docs/item-kinds.md#web-page and docs/web-views.md.
+//
+// The toolbar holds Back, Forward, Reload, the address field, Save this page
+// and Back to saved (shown only for an item whose current address differs
+// from its saved one, fragments ignored), and Open in Browser. Typing an
+// address and pressing Enter loads it without saving it. Ctrl+F opens a find
+// bar above the page; Ctrl++, Ctrl+- and Ctrl+0 zoom, and the zoom is saved
+// in config.zoom, written only when not 1. Ctrl+Shift+O opens the current
+// address in the browser. These shortcuts work while focus is in the view or
+// its toolbar.
+//
+// An item without a saved address, as a new page made with + is, takes the
+// first address loaded in it as its saved address.
+class WebView : public ItemView {
+    Q_OBJECT
+public:
+    explicit WebView(ItemContext &context, QWidget *parent = nullptr);
+    ~WebView() override;
+
+    QWidget *toolbar() const override;
+    void configChanged() override;
+    bool isHeavy() const override;
+    bool isLoaded() const override;
+    void load() override;
+    void unload() override;
+    QUrl currentUrl() const override;
+    bool openRequest(QWebEngineNewWindowRequest &request) override;
+    void focusAddress() override;
+
+    // For tests.
+    PageArea *pageArea() const;   // nullptr while unloaded
+    QLineEdit *addressField() const;
+    QAbstractButton *savePageButton() const;
+    QAbstractButton *backToSavedButton() const;
+    double zoom() const;
+
+private:
+    struct Private;
+    std::unique_ptr<Private> d;
+};
+
+// Whether two addresses count as the same saved address: equal once their
+// fragments are removed. Pure, for tests.
+bool sameAddress(const QUrl &a, const QUrl &b);
+// The text typed in the address field as an address to load: a text with a
+// scheme is used as it is if http or https; a text like "example.com/a"
+// gets "https://". Empty for text that is no address. Pure, for tests.
+QUrl typedAddress(const QString &text);
+
+} // namespace mirantepages

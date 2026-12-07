@@ -9,6 +9,7 @@ namespace mirantepages {
 
 class KindRegistry;
 class Model;
+struct PageServices;
 
 // The Inbox entries: title, address, arrived, and "From", the suggested
 // name. Several can be selected, moved, made into a tab group, deleted and
@@ -22,6 +23,15 @@ public:
     int rowCount() const;
     QStringList selectedIds() const;               // in list order
     void setSelectedIds(const QStringList &ids);   // for tests
+
+    // Previews. Double-clicking an entry opens its page in a temporary tab
+    // of the Inbox's own tab bar, whose first tab is the list. A preview
+    // closes with its tab's close button, and is never saved. The window
+    // gives the services; without them, double-clicking does nothing. See
+    // docs/ui.md#inbox.
+    void setPageServices(PageServices *services);
+    void preview(const QString &entryId);
+    int previewCount() const;
 signals:
     void moveRequested(const QStringList &entryIds);          // Move to… (M)
     void newTabGroupRequested(const QStringList &entryIds);   // New Tab Group from Selection…

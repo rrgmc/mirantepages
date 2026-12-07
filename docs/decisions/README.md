@@ -33,6 +33,8 @@ Each file records one design decision: what was decided, what else was considere
 | [0023](0023-qt-6-10.md) | Qt 6.10 instead of 6.8 LTS | Accepted |
 | [0024](0024-qt-from-qt-root-dir-and-modules-when-used.md) | Qt found through `QT_ROOT_DIR`, and Qt modules added when first used | Accepted |
 | [0025](0025-trash-as-a-list-in-a-top-tab.md) | The trash is a list in a top tab | Proposed |
+| [0026](0026-a-new-tab-is-a-page-without-an-address.md) | A new tab is a web page item without an address | Proposed |
+| [0027](0027-detached-windows-close-their-tab-groups.md) | One window per open tab group, and closing a window closes its tab groups | Proposed |
 
 ## Template
 

@@ -243,4 +243,11 @@ void InboxView::setSelectedIds(const QStringList &ids)
     d->updateActions();
 }
 
+// Stubs from task T0 of the M3 plan.
+void InboxView::setPageServices(PageServices *) {}
+
+void InboxView::preview(const QString &) {}
+
+int InboxView::previewCount() const { return 0; }
+
 } // namespace mirantepages

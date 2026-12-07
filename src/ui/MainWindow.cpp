@@ -8,12 +8,14 @@
 #include "kinds/KindRegistry.h"
 #include "ui/ColourDot.h"
 #include "ui/ConflictBar.h"
+#include "ui/DetachedWindow.h"
 #include "ui/DisplayNames.h"
 #include "ui/EntityActions.h"
 #include "ui/InboxView.h"
 #include "ui/LineIcons.h"
 #include "ui/Sidebar.h"
 #include "ui/SidebarModel.h"
+#include "ui/TabArea.h"
 #include "ui/TabGroupView.h"
 #include "ui/Tints.h"
 #include "ui/TopTabBar.h"
@@ -72,6 +74,8 @@ struct MainWindow::Private {
     std::function<bool(const QString &)> confirm;
 
     EntityActions *actions = nullptr;
+    WebServices web;
+    std::unique_ptr<PageServices> services;   // made with the actions
     QSplitter *splitter = nullptr;
     Sidebar *sidebar = nullptr;
     QFrame *warningBar = nullptr;
@@ -342,9 +346,10 @@ struct MainWindow::Private {
 };
 
 MainWindow::MainWindow(Model &model, Store &store, DeviceSettings &settings, const KindRegistry &kinds,
-                       QWidget *parent)
+                       WebServices web, QWidget *parent)
     : QMainWindow(parent), d(std::make_unique<Private>(this, model, store, settings, kinds))
 {
+    d->web = web;
     setWindowTitle(QStringLiteral(MP_APP_NAME));
     resize(1280, 800);
     setMinimumSize(720, 480);
@@ -363,6 +368,8 @@ MainWindow::MainWindow(Model &model, Store &store, DeviceSettings &settings, con
     d->actions = new EntityActions(model, settings, kinds, this);
     d->actions->setParent(this);
     d->actions->setStore(&store);
+    d->actions->setBrowserOpener(web.opener);
+    d->services = std::make_unique<PageServices>(PageServices{model, kinds, *d->actions, settings, web});
     d->confirm = [this](const QString &question) {
         return QMessageBox::question(this, QGuiApplication::applicationDisplayName(), question) == QMessageBox::Yes;
     };
@@ -493,7 +500,7 @@ void MainWindow::openTabGroup(const QString &tabGroupId, const QString &itemId)
             view->setCurrentItem(itemId);
         return;
     }
-    auto *view = new TabGroupView(d->model, d->kinds, tabGroupId);
+    auto *view = new TabGroupView(*d->services, tabGroupId);
     if (!itemId.isEmpty())
         view->setCurrentItem(itemId);
     connect(view, &TabGroupView::tabGroupChanged, this, [this, tabGroupId] { d->updateTab(tabGroupId); });
@@ -557,6 +564,13 @@ Sidebar *MainWindow::sidebar() const { return d->sidebar; }
 TopTabBar *MainWindow::topTabBar() const { return d->tabBar; }
 
 EntityActions *MainWindow::entityActions() const { return d->actions; }
+
+// Stubs from task T0 of the M3 plan.
+DetachedWindow *MainWindow::detachTab(const QString &) { return nullptr; }
+
+QList<DetachedWindow *> MainWindow::detachedWindows() const { return {}; }
+
+TabArea *MainWindow::tabArea() const { return nullptr; }
 
 TabGroupView *MainWindow::tabGroupView(const QString &tabGroupId) const
 {

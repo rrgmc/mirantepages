@@ -72,7 +72,8 @@ struct ItemDialog::Private
     }
 };
 
-ItemDialog::ItemDialog(const Item &item, const KindRegistry &kinds, bool isNew, QWidget *parent)
+ItemDialog::ItemDialog(const Item &item, const KindRegistry &kinds, bool isNew, const std::vector<Profile> &,
+                       const QString &, QWidget *parent)
     : QDialog(parent)
     , d(std::make_unique<Private>())
 {
@@ -172,5 +173,10 @@ void ItemDialog::accept()
     }
     QDialog::accept();
 }
+
+// Stubs from task T0 of the M3 plan.
+bool ItemDialog::hasProfile() const { return false; }
+
+void ItemDialog::setProfile(const QString &) {}
 
 } // namespace mirantepages

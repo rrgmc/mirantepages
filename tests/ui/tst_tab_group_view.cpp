@@ -6,7 +6,10 @@
 // A tab group gone from every task closes on the next turn of the event loop,
 // so a move that arrives source first keeps its view.
 #include "core/Model.h"
+#include "core/DeviceSettings.h"
 #include "kinds/KindRegistry.h"
+#include "ui/EntityActions.h"
+#include "ui/PageServices.h"
 #include "ui/ItemPlaceholder.h"
 #include "ui/TabGroupView.h"
 #include "ui/TabStrip.h"
@@ -18,9 +21,11 @@
 #include <QPointer>
 #include <QSignalSpy>
 #include <QStackedWidget>
+#include <QTemporaryDir>
 #include <QTest>
 
 #include <algorithm>
+#include <memory>
 
 using namespace mirantepages;
 
@@ -185,12 +190,19 @@ private:
     Model model;
     KindRegistry kinds;
     QPalette originalPalette;
+    QTemporaryDir dir;
+    std::unique_ptr<DeviceSettings> settings;
+    std::unique_ptr<EntityActions> actions;
+    std::unique_ptr<PageServices> services;
 
 private slots:
     void initTestCase()
     {
         registerKinds(kinds);
         originalPalette = QApplication::palette();
+        settings = std::make_unique<DeviceSettings>(dir.filePath(QStringLiteral("settings.ini")));
+        actions = std::make_unique<EntityActions>(model, *settings, kinds, nullptr);
+        services = std::make_unique<PageServices>(PageServices{model, kinds, *actions, *settings, {}});
     }
 
     void init() { model.reset(modelData()); }
@@ -199,7 +211,7 @@ private slots:
 
     void tabsMatchItemsInOrder()
     {
-        TabGroupView view(model, kinds, tabGroupId);
+        TabGroupView view(*services, tabGroupId);
         QCOMPARE(view.tabGroupId(), tabGroupId);
         TabStrip *strip = view.strip();
         QVERIFY(strip);
@@ -218,7 +230,7 @@ private slots:
 
     void onePlaceholderPerItem()
     {
-        TabGroupView view(model, kinds, tabGroupId);
+        TabGroupView view(*services, tabGroupId);
         auto *stack = view.findChild<QStackedWidget *>();
         QVERIFY(stack);
         QCOMPARE(stack->count(), 3);
@@ -233,7 +245,7 @@ private slots:
 
     void placeholderText()
     {
-        TabGroupView view(model, kinds, tabGroupId);
+        TabGroupView view(*services, tabGroupId);
         QWidget *web = view.viewOf(webId);
         QCOMPARE(labelText(web, QStringLiteral("title")), QStringLiteral("MR !13500"));
         QCOMPARE(labelText(web, QStringLiteral("kind")), QStringLiteral("Web page"));
@@ -252,7 +264,7 @@ private slots:
 
     void currentItem()
     {
-        TabGroupView view(model, kinds, tabGroupId);
+        TabGroupView view(*services, tabGroupId);
         QCOMPARE(view.currentItemId(), webId);
         auto *stack = view.findChild<QStackedWidget *>();
         QCOMPARE(stack->currentWidget(), view.viewOf(webId));
@@ -279,7 +291,7 @@ private slots:
 
     void reorderKeepsViews()
     {
-        TabGroupView view(model, kinds, tabGroupId);
+        TabGroupView view(*services, tabGroupId);
         view.setCurrentItem(noteId);
         QWidget *web = view.viewOf(webId);
         QWidget *note = view.viewOf(noteId);
@@ -300,7 +312,7 @@ private slots:
 
     void newItemKeepsViews()
     {
-        TabGroupView view(model, kinds, tabGroupId);
+        TabGroupView view(*services, tabGroupId);
         QWidget *web = view.viewOf(webId);
         QWidget *note = view.viewOf(noteId);
         QWidget *pdf = view.viewOf(pdfId);
@@ -320,7 +332,7 @@ private slots:
 
     void renamedItemUpdatesTab()
     {
-        TabGroupView view(model, kinds, tabGroupId);
+        TabGroupView view(*services, tabGroupId);
         QWidget *note = view.viewOf(noteId);
         Item item = *model.item(noteId);
         item.title = QStringLiteral("Meeting notes");
@@ -332,7 +344,7 @@ private slots:
 
     void removedItemDropsView()
     {
-        TabGroupView view(model, kinds, tabGroupId);
+        TabGroupView view(*services, tabGroupId);
         view.setCurrentItem(noteId);
         QPointer<QWidget> note = view.viewOf(noteId);
         QWidget *web = view.viewOf(webId);
@@ -356,7 +368,7 @@ private slots:
 
     void otherTaskChangesAreIgnored()
     {
-        TabGroupView view(model, kinds, tabGroupId);
+        TabGroupView view(*services, tabGroupId);
         QSignalSpy changed(&view, &TabGroupView::tabGroupChanged);
         QSignalSpy removed(&view, &TabGroupView::tabGroupRemoved);
         Task other;
@@ -371,7 +383,7 @@ private slots:
 
     void headerTint()
     {
-        TabGroupView view(model, kinds, tabGroupId);
+        TabGroupView view(*services, tabGroupId);
         QWidget *header = view.header();
         QVERIFY(header);
         QVERIFY(view.strip()->parentWidget() == header);
@@ -381,7 +393,7 @@ private slots:
 
     void headerFollowsGroupColour()
     {
-        TabGroupView view(model, kinds, tabGroupId);
+        TabGroupView view(*services, tabGroupId);
         model.setGroup(group(QStringLiteral("#22c55e")));
         QCOMPARE(view.header()->palette().color(QPalette::Window),
                  expectedHeader(QColor(QStringLiteral("#22c55e"))));
@@ -392,7 +404,7 @@ private slots:
         // Qt sends the palette change to child widgets; the window holds the
         // view as one.
         QWidget window;
-        TabGroupView &view = *new TabGroupView(model, kinds, tabGroupId, &window);
+        TabGroupView &view = *new TabGroupView(*services, tabGroupId, &window);
         const QColor light = view.header()->palette().color(QPalette::Window);
         // Qt 6.10 delivers the change from the event loop.
         QApplication::setPalette(darkPalette());
@@ -404,7 +416,7 @@ private slots:
 
     void tabGroupChanged()
     {
-        TabGroupView view(model, kinds, tabGroupId);
+        TabGroupView view(*services, tabGroupId);
         QSignalSpy spy(&view, &TabGroupView::tabGroupChanged);
 
         // An item's change is not the tab group's.
@@ -431,7 +443,7 @@ private slots:
 
     void removedWithItsTask()
     {
-        TabGroupView view(model, kinds, tabGroupId);
+        TabGroupView view(*services, tabGroupId);
         QSignalSpy spy(&view, &TabGroupView::tabGroupRemoved);
         model.removeTask(taskId);
         // Checked again on the next turn of the event loop.
@@ -445,7 +457,7 @@ private slots:
 
     void removedFromItsTask()
     {
-        TabGroupView view(model, kinds, tabGroupId);
+        TabGroupView view(*services, tabGroupId);
         QSignalSpy spy(&view, &TabGroupView::tabGroupRemoved);
         Task changed = *model.task(taskId);
         changed.tabGroups.erase(changed.tabGroups.begin());
@@ -457,7 +469,7 @@ private slots:
 
     void removedWithItsGroup()
     {
-        TabGroupView view(model, kinds, tabGroupId);
+        TabGroupView view(*services, tabGroupId);
         QSignalSpy spy(&view, &TabGroupView::tabGroupRemoved);
         model.removeGroup(groupId);
         QTRY_COMPARE(spy.count(), 1);
@@ -468,7 +480,7 @@ private slots:
     void movedSourceFirstKeepsView()
     {
         addOtherPlaces(model);
-        TabGroupView view(model, kinds, tabGroupId);
+        TabGroupView view(*services, tabGroupId);
         view.setCurrentItem(noteId);
         QWidget *web = view.viewOf(webId);
         QWidget *note = view.viewOf(noteId);
@@ -506,7 +518,7 @@ private slots:
     void movedToTaskOfOtherGroupKeepsView()
     {
         addOtherPlaces(model);
-        TabGroupView view(model, kinds, tabGroupId);
+        TabGroupView view(*services, tabGroupId);
         view.setCurrentItem(noteId);
         QWidget *web = view.viewOf(webId);
         QWidget *note = view.viewOf(noteId);
@@ -543,7 +555,7 @@ private slots:
     void movedInItsGroupKeepsTint()
     {
         addOtherPlaces(model);
-        TabGroupView view(model, kinds, tabGroupId);
+        TabGroupView view(*services, tabGroupId);
         const QColor tint = view.header()->palette().color(QPalette::Window);
         QSignalSpy changed(&view, &TabGroupView::tabGroupChanged);
         QSignalSpy removed(&view, &TabGroupView::tabGroupRemoved);
@@ -557,7 +569,7 @@ private slots:
     void projectMovedToOtherGroupRetints()
     {
         addOtherPlaces(model);
-        TabGroupView view(model, kinds, tabGroupId);
+        TabGroupView view(*services, tabGroupId);
         Project project = *model.project(projectId);
         project.groupId = homeGroupId;
         model.setProject(project);
@@ -568,7 +580,7 @@ private slots:
     void itemsMovedOutAndIn()
     {
         addOtherPlaces(model);
-        TabGroupView view(model, kinds, tabGroupId);
+        TabGroupView view(*services, tabGroupId);
         QWidget *web = view.viewOf(webId);
 
         // To the other tab group of the task.
@@ -593,7 +605,7 @@ private slots:
 
     void removedCurrentSelectsNextElsePrevious()
     {
-        TabGroupView view(model, kinds, tabGroupId);
+        TabGroupView view(*services, tabGroupId);
         auto *stack = view.findChild<QStackedWidget *>();
 
         view.setCurrentItem(noteId);
@@ -614,7 +626,7 @@ private slots:
 
     void removedCurrentSkipsRemovedNeighbours()
     {
-        TabGroupView view(model, kinds, tabGroupId);
+        TabGroupView view(*services, tabGroupId);
         // The current and the next go at once: the first left after them.
         view.setCurrentItem(webId);
         TabGroup changed = tabGroup();
@@ -634,7 +646,7 @@ private slots:
 
     void removedWhenTaskTrashed()
     {
-        TabGroupView view(model, kinds, tabGroupId);
+        TabGroupView view(*services, tabGroupId);
         QSignalSpy spy(&view, &TabGroupView::tabGroupRemoved);
         Task task = *model.task(taskId);
         task.trashedAt = trashedAt;
@@ -646,7 +658,7 @@ private slots:
 
     void removedWhenProjectTrashed()
     {
-        TabGroupView view(model, kinds, tabGroupId);
+        TabGroupView view(*services, tabGroupId);
         QSignalSpy spy(&view, &TabGroupView::tabGroupRemoved);
         Project project = *model.project(projectId);
         project.trashedAt = trashedAt;
@@ -660,7 +672,7 @@ private slots:
         Task sibling = *model.task(siblingTaskId);
         sibling.trashedAt = trashedAt;
         model.setTask(sibling);
-        TabGroupView view(model, kinds, tabGroupId);
+        TabGroupView view(*services, tabGroupId);
         QSignalSpy spy(&view, &TabGroupView::tabGroupRemoved);
         model.moveTabGroup(tabGroupId, siblingTaskId, -1);
         QCOMPARE(spy.count(), 1);
@@ -668,7 +680,7 @@ private slots:
 
     void removedByReset()
     {
-        TabGroupView view(model, kinds, tabGroupId);
+        TabGroupView view(*services, tabGroupId);
         QSignalSpy spy(&view, &TabGroupView::tabGroupRemoved);
         ModelData data = modelData();
         data.tasks.front().tabGroups.erase(data.tasks.front().tabGroups.begin());
@@ -678,7 +690,7 @@ private slots:
 
     void keptByReset()
     {
-        TabGroupView view(model, kinds, tabGroupId);
+        TabGroupView view(*services, tabGroupId);
         QWidget *web = view.viewOf(webId);
         QSignalSpy spy(&view, &TabGroupView::tabGroupRemoved);
         model.reset(modelData());

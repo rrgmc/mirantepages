@@ -9,7 +9,7 @@ Each [profile](data-model.md#profile) of the open workspace has its own `QWebEng
 - **Persistent.** Cookies, local storage and site permissions are kept on disk, with `ForcePersistentCookies`, so logins survive restarts.
 - **User agent.** Chromium's user agent without the `QtWebEngine/<version>` part, so sites see an ordinary Chromium.
 - **Location.** `profiles/<workspace id>/p-<profile id>` in the app's local data folder. Never synced: the user logs in once per profile on each computer.
-- **One process per web data folder.** A `.lock` file in the `profiles` folder stops a second instance. A second start hands its request, such as a workspace to open, to the running instance and exits.
+- **One process per web data folder.** A `.lock` file in the `profiles` folder stops a second instance. A second start hands its request, such as a workspace to open, to the running instance and exits. `--web-data <folder>` chooses another web data folder, so two instances on one computer can open one workspace, with `--settings` for separate settings, to check sync.
 - **Deleting or clearing a profile** removes its logins on this computer, as in Mirante.
 - Profiles separate logins. They are not a security sandbox: all pages run in the same Chromium processes.
 
@@ -19,7 +19,7 @@ Some identity providers, Google in particular, refuse to sign in inside an embed
 
 ## Views
 
-- Each tab of an open tab group has its own view. If one item is open in two windows, through two open copies of a tab group, each has its own page.
+- Each tab of an open tab group has its own view. A tab group is open in one window at a time ([decision 0027](decisions/0027-detached-windows-close-their-tab-groups.md)), so each item has at most one page.
 - A view is made when its tab first loads (see [loading](ui.md#open-tab-groups)), and dropped when its tab or tab group closes.
 - A change to the item's saved address does not reload the page. A change of the item's profile makes the page again in the new profile.
 
@@ -41,7 +41,7 @@ A heavy page uses a few hundred MB, and a tab group can hold many pages.
 - **Downloads** ask where to save, starting in the system's download folder.
 - **Load failure.** A network error shows a message with the error and a Reload button. A server's own error page, such as a 404 page, is shown as it is.
 - **A page that stops**, for example because its process crashed, shows "The page stopped" and a Reload button.
-- **Keys.** App shortcuts come first, also while a page has focus, except editing keys in a text field.
+- **Keys.** App shortcuts come first, also while a page has focus, except editing keys in a text field. Qt WebEngine does this by itself, so Mirante's `PageKeys` is not copied.
 
 ## Opening pages in the browser
 

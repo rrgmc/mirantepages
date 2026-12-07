@@ -15,11 +15,14 @@ Each kind implements `ItemKind` (in `src/kinds/ItemKind.h`):
 | `acceptsUrl(url)` | Whether a pasted or dropped address can make an item of this kind |
 | `configFromUrl(url)` | The configuration for such an item |
 | `newConfig()` | The configuration of a new item made without an address, such as a new Markdown note |
-| `createView(ItemContext&)` | Makes the tab's widget |
-| `createEditor(...)` | Optional. Extra fields for the item dialog |
+| `createView(ItemContext&)` | Makes the tab's widget, an `ItemView` |
 | `viewKeys()` | Config keys the view saves itself. A change to only these keys does not make the view again, as in Mirante's [decision 0081](https://github.com/rrgmc/mirante-core/blob/master/docs/decisions/0081-views-that-keep-their-own-keys.md). |
 
-`ItemContext` gives the view what it may use: the item's configuration, `updateConfig()`, `onConfigChanged()`, the effective profile, `setTitle()`, `setIcon()`, and `openInBrowser(urls)`.
+A kind with fields of its own for the item dialog, as Mirante's `createEditor()` gives, is left for a later kind; the item dialog knows the address field.
+
+An `ItemView` (in `src/kinds/ItemView.h`) is the tab's widget. It may give a toolbar, which the tab group view shows under the tab strip on the tab group's tint. It hears `configChanged()` when its view keys change. A view that holds a web page is heavy: it starts unloaded, and has `load()` and `unload()` for [staged loading](ui.md#open-tab-groups) and the [memory policy](web-views.md#memory-policy).
+
+`ItemContext` (in `src/kinds/ItemContext.h`) gives the view what it may use: the item's configuration, `updateConfig()`, the effective profile, `setPageTitle()`, `setPageIcon()`, the line icons, `openInBrowser(urls)`, and `openTemporaryTab()` and `openNewWindow()` for links and pages that open new tabs. A temporary tab's view has a context too, without an item.
 
 `KindRegistry` holds the kinds. `src/kinds/registerKinds.cpp` adds each kind to it at start. Adding a kind means writing its class, adding one line there, and adding its tests.
 
@@ -37,6 +40,8 @@ Id: `web`. Uses a profile.
 The item keeps its address as a bookmark does. Following links in the tab, or typing a new address, does not change it. Reopening the tab group starts at the saved address. See [decision 0007](decisions/0007-saved-address-changes-only-on-request.md).
 
 When the current address differs from the saved one, the [page toolbar](ui.md#the-page-toolbar) shows **Save this page** and **Back to saved**. Addresses that differ only in the fragment (`#…`) count as the same.
+
+An item without a saved address, as a new tab made with `+` is, takes the first address loaded in its tab as its saved address. See [decision 0026](decisions/0026-a-new-tab-is-a-page-without-an-address.md).
 
 ### Title and icon
 

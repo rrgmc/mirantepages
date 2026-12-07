@@ -63,7 +63,9 @@ if("$ENV{QT_ROOT_DIR}" STREQUAL "")
 endif()
 
 # A Qt module is added in the milestone that first uses it (decision 0024).
-find_package(Qt6 6.10 REQUIRED COMPONENTS Core Gui Widgets Svg Test)
+# M3 adds WebEngineWidgets for the pages, and Network for the single
+# instance's local server.
+find_package(Qt6 6.10 REQUIRED COMPONENTS Core Gui Widgets Svg Test Network WebEngineWidgets)
 qt_standard_project_setup()
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")

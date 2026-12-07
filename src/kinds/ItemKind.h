@@ -1,14 +1,17 @@
 #pragma once
 
+#include "kinds/ItemView.h"
+
 #include <QJsonObject>
 #include <QString>
+#include <QStringList>
 #include <QUrl>
 
 namespace mirantepages {
 
-// What an item is and how its tab shows it. See docs/item-kinds.md. M1 needs
-// a kind's name, icon and address, and M2 what the item dialog needs; the
-// rest comes in M3.
+class ItemContext;
+
+// What an item is and how its tab shows it. See docs/item-kinds.md.
 class ItemKind {
 public:
     virtual ~ItemKind() = default;
@@ -28,6 +31,23 @@ public:
     // A title for a new item. Web: the host of config.url, without "www.".
     // Markdown: "Notes", through tr().
     virtual QString defaultTitle(const QJsonObject &config) const = 0;
+
+    // The members below have defaults for the fake kinds of tests. Both real
+    // kinds override them.
+
+    // Whether the item dialog offers a profile choice. Web: true.
+    virtual bool usesProfile() const { return false; }
+    // The config keys the view saves itself and follows in configChanged().
+    // A change to other keys makes the view again. Web: url, zoom. Markdown:
+    // text.
+    virtual QStringList viewKeys() const { return {}; }
+    // Makes the tab's view. The context outlives the view. The default is a
+    // light view that shows nothing.
+    virtual ItemView *createView(ItemContext &context) const
+    {
+        (void)context;
+        return new ItemView;
+    }
 };
 
 } // namespace mirantepages

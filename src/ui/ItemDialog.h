@@ -5,6 +5,7 @@
 #include <QDialog>
 
 #include <memory>
+#include <vector>
 
 namespace mirantepages {
 
@@ -17,16 +18,22 @@ class KindRegistry;
 // empty title. Changing the address changes config through
 // configFromUrl(), keeping the config's other keys. Renaming clears
 // titleFromPage. An item of a kind this build does not know edits its title only.
+// For a kind that usesProfile(), and when profiles are given, the dialog
+// has a profile choice whose first entry is inheritedText, such as "Same as
+// tab group (Work)".
 class ItemDialog : public QDialog {
     Q_OBJECT
 public:
     // isNew says whether the item is being created.
-    ItemDialog(const Item &item, const KindRegistry &kinds, bool isNew, QWidget *parent = nullptr);
+    ItemDialog(const Item &item, const KindRegistry &kinds, bool isNew, const std::vector<Profile> &profiles = {},
+               const QString &inheritedText = {}, QWidget *parent = nullptr);
     ~ItemDialog() override;
     Item value() const;
     bool hasAddress() const;                 // whether the address field is shown
     void setTitle(const QString &title);     // for tests
     void setAddress(const QString &address); // for tests
+    bool hasProfile() const;                 // whether the profile choice is shown
+    void setProfile(const QString &id);      // for tests; empty: none of its own
     void accept() override;
 private:
     struct Private;

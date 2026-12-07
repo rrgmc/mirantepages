@@ -2,15 +2,30 @@
 
 #include "ui/TabBars.h"
 
+#include <QAtomicInt>
+#include <QContextMenuEvent>
+#include <QDragEnterEvent>
+#include <QDragMoveEvent>
+#include <QDropEvent>
+#include <QKeyEvent>
+#include <QMouseEvent>
 #include <QPaintEvent>
 #include <QVariant>
 
 namespace mirantepages {
 
-// In M1 the strip only shows the items: it is not closable or movable and
-// has no + button. Each tab's data is its item id.
+namespace {
+
+const QString temporaryPrefix = QStringLiteral("temporary:");
+
+} // namespace
+
+// Partly stubs from task T0 of the M3 plan.
+struct TabStrip::Private {
+};
+
 TabStrip::TabStrip(QWidget *parent)
-    : QTabBar(parent)
+    : QTabBar(parent), d(std::make_unique<Private>())
 {
     setDrawBase(false);
     setExpanding(false);
@@ -18,12 +33,14 @@ TabStrip::TabStrip(QWidget *parent)
     setElideMode(Qt::ElideRight);
 }
 
-int TabStrip::indexOfItem(const QString &itemId) const
+TabStrip::~TabStrip() = default;
+
+int TabStrip::indexOfItem(const QString &id) const
 {
-    if (itemId.isEmpty())
+    if (id.isEmpty())
         return -1;
     for (int i = 0; i < count(); ++i) {
-        if (itemAt(i) == itemId)
+        if (itemAt(i) == id)
             return i;
     }
     return -1;
@@ -31,8 +48,39 @@ int TabStrip::indexOfItem(const QString &itemId) const
 
 QString TabStrip::itemAt(int index) const { return tabData(index).toString(); }
 
+bool TabStrip::isTemporary(int index) const { return isTemporaryId(itemAt(index)); }
+
+QString TabStrip::temporaryId()
+{
+    static QAtomicInt next;
+    return temporaryPrefix + QString::number(next.fetchAndAddRelaxed(1) + 1);
+}
+
+bool TabStrip::isTemporaryId(const QString &id) { return id.startsWith(temporaryPrefix); }
+
+void TabStrip::setKeepButton(int, bool) {}
+
 // Drawn as the top tab bar's tabs are, so each bar shows its own current tab.
-// M3 passes the temporary tabs as italic.
-void TabStrip::paintEvent(QPaintEvent *) { tabbar::paintTabs(this, {}); }
+// Temporary tabs are in italics.
+void TabStrip::paintEvent(QPaintEvent *)
+{
+    tabbar::paintTabs(this, [this](int index) { return isTemporary(index); });
+}
+
+void TabStrip::mousePressEvent(QMouseEvent *event) { QTabBar::mousePressEvent(event); }
+
+void TabStrip::mouseMoveEvent(QMouseEvent *event) { QTabBar::mouseMoveEvent(event); }
+
+void TabStrip::mouseReleaseEvent(QMouseEvent *event) { QTabBar::mouseReleaseEvent(event); }
+
+void TabStrip::contextMenuEvent(QContextMenuEvent *event) { QTabBar::contextMenuEvent(event); }
+
+void TabStrip::keyPressEvent(QKeyEvent *event) { QTabBar::keyPressEvent(event); }
+
+void TabStrip::dragEnterEvent(QDragEnterEvent *event) { QTabBar::dragEnterEvent(event); }
+
+void TabStrip::dragMoveEvent(QDragMoveEvent *event) { QTabBar::dragMoveEvent(event); }
+
+void TabStrip::dropEvent(QDropEvent *event) { QTabBar::dropEvent(event); }
 
 } // namespace mirantepages

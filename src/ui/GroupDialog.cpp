@@ -37,7 +37,7 @@ struct GroupDialog::Private
     }
 };
 
-GroupDialog::GroupDialog(const Group &group, QWidget *parent)
+GroupDialog::GroupDialog(const Group &group, const std::vector<Profile> &, const QString &, QWidget *parent)
     : QDialog(parent)
     , d(std::make_unique<Private>())
 {
@@ -109,5 +109,8 @@ void GroupDialog::accept()
     }
     QDialog::accept();
 }
+
+// Stub from task T0 of the M3 plan.
+void GroupDialog::setProfile(const QString &) {}
 
 } // namespace mirantepages

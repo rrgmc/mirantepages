@@ -16,6 +16,9 @@ public:
     QJsonObject configFromUrl(const QUrl &url) const override;
     QJsonObject newConfig() const override;
     QString defaultTitle(const QJsonObject &config) const override;
+    bool usesProfile() const override;
+    QStringList viewKeys() const override;
+    ItemView *createView(ItemContext &context) const override;
 };
 
 } // namespace mirantepages

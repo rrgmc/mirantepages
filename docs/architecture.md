@@ -14,10 +14,10 @@ src/
   kinds/       ItemKind, KindRegistry, registerKinds.cpp
     web/       the Web page kind
     markdown/  the Markdown kind
-  web/         ProfileManager, WebPage, ViewPool, PageFreezer, popups, permission bar
-  ui/          AppStyle, SidebarDelegate, MainWindow, Sidebar, TabGroupView, TabStrip, PageToolbar, InboxView, dialogs, Switcher
-  bridge/      ExtensionServer (QLocalServer), Protocol, BrowserOpener
-  platform/    code that differs per system: attached dialogs, dialog screens, host registration, single instance
+  web/         ProfileManager, WebPage, PageArea, LoginDialog, ViewPool, SingleInstance, IconCache; PageFreezer in M5
+  ui/          AppStyle, SidebarDelegate, MainWindow, Sidebar, TabArea, TabGroupView, TabStrip, DetachedWindow, InboxView, dialogs, Switcher
+  bridge/      BrowserOpener; ExtensionServer (QLocalServer) and Protocol in M4
+  platform/    code that differs per system: attached dialogs, dialog screens, host registration
 host/          mirantepages-host (Qt Core and Qt Network only)
 extension/     the Chrome extension (TypeScript, built with esbuild)
 tests/         Qt Test, one executable per test file, in a folder per area
@@ -35,12 +35,18 @@ docs/
 | `KindRegistry` | kinds | Maps a kind id to its `ItemKind`. |
 | `ProfileManager` | web | Owns one `QWebEngineProfile` per profile, made on first use. |
 | `ViewPool` | web | Counts hidden pages and unloads the oldest above the limit. |
-| `MainWindow` | ui | Sidebar, top tab bar, the current `TabGroupView`, warning bar. |
+| `PageArea` | web | A page with its permission bar and its load error and "page stopped" messages. |
+| `SingleInstance` | web | One process per web data folder; a later start hands over to it. |
+| `IconCache` | web | Pages' icons by host, in the app's local data folder. |
+| `WebView`, `MarkdownView` | kinds | The views of the two kinds, made through `ItemKind::createView()`. |
+| `MainWindow` | ui | Sidebar, a `TabArea`, the warning bar, and the detached windows. Saves and restores the open tabs. |
+| `TabArea` | ui | The top tab bar and the page of its current tab, with the tab shortcuts. Shared by the main window and `DetachedWindow`. |
+| `TabLoader` | ui | Staged loading of an opened tab group's pages. |
 | `EntityActions` | ui | Every command that creates, edits, moves or deletes an entity, for menus, drops, the Inbox and the trash. Runs the dialogs, then calls `Model`. |
 | `DestinationPicker` | ui | The "Move to…" dialog: search, recent destinations, the tree of tab groups or tasks. |
 | `ConflictBar` | ui | Lists conflict copies with Keep current, Use other and Compare. |
 | `TrashView` | ui | The trash as a list in a top tab. |
-| `TabGroupView` | ui | One open tab group: its `TabStrip` and a stack of the item views, including temporary tabs. |
+| `TabGroupView` | ui | One open tab group: its `TabStrip`, the current view's toolbar, and a stack of the item views, including temporary tabs. |
 | `ExtensionServer` | bridge | The `QLocalServer`. Parses messages, checks them, calls `Model`, sends `openTabs`. |
 | `BrowserOpener` | bridge | Opens addresses in the browser: through `ExtensionServer` when the extension is connected, else with `QDesktopServices::openUrl()`. |
 
@@ -57,8 +63,8 @@ Mirante Pages copies code from `mirante-core` and `mirante-modules`, under the s
 | From Mirante | Changes |
 |---|---|
 | `Store`, JSON helpers, conflict-copy detection and dialog, migrations | New entity types; no root dashboards, no `files/` folder yet |
-| `ProfileManager`, profile dialog, user agent fix, `.lock` single instance, first-folder workaround | The effective profile adds the tab group level |
-| `ViewPool`, `PageFreezer`, page error and "page stopped" messages, popup dialog, permission bar, `PageKeys` | Tabs instead of cells |
+| `ProfileManager`, profile dialog, user agent fix, `.lock` single instance | The effective profile adds the tab group level; no app profile, custom schemes or old-folder moves |
+| `ViewPool`, `PageFreezer`, page error and "page stopped" messages, popup dialog, permission bar, `AddressField` | Tabs instead of cells; the address field is editable. `PageKeys` is not needed. |
 | Notes view and `MarkdownView` | Becomes the Markdown kind |
 | `AppStyle`, with its drawing of tabs, tab close buttons and tool buttons, push buttons without a focus ring, and forms that fill their dialog | None to the drawing. The tab strip adds icons, colour dots and drag on top of it. See [look](ui.md#look). |
 | `AttachedDialogs` for macOS | None |
@@ -74,17 +80,19 @@ Not copied: the layout tree and dashboards, the module system and manifests, set
 
 - CMake, with presets for `dev`, `release` and `ci`, and a `Taskfile.yml` for common commands, as in Mirante.
 - Qt 6.10 (6.10.3 to start). See [decision 0023](decisions/0023-qt-6-10.md). The presets find Qt through the environment variable `QT_ROOT_DIR`. CI installs the same version and sets that variable. See [decision 0024](decisions/0024-qt-from-qt-root-dir-and-modules-when-used.md).
-- A Qt module is added in the milestone that first uses it. M1 uses Core, Gui, Widgets, Svg and Test. WebEngineWidgets and WebChannel come in M3, and Network in M4. No qtkeychain, since nothing is a secret yet.
+- A Qt module is added in the milestone that first uses it. M1 uses Core, Gui, Widgets, Svg and Test. WebEngineWidgets comes in M3, and Network with it, for the single instance's local server. No qtkeychain, since nothing is a secret yet.
 - `mirantepages-host` is a second executable target. It is placed next to the app: inside `Contents/MacOS/` of the macOS bundle, so it is signed and notarised with the app; next to the `.exe` on Windows; in `/opt/mirantepages` on Linux.
 - The extension builds with `npm run build` in `extension/`, with esbuild and TypeScript. CI builds it, and the app's packages carry the built extension in an `extension` folder. Its tests use Vitest with a fake `chrome` object.
 
 ## Tests
 
 - **core**: JSON conversion, unknown fields kept, migrations, the pure edits, `FileWriter`, `FolderWatcher`, `Store` writes and reloads, conflict copies, moving a tab group between task files, Inbox filing, two stores on one folder.
-- **kinds**: each kind's `acceptsUrl`, `configFromUrl`, default title, and the Markdown save rules.
-- **bridge**: every protocol message against a `Model` with fixture data, including the checks (bad schemes, too many items, unknown ids, protocol version), with a fake socket. `BrowserOpener` with a fake extension connection and a fake URL handler.
+- **core** also: the profile an item uses, the open tabs in the device settings.
+- **web**: `ProfileManager`, `WebPage`'s rules, `PageArea`'s messages, `ViewPool`, `SingleInstance`, `IconCache`. Tests that make pages use `tests/support/WebTestMain.h`.
+- **kinds**: each kind's `acceptsUrl`, `configFromUrl`, default title, the web view's saved address, zoom and loading, and the Markdown save rules.
+- **bridge**: `BrowserOpener` with a fake URL handler; from M4, every protocol message against a `Model` with fixture data, including the checks (bad schemes, too many items, unknown ids, protocol version), with a fake socket. `BrowserOpener` with a fake extension connection and a fake URL handler.
 - **host**: framing of the 32-bit length messages, relaying in both directions, reconnecting, with a fake app server.
-- **ui**: the commands of `EntityActions`, the dialogs, the destination picker, sidebar drops, the Inbox and Trash lists, the conflict and Undo bars, opening and closing tab groups, temporary tabs and Keep, the saved address buttons, drag reordering, restoring open tab groups.
+- **ui**: the commands of `EntityActions`, the dialogs, the destination picker, sidebar drops, the Inbox and Trash lists, the conflict and Undo bars, opening and closing tab groups, temporary tabs and Keep, drag reordering, staged loading, detached windows, restoring open tab groups, the Inbox previews.
 - **extension**: choosing what to send, the waiting queue, reconnecting, `openTabs` making a Chrome tab group, the import page.
 
 Tests run on Linux, macOS and Windows in GitHub Actions, on the offscreen platform where they can.

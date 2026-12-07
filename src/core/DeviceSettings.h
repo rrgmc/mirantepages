@@ -3,9 +3,11 @@
 
 #include <QByteArray>
 #include <QString>
+#include <QHash>
 #include <QStringList>
 
 #include <memory>
+#include <vector>
 
 namespace mirantepages {
 
@@ -13,6 +15,22 @@ struct SidebarState {
     QStringList collapsed;   // groups and projects, which start expanded
     QStringList expanded;    // tasks and tab groups, which start collapsed
     bool showClosedTasks = false;
+};
+
+// The top tabs of one window: ids of tab groups, kInboxId and kTrashId, in
+// tab order, and the current one.
+struct WindowTabs {
+    QStringList tabs;
+    QString current;
+    QByteArray geometry;   // detached windows only: QWidget::saveGeometry()
+};
+
+// The open tab groups of one workspace, restored at the next start. See
+// docs/ui.md#open-tab-groups.
+struct OpenTabsState {
+    WindowTabs main;
+    std::vector<WindowTabs> detached;      // in the order the windows were made
+    QHash<QString, QString> currentItems;  // tab group id -> its current item id
 };
 
 // The settings of this computer, never synced: kept in QSettings.
@@ -42,6 +60,19 @@ public:
     // recent first, at most eight.
     QStringList recentDestinations(const QString &workspaceDir) const;
     void addRecentDestination(const QString &workspaceDir, const QString &tabGroupId);  // moves it first
+
+    // The open tabs, per workspace. Saved whenever they change.
+    OpenTabsState openTabs(const QString &workspaceDir) const;
+    void setOpenTabs(const QString &workspaceDir, const OpenTabsState &state);
+
+    // How many pages of an opened tab group load at once: 3 by default,
+    // kept between 1 and 10. See decision 0021.
+    int loadAtOnce() const;
+    void setLoadAtOnce(int pages);
+    // How many hidden pages stay loaded: 12 by default, kept between 0 and
+    // 100. See docs/web-views.md#memory-policy.
+    int hiddenPageLimit() const;
+    void setHiddenPageLimit(int pages);
 
 private:
     struct Private;

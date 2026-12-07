@@ -1,6 +1,8 @@
 // The address checks are adapted from mirante-modules web/WebUrls.cpp.
 #include "kinds/web/WebKind.h"
 
+#include "kinds/web/WebView.h"
+
 #include <QCoreApplication>
 
 namespace mirantepages {
@@ -52,5 +54,13 @@ QString WebKind::defaultTitle(const QJsonObject &config) const
         host.remove(0, 4);
     return host;
 }
+
+bool WebKind::usesProfile() const { return true; }
+
+// The view saves the address on request and the zoom, and follows both
+// without being made again. See docs/item-kinds.md#web-page.
+QStringList WebKind::viewKeys() const { return {QStringLiteral("url"), QStringLiteral("zoom")}; }
+
+ItemView *WebKind::createView(ItemContext &context) const { return new WebView(context); }
 
 } // namespace mirantepages

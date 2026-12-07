@@ -29,7 +29,7 @@ QLabel *addLabel(QVBoxLayout *layout, const QString &name)
 // Three centred lines: the title, the kind's name, and the address. The
 // labels are named "title", "kind" and "address", for tests.
 ItemPlaceholder::ItemPlaceholder(const Item &item, const ItemKind *kind, QWidget *parent)
-    : QWidget(parent)
+    : ItemView(parent)
 {
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(24, 24, 24, 24);

@@ -6,7 +6,9 @@
 
 #include <QObject>
 #include <QString>
+#include <QJsonObject>
 #include <QStringList>
+#include <QUrl>
 
 #include <functional>
 #include <memory>
@@ -17,6 +19,7 @@ class QWidget;
 
 namespace mirantepages {
 
+class BrowserOpener;
 class DeviceSettings;
 class KindRegistry;
 class Model;
@@ -54,6 +57,10 @@ public:
     // file cannot be changed, the command does nothing and informs the user.
     // Null, the default, allows every command. It must outlive this object.
     void setStore(const Store *store);
+    // Opens pages for Open in Browser on a tab group. Null, the default,
+    // leaves the tab group's Open in Browser out of the menu. It must outlive
+    // this object.
+    void setBrowserOpener(BrowserOpener *opener);
 
     // Creating. Each returns the new id, or empty if cancelled or the parent
     // is unknown. The new entity comes last among its siblings, and
@@ -122,6 +129,38 @@ public:
     // suggested name. Returns the new tab group's id, or empty.
     QString newTabGroupFromEntries(const QStringList &entryIds);
     void removeEntries(const QStringList &entryIds);   // no question; offers Undo
+
+    // The tabs of an open tab group. See docs/plans/m3-tabs-and-pages.md#entityactions.
+    //
+    // Adds an item as it is given, with its id, before beforeId (empty, or
+    // not an item of the tab group: the end). addedAt is set when empty.
+    // Returns the item's id, or empty for an unknown tab group, an id
+    // already in use, or a task file that cannot be changed. Emits no
+    // created(): the tab is shown already.
+    QString addItem(const QString &tabGroupId, Item item, const QString &beforeId = {});
+    // A web page item made from an address, as pasted, dropped or kept from
+    // a temporary tab: the kind's config from the address; the title given,
+    // or else the kind's defaultTitle() with titleFromPage set. Empty when
+    // no kind accepts the address. id is the new item's id; empty makes one.
+    QString addPage(const QString &tabGroupId, const QUrl &url, const QString &title = {},
+                    const QString &beforeId = {}, const QString &id = {});
+    // A web page item without an address, titled "New Page" with
+    // titleFromPage set, as + and Ctrl+T make. Its view saves the first
+    // address loaded in it. See decision 0026.
+    QString addBlankPage(const QString &tabGroupId, const QString &beforeId = {});
+    // A copy right after the item, with a new id and addedAt.
+    QString duplicateItem(const QString &id);
+    // Replaces an item's config, as its view saves it. Nothing when equal.
+    void setItemConfig(const QString &id, const QJsonObject &config);
+    // Takes the page's title while the item's titleFromPage is set. Nothing
+    // when the title is empty or equal.
+    void setTitleFromPage(const QString &id, const QString &title);
+    // The tab group's web pages, by their saved addresses, in the browser,
+    // with the tab group's name and colour.
+    void openInBrowser(const QString &tabGroupId);
+    // The saved addresses of the tab group's items, one per line, to the
+    // clipboard.
+    void copyAllAddresses(const QString &tabGroupId);
 
     // Undoes the last removal still offered: puts the tab group, the item or
     // the Inbox entries back where they were, if their task or tab group is

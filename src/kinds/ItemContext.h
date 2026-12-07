@@ -1,0 +1,60 @@
+#pragma once
+
+#include <QIcon>
+#include <QJsonObject>
+#include <QList>
+#include <QString>
+#include <QUrl>
+
+class QWebEngineNewWindowRequest;
+class QWebEngineProfile;
+
+namespace mirantepages {
+
+// What an item's view may use: its item's configuration and the services
+// around its tab. The tab group view makes one per tab. A context outlives
+// its view. See docs/item-kinds.md#the-kind-interface.
+//
+// A temporary tab has a context too: its config is {"url": the address it
+// opened}, it has no item, updateConfig() does nothing, and the page's title
+// is the tab's title.
+class ItemContext {
+public:
+    virtual ~ItemContext() = default;
+
+    virtual QString itemId() const = 0;   // empty for a temporary tab
+    bool isTemporary() const { return itemId().isEmpty(); }
+
+    // The item's configuration now.
+    virtual QJsonObject config() const = 0;
+    // Replaces the item's configuration. The view calls it for its own keys,
+    // such as the saved address, the zoom or a note's text. Nothing happens
+    // when it is equal, or for a temporary tab.
+    virtual void updateConfig(const QJsonObject &config) = 0;
+
+    // The page's own title, after a load. The item takes it while its
+    // titleFromPage is set; a temporary tab shows it.
+    virtual void setPageTitle(const QString &title) = 0;
+    // The page's own icon. The tab shows it, and the icon cache keeps it for
+    // the host of the view's current address.
+    virtual void setPageIcon(const QIcon &icon) = 0;
+
+    // The login profile of the item. Null when no profile manager is given,
+    // as in tests: a page then uses QWebEngineProfile::defaultProfile().
+    virtual QWebEngineProfile *profile() const = 0;
+
+    // A line icon of resources/icons, such as "back", for the view's toolbar.
+    virtual QIcon lineIcon(const QString &name) const = 0;
+
+    // Opens the addresses in the browser. See BrowserOpener.
+    virtual void openInBrowser(const QList<QUrl> &urls) = 0;
+
+    // Opens a temporary tab right of this tab and loads url in it, as for a
+    // link in a Markdown preview.
+    virtual void openTemporaryTab(const QUrl &url) = 0;
+    // Opens a temporary tab right of this tab for a page's request, in this
+    // tab's profile, and calls request.openIn() with its page.
+    virtual void openNewWindow(QWebEngineNewWindowRequest &request) = 0;
+};
+
+} // namespace mirantepages

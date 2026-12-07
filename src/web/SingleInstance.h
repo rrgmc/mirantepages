@@ -1,0 +1,61 @@
+// Adapted from mirante-core src/web/SingleInstance.h.
+#pragma once
+
+#include <QLockFile>
+#include <QObject>
+#include <QString>
+
+#include <memory>
+
+class QLocalServer;
+
+namespace mirantepages {
+
+// Keeps one Mirante Pages process per web data folder, the folder that holds
+// the profiles' logins. Qt WebEngine does not stop two processes from using
+// the same profile folders, and two would damage each other's cookie and
+// site databases. See docs/web-views.md#profiles.
+//
+// The process that takes the lock, ".lock" in the folder, also listens on a
+// local server named after the folder. A later start that finds the lock
+// held hands over to it: it sends the workspace given with --workspace, if
+// any, and exits. The holder then emits activationRequested().
+class SingleInstance : public QObject {
+    Q_OBJECT
+public:
+    // The folder is made if it is missing.
+    explicit SingleInstance(const QString &webDataFolder, QObject *parent = nullptr);
+    ~SingleInstance() override;
+
+    // Takes the lock and starts listening for later starts. A lock left by a
+    // process that no longer runs is taken over. False when another process
+    // holds the lock, or the folder cannot be written.
+    bool tryLock();
+    bool isLocked() const;
+    // True when tryLock() failed because another process holds the lock.
+    bool heldElsewhere() const;
+
+    // Sends the workspace folder, or an empty string for none, to the
+    // process holding the lock, and waits for its answer. Retries the
+    // connection until the timeout. True when the holder confirmed. Blocks;
+    // it needs no event loop.
+    bool handOver(const QString &workspaceFolder, int timeoutMs = 5000) const;
+
+    // "mirantepages-" and a hash of the folder's absolute path and the
+    // user's home folder.
+    static QString serverName(const QString &webDataFolder);
+
+signals:
+    // A later start handed over. workspaceFolder is the absolute path given
+    // with its --workspace, or empty.
+    void activationRequested(const QString &workspaceFolder);
+
+private:
+    void acceptConnection();
+
+    QString m_folder;
+    QLockFile m_lock;
+    std::unique_ptr<QLocalServer> m_server;
+};
+
+} // namespace mirantepages

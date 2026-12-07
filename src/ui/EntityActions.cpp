@@ -4,6 +4,7 @@
 #include "core/DeviceSettings.h"
 #include "core/Edits.h"
 #include "core/Model.h"
+#include "core/Profiles.h"
 #include "core/Sorting.h"
 #include "core/Store.h"
 #include "kinds/KindRegistry.h"
@@ -100,6 +101,27 @@ QString stateName(TaskState state)
 }
 
 } // namespace
+
+// The first entry of a dialog's profile choice: what the entity uses when
+// it names no profile of its own.
+QString groupInherited(const Model &model)
+{
+    return EntityActions::tr("Workspace default (%1)").arg(profiles::name(model, profiles::defaultProfile(model)));
+}
+
+QString tabGroupInherited(const Model &model, const QString &taskId)
+{
+    const Task *task = model.task(taskId);
+    const Project *project = task ? model.project(task->projectId) : nullptr;
+    const QString groupId = project ? project->groupId : QString();
+    return EntityActions::tr("Same as group (%1)").arg(profiles::name(model, profiles::ofGroup(model, groupId)));
+}
+
+QString itemInherited(const Model &model, const QString &tabGroupId)
+{
+    return EntityActions::tr("Same as tab group (%1)")
+        .arg(profiles::name(model, profiles::ofTabGroup(model, tabGroupId)));
+}
 
 struct EntityActions::Private
 {
@@ -225,7 +247,8 @@ struct EntityActions::Private
     {
         if (!model.task(taskId))
             return {};
-        TabGroupDialog dialog(edits::newTabGroup(name), dialogParent);
+        TabGroupDialog dialog(edits::newTabGroup(name), model.profiles(), tabGroupInherited(model, taskId),
+                              dialogParent);
         if (!exec(dialog))
             return {};
         const Task *task = model.task(taskId);
@@ -286,7 +309,7 @@ void EntityActions::setStore(const Store *store) { d->store = store; }
 
 QString EntityActions::newGroup()
 {
-    GroupDialog dialog(edits::newGroup(QString()), d->dialogParent);
+    GroupDialog dialog(edits::newGroup(QString()), d->model.profiles(), groupInherited(d->model), d->dialogParent);
     if (!d->exec(dialog))
         return {};
     Group group = dialog.value();
@@ -342,7 +365,8 @@ QString EntityActions::newItem(const QString &tabGroupId, const QString &kindId)
     if (kindId == markdownKind) {
         item = edits::newItem(kindId, kind->defaultTitle(config), config);
     } else {
-        ItemDialog dialog(edits::newItem(kindId, QString(), config), d->kinds, true, d->dialogParent);
+        ItemDialog dialog(edits::newItem(kindId, QString(), config), d->kinds, true, d->model.profiles(),
+                          itemInherited(d->model, tabGroupId), d->dialogParent);
         if (!d->exec(dialog))
             return {};
         item = dialog.value();
@@ -363,7 +387,7 @@ void EntityActions::editGroup(const QString &id)
     if (!group)
         return;
     const Group before = *group;
-    GroupDialog dialog(before, d->dialogParent);
+    GroupDialog dialog(before, d->model.profiles(), groupInherited(d->model), d->dialogParent);
     if (!d->exec(dialog))
         return;
     group = d->model.group(id);
@@ -377,6 +401,8 @@ void EntityActions::editGroup(const QString &id)
         changed.name = value.name;
     if (value.colour != before.colour)
         changed.colour = value.colour;
+    if (value.profile != before.profile)
+        changed.profile = value.profile;
     d->model.setGroup(changed);
 }
 
@@ -427,7 +453,10 @@ void EntityActions::editTabGroup(const QString &id)
     const TabGroup *tabGroup = d->model.tabGroup(id);
     if (!tabGroup)
         return;
-    TabGroupDialog dialog(*tabGroup, d->dialogParent);
+    const TabGroup before = *tabGroup;
+    const Task *owner = d->model.taskOfTabGroup(id);
+    TabGroupDialog dialog(before, d->model.profiles(), tabGroupInherited(d->model, owner ? owner->id : QString()),
+                          d->dialogParent);
     if (!d->exec(dialog))
         return;
     tabGroup = d->model.tabGroup(id);
@@ -440,6 +469,8 @@ void EntityActions::editTabGroup(const QString &id)
     TabGroup changed = *tabGroup;
     changed.name = value.name;
     changed.colour = value.colour;
+    if (value.profile != before.profile)
+        changed.profile = value.profile;
     d->model.setTabGroup(task->id, changed);
 }
 
@@ -449,7 +480,9 @@ void EntityActions::editItem(const QString &id)
     if (!item)
         return;
     const Item before = *item;
-    ItemDialog dialog(before, d->kinds, false, d->dialogParent);
+    const TabGroup *owner = d->model.tabGroupOfItem(id);
+    ItemDialog dialog(before, d->kinds, false, d->model.profiles(),
+                      itemInherited(d->model, owner ? owner->id : QString()), d->dialogParent);
     if (!d->exec(dialog))
         return;
     item = d->model.item(id);
@@ -469,6 +502,8 @@ void EntityActions::editItem(const QString &id)
         if (before.config.value(it.key()) != it.value())
             changed.config.insert(it.key(), it.value());
     }
+    if (value.profile != before.profile)
+        changed.profile = value.profile;
     d->model.setItem(tabGroup->id, changed);
 }
 
@@ -972,7 +1007,8 @@ QString EntityActions::newTabGroupFromEntries(const QStringList &entryIds)
     if (!d->pick(picker, &taskId, &newTabGroup) || !d->isDestination(d->model.task(taskId))
         || !d->canChange({d->model.task(taskId)}, d->entries(entryIds)))
         return {};
-    TabGroupDialog dialog(edits::newTabGroup(edits::suggestedName(d->entries(entryIds))), d->dialogParent);
+    TabGroupDialog dialog(edits::newTabGroup(edits::suggestedName(d->entries(entryIds))), d->model.profiles(),
+                          tabGroupInherited(d->model, taskId), d->dialogParent);
     if (!d->exec(dialog))
         return {};
     // Looked up again: the dialogs let the model change.
@@ -1189,5 +1225,27 @@ void EntityActions::fillAddMenu(QMenu *menu, SidebarModel::Kind selectedKind, co
     menu->addAction(tr("New Task…"), this, [this, projectId] { newTask(projectId); })->setEnabled(project != nullptr);
     menu->addAction(tr("New Tab Group…"), this, [this, taskId] { newTabGroup(taskId); })->setEnabled(task != nullptr);
 }
+
+// Stubs from task T0 of the M3 plan.
+void EntityActions::setBrowserOpener(BrowserOpener *) {}
+
+QString EntityActions::addItem(const QString &, Item, const QString &) { return {}; }
+
+QString EntityActions::addPage(const QString &, const QUrl &, const QString &, const QString &, const QString &)
+{
+    return {};
+}
+
+QString EntityActions::addBlankPage(const QString &, const QString &) { return {}; }
+
+QString EntityActions::duplicateItem(const QString &) { return {}; }
+
+void EntityActions::setItemConfig(const QString &, const QJsonObject &) {}
+
+void EntityActions::setTitleFromPage(const QString &, const QString &) {}
+
+void EntityActions::openInBrowser(const QString &) {}
+
+void EntityActions::copyAllAddresses(const QString &) {}
 
 } // namespace mirantepages

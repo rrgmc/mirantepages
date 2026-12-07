@@ -3,6 +3,10 @@
 
 #include "ui/TabBars.h"
 
+#include <QContextMenuEvent>
+#include <QDragEnterEvent>
+#include <QDragMoveEvent>
+#include <QDropEvent>
 #include <QMouseEvent>
 #include <QPaintEvent>
 #include <QVariant>
@@ -55,6 +59,17 @@ void TopTabBar::mouseReleaseEvent(QMouseEvent *event)
     }
     QTabBar::mouseReleaseEvent(event);
 }
+
+// Stubs from task T0 of the M3 plan.
+void TopTabBar::mouseMoveEvent(QMouseEvent *event) { QTabBar::mouseMoveEvent(event); }
+
+void TopTabBar::contextMenuEvent(QContextMenuEvent *event) { QTabBar::contextMenuEvent(event); }
+
+void TopTabBar::dragEnterEvent(QDragEnterEvent *event) { QTabBar::dragEnterEvent(event); }
+
+void TopTabBar::dragMoveEvent(QDragMoveEvent *event) { QTabBar::dragMoveEvent(event); }
+
+void TopTabBar::dropEvent(QDropEvent *event) { QTabBar::dropEvent(event); }
 
 void TopTabBar::paintEvent(QPaintEvent *event)
 {

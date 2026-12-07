@@ -167,4 +167,12 @@ void DeviceSettings::addRecentDestination(const QString &workspaceDir, const QSt
     d->settings->setValue(destinationsKey(workspaceDir), list);
 }
 
+// Stubs from task T0 of the M3 plan.
+OpenTabsState DeviceSettings::openTabs(const QString &) const { return {}; }
+void DeviceSettings::setOpenTabs(const QString &, const OpenTabsState &) {}
+int DeviceSettings::loadAtOnce() const { return 3; }
+void DeviceSettings::setLoadAtOnce(int) {}
+int DeviceSettings::hiddenPageLimit() const { return 12; }
+void DeviceSettings::setHiddenPageLimit(int) {}
+
 } // namespace mirantepages

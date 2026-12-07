@@ -42,7 +42,7 @@ How these are drawn is in [look](#look).
 
   The Edit dialogs rename, recolour, and move a project to another group or a task to another project. "New Markdown Note" adds a note named "Notes" without a dialog.
 
-  "Open in Browser" and "Copy All Addresses" come with the web pages, in [M3](roadmap.md#m3-tabs-and-pages). Until then, the tab group menu does not have them.
+"Open in Browser" and "Copy All Addresses" use the tab group's web pages' saved addresses.
 - `F2` on a row opens its Edit dialog. `Delete`, and `Backspace` on macOS, does what the row's delete command does.
 - **Deleting.** "Delete Project…" and "Delete Task…" move the project or task to the [trash](#trash), without a question, since it can be undone. Holding `Shift` while choosing them deletes for good, after a confirmation. "Delete Group…" asks first and names what goes with the group, such as "Delete group Work, its 2 projects and 5 tasks?". "Remove Tab Group…" and "Remove Item…" ask first, unless `Shift` is held, then show the Undo bar for ten seconds, as closing a tab does. See [decision 0016](decisions/0016-closing-a-tab-removes-the-item-after-confirmation.md).
 - **Drag and drop** reorders siblings and moves projects, tasks, tab groups and items to new parents: a project onto a group, a task onto a project, a tab group onto a task, an item onto a tab group, at the end, or between the rows of another parent at that place. Groups only reorder. A drop on the dragged row or its own children is refused. Dropping Inbox entries on a tab group files them. Dropping an item from a tab strip on a tab group in the sidebar moves the item there.
@@ -55,7 +55,8 @@ Several tab groups can be open at once, as tabs of the top tab bar. See [decisio
 - Opening a tab group adds its top tab after the current one and makes it current.
 - **Loading.** The tab that becomes current loads at once. The others load a few at a time after it (three by default), so a group of twenty pages does not start twenty loads at once. Loading stops when the [hidden page limit](web-views.md#memory-policy) is reached; the remaining tabs load when shown. See [decision 0021](decisions/0021-load-all-tabs-a-few-at-a-time.md).
 - Closing a top tab closes the tab group: its pages are dropped. Nothing in the workspace changes.
-- A top tab can be dragged out to its own window, or moved there with "Move to new window". A window shows one or more open tab groups, with the same layout as the main window but without the sidebar.
+- A top tab can be dragged out to its own window, or moved there with "Move to New Window". A window shows one or more open tab groups, with the same layout as the main window but without the sidebar. "Move to Main Window" brings a tab group back with its pages. A tab group is open in one window at a time; opening it from the sidebar shows it where it is. Closing a window closes its tab groups. See [decision 0027](decisions/0027-detached-windows-close-their-tab-groups.md).
+- A top tab's context menu holds Close, Move to New Window (or Move to Main Window), Open in Browser, Copy All Addresses and Edit Tab Group…. An item dragged from a tab strip, or from the sidebar, onto a top tab moves to that tab group.
 - The open tab groups, and the current tab in each, are restored at the next start. Pages load again as described above.
 - When a tab group is changed elsewhere, for example by another computer or by the extension, its tab strip updates in place. Open pages keep their state.
 
@@ -66,11 +67,12 @@ Each item of the open tab group is one tab, in the tab group's order.
 - The tab shows the page's icon and the item's title. A Markdown tab shows a note icon.
 - **Reorder** by dragging. The new order is saved.
 - **Move** a tab to another open tab group by dragging it onto that top tab, or to any tab group with "Move to…".
-- **Add** with the `+` button or `Ctrl+T`. A web tab starts with the address field focused. "New Markdown note" is in the `+` menu.
+- **Add** with the `+` button or `Ctrl+T`: a new web page item, "New Page", with its address field focused. The first address loaded in it becomes its saved address ([decision 0026](decisions/0026-a-new-tab-is-a-page-without-an-address.md)). The `+` button's menu holds New Web Page and New Markdown Note.
 - **Paste** an address onto the tab strip, or drop a link from another program, to add a web page item.
 - **Close** with `×`, middle click or `Ctrl+W`. This removes the item from the tab group. A dialog asks first: "Remove 'title' from 'tab group'?", with Remove and Cancel. Holding Shift, with a click on `×`, a middle click or `Ctrl+Shift+W`, removes without asking. After a removal, a bar shows "Removed 'title'. Undo" for ten seconds. A temporary tab closes without asking, since it is not saved. See [decision 0016](decisions/0016-closing-a-tab-removes-the-item-after-confirmation.md).
-- **Duplicate**, **Rename**, **Copy address** and **Open in Browser** are in the tab's context menu.
-- `Ctrl+Tab` and `Ctrl+Shift+Tab` move between tabs. `Ctrl+1` to `Ctrl+9` select a tab.
+- **Duplicate**, **Rename…**, **Copy Address**, **Open in Browser**, **Move to…** and **Close Tab** are in the tab's context menu. A temporary tab's menu has Keep instead of Duplicate, Rename and Move.
+- `Ctrl+Tab` and `Ctrl+Shift+Tab` move between tabs; on macOS, Control+Tab and Control+Shift+Tab. `Ctrl+1` to `Ctrl+8` select a tab, and `Ctrl+9` the last one.
+- On macOS, `Ctrl` in this document means Command.
 
 ### Temporary tabs
 
@@ -101,7 +103,7 @@ A Markdown tab has an Edit and Preview switch instead. See [Markdown](item-kinds
 
 - The sidebar's Inbox entry shows the number of entries. Opening it shows a list, not tabs: title, address, the date it arrived, and the Chrome tab group it came from.
 - Several entries can be selected. A small toolbar and the context menu hold "Move to…", "New Tab Group from Selection…" and "Delete".
-- Double-clicking an entry opens it in a temporary preview tab in the Inbox's top tab.
+- Double-clicking an entry opens it in a temporary preview tab in the Inbox's top tab. The Inbox's view has its own small tab bar: the list is its first tab, and each preview a closable tab after it. Previews are never saved.
 - **File** entries by dragging them onto a tab group in the sidebar, or with "Move to…" (`M`), which opens the [destination picker](#destination-picker). They are added in the list's order, and leave the Inbox.
 - Selecting several entries and choosing "New tab group from selection…" asks for a task and a name. When the entries came from one Chrome tab group, its name is suggested.
 - Deleting entries, with "Delete" or the `Delete` key, asks no question and shows an Undo bar.
@@ -168,4 +170,5 @@ Settings… (Mirante Pages > Settings… on macOS) holds this computer's options
 ## Command line
 
 - `--workspace <folder>` opens that workspace instead of the last one.
-- `--settings <file>` keeps this computer's settings in that INI file instead, as Mirante does. With it, two instances on one computer keep separate settings, and can open the same workspace to check sync.
+- `--settings <file>` keeps this computer's settings in that INI file instead, as Mirante does. With it, two instances on one computer keep separate settings.
+- `--web-data <folder>` keeps the web logins in that folder instead. Only one instance runs per web data folder: a second start hands its `--workspace` to the running one and exits. With both options, two instances on one computer can open the same workspace to check sync.

@@ -18,7 +18,8 @@ struct TabGroupDialog::Private
     QLabel *message = nullptr;   // why OK was refused
 };
 
-TabGroupDialog::TabGroupDialog(const TabGroup &tabGroup, QWidget *parent)
+TabGroupDialog::TabGroupDialog(const TabGroup &tabGroup, const std::vector<Profile> &, const QString &,
+                               QWidget *parent)
     : QDialog(parent)
     , d(std::make_unique<Private>())
 {
@@ -80,5 +81,8 @@ void TabGroupDialog::accept()
     }
     QDialog::accept();
 }
+
+// Stub from task T0 of the M3 plan.
+void TabGroupDialog::setProfile(const QString &) {}
 
 } // namespace mirantepages

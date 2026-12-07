@@ -6,6 +6,7 @@
 #include "ui/DisplayNames.h"
 #include "ui/ItemPlaceholder.h"
 #include "ui/LineIcons.h"
+#include "ui/PageServices.h"
 #include "ui/TabStrip.h"
 #include "ui/Tints.h"
 
@@ -24,12 +25,13 @@
 namespace mirantepages {
 
 struct TabGroupView::Private {
-    Private(TabGroupView *q, const Model &model, const KindRegistry &kinds, const QString &tabGroupId)
-        : q(q), model(model), kinds(kinds), tabGroupId(tabGroupId)
+    Private(TabGroupView *q, PageServices &services, const QString &tabGroupId)
+        : q(q), services(services), model(services.model), kinds(services.kinds), tabGroupId(tabGroupId)
     {
     }
 
     TabGroupView *q;
+    PageServices &services;
     const Model &model;
     const KindRegistry &kinds;
     const QString tabGroupId;
@@ -210,8 +212,10 @@ struct TabGroupView::Private {
     }
 };
 
-TabGroupView::TabGroupView(const Model &model, const KindRegistry &kinds, const QString &tabGroupId, QWidget *parent)
-    : QWidget(parent), d(std::make_unique<Private>(this, model, kinds, tabGroupId))
+// M2's view, adapted to the M3 headers by task T0: every tab still shows an
+// ItemPlaceholder.
+TabGroupView::TabGroupView(PageServices &services, const QString &tabGroupId, QWidget *parent)
+    : QWidget(parent), d(std::make_unique<Private>(this, services, tabGroupId))
 {
     d->header = new QWidget(this);
     d->header->setObjectName(QStringLiteral("tabGroupHeader"));
@@ -231,6 +235,7 @@ TabGroupView::TabGroupView(const Model &model, const KindRegistry &kinds, const 
 
     // Only the tab group's own task, project and group matter, but a task
     // that gains it, as when it moves, is found through the model.
+    const Model &model = services.model;
     connect(&model, &Model::taskChanged, this, [this](const QString &id) {
         const Task *task = d->model.taskOfTabGroup(d->tabGroupId);
         if (id == d->taskId || (task && task->id == id))
@@ -270,7 +275,32 @@ TabStrip *TabGroupView::strip() const { return d->strip; }
 
 QWidget *TabGroupView::header() const { return d->header; }
 
-QWidget *TabGroupView::viewOf(const QString &itemId) const { return d->views.value(itemId); }
+ItemView *TabGroupView::viewOf(const QString &itemId) const { return d->views.value(itemId); }
+
+// Stubs from task T0 of the M3 plan.
+ItemView *TabGroupView::currentView() const { return d->views.value(d->currentItem); }
+
+int TabGroupView::temporaryCount() const { return 0; }
+
+void TabGroupView::addBlankPage() {}
+
+void TabGroupView::addMarkdownNote() {}
+
+void TabGroupView::closeCurrent() {}
+
+void TabGroupView::keepCurrent() {}
+
+void TabGroupView::selectNext() {}
+
+void TabGroupView::selectPrevious() {}
+
+void TabGroupView::selectIndex(int) {}
+
+void TabGroupView::pasteAddress() {}
+
+void TabGroupView::openTemporaryTab(const QUrl &) {}
+
+void TabGroupView::showEvent(QShowEvent *event) { QWidget::showEvent(event); }
 
 // The header's tint is mixed into the application's window colour, so it is
 // mixed again when the system changes between light and dark. Such a change

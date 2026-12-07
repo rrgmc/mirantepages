@@ -1,5 +1,7 @@
 #include "kinds/markdown/MarkdownKind.h"
 
+#include "kinds/markdown/MarkdownView.h"
+
 #include <QCoreApplication>
 
 namespace mirantepages {
@@ -24,5 +26,12 @@ QString MarkdownKind::defaultTitle(const QJsonObject &) const
 {
     return QCoreApplication::translate("MarkdownKind", "Notes");
 }
+
+bool MarkdownKind::usesProfile() const { return false; }
+
+// The view saves the text itself. See docs/item-kinds.md#markdown.
+QStringList MarkdownKind::viewKeys() const { return {QStringLiteral("text")}; }
+
+ItemView *MarkdownKind::createView(ItemContext &context) const { return new MarkdownView(context); }
 
 } // namespace mirantepages
