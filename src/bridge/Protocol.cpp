@@ -1,26 +1,410 @@
 #include "bridge/Protocol.h"
 
+#include "Version.h"
+#include "core/DeviceSettings.h"
+#include "core/Edits.h"
+#include "core/GroupColours.h"
+#include "core/Model.h"
+#include "core/Sorting.h"
+#include "core/Store.h"
 #include "host/ExtensionNames.h"
 
-// T0 stub: task T2 implements this file.
+#include <QJsonArray>
+#include <QSet>
+#include <QUrl>
+
+#include <vector>
 
 namespace mirantepages {
 
+namespace {
+
+const QString kType = QStringLiteral("type");
+const QString kId = QStringLiteral("id");
+const QString kReplyTo = QStringLiteral("replyTo");
+const QString kName = QStringLiteral("name");
+const QString kColour = QStringLiteral("colour");
+const QString kUrl = QStringLiteral("url");
+const QString kTitle = QStringLiteral("title");
+const QString kTabGroupId = QStringLiteral("tabGroupId");
+const QString kInbox = QStringLiteral("inbox");
+const QString kAdded = QStringLiteral("added");
+const QString kSkipped = QStringLiteral("skipped");
+const QString kWebKind = QStringLiteral("web");
+const QString kExtensionSource = QStringLiteral("extension");
+
+// A field that may be missing but, when present, must be a string.
+bool optionalString(const QJsonObject &object, const QString &key, QString *value)
+{
+    const QJsonValue field = object.value(key);
+    if (field.isUndefined() || field.isNull())
+        return true;
+    if (!field.isString())
+        return false;
+    *value = field.toString();
+    return true;
+}
+
+// The text cut to the protocol's limit, without splitting a surrogate pair.
+QString cut(const QString &text)
+{
+    if (text.size() <= protocol::kMaxTitleLength)
+        return text;
+    qsizetype length = protocol::kMaxTitleLength;
+    if (text.at(length - 1).isHighSurrogate())
+        --length;
+    return text.left(length);
+}
+
+// The http or https address of an entry of addItems, or an empty one.
+QUrl pageAddress(const QJsonValue &entry)
+{
+    const QJsonValue url = entry.toObject().value(kUrl);
+    if (!url.isString())
+        return {};
+    const QUrl address(url.toString(), QUrl::StrictMode);
+    const QString scheme = address.scheme().toLower();
+    if (!address.isValid() || address.host().isEmpty()
+        || (scheme != QLatin1String("http") && scheme != QLatin1String("https")))
+        return {};
+    return address;
+}
+
+} // namespace
+
 namespace protocol {
-QJsonObject errorReply(const QJsonValue &, const QString &, const QString &) { return {}; }
+
+QJsonObject errorReply(const QJsonValue &id, const QString &code, const QString &message)
+{
+    return QJsonObject{
+        {kType, QStringLiteral("error")},
+        {kReplyTo, id},
+        {QStringLiteral("code"), code},
+        {QStringLiteral("message"), message},
+    };
+}
+
 } // namespace protocol
 
 bool ConnectionInfo::mismatch() const { return helloDone && protocol != extension::kProtocol; }
 
-struct ProtocolHandler::Private {};
+struct ProtocolHandler::Private {
+    Private(ProtocolHandler &handler, Model &workspaceModel, DeviceSettings &deviceSettings)
+        : q(handler), model(workspaceModel), settings(deviceSettings)
+    {
+    }
 
-ProtocolHandler::ProtocolHandler(Model &, DeviceSettings &, QObject *parent)
-    : QObject(parent), d(std::make_unique<Private>())
+    ProtocolHandler &q;
+    Model &model;
+    DeviceSettings &settings;
+    const Store *store = nullptr;
+    QString workspaceDir;
+
+    // One request being answered.
+    struct Request {
+        QJsonValue id;
+        QString type;
+        const QJsonObject &message;
+    };
+
+    QJsonObject reply(const Request &request, QJsonObject fields = {}) const
+    {
+        fields.insert(kType, request.type);
+        fields.insert(kReplyTo, request.id);
+        return fields;
+    }
+
+    QJsonObject badRequest(const QJsonValue &id, const QString &why) const
+    {
+        return protocol::errorReply(id, QLatin1String(protocol::kBadRequest),
+                                    ProtocolHandler::tr("The request is not valid: %1").arg(why));
+    }
+
+    bool hasWorkspace() const
+    {
+        if (store)
+            return !store->dir().isEmpty();
+        return !model.workspace().id.isEmpty();
+    }
+
+    QString folder() const { return store ? store->dir() : workspaceDir; }
+
+    QJsonObject noWorkspace(const QJsonValue &id) const
+    {
+        return protocol::errorReply(id, QLatin1String(protocol::kNoWorkspace),
+                                    ProtocolHandler::tr("No workspace is open."));
+    }
+
+    QJsonObject readOnly(const QJsonValue &id) const
+    {
+        return protocol::errorReply(id, QLatin1String(protocol::kReadOnly),
+                                    ProtocolHandler::tr("The workspace cannot be changed."));
+    }
+
+    QJsonObject unknownTabGroup(const QJsonValue &id) const
+    {
+        return protocol::errorReply(id, QLatin1String(protocol::kUnknownTabGroup),
+                                    ProtocolHandler::tr("The tab group is not in the workspace."));
+    }
+
+    // A tab group that the extension may name: known, and not in the trash.
+    const TabGroup *liveTabGroup(const QString &id) const
+    {
+        const TabGroup *tabGroup = model.tabGroup(id);
+        const Task *task = model.taskOfTabGroup(id);
+        if (!tabGroup || !task || model.taskInTrash(task->id))
+            return nullptr;
+        return tabGroup;
+    }
+
+    bool canChange(const QString &relPath) const { return !store || store->canChange(relPath); }
+
+    QJsonObject hello(const Request &request, ConnectionInfo &connection) const
+    {
+        const QJsonValue protocolValue = request.message.value(QStringLiteral("protocol"));
+        QString extensionVersion;
+        if (!protocolValue.isDouble())
+            return badRequest(request.id, ProtocolHandler::tr("hello needs a protocol number."));
+        if (!optionalString(request.message, QStringLiteral("extensionVersion"), &extensionVersion))
+            return badRequest(request.id, ProtocolHandler::tr("extensionVersion must be text."));
+        connection.helloDone = true;
+        connection.protocol = protocolValue.toInt();
+        connection.extensionVersion = extensionVersion;
+
+        QJsonValue workspace = QJsonValue::Null;
+        if (hasWorkspace()) {
+            const WorkspaceInfo &info = model.workspace();
+            workspace = QJsonObject{{kId, info.id}, {kName, info.name}};
+        }
+        return reply(request, QJsonObject{
+                                  {QStringLiteral("protocol"), extension::kProtocol},
+                                  {QStringLiteral("appVersion"), QStringLiteral(MP_VERSION)},
+                                  {QStringLiteral("workspace"), workspace},
+                              });
+    }
+
+    // The sidebar's tree without the trash and closed tasks, and the recent
+    // tab groups found in it.
+    QJsonObject listDestinations(const Request &request) const
+    {
+        QSet<QString> tabGroupIds;
+        QJsonArray groups;
+        for (const Group *group : sorting::sortedGroups(model.groups())) {
+            QJsonArray projects;
+            for (const Project *project : sorting::sortedProjects(model.projectsOfGroup(group->id))) {
+                QJsonArray tasks;
+                for (const Task *task : sorting::sortedTasks(model.tasksOfProject(project->id), false)) {
+                    QJsonArray tabGroups;
+                    for (const TabGroup &tabGroup : task->tabGroups) {
+                        // A tab group that two tasks hold for a moment, while
+                        // a move made elsewhere reloads, is listed once.
+                        if (tabGroupIds.contains(tabGroup.id))
+                            continue;
+                        tabGroupIds.insert(tabGroup.id);
+                        tabGroups.append(
+                            QJsonObject{{kId, tabGroup.id}, {kName, tabGroup.name}, {kColour, tabGroup.colour}});
+                    }
+                    tasks.append(QJsonObject{
+                        {kId, task->id}, {kName, task->title}, {QStringLiteral("tabGroups"), tabGroups}});
+                }
+                projects.append(
+                    QJsonObject{{kId, project->id}, {kName, project->name}, {QStringLiteral("tasks"), tasks}});
+            }
+            groups.append(QJsonObject{{kId, group->id},
+                                      {kName, group->name},
+                                      {kColour, groupcolours::of(*group)},
+                                      {QStringLiteral("projects"), projects}});
+        }
+
+        QJsonArray recent;
+        if (hasWorkspace()) {
+            for (const QString &id : settings.recentDestinations(folder())) {
+                if (tabGroupIds.contains(id))
+                    recent.append(id);
+            }
+        }
+        return reply(request, QJsonObject{{QStringLiteral("groups"), groups}, {QStringLiteral("recent"), recent}});
+    }
+
+    QJsonObject addItems(const Request &request)
+    {
+        const QJsonValue targetValue = request.message.value(QStringLiteral("target"));
+        const QJsonValue itemsValue = request.message.value(QStringLiteral("items"));
+        if (!targetValue.isObject())
+            return badRequest(request.id, ProtocolHandler::tr("addItems needs a target."));
+        if (!itemsValue.isArray())
+            return badRequest(request.id, ProtocolHandler::tr("addItems needs a list of items."));
+        const QJsonObject target = targetValue.toObject();
+        const QJsonArray entries = itemsValue.toArray();
+
+        // Which target, with its fields checked.
+        enum class Kind { Inbox, TabGroup, NewTabGroup };
+        Kind kind = Kind::Inbox;
+        QString suggestedName;
+        QString tabGroupId;
+        QString taskId;
+        QString name;
+        QString colour;
+        if (target.value(kInbox).toBool(false)) {
+            if (!optionalString(target, QStringLiteral("suggestedName"), &suggestedName))
+                return badRequest(request.id, ProtocolHandler::tr("suggestedName must be text."));
+        } else if (target.contains(kTabGroupId)) {
+            kind = Kind::TabGroup;
+            if (!target.value(kTabGroupId).isString())
+                return badRequest(request.id, ProtocolHandler::tr("tabGroupId must be text."));
+            tabGroupId = target.value(kTabGroupId).toString();
+        } else if (target.value(QStringLiteral("newTabGroup")).isObject()) {
+            kind = Kind::NewTabGroup;
+            const QJsonObject newTabGroup = target.value(QStringLiteral("newTabGroup")).toObject();
+            if (!newTabGroup.value(QStringLiteral("taskId")).isString())
+                return badRequest(request.id, ProtocolHandler::tr("newTabGroup needs a taskId."));
+            taskId = newTabGroup.value(QStringLiteral("taskId")).toString();
+            if (!optionalString(newTabGroup, kName, &name) || !optionalString(newTabGroup, kColour, &colour))
+                return badRequest(request.id, ProtocolHandler::tr("The name and colour must be text."));
+        } else {
+            return badRequest(request.id, ProtocolHandler::tr("The target is not one the app knows."));
+        }
+
+        if (entries.size() > protocol::kMaxItems)
+            return protocol::errorReply(
+                request.id, QLatin1String(protocol::kTooManyItems),
+                ProtocolHandler::tr("At most %1 pages can be sent at once.").arg(protocol::kMaxItems));
+        if (!hasWorkspace())
+            return noWorkspace(request.id);
+        if (store && store->isReadOnly())
+            return readOnly(request.id);
+
+        // The destination, before anything changes.
+        const Task *task = nullptr;
+        if (kind == Kind::TabGroup) {
+            if (!liveTabGroup(tabGroupId))
+                return unknownTabGroup(request.id);
+            task = model.taskOfTabGroup(tabGroupId);
+        } else if (kind == Kind::NewTabGroup) {
+            task = model.task(taskId);
+            if (!task || task->isClosed() || model.taskInTrash(task->id))
+                return protocol::errorReply(
+                    request.id, QLatin1String(protocol::kUnknownTask),
+                    ProtocolHandler::tr("The task is not in the workspace, or is not active."));
+        }
+        if (task && !canChange(store::taskPath(task->id)))
+            return readOnly(request.id);
+
+        std::vector<Item> items;
+        int skipped = 0;
+        for (const QJsonValue &entry : entries) {
+            const QUrl address = pageAddress(entry);
+            if (address.isEmpty()) {
+                ++skipped;
+                continue;
+            }
+            QString title = cut(entry.toObject().value(kTitle).toString().trimmed());
+            if (title.isEmpty())
+                title = address.host();
+            Item item = edits::newItem(kWebKind, title, QJsonObject{{kUrl, address.toString()}});
+            item.titleFromPage = true;
+            item.source = kExtensionSource;
+            items.push_back(std::move(item));
+        }
+        const int added = static_cast<int>(items.size());
+        const QJsonObject counts{{kAdded, added}, {kSkipped, skipped}};
+
+        if (kind == Kind::Inbox) {
+            std::vector<InboxEntry> inbox;
+            for (Item &item : items) {
+                InboxEntry entry;
+                entry.id = edits::newId();
+                entry.item = std::move(item);
+                entry.suggestedName = cut(suggestedName.trimmed());
+                if (!canChange(store::inboxPath(entry.id)))
+                    return readOnly(request.id);
+                inbox.push_back(std::move(entry));
+            }
+            for (const InboxEntry &entry : inbox)
+                model.setInboxEntry(entry);
+            QJsonObject fields = counts;
+            fields.insert(kInbox, true);
+            return reply(request, fields);
+        }
+
+        if (kind == Kind::TabGroup) {
+            if (!items.empty()) {
+                Task changed = *task;
+                for (const Item &item : items)
+                    changed = edits::insertItem(std::move(changed), tabGroupId, item, -1);
+                model.setTask(changed);
+            }
+        } else {
+            name = cut(name.trimmed());
+            if (name.isEmpty())
+                name = ProtocolHandler::tr("New Tab Group");
+            if (!tabgroupcolours::isKnown(colour))
+                colour = QStringLiteral("grey");
+            TabGroup tabGroup = edits::newTabGroup(name, colour);
+            tabGroup.items = std::move(items);
+            tabGroupId = tabGroup.id;
+            model.setTask(edits::insertTabGroup(*task, tabGroup, -1));
+        }
+        settings.addRecentDestination(folder(), tabGroupId);
+        QJsonObject fields = counts;
+        fields.insert(kTabGroupId, tabGroupId);
+        return reply(request, fields);
+    }
+
+    QJsonObject openInApp(const Request &request)
+    {
+        const QJsonValue id = request.message.value(kTabGroupId);
+        if (!id.isString())
+            return badRequest(request.id, ProtocolHandler::tr("openInApp needs a tabGroupId."));
+        if (!hasWorkspace())
+            return noWorkspace(request.id);
+        if (!liveTabGroup(id.toString()))
+            return unknownTabGroup(request.id);
+        emit q.openInAppRequested(id.toString());
+        return reply(request);
+    }
+};
+
+ProtocolHandler::ProtocolHandler(Model &model, DeviceSettings &settings, QObject *parent)
+    : QObject(parent), d(std::make_unique<Private>(*this, model, settings))
 {
 }
+
 ProtocolHandler::~ProtocolHandler() = default;
-void ProtocolHandler::setStore(const Store *) {}
-void ProtocolHandler::setWorkspaceDir(const QString &) {}
-QJsonObject ProtocolHandler::handle(const QJsonObject &, ConnectionInfo &) { return {}; }
+
+void ProtocolHandler::setStore(const Store *store) { d->store = store; }
+
+void ProtocolHandler::setWorkspaceDir(const QString &dir) { d->workspaceDir = dir; }
+
+QJsonObject ProtocolHandler::handle(const QJsonObject &message, ConnectionInfo &connection)
+{
+    // Answers to the app's requests, and events, get no answer.
+    if (message.contains(kReplyTo) || !message.contains(kId))
+        return {};
+    const QJsonValue id = message.value(kId);
+    if (!id.isString() && !id.isDouble())
+        return d->badRequest(id, tr("The id must be text or a number."));
+    if (!message.value(kType).isString())
+        return d->badRequest(id, tr("The request has no type."));
+    const Private::Request request{id, message.value(kType).toString(), message};
+
+    if (request.type == QLatin1String("hello"))
+        return d->hello(request, connection);
+    if (connection.mismatch())
+        return protocol::errorReply(id, QLatin1String(protocol::kProtocolMismatch),
+                                    tr("The extension speaks protocol %1 and the app protocol %2.")
+                                        .arg(connection.protocol)
+                                        .arg(extension::kProtocol));
+    if (request.type == QLatin1String("listDestinations"))
+        return d->listDestinations(request);
+    if (request.type == QLatin1String("addItems"))
+        return d->addItems(request);
+    if (request.type == QLatin1String("openInApp"))
+        return d->openInApp(request);
+    if (request.type == QLatin1String("startApp"))
+        return d->reply(request, QJsonObject{{QStringLiteral("running"), true}});
+    return protocol::errorReply(id, QLatin1String(protocol::kUnknownType),
+                                tr("The app does not know requests of type %1.").arg(request.type));
+}
 
 } // namespace mirantepages
