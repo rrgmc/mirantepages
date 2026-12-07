@@ -74,7 +74,9 @@ struct TabGroupView::Private {
             return;
         const TabGroup *tabGroup = model.tabGroup(tabGroupId);
         const Task *task = model.taskOfTabGroup(tabGroupId);
-        if (!tabGroup || !task) {
+        // A tab group whose task, or its project, goes to the trash closes,
+        // as docs/ui.md#trash says.
+        if (!tabGroup || !task || model.taskInTrash(task->id)) {
             removed = true;
             emit q->tabGroupRemoved();
             return;
@@ -88,6 +90,7 @@ struct TabGroupView::Private {
         {
             // The strip's current tab is read once, at the end.
             const QSignalBlocker blocker(strip);
+            const QStringList before = tabItems();
             QSet<QString> wanted;
             for (const Item &item : tabGroup->items)
                 wanted.insert(item.id);
@@ -119,6 +122,7 @@ struct TabGroupView::Private {
                 strip->setTabText(i, displaynames::itemTitle(item, kind));
                 views.value(item.id)->setItem(item, kind);
             }
+            keepCurrent(before, wanted);
         }
         showCurrent();
         tint();
@@ -131,6 +135,39 @@ struct TabGroupView::Private {
             if (!first)
                 emit q->tabGroupChanged();
         }
+    }
+
+    QStringList tabItems() const
+    {
+        QStringList ids;
+        for (int i = 0; i < strip->count(); ++i)
+            ids << strip->itemAt(i);
+        return ids;
+    }
+
+    // Keeps the current item current. When it is gone, the tab after it in
+    // the order before the change becomes current, else the one before it,
+    // else the first.
+    void keepCurrent(const QStringList &before, const QSet<QString> &wanted)
+    {
+        if (strip->count() == 0)
+            return;
+        QString next;
+        const int at = before.indexOf(currentItem);
+        if (wanted.contains(currentItem)) {
+            next = currentItem;
+        } else if (at >= 0) {
+            for (int i = at + 1; i < before.size() && next.isEmpty(); ++i) {
+                if (wanted.contains(before.at(i)))
+                    next = before.at(i);
+            }
+            for (int i = at - 1; i >= 0 && next.isEmpty(); --i) {
+                if (wanted.contains(before.at(i)))
+                    next = before.at(i);
+            }
+        }
+        const int index = strip->indexOfItem(next);
+        strip->setCurrentIndex(index >= 0 ? index : 0);
     }
 
     // Shows the view of the strip's current tab, and reports a new current item.
