@@ -32,6 +32,7 @@ Each file records one design decision: what was decided, what else was considere
 | [0022](0022-mirante-look.md) | Mirante's look, through its `AppStyle` | Accepted |
 | [0023](0023-qt-6-10.md) | Qt 6.10 instead of 6.8 LTS | Accepted |
 | [0024](0024-qt-from-qt-root-dir-and-modules-when-used.md) | Qt found through `QT_ROOT_DIR`, and Qt modules added when first used | Accepted |
+| [0025](0025-trash-as-a-list-in-a-top-tab.md) | The trash is a list in a top tab | Proposed |
 
 ## Template
 
