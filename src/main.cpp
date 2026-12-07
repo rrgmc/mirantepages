@@ -13,6 +13,8 @@
 #include <QCommandLineOption>
 #include <QCommandLineParser>
 
+#include <memory>
+
 int main(int argc, char *argv[])
 {
     QApplication app(argc, argv);
@@ -32,11 +34,23 @@ int main(int argc, char *argv[])
                                              QApplication::translate("main", "Opens the workspace in <folder>."),
                                              QStringLiteral("folder"));
     parser.addOption(workspaceOption);
+    const QCommandLineOption settingsOption(
+        QStringLiteral("settings"),
+        QApplication::translate("main",
+                                "Keeps this computer's settings in the INI <file> instead, so two instances "
+                                "on one computer keep separate settings."),
+        QStringLiteral("file"));
+    parser.addOption(settingsOption);
     parser.process(app);
 
     mirantepages::Model model;
     mirantepages::Store store(model);
-    mirantepages::DeviceSettings settings;
+    // The device settings come after the application and organisation names,
+    // which choose where QSettings keeps them.
+    const auto ownedSettings = parser.isSet(settingsOption)
+        ? std::make_unique<mirantepages::DeviceSettings>(parser.value(settingsOption))
+        : std::make_unique<mirantepages::DeviceSettings>();
+    mirantepages::DeviceSettings &settings = *ownedSettings;
     mirantepages::KindRegistry kinds;
     mirantepages::registerKinds(kinds);
 
