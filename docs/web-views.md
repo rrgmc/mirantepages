@@ -30,6 +30,7 @@ A heavy page uses a few hundred MB, and a tab group can hold many pages.
 - The current tab of each window is never unloaded.
 - When more than a set number of loaded pages are hidden (12 by default), the ones hidden longest are unloaded. Their tabs stay, with a dimmed icon, and load again when shown. Mirante's `ViewPool` does this.
 - An unloaded page remembers its current address, so it reloads where the user was, not at the saved address.
+- A tab group that loads its tabs in stages stops before it would pass the limit, so it never unloads pages it has just loaded. See [decision 0021](decisions/0021-load-all-tabs-a-few-at-a-time.md).
 - Markdown views are cheap and are never unloaded.
 - While the app is hidden, pages that Chromium allows to freeze are frozen, as in Mirante's `PageFreezer`.
 

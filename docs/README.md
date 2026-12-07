@@ -6,7 +6,7 @@ Mirante Pages is a personal desktop app that keeps web pages organised by work, 
 
 | Document | Contents |
 |---|---|
-| [Overview](overview.md) | Vision, scope, non-goals, stack and open questions |
+| [Overview](overview.md) | Vision, scope, non-goals, stack and answered questions |
 | [Data model](data-model.md) | Entities, fields, files on disk and sync |
 | [User interface](ui.md) | Main window, sidebar, open tab groups, tabs, Inbox |
 | [Item kinds](item-kinds.md) | Web page, Markdown, and how to add a kind |

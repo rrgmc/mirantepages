@@ -5,8 +5,7 @@ The milestones are in order. Each one ends in a working app and passing CI on ma
 ## M0: Design documents
 
 - [ ] The documents in this folder are written, reviewed by the user and committed.
-- [x] The open questions on name, closing tabs, other browsers, delivery and import are answered.
-- [ ] The open questions on priority and loading are answered.
+- [x] The open questions are answered.
 
 ## M1: App skeleton
 

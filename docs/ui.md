@@ -35,7 +35,7 @@
 Several tab groups can be open at once, as tabs of the top tab bar. See [decision 0006](decisions/0006-several-open-tab-groups-as-top-tabs.md).
 
 - Opening a tab group adds its top tab after the current one and makes it current.
-- **Loading.** The tab that becomes current loads at once. The others load a few at a time after it (three by default), so a group of twenty pages does not start twenty loads at once. See [open question 2](overview.md#open-questions).
+- **Loading.** The tab that becomes current loads at once. The others load a few at a time after it (three by default), so a group of twenty pages does not start twenty loads at once. Loading stops when the [hidden page limit](web-views.md#memory-policy) is reached; the remaining tabs load when shown. See [decision 0021](decisions/0021-load-all-tabs-a-few-at-a-time.md).
 - Closing a top tab closes the tab group: its pages are dropped. Nothing in the workspace changes.
 - A top tab can be dragged out to its own window, or moved there with "Move to new window". A window shows one or more open tab groups, with the same layout as the main window but without the sidebar.
 - The open tab groups, and the current tab in each, are restored at the next start. Pages load again as described above.

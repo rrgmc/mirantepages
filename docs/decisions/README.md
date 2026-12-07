@@ -27,6 +27,8 @@ Each file records one design decision: what was decided, what else was considere
 | [0017](0017-extension-for-chrome-only.md) | The extension is for Chrome only | Accepted |
 | [0018](0018-extension-loaded-unpacked-from-the-app.md) | The extension is loaded unpacked from the app's folder | Accepted |
 | [0019](0019-import-chrome-open-tab-groups.md) | Import Chrome's open tab groups through the extension | Accepted |
+| [0020](0020-no-priority-or-focus.md) | No priority and no Focus view | Accepted |
+| [0021](0021-load-all-tabs-a-few-at-a-time.md) | An opened tab group loads all its tabs, a few at a time | Accepted |
 
 ## Template
 

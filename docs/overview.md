@@ -66,11 +66,8 @@ The order of work is in the [roadmap](roadmap.md).
 - **No full browser.** There are no bookmarks bar, history page, extensions inside the app, or saved passwords. Chrome stays the main browser.
 - **No team features.** The app is for one person.
 
-## Open questions
+## Questions answered
 
-These are not decided yet. Each one is answered before the milestone that needs it.
+The plan's open questions were answered on 2026-12-07: the name ([0015](decisions/0015-name-mirante-pages.md)), closing a tab ([0016](decisions/0016-closing-a-tab-removes-the-item-after-confirmation.md)), other browsers ([0014](decisions/0014-open-in-browser-through-the-extension.md) and [0017](decisions/0017-extension-for-chrome-only.md)), extension delivery ([0018](decisions/0018-extension-loaded-unpacked-from-the-app.md)) import ([0019](decisions/0019-import-chrome-open-tab-groups.md)), priority and Focus ([0020](decisions/0020-no-priority-or-focus.md)), and loading ([0021](decisions/0021-load-all-tabs-a-few-at-a-time.md)).
 
-1. **Priority and Focus.** Mirante gives projects and tasks a priority and has a Focus view. This plan leaves both out. Needed by M2.
-2. **Loading.** This plan loads the active tab first and the others a few at a time after it. The alternative is to load each tab only when it is first shown. Needed by M3.
-
-Answered on 2026-12-07: the name ([0015](decisions/0015-name-mirante-pages.md)), closing a tab ([0016](decisions/0016-closing-a-tab-removes-the-item-after-confirmation.md)), other browsers ([0014](decisions/0014-open-in-browser-through-the-extension.md) and [0017](decisions/0017-extension-for-chrome-only.md)), extension delivery ([0018](decisions/0018-extension-loaded-unpacked-from-the-app.md)) and import ([0019](decisions/0019-import-chrome-open-tab-groups.md)).
+New questions are added here until they are answered.
