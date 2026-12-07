@@ -1,0 +1,75 @@
+# Architecture
+
+## Repository layout
+
+```
+CMakeLists.txt, CMakePresets.json, Taskfile.yml
+src/
+  main.cpp
+  core/        Model, entities, JSON conversion, Store (files), watcher, conflict copies, migrations
+  kinds/       ItemKind, KindRegistry, registerKinds.cpp
+    web/       the Web page kind
+    markdown/  the Markdown kind
+  web/         ProfileManager, WebPage, ViewPool, PageFreezer, popups, permission bar
+  ui/          MainWindow, Sidebar, TabGroupView, TabStrip, PageToolbar, InboxView, dialogs, Switcher
+  bridge/      ExtensionServer (QLocalServer), Protocol, ChromeLauncher
+  platform/    code that differs per system: host registration, finding Chrome, single instance
+host/          mirantepages-host (Qt Core and Qt Network only)
+extension/     the Chrome extension (TypeScript, built with esbuild)
+tests/         Qt Test, one executable per area
+docs/
+```
+
+## Main classes
+
+| Class | Area | Does |
+|---|---|---|
+| `Model` | core | Holds groups, projects, tasks, tab groups, items and Inbox entries. Emits a signal per change. The UI reads only from it. |
+| `Store` | core | Loads the workspace into `Model`, writes changed entities with `QSaveFile`, watches the folder, reports conflict copies. |
+| `KindRegistry` | kinds | Maps a kind id to its `ItemKind`. |
+| `ProfileManager` | web | Owns one `QWebEngineProfile` per profile, made on first use. |
+| `ViewPool` | web | Counts hidden pages and unloads the oldest above the limit. |
+| `MainWindow` | ui | Sidebar, top tab bar, the current `TabGroupView`, warning bar. |
+| `TabGroupView` | ui | One open tab group: its `TabStrip` and a stack of the item views, including temporary tabs. |
+| `ExtensionServer` | bridge | The `QLocalServer`. Parses messages, checks them, calls `Model`, sends `openTabs`. |
+| `ChromeLauncher` | bridge | Opens addresses in Chrome: through `ExtensionServer` when the extension is connected, else by starting Chrome, else the default browser. |
+
+## Data flow
+
+- A change from the UI or the extension calls a `Model` method. `Model` emits a signal. `Store` writes the entity's file after 500 ms. The UI updates from the signal.
+- A change on disk from another computer makes `Store` read the file and update `Model` in place. The same signals update the UI. A reload is never written back.
+- An open `TabGroupView` matches its tabs to the tab group's items by id, so a reload that reorders or adds items keeps loaded pages.
+
+## What is copied from Mirante
+
+Mirante Pages copies code from `mirante-core` and `mirante-modules`, under the same MIT license, and changes it to fit. It does not depend on them. See [decision 0001](decisions/0001-qt6-in-its-own-repository.md).
+
+| From Mirante | Changes |
+|---|---|
+| `Store`, JSON helpers, conflict-copy detection and dialog, migrations | New entity types; no root dashboards, no `files/` folder yet |
+| `ProfileManager`, profile dialog, user agent fix, `.lock` single instance, first-folder workaround | The effective profile adds the tab group level |
+| `ViewPool`, `PageFreezer`, page error and "page stopped" messages, popup dialog, permission bar, `PageKeys` | Tabs instead of cells |
+| Notes view and `MarkdownView` | Becomes the Markdown kind |
+| Own drawing of tabs and tool buttons | A Chrome-like tab strip with icons, close buttons and drag |
+| Sidebar tree, `Ctrl+K` switcher | New levels, no dashboards or Focus |
+| Build, CI, packaging and signing (macOS notarisation, Windows setup, `.deb`), changelog fragments, decision record format | Adds the host executable and the extension |
+
+Not copied: the layout tree and dashboards, the module system and manifests, settings screens, accounts, tokens and the keychain, the status cache and attention, quick add, translations.
+
+## Build
+
+- CMake, with presets for `dev`, `release` and `ci`, and a `Taskfile.yml` for common commands, as in Mirante.
+- Qt 6.8 LTS: Widgets, WebEngineWidgets, WebChannel and Network. No qtkeychain, since nothing is a secret yet.
+- `mirantepages-host` is a second executable target. It is placed next to the app: inside `Contents/MacOS/` of the macOS bundle, so it is signed and notarised with the app; next to the `.exe` on Windows; in `/opt/mirantepages` on Linux.
+- The extension builds with `npm run build` in `extension/`, with esbuild and TypeScript. CI builds it and zips it. Its tests use Vitest with a fake `chrome` object.
+
+## Tests
+
+- **core**: JSON conversion, unknown fields kept, migrations, `Store` writes and reloads, conflict copies, moving a tab group between task files, Inbox filing.
+- **kinds**: each kind's `acceptsUrl`, `configFromUrl`, default title, and the Markdown save rules.
+- **bridge**: every protocol message against a `Model` with fixture data, including the checks (bad schemes, too many items, unknown ids, protocol version), with a fake socket. `ChromeLauncher` with fake launchers.
+- **host**: framing of the 32-bit length messages, relaying in both directions, reconnecting, with a fake app server.
+- **ui**: opening and closing tab groups, temporary tabs and Keep, the saved address buttons, drag reordering, restoring open tab groups.
+- **extension**: choosing what to send, the waiting queue, reconnecting, `openTabs` making a Chrome tab group.
+
+Tests run on Linux, macOS and Windows in GitHub Actions, on the offscreen platform where they can.

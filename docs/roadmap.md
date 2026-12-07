@@ -1,0 +1,59 @@
+# Roadmap
+
+The milestones are in order. Each one ends in a working app and passing CI on macOS, Windows and Linux. A detailed code plan for a milestone is written in `docs/plans/` just before it starts, not earlier, as in Mirante.
+
+## M0: Design documents
+
+- [ ] The documents in this folder are written, reviewed by the user and committed.
+- [ ] The open questions needed by M1 and M2 are answered.
+
+## M1: App skeleton
+
+The base of the app, reading a fixed workspace. Nothing is written and there are no web pages.
+
+- [ ] CMake project with Qt 6.8, presets and a `Taskfile.yml`.
+- [ ] GitHub Actions builds and tests on macOS, Windows and Linux.
+- [ ] `Model` and the JSON conversion of every entity, with `schemaVersion` and unknown fields kept.
+- [ ] `Store` loads a workspace folder. File > Open Workspace and the recent list work.
+- [ ] The sidebar shows groups, projects, tasks and tab groups, with colours, and hides done and archived tasks.
+- [ ] Opening a tab group shows its top tab and its items as tabs with placeholder views.
+- [ ] Tests cover the JSON conversion and loading.
+
+## M2: Editing and sync
+
+- [ ] `Store` writes changes with `QSaveFile`, delayed by 500 ms, and reloads external changes.
+- [ ] Groups, projects, tasks, tab groups and items can be created, renamed, recoloured, moved, reordered and deleted, from menus and by dragging.
+- [ ] Task states and the trash work.
+- [ ] Conflict copies show in the warning bar with keep, use and compare.
+- [ ] The Inbox: entries as files, the Inbox list, filing by drag and by "Move to…", the destination picker.
+- [ ] Two instances pointed at one folder, with separate settings, see each other's changes.
+- [ ] Tests cover writing, reloading, conflict copies, moving a tab group between tasks and filing.
+
+## M3: Tabs and pages
+
+- [ ] `ProfileManager` and the profiles dialog. Groups, tab groups and items choose a profile.
+- [ ] The Web page kind: page toolbar, saved address with Save this page and Back to saved, title and icon from the page, find and zoom.
+- [ ] The Markdown kind, with Edit and Preview.
+- [ ] Several open tab groups as top tabs, staged loading, restore at start, detaching to a window.
+- [ ] Tab strip: reorder, add, paste or drop an address, close with Undo, move to another tab group.
+- [ ] Temporary tabs and Keep. Sign-in popups in a dialog.
+- [ ] `ViewPool` unloads hidden pages above the limit.
+- [ ] Open in Chrome by starting Chrome, or the default browser.
+- [ ] Sign-in works for the sites the user needs (to be listed), in a release build, on macOS and Windows.
+
+## M4: Browser extension
+
+- [ ] `ExtensionServer` with the whole [protocol](browser-extension.md#protocol), and its tests.
+- [ ] `mirantepages-host`, built and placed next to the app, with registration of its manifest from Settings and at start, on each system.
+- [ ] The extension: connection, popup with what to send and where, Send to Inbox, recent destinations, context menus, keyboard shortcut, waiting queue while the app is closed, Start Mirante Pages.
+- [ ] A Chrome tab group arrives as a new tab group with its name and colour.
+- [ ] Open in Chrome goes through the extension when it is connected, and a whole tab group opens as a Chrome tab group.
+- [ ] Tested by hand in Chrome on macOS, Windows and Linux.
+
+## M5: Finishing and release
+
+- [ ] `Ctrl+K` switcher and the keyboard shortcuts in [ui](ui.md).
+- [ ] Freezing pages while the app is hidden.
+- [ ] Packages: signed and notarised macOS `.dmg`, Windows setup, Ubuntu `.deb`, each with the host. A release workflow on version tags.
+- [ ] The extension is delivered as decided in [open question 6](overview.md#open-questions).
+- [ ] README with installation and first steps.

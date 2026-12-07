@@ -1,0 +1,145 @@
+# Browser extension
+
+The Chrome extension connects Chrome to the app in both directions:
+
+- **Chrome to the app:** send the current tab, the selected tabs or a whole Chrome tab group to a tab group, or to the Inbox.
+- **The app to Chrome:** open pages in Chrome, as a Chrome tab group when the app sends a whole tab group. See [opening pages in Chrome](web-views.md#opening-pages-in-chrome).
+
+It is a Manifest V3 extension in TypeScript, kept in `extension/` in this repository. It talks to the app through Chrome's native messaging. See [decision 0010](decisions/0010-native-messaging-for-the-extension.md).
+
+```
+Chrome extension ──stdin/stdout──▶ mirantepages-host ──local socket──▶ Mirante Pages
+   (service worker)    (Chrome starts it)                (QLocalServer)
+```
+
+## What it can send
+
+See [decision 0012](decisions/0012-extension-sends-tabs-selections-and-chrome-groups.md).
+
+| Source | How the extension finds it | What the app receives |
+|---|---|---|
+| Current tab | `chrome.tabs.query({active: true, currentWindow: true})` | One item |
+| Selected tabs | `chrome.tabs.query({highlighted: true, currentWindow: true})`, when more than one tab is selected | One item per tab, in tab order |
+| A Chrome tab group | The current tab's `groupId`, then `chrome.tabGroups.get()` and `chrome.tabs.query({groupId})` | One item per tab, with the group's title and colour |
+
+Each item carries the tab's address and title. Only `http` and `https` addresses are sent. Others, such as `chrome://` pages, are listed as skipped.
+
+## The popup
+
+The toolbar button opens a popup. See [decision 0013](decisions/0013-destination-picker-and-inbox.md).
+
+```
+┌──────────────────────────────────────────┐
+│ Send: (•) This tab  ( ) 4 selected tabs  │
+│       ( ) Tab group "MR review" (6 tabs) │
+│ ┌──────────────────────────────────────┐ │
+│ │ Search…                              │ │
+│ └──────────────────────────────────────┘ │
+│ Recent                                   │
+│   ● Review MR 13500   Work › backend › … │
+│   ● Logs              Work › backend › … │
+│ All                                      │
+│   ▾ Work                                 │
+│     ▾ backend                            │
+│       ▾ SW-1234                          │
+│           ● Review MR 13500              │
+│           + New tab group…               │
+│ [ Send to Inbox ]                        │
+└──────────────────────────────────────────┘
+```
+
+- **What to send.** The choices that apply are shown: this tab; the selected tabs, when there are several; the current tab's Chrome tab group, when it is in one. The default is the tab group when the tab is in one, else the selected tabs, else this tab.
+- **Where to send it.** A search field, recent destinations, then the tree of groups, projects, active tasks and tab groups. Clicking a tab group sends at once. "New tab group…" under a task asks for a name. When a Chrome tab group is being sent, its name and colour are filled in.
+- **Send to Inbox** sends without choosing.
+- After sending, the popup shows "Sent 6 pages to Review MR 13500" with **Open in app**, and closes after two seconds.
+- The tree comes from the app each time the popup opens. The last copy is kept in `chrome.storage.session` so the popup draws at once, and is replaced when the answer arrives.
+- **When the app is not running**, the popup says so, with **Start Mirante Pages**, and still offers **Send to Inbox**. Pages sent to the Inbox while the app cannot be reached wait in `chrome.storage.local` and are sent when it can. The badge on the button shows how many wait.
+
+## Other ways to send
+
+- **Context menu** on a page, on a link and on a tab: "Send to Mirante Pages Inbox". On a link it sends the link's address.
+- **Keyboard shortcut** (Chrome's `commands`, suggested `Alt+Shift+S`): send the current tab to the Inbox. The user can change it at `chrome://extensions/shortcuts`.
+
+## Permissions
+
+| Permission | Why |
+|---|---|
+| `nativeMessaging` | To talk to the app |
+| `tabs` | To read the address and title of selected tabs and of a tab group's tabs, not only the active tab |
+| `tabGroups` | To read a Chrome tab group's name and colour, and to make a tab group when the app opens pages |
+| `contextMenus` | For the context menu entries |
+| `storage` | For the cached tree and the waiting pages |
+
+The extension reads no page content and injects no scripts.
+
+## Native messaging host
+
+`mirantepages-host` is a small program that ships with the app, next to its executable. Chrome starts it when the extension calls `chrome.runtime.connectNative("com.rrgmc.mirantepages")`. It uses only Qt Core and Qt Network.
+
+- Chrome writes each message to the host's standard input as a 32-bit length, in native byte order, followed by UTF-8 JSON. The host answers on standard output in the same form. A message from the host to Chrome may be at most 1 MB.
+- The host connects to the app's `QLocalServer`, named `mirantepages-<user name>` (a socket file on macOS and Linux, a named pipe on Windows). The server accepts only connections from the same user (`QLocalServer::UserAccessOption`).
+- Between host and app, messages are the same JSON, one per line.
+- The host relays messages both ways and checks nothing but size and JSON syntax. The app does all the checks.
+- When the app is not running, the host tells the extension `{"type": "appStatus", "running": false}` and tries to connect again every two seconds. It starts the app only when the extension asks with `startApp`, which the popup's **Start Mirante Pages** button sends.
+- The extension keeps the connection open while Chrome runs. In Manifest V3, an open native messaging port keeps the service worker alive, so the app can send `openTabs` at any time. When the port closes, the extension connects again after a short delay.
+
+### Installing the host
+
+Chrome finds the host through a manifest file:
+
+```json
+{
+  "name": "com.rrgmc.mirantepages",
+  "description": "Mirante Pages",
+  "path": "<absolute path of mirantepages-host>",
+  "type": "stdio",
+  "allowed_origins": ["chrome-extension://<extension id>/"]
+}
+```
+
+| System | Where the manifest goes (for the current user) |
+|---|---|
+| macOS | `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.rrgmc.mirantepages.json` |
+| Linux | `~/.config/google-chrome/NativeMessagingHosts/com.rrgmc.mirantepages.json` |
+| Windows | Any file; the registry key `HKCU\Software\Google\Chrome\NativeMessagingHosts\com.rrgmc.mirantepages` has its path as default value |
+
+- The app writes the manifest at start, and again when its own path changed, for example after an update moved it. Settings shows the state and has Register and Unregister buttons. The code is in `src/platform/`.
+- `allowed_origins` names the extension's id. The extension's `manifest.json` carries a fixed `key`, so the id is the same for an unpacked development copy on every computer. A Chrome Web Store copy has its own id, and both ids are listed. See [open question 6](overview.md#open-questions).
+- The Linux `.deb` installs into `/opt`, so the manifest's `path` points there.
+
+## Protocol
+
+Every message is a JSON object with a `type`. A request has an `id`, chosen by the sender. Its answer has the same `type` and a `replyTo` with that id, or `type: "error"`.
+
+### From the extension
+
+| Type | Request fields | Answer fields |
+|---|---|---|
+| `hello` | `protocol` (1), `extensionVersion` | `protocol`, `appVersion`, `workspace` (`id`, `name`) |
+| `listDestinations` | | `groups`: the tree of groups, projects, active tasks and tab groups, each with `id`, `name` and, for groups and tab groups, `colour`; `recent`: tab group ids |
+| `addItems` | `target`, `items` | `tabGroupId` (or `inbox: true`), `added`, `skipped` |
+| `openInApp` | `tabGroupId` | none |
+| `startApp` | | `running` |
+
+`target` is one of:
+
+- `{"inbox": true, "suggestedName": "…"}`
+- `{"tabGroupId": "…"}`
+- `{"newTabGroup": {"taskId": "…", "name": "…", "colour": "blue"}}`
+
+Each entry of `items` is `{"url": "…", "title": "…"}`.
+
+### From the app
+
+| Type | Request fields | Answer fields |
+|---|---|---|
+| `openTabs` | `urls`; optional `group` (`name`, `colour`) | `opened` |
+| `workspaceChanged` | none (an event, no answer) | |
+
+### Rules
+
+- The app answers `hello` with its own `protocol`. If the two differ in their major number, the popup says which side to update.
+- The app accepts only `http` and `https` addresses, at most 500 items per request, and cuts titles to 500 characters.
+- The protocol gives the extension names only: no item addresses and no Markdown text. It cannot delete or change anything except by adding items.
+- `addItems` is saved like any other change. If no workspace is open, the app answers with the error `noWorkspace`.
+- `recent` is kept in the app's device settings, so it is the same for the popup and the app's own "Move to…".

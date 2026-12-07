@@ -1,0 +1,149 @@
+# Data model
+
+This document describes the entities, their fields, and how they are stored in files. It follows Mirante's [data model](https://github.com/rrgmc/mirante-core/blob/master/docs/data-model.md) and [sync](https://github.com/rrgmc/mirante-core/blob/master/docs/sync.md) where they apply.
+
+## Hierarchy
+
+```
+Group
+└─ Project
+   └─ Task
+      └─ Tab group
+         └─ Item       (web page, Markdown, ...)
+
+Inbox                  (outside the hierarchy; items not yet filed)
+```
+
+Only tasks hold tab groups, and only tab groups hold items. Links for a whole project go in an ordinary task, such as one named "Overview". See [decision 0003](decisions/0003-tab-groups-only-in-tasks.md).
+
+All ids are UUIDs, created once and never reused.
+
+## Group
+
+| Field | Description |
+|---|---|
+| `id` | UUID |
+| `name` | For example "Work" |
+| `order` | Manual position in the sidebar |
+| `colour` | Optional. `"#rrggbb"`. Tints the group's projects in the sidebar and the top tabs of its open tab groups. Without it, a palette colour is chosen by a hash of the id, as in Mirante. |
+| `profile` | Optional. The id of the group's default [profile](#profile). |
+
+## Project
+
+| Field | Description |
+|---|---|
+| `id`, `groupId` | UUIDs |
+| `name` | Display name |
+| `order` | Manual position among its siblings |
+| `trashedAt` | Optional. When the project went to the [trash](#trash), as an ISO 8601 UTC string |
+
+## Task
+
+| Field | Description |
+|---|---|
+| `id`, `projectId` | UUIDs |
+| `title` | Display name |
+| `state` | `active`, `done` or `archived` |
+| `order` | Manual position among its siblings |
+| `tabGroups` | List of [tab groups](#tab-group), in sidebar order |
+| `trashedAt` | Optional. When the task went to the trash |
+
+The sidebar shows active tasks by default, and done and archived ones on request. The extension's picker lists only active tasks.
+
+## Tab group
+
+A tab group is stored inside its task's file. See [decision 0004](decisions/0004-tab-groups-and-items-in-the-task-file.md).
+
+| Field | Description |
+|---|---|
+| `id` | UUID |
+| `name` | For example "Review MR 13500" |
+| `colour` | One of Chrome's tab group colours: `grey`, `blue`, `red`, `yellow`, `green`, `pink`, `purple`, `cyan`, `orange`. A tab group sent from Chrome keeps its colour. |
+| `profile` | Optional. Replaces the group's profile for every item in this tab group. |
+| `items` | List of [items](#item), in tab order |
+
+Moving a tab group to another task moves it from one task file to the other. The app writes the new file before it removes the tab group from the old one, so a crash in between leaves a copy, never a loss.
+
+## Item
+
+| Field | Description |
+|---|---|
+| `id` | UUID |
+| `kind` | The [item kind](item-kinds.md) id, such as `web` or `markdown` |
+| `title` | Display name, shown on the tab and in the sidebar |
+| `titleFromPage` | Optional, written only when true. The title follows the page's own title until the user renames the item. |
+| `config` | Object with the kind's fields, such as `url` for a web page or `text` for Markdown |
+| `profile` | Optional. Replaces the tab group's or group's profile. Offered only for kinds that show web pages. |
+| `addedAt` | When the item was created, as an ISO 8601 UTC string |
+| `source` | Optional. `extension` when the browser extension created it. |
+
+An item whose kind is not known to this build of the app is shown as a placeholder tab. Its `kind` and `config` are kept unchanged, as Mirante does with items of missing modules.
+
+## Inbox
+
+The Inbox holds items that the extension, or the user, has not filed yet. Each entry is its own file, so two computers that add to the Inbox at the same time never change the same file.
+
+| Field | Description |
+|---|---|
+| `id` | UUID |
+| `item` | An [item](#item) |
+| `suggestedName` | Optional. The name of the Chrome tab group the item came from, if any. |
+
+Filing an entry adds its item to a tab group, writes the task file, and then deletes the entry's file.
+
+## Profile
+
+A profile is a named set of web logins. The list is kept in `workspace.mirantepages`, under `profiles`, with `defaultProfile` naming one of them. There is always at least one profile.
+
+| Field | Description |
+|---|---|
+| `id` | A short id, such as `default`, or a UUID |
+| `name` | For example "Work" |
+
+**Which profile an item uses.** The first of these that names a profile in the list:
+
+1. the item's `profile`;
+2. its tab group's `profile`;
+3. its group's `profile`;
+4. the workspace's `defaultProfile`.
+
+Logins themselves stay on each computer. See [web views](web-views.md#profiles) and [decision 0008](decisions/0008-profiles-as-in-mirante.md).
+
+## Trash
+
+A project or task with a `trashedAt` value is in the trash, as in Mirante. A project in the trash takes its tasks with it. Emptying the trash deletes the files. Tab groups and items do not go to the trash; removing one shows an Undo bar instead. See [open question 2](overview.md#open-questions).
+
+## Files
+
+```
+<workspace folder>/
+  workspace.mirantepages      id, name, profiles, default profile
+  groups/<uuid>.json
+  projects/<uuid>.json
+  tasks/<uuid>.json           the task, its tab groups and their items
+  inbox/<uuid>.json           one Inbox entry
+```
+
+These rules are the same as Mirante's. See [decision 0002](decisions/0002-files-in-a-synced-folder.md).
+
+- **One file per entity.** Two computers rarely change the same file at once. When they do, the sync tool keeps a conflict copy instead of damaging the data.
+- **`schemaVersion`.** Every file has one. Older files are migrated when read, and written in the new version only when they change for another reason. A workspace with a file from a newer version of the app is not opened.
+- **Unknown fields are kept** when a file is written back, so an older app does not delete what a newer one wrote.
+- **Format.** Pretty-printed JSON with sorted keys.
+- **Safe writes.** Each change writes the file with `QSaveFile`, which writes a temporary file and renames it. Writes are delayed by 500 ms so a drag does not write many times.
+- **External changes.** `QFileSystemWatcher` watches the folder and its subfolders. A change reloads the changed files after 300 ms of quiet. The app ignores changes to files whose content matches what it last wrote.
+- **Conflict copies.** A file whose name starts with a UUID but is not exactly `<uuid>.json` is a conflict copy. A warning bar offers to keep the current file, use the copy, or compare both.
+- **No database.** Sync tools copy a database file whole and can damage it.
+
+## Device settings
+
+Settings that belong to one computer are kept with `QSettings`, outside the workspace:
+
+- the last workspace and the recent list;
+- the window's place and size, and the sidebar width;
+- the open tab groups, the current one, the current tab in each, and detached windows;
+- the hidden page limit of the [memory policy](web-views.md#memory-policy);
+- the recent destinations of the extension's picker;
+- the path of Chrome, when the user sets it by hand.
+
+Web logins and the page cache are kept in the app's local data folder, under `profiles/<workspace id>/p-<profile id>`, never in the workspace.
