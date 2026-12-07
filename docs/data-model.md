@@ -62,7 +62,7 @@ A tab group is stored inside its task's file. See [decision 0004](decisions/0004
 | `profile` | Optional. Replaces the group's profile for every item in this tab group. |
 | `items` | List of [items](#item), in tab order |
 
-Moving a tab group to another task moves it from one task file to the other. The app writes the new file before it removes the tab group from the old one, so a crash in between leaves a copy, never a loss.
+Moving a tab group to another task moves it from one task file to the other. The app writes the new file before it removes the tab group from the old one, so a crash in between leaves a copy, never a loss. If the new file cannot be written, the old one waits. When both files of a move made elsewhere are read together, the app applies the one that gains the tab group first.
 
 ## Item
 
@@ -130,8 +130,8 @@ These rules are the same as Mirante's. See [decision 0002](decisions/0002-files-
 - **`schemaVersion`.** Every file has one. Older files are migrated when read, and written in the new version only when they change for another reason. A workspace with a file from a newer version of the app is not opened.
 - **Unknown fields are kept** when a file is written back, so an older app does not delete what a newer one wrote.
 - **Format.** Pretty-printed JSON with sorted keys.
-- **Safe writes.** Each change writes the file with `QSaveFile`, which writes a temporary file and renames it. Writes are delayed by 500 ms so a drag does not write many times.
-- **External changes.** `QFileSystemWatcher` watches the folder and its subfolders. A change reloads the changed files after 300 ms of quiet. The app ignores changes to files whose content matches what it last wrote.
+- **Safe writes.** Each change writes the file with `QSaveFile`, which writes a temporary file and renames it. Writes are delayed by 500 ms so a drag does not write many times. Files are written in the order of the changes. A write that fails holds back the writes after it, so the old task file of a move is never written before the new one. They are tried again together.
+- **External changes.** `QFileSystemWatcher` watches the folder and its subfolders. A change reloads the changed files after 300 ms of quiet. The app ignores changes to files whose content matches what it last wrote. Once it reads a change made elsewhere to a file, it forgets that content, so the same content written again elsewhere is reloaded too. A pending write of a file changed or removed elsewhere is dropped: the other change wins.
 - **Conflict copies.** A file whose name starts with a UUID but is not exactly `<uuid>.json` is a conflict copy. A warning bar offers to keep the current file, use the copy, or compare both.
 - **No database.** Sync tools copy a database file whole and can damage it.
 
