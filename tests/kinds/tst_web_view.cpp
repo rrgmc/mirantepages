@@ -1,0 +1,607 @@
+// Tests WebView: load and unload keep the current address; Save this page
+// and Back to saved; the first address of an item without one; the zoom;
+// the title and icon reaching the context; a page's new window request
+// reaching the context; Open in Browser; find; and the pure typedAddress()
+// and sameAddress().
+//
+// Pages load files in a temporary folder, in a profile that keeps nothing.
+// Saved addresses are http or https only, so the tests of saving use a tiny
+// HTTP server on 127.0.0.1 that the test runs; nothing leaves the computer.
+#include "kinds/web/AddressField.h"
+#include "kinds/web/WebView.h"
+#include "web/PageArea.h"
+#include "web/WebPage.h"
+
+#include "../support/WebTestMain.h"
+#include "FakeItemContext.h"
+
+#include <QAbstractButton>
+#include <QAction>
+#include <QBuffer>
+#include <QFile>
+#include <QImage>
+#include <QLabel>
+#include <QLineEdit>
+#include <QSignalSpy>
+#include <QTcpServer>
+#include <QTcpSocket>
+#include <QTemporaryDir>
+#include <QTest>
+#include <QWebEngineNewWindowRequest>
+#include <QWebEngineProfile>
+#include <QWebEngineView>
+
+#include <memory>
+
+using namespace mirantepages;
+
+namespace {
+
+bool writeFile(const QString &path, const QByteArray &content)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::WriteOnly))
+        return false;
+    return file.write(content) == content.size();
+}
+
+// Answers every GET with a page titled by its path, such as "Page /a".
+class PageServer : public QObject {
+public:
+    PageServer()
+    {
+        connect(&server, &QTcpServer::newConnection, this, [this] {
+            while (QTcpSocket *socket = server.nextPendingConnection()) {
+                socket->setParent(this);
+                connect(socket, &QTcpSocket::readyRead, socket, [socket] { answer(socket); });
+            }
+        });
+    }
+
+    bool listen() { return server.listen(QHostAddress::LocalHost); }
+
+    QUrl url(const QString &path) const
+    {
+        return QUrl(QStringLiteral("http://127.0.0.1:%1%2").arg(server.serverPort()).arg(path));
+    }
+
+private:
+    static void answer(QTcpSocket *socket)
+    {
+        QByteArray &request = pending(socket);
+        request += socket->readAll();
+        if (!request.contains("\r\n\r\n"))
+            return;
+        const QList<QByteArray> words = request.left(request.indexOf("\r\n")).split(' ');
+        const QByteArray path = words.size() > 1 ? words.at(1) : QByteArray("/");
+        QByteArray status = "200 OK";
+        QByteArray body = "<html><head><title>Page " + path + "</title></head><body>page " + path + "</body></html>";
+        if (path == "/favicon.ico") {
+            status = "404 Not Found";
+            body.clear();
+        }
+        socket->write("HTTP/1.1 " + status + "\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: "
+                      + QByteArray::number(body.size()) + "\r\nConnection: close\r\n\r\n" + body);
+        socket->disconnectFromHost();
+        request.clear();
+    }
+
+    static QByteArray &pending(QTcpSocket *socket)
+    {
+        static QHash<QTcpSocket *, QByteArray> requests;
+        return requests[socket];
+    }
+
+    QTcpServer server;
+};
+
+// A 16 by 16 red PNG as a data: address, for a page's icon.
+QByteArray redIconAddress()
+{
+    QImage image(16, 16, QImage::Format_ARGB32);
+    image.fill(Qt::red);
+    QByteArray png;
+    QBuffer buffer(&png);
+    buffer.open(QIODevice::WriteOnly);
+    image.save(&buffer, "PNG");
+    return "data:image/png;base64," + png.toBase64();
+}
+
+QAction *action(QWidget &view, const char *name)
+{
+    return view.findChild<QAction *>(QString::fromLatin1(name));
+}
+
+} // namespace
+
+class TestWebView : public QObject {
+    Q_OBJECT
+
+private:
+    std::unique_ptr<QWebEngineProfile> profile;
+    QTemporaryDir dir;
+    PageServer server;
+
+    QUrl file(const QString &name, const QByteArray &content)
+    {
+        const QString path = dir.filePath(name);
+        if (!writeFile(path, content))
+            return {};
+        return QUrl::fromLocalFile(path);
+    }
+
+    // Loads the view and waits for its load to end.
+    static bool loadView(WebView &view)
+    {
+        QSignalSpy finished(&view, &ItemView::loadFinished);
+        view.load();
+        return finished.wait(10000) && finished.size() == 1;
+    }
+
+    // Loads url in the view's page and waits for it.
+    static bool navigate(WebView &view, const QUrl &url)
+    {
+        if (!view.pageArea())
+            return false;
+        QSignalSpy finished(view.pageArea()->page(), &QWebEnginePage::loadFinished);
+        view.pageArea()->page()->load(url);
+        return finished.wait(10000);
+    }
+
+    static QString shownAddress(WebView &view)
+    {
+        auto *field = qobject_cast<AddressField *>(view.addressField());
+        return field ? field->address() : QString();
+    }
+
+private slots:
+    void initTestCase()
+    {
+        QVERIFY(dir.isValid());
+        QVERIFY(server.listen());
+        profile = std::make_unique<QWebEngineProfile>();
+        QVERIFY(profile->isOffTheRecord());
+    }
+
+    void cleanupTestCase() { profile.reset(); }
+
+    void typedAddresses()
+    {
+        QCOMPARE(typedAddress(QStringLiteral("https://example.com/a?b=1#c")),
+                 QUrl(QStringLiteral("https://example.com/a?b=1#c")));
+        QCOMPARE(typedAddress(QStringLiteral("  http://example.com  ")), QUrl(QStringLiteral("http://example.com")));
+        QCOMPARE(typedAddress(QStringLiteral("HTTPS://Example.com/")), QUrl(QStringLiteral("https://example.com/")));
+        // Without a scheme, https is added.
+        QCOMPARE(typedAddress(QStringLiteral("example.com/a")), QUrl(QStringLiteral("https://example.com/a")));
+        QCOMPARE(typedAddress(QStringLiteral("www.qt.io")), QUrl(QStringLiteral("https://www.qt.io")));
+        QCOMPARE(typedAddress(QStringLiteral("localhost:8080")), QUrl(QStringLiteral("https://localhost:8080")));
+        QCOMPARE(typedAddress(QStringLiteral("intranet:8080/a")), QUrl(QStringLiteral("https://intranet:8080/a")));
+        QCOMPARE(typedAddress(QStringLiteral("example.com:8443")), QUrl(QStringLiteral("https://example.com:8443")));
+        // Other schemes, single words, spaces and empty text are no address.
+        QVERIFY(typedAddress(QString()).isEmpty());
+        QVERIFY(typedAddress(QStringLiteral("   ")).isEmpty());
+        QVERIFY(typedAddress(QStringLiteral("intranet")).isEmpty());
+        QVERIFY(typedAddress(QStringLiteral("two words.com")).isEmpty());
+        QVERIFY(typedAddress(QStringLiteral("ftp://example.com/file")).isEmpty());
+        QVERIFY(typedAddress(QStringLiteral("file:///tmp/a.html")).isEmpty());
+        QVERIFY(typedAddress(QStringLiteral("javascript:alert(1)")).isEmpty());
+        QVERIFY(typedAddress(QStringLiteral("mailto:someone@example.com")).isEmpty());
+        QVERIFY(typedAddress(QStringLiteral("about:blank")).isEmpty());
+        QVERIFY(typedAddress(QStringLiteral("https://")).isEmpty());
+    }
+
+    void sameAddresses()
+    {
+        const auto same = [](const char *a, const char *b) {
+            return sameAddress(QUrl(QString::fromLatin1(a)), QUrl(QString::fromLatin1(b)));
+        };
+        QVERIFY(same("https://example.com/a", "https://example.com/a"));
+        // Fragments do not count.
+        QVERIFY(same("https://example.com/a#top", "https://example.com/a"));
+        QVERIFY(same("https://example.com/a#x", "https://example.com/a#y"));
+        // Chromium adds "/" to an empty path and drops the default port.
+        QVERIFY(same("https://example.com", "https://example.com/"));
+        QVERIFY(same("https://example.com:443/a", "https://example.com/a"));
+        QVERIFY(same("http://example.com:80/", "http://example.com"));
+        QVERIFY(same("https://Example.COM/a", "https://example.com/a"));
+        QVERIFY(!same("https://example.com/a", "https://example.com/b"));
+        QVERIFY(!same("https://example.com/a?x=1", "https://example.com/a?x=2"));
+        QVERIFY(!same("http://example.com/a", "https://example.com/a"));
+        QVERIFY(!same("https://example.com:8443/", "https://example.com/"));
+        QVERIFY(same("", ""));
+    }
+
+    void startsUnloaded()
+    {
+        const QUrl saved = file(QStringLiteral("start.html"), "<html><body>start</body></html>");
+        FakeItemContext context(QJsonObject{{QStringLiteral("url"), saved.toString()}});
+        context.webProfile = profile.get();
+        WebView view(context);
+        QVERIFY(view.isHeavy());
+        QVERIFY(!view.isLoaded());
+        QCOMPARE(view.pageArea(), nullptr);
+        QVERIFY(view.toolbar());
+        QCOMPARE(view.toolbar()->parent(), nullptr);
+        // An unloaded view shows its saved address.
+        QCOMPARE(view.currentUrl(), saved);
+        QCOMPARE(shownAddress(view), saved.toDisplayString());
+        QVERIFY(view.savePageButton()->isHidden());
+        QVERIFY(view.backToSavedButton()->isHidden());
+        QCOMPARE(view.zoom(), 1.0);
+    }
+
+    void loadAndUnloadKeepTheCurrentAddress()
+    {
+        const QUrl first = file(QStringLiteral("first.html"), "<html><head><title>First</title></head></html>");
+        const QUrl second = file(QStringLiteral("second.html"), "<html><head><title>Second</title></head></html>");
+        FakeItemContext context(QJsonObject{{QStringLiteral("url"), first.toString()}});
+        context.webProfile = profile.get();
+        WebView view(context);
+        QSignalSpy loaded(&view, &ItemView::loadedChanged);
+
+        QVERIFY(loadView(view));
+        QVERIFY(view.isLoaded());
+        QVERIFY(view.pageArea());
+        QCOMPARE(view.pageArea()->page()->profile(), profile.get());
+        QCOMPARE(loaded.size(), 1);
+        QCOMPARE(loaded.at(0).at(0).toBool(), true);
+        QCOMPARE(view.currentUrl(), first);
+
+        QVERIFY(navigate(view, second));
+        QCOMPARE(view.currentUrl(), second);
+        QCOMPARE(shownAddress(view), second.toDisplayString());
+
+        // Unloading drops the page and keeps where it was.
+        view.unload();
+        QVERIFY(!view.isLoaded());
+        QCOMPARE(view.pageArea(), nullptr);
+        QCOMPARE(loaded.size(), 2);
+        QCOMPARE(loaded.at(1).at(0).toBool(), false);
+        QCOMPARE(view.currentUrl(), second);
+        // A second unload does nothing.
+        view.unload();
+        QCOMPARE(loaded.size(), 2);
+
+        // Loading again goes back there, not to the saved address.
+        QVERIFY(loadView(view));
+        QCOMPARE(view.currentUrl(), second);
+        QCOMPARE(view.pageArea()->page()->title(), QStringLiteral("Second"));
+        QCOMPARE(context.stored.value(QStringLiteral("url")).toString(), first.toString());
+    }
+
+    void unloadWhileLoadingEndsTheLoad()
+    {
+        FakeItemContext context(QJsonObject{{QStringLiteral("url"), server.url(QStringLiteral("/slow")).toString()}});
+        context.webProfile = profile.get();
+        WebView view(context);
+        QSignalSpy finished(&view, &ItemView::loadFinished);
+        view.load();
+        view.unload();
+        QCOMPARE(finished.size(), 1);
+        QTest::qWait(100);
+        QCOMPARE(finished.size(), 1);
+    }
+
+    void itemWithoutAddressLoadsNothing()
+    {
+        FakeItemContext context;
+        context.webProfile = profile.get();
+        WebView view(context);
+        QVERIFY(view.currentUrl().isEmpty());
+        QVERIFY(loadView(view));
+        QVERIFY(view.isLoaded());
+        QVERIFY(view.currentUrl().isEmpty());
+        QVERIFY(context.updates.isEmpty());
+    }
+
+    void savedAddressButtons()
+    {
+        const QUrl a = server.url(QStringLiteral("/a"));
+        const QUrl b = server.url(QStringLiteral("/b"));
+        FakeItemContext context(QJsonObject{{QStringLiteral("url"), a.toString()}, {QStringLiteral("zoom"), 1.25}});
+        context.webProfile = profile.get();
+        WebView view(context);
+        QVERIFY(loadView(view));
+        QCOMPARE(view.pageArea()->page()->title(), QStringLiteral("Page /a"));
+        QVERIFY(view.savePageButton()->isHidden());
+        QVERIFY(view.backToSavedButton()->isHidden());
+
+        // Only the fragment differs: the same address.
+        const QUrl withFragment = server.url(QStringLiteral("/a#part"));
+        view.pageArea()->page()->load(withFragment);
+        QTRY_COMPARE_WITH_TIMEOUT(view.currentUrl(), withFragment, 10000);
+        QVERIFY(view.savePageButton()->isHidden());
+        QVERIFY(view.backToSavedButton()->isHidden());
+
+        QVERIFY(navigate(view, b));
+        QVERIFY(!view.savePageButton()->isHidden());
+        QVERIFY(!view.backToSavedButton()->isHidden());
+
+        // Back to saved loads the saved address and changes nothing.
+        QSignalSpy pageLoaded(view.pageArea()->page(), &QWebEnginePage::loadFinished);
+        view.backToSavedButton()->click();
+        QVERIFY(pageLoaded.wait(10000));
+        QCOMPARE(view.currentUrl(), a);
+        QVERIFY(view.savePageButton()->isHidden());
+        QVERIFY(view.backToSavedButton()->isHidden());
+        QVERIFY(context.updates.isEmpty());
+
+        // Save this page replaces the url and keeps the other keys.
+        QVERIFY(navigate(view, b));
+        view.savePageButton()->click();
+        QCOMPARE(context.updates.size(), 1);
+        QCOMPARE(context.stored,
+                 (QJsonObject{{QStringLiteral("url"), b.toString()}, {QStringLiteral("zoom"), 1.25}}));
+        QVERIFY(view.savePageButton()->isHidden());
+        QVERIFY(view.backToSavedButton()->isHidden());
+
+        // A new saved address from elsewhere changes the buttons, not the
+        // page.
+        context.stored.insert(QStringLiteral("url"), a.toString());
+        view.configChanged();
+        QCOMPARE(view.currentUrl(), b);
+        QVERIFY(!view.savePageButton()->isHidden());
+        QVERIFY(!view.backToSavedButton()->isHidden());
+    }
+
+    // A page that cannot be saved, such as a local file, can still go back.
+    void localFileCanOnlyGoBack()
+    {
+        const QUrl saved = server.url(QStringLiteral("/home"));
+        const QUrl local = file(QStringLiteral("local.html"), "<html><body>local</body></html>");
+        FakeItemContext context(QJsonObject{{QStringLiteral("url"), saved.toString()}});
+        context.webProfile = profile.get();
+        WebView view(context);
+        QVERIFY(loadView(view));
+        QVERIFY(navigate(view, local));
+        QVERIFY(view.savePageButton()->isHidden());
+        QVERIFY(!view.backToSavedButton()->isHidden());
+    }
+
+    void temporaryTabHasNoSavedAddressButtons()
+    {
+        const QUrl a = server.url(QStringLiteral("/a"));
+        FakeItemContext context(QJsonObject{{QStringLiteral("url"), a.toString()}}, QString());
+        context.webProfile = profile.get();
+        WebView view(context);
+        QVERIFY(loadView(view));
+        QVERIFY(navigate(view, server.url(QStringLiteral("/b"))));
+        QVERIFY(view.savePageButton()->isHidden());
+        QVERIFY(view.backToSavedButton()->isHidden());
+        QVERIFY(context.updates.isEmpty());
+        // A temporary tab's title still reaches its context.
+        QCOMPARE(context.titles.last(), QStringLiteral("Page /b"));
+    }
+
+    // An item without an address takes the first page loaded in it, here
+    // typed in the address field (decision 0026).
+    void firstAddressOfABlankItem()
+    {
+        FakeItemContext context;
+        context.webProfile = profile.get();
+        WebView view(context);
+        QVERIFY(loadView(view));
+
+        const QUrl a = server.url(QStringLiteral("/a"));
+        QSignalSpy pageLoaded(view.pageArea()->page(), &QWebEnginePage::loadFinished);
+        view.addressField()->setText(a.toString());
+        QTest::keyClick(view.addressField(), Qt::Key_Return);
+        QVERIFY(pageLoaded.wait(10000));
+        QCOMPARE(context.updates.size(), 1);
+        QCOMPARE(context.stored, (QJsonObject{{QStringLiteral("url"), a.toString()}}));
+        QVERIFY(view.savePageButton()->isHidden());
+
+        // Later pages do not change it.
+        QVERIFY(navigate(view, server.url(QStringLiteral("/b"))));
+        QCOMPARE(context.updates.size(), 1);
+        QVERIFY(!view.backToSavedButton()->isHidden());
+    }
+
+    // Typed text that is no address loads nothing.
+    void typedTextThatIsNoAddress()
+    {
+        FakeItemContext context;
+        context.webProfile = profile.get();
+        WebView view(context);
+        view.addressField()->setText(QStringLiteral("not an address"));
+        QTest::keyClick(view.addressField(), Qt::Key_Return);
+        QVERIFY(!view.isLoaded());
+    }
+
+    void blankFileIsNotTaken()
+    {
+        const QUrl local = file(QStringLiteral("blank.html"), "<html><body>blank</body></html>");
+        FakeItemContext context;
+        context.webProfile = profile.get();
+        WebView view(context);
+        QVERIFY(loadView(view));
+        QVERIFY(navigate(view, local));
+        QVERIFY(context.updates.isEmpty());
+    }
+
+    void zoomIsSaved()
+    {
+        const QUrl page = file(QStringLiteral("zoom.html"), "<html><body>zoom</body></html>");
+        FakeItemContext context(QJsonObject{{QStringLiteral("url"), page.toString()}});
+        context.webProfile = profile.get();
+        WebView view(context);
+        QAction *zoomIn = action(view, "zoomInAction");
+        QAction *zoomOut = action(view, "zoomOutAction");
+        QAction *zoomReset = action(view, "zoomResetAction");
+        QVERIFY(zoomIn && zoomOut && zoomReset);
+        QVERIFY(zoomIn->shortcuts().contains(QKeySequence(QKeySequence::ZoomIn)));
+        QCOMPARE(zoomReset->shortcut(), QKeySequence(Qt::CTRL | Qt::Key_0));
+        QCOMPARE(zoomIn->shortcutContext(), Qt::WidgetWithChildrenShortcut);
+        // The toolbar has the shortcuts too.
+        QVERIFY(view.toolbar()->actions().contains(zoomIn));
+
+        zoomIn->trigger();
+        QCOMPARE(view.zoom(), 1.1);
+        QCOMPARE(context.stored.value(QStringLiteral("zoom")).toDouble(), 1.1);
+        zoomIn->trigger();
+        QCOMPARE(view.zoom(), 1.25);
+
+        // The page takes the zoom when it loads.
+        QVERIFY(loadView(view));
+        QCOMPARE(view.pageArea()->page()->zoomFactor(), 1.25);
+
+        zoomOut->trigger();
+        zoomOut->trigger();
+        zoomOut->trigger();
+        QCOMPARE(view.zoom(), 0.9);
+        QCOMPARE(view.pageArea()->page()->zoomFactor(), 0.9);
+
+        // Back to 1, the key goes.
+        zoomReset->trigger();
+        QCOMPARE(view.zoom(), 1.0);
+        QVERIFY(!context.stored.contains(QStringLiteral("zoom")));
+        QCOMPARE(context.stored.value(QStringLiteral("url")).toString(), page.toString());
+
+        // Chrome's limits.
+        for (int i = 0; i < 20; ++i)
+            zoomIn->trigger();
+        QCOMPARE(view.zoom(), 5.0);
+        for (int i = 0; i < 20; ++i)
+            zoomOut->trigger();
+        QCOMPARE(view.zoom(), 0.25);
+
+        // A zoom from elsewhere applies.
+        context.stored.insert(QStringLiteral("zoom"), 1.5);
+        const qsizetype updates = context.updates.size();
+        view.configChanged();
+        QCOMPARE(view.zoom(), 1.5);
+        QCOMPARE(view.pageArea()->page()->zoomFactor(), 1.5);
+        QCOMPARE(context.updates.size(), updates);
+    }
+
+    void zoomFromConfig()
+    {
+        FakeItemContext context(QJsonObject{{QStringLiteral("zoom"), 2.0}});
+        WebView view(context);
+        QCOMPARE(view.zoom(), 2.0);
+        FakeItemContext wrong(QJsonObject{{QStringLiteral("zoom"), QStringLiteral("big")}});
+        WebView other(wrong);
+        QCOMPARE(other.zoom(), 1.0);
+    }
+
+    void titleAndIconReachTheContext()
+    {
+        const QUrl page = file(QStringLiteral("titled.html"),
+                               "<html><head><title>Hello</title><link rel=\"icon\" href=\"" + redIconAddress()
+                                   + "\"></head><body>hello</body></html>");
+        FakeItemContext context(QJsonObject{{QStringLiteral("url"), page.toString()}});
+        context.webProfile = profile.get();
+        WebView view(context);
+        QVERIFY(loadView(view));
+        QCOMPARE(context.titles, QStringList{QStringLiteral("Hello")});
+        QTRY_VERIFY_WITH_TIMEOUT(!context.icons.isEmpty(), 10000);
+        QVERIFY(!context.icons.last().isNull());
+    }
+
+    // A link that opens a new tab reaches the context, which opens it in a
+    // temporary tab's view with openRequest().
+    void newWindowRequestReachesTheContext()
+    {
+        const QUrl target = file(QStringLiteral("target.html"), "<html><head><title>Target</title></head></html>");
+        const QUrl opener = file(QStringLiteral("opener.html"),
+                                 "<html><body><a id=\"link\" href=\"target.html\" target=\"_blank\">open</a>"
+                                 "</body></html>");
+        FakeItemContext context(QJsonObject{{QStringLiteral("url"), opener.toString()}});
+        context.webProfile = profile.get();
+        WebView view(context);
+        QVERIFY(loadView(view));
+
+        FakeItemContext temporaryContext(QJsonObject{}, QString());
+        temporaryContext.webProfile = profile.get();
+        WebView temporary(temporaryContext);
+        QSignalSpy temporaryLoaded(&temporary, &ItemView::loadedChanged);
+        context.onNewWindow = [&temporary](QWebEngineNewWindowRequest &request) {
+            QVERIFY(temporary.openRequest(request));
+        };
+
+        view.pageArea()->page()->runJavaScript(QStringLiteral("document.getElementById('link').click();"));
+        QTRY_COMPARE_WITH_TIMEOUT(context.newWindows, 1, 10000);
+        QVERIFY(temporary.isLoaded());
+        QCOMPARE(temporaryLoaded.size(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(temporary.currentUrl(), target, 10000);
+        QTRY_COMPARE_WITH_TIMEOUT(temporaryContext.titles.value(0), QStringLiteral("Target"), 10000);
+    }
+
+    void openInBrowser()
+    {
+        const QUrl a = server.url(QStringLiteral("/a"));
+        FakeItemContext context(QJsonObject{{QStringLiteral("url"), a.toString()}});
+        context.webProfile = profile.get();
+        WebView view(context);
+        QAction *open = action(view, "openInBrowserAction");
+        QVERIFY(open);
+        QCOMPARE(open->shortcut(), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_O));
+
+        // Unloaded, the saved address opens.
+        open->trigger();
+        QCOMPARE(context.browserOpens, (QList<QList<QUrl>>{{a}}));
+
+        QVERIFY(loadView(view));
+        const QUrl b = server.url(QStringLiteral("/b"));
+        QVERIFY(navigate(view, b));
+        auto *button = view.toolbar()->findChild<QAbstractButton *>(QStringLiteral("browserButton"));
+        QVERIFY(button);
+        button->click();
+        QCOMPARE(context.browserOpens.size(), 2);
+        QCOMPARE(context.browserOpens.last(), QList<QUrl>{b});
+    }
+
+    void findBar()
+    {
+        const QUrl page = file(QStringLiteral("find.html"), "<html><body>apple banana apple</body></html>");
+        FakeItemContext context(QJsonObject{{QStringLiteral("url"), page.toString()}});
+        context.webProfile = profile.get();
+        WebView view(context);
+        // Chromium finds only in a page that is laid out.
+        view.resize(400, 300);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        QVERIFY(loadView(view));
+
+        auto *bar = view.findChild<QWidget *>(QStringLiteral("findBar"));
+        auto *field = view.findChild<QLineEdit *>(QStringLiteral("findField"));
+        auto *count = view.findChild<QLabel *>(QStringLiteral("findCount"));
+        QVERIFY(bar && field && count);
+        QVERIFY(bar->isHidden());
+
+        QAction *find = action(view, "findAction");
+        QVERIFY(find);
+        QCOMPARE(find->shortcut(), QKeySequence(QKeySequence::Find));
+        find->trigger();
+        QVERIFY(!bar->isHidden());
+
+        field->setText(QStringLiteral("apple"));
+        QTRY_COMPARE_WITH_TIMEOUT(count->text(), QStringLiteral("1 of 2"), 10000);
+        QTest::keyClick(field, Qt::Key_Return);
+        QTRY_COMPARE_WITH_TIMEOUT(count->text(), QStringLiteral("2 of 2"), 10000);
+        QTest::keyClick(field, Qt::Key_Return, Qt::ShiftModifier);
+        QTRY_COMPARE_WITH_TIMEOUT(count->text(), QStringLiteral("1 of 2"), 10000);
+
+        field->setText(QStringLiteral("cherry"));
+        QTRY_COMPARE_WITH_TIMEOUT(count->text(), QStringLiteral("No matches"), 10000);
+
+        QTest::keyClick(field, Qt::Key_Escape);
+        QVERIFY(bar->isHidden());
+        QVERIFY(count->text().isEmpty());
+    }
+
+    void escapePutsTheAddressBack()
+    {
+        const QUrl a = server.url(QStringLiteral("/a"));
+        FakeItemContext context(QJsonObject{{QStringLiteral("url"), a.toString()}});
+        WebView view(context);
+        view.addressField()->setText(QStringLiteral("example.org"));
+        view.addressField()->setModified(true);
+        QTest::keyClick(view.addressField(), Qt::Key_Escape);
+        QCOMPARE(view.addressField()->text(), a.toDisplayString());
+        QVERIFY(!view.isLoaded());
+    }
+};
+
+MP_WEB_TEST_MAIN(TestWebView)
+#include "tst_web_view.moc"
