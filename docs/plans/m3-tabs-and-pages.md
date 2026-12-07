@@ -266,3 +266,20 @@ As in M1 and M2, with M1's [rules](m1-app-skeleton.md#rules), [roles](m1-app-ske
 - The `Ctrl+K` switcher: M5.
 - Dragging a top tab onto another window's bar: a tab moves between windows with its menu, or by dragging it out to a new window.
 - Signing and notarising, which the release build of the checks does not need.
+
+## Changes during implementation
+
+These were decided while M3 was built.
+
+- **Saved addresses are http or https.** Save this page, and a blank item taking its first address, save only `http` and `https` addresses. On another page, such as a local file, only Back to saved shows.
+- **Address comparison** ignores the fragment, treats an empty path as "/", and drops the default port, as Chromium does, so a saved `https://example.com` matches the loaded `https://example.com/`.
+- **The page title reaches the item after a successful load only**, not on every title change, so the task file is not written while a page changes its title.
+- **`loadFinished()`** is emitted queued when there is nothing to load or the view is already loaded, and also when a view is unloaded during a load, so staged loading moves on.
+- **The address field** drops typed text that was not entered when it loses focus.
+- **`addPage()` always sets `titleFromPage`**, also with a title given, since a kept tab passes the page's title and should keep following it.
+- **`setTitleFromPage()` says nothing** when the task file cannot be changed, since pages report titles on their own. `setItemConfig()` informs the user, as other commands do.
+- **Copy All Addresses** is always in the tab group's menu; Open in Browser only with an opener.
+- **The Keep button** goes on the side of the tab opposite its close button, which is on the left on macOS.
+- **`adoptTemporaryView()` and `TabLoader::setTimeLimit()`** were added to the headers, for Keep and for tests.
+- **Profiles.** Names must differ, ignoring case. The profiles dialog has OK and Cancel, since the window applies its value after OK. Deleting the default names the profile that becomes the default.
+- **Tests of the web view** run a small HTTP server on 127.0.0.1, since saved addresses must be `http` or `https`. Nothing leaves the computer.
