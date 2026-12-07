@@ -9,15 +9,20 @@
 // before a quit closes the windows, the views' last edits saved before the
 // store writes, tab groups in the trash that do not open,
 // Manage Profiles… and Settings….
+//
+// Then M4's extension: openInApp opens a tab group, and Settings… shows the
+// extension's section.
 #include "../support/LightKinds.h"
 #include "../support/WebTestMain.h"
 
+#include "bridge/ExtensionServer.h"
 #include "core/DeviceSettings.h"
 #include "core/Model.h"
 #include "core/Store.h"
 #include "kinds/ItemContext.h"
 #include "kinds/ItemView.h"
 #include "kinds/KindRegistry.h"
+#include "platform/base/HostRegistration.h"
 #include "ui/ColourDot.h"
 #include "ui/ConflictBar.h"
 #include "ui/DestinationPicker.h"
@@ -48,6 +53,7 @@
 #include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
+#include <QGroupBox>
 #include <QImage>
 #include <QJsonObject>
 #include <QLabel>
@@ -1468,6 +1474,63 @@ private slots:
         QCOMPARE(settings->hiddenPageLimit(), 5);
         QCOMPARE(settings->loadAtOnce(), 2);
         QCOMPARE(pool.limit(), 5);
+        window.reset();
+    }
+
+    // The extension's openInApp opens the tab group and shows the window,
+    // restored if it was minimised.
+    void openInAppOpensTheTabGroup()
+    {
+        openSample();
+        ExtensionServer server(*model, *settings);
+        window->setExtension(&server, nullptr);
+        window->showMinimized();
+        emit server.openInAppRequested(reviewId);
+        QCOMPARE(window->currentTab(), reviewId);
+        QVERIFY(window->isVisible());
+        QVERIFY(!window->isMinimized());
+
+        // A tab group in a detached window stays there.
+        window->openTabGroup(mockupsId);
+        DetachedWindow *detached = window->detachTab(mockupsId);
+        QVERIFY(detached);
+        emit server.openInAppRequested(mockupsId);
+        QVERIFY(!window->openTabs().contains(mockupsId));
+        QVERIFY(detached->isVisible());
+
+        // An unknown tab group opens nothing.
+        const QStringList before = window->openTabs();
+        emit server.openInAppRequested(QStringLiteral("d0000000-0000-4000-8000-0000000000ff"));
+        QCOMPARE(window->openTabs(), before);
+
+        // Without the server, its signals reach the window no more.
+        window->setExtension(nullptr, nullptr);
+        emit server.openInAppRequested(releaseNotesId);
+        QVERIFY(!window->openTabs().contains(releaseNotesId));
+        window.reset();
+    }
+
+    // Settings… shows the extension's section with the window's server and
+    // registration.
+    void settingsShowsTheExtension()
+    {
+        ExtensionServer server(*model, *settings);
+        platform::HostRegistration registration(QStringLiteral("com.rrgmc.mirantepages"),
+                                                QStringLiteral("dnhfgobemfcoaoakclcnjdgeiiilgkgg"),
+                                                dir->filePath(QStringLiteral("mirantepages-host")));
+        registration.setManifestFolder(dir->filePath(QStringLiteral("hosts")));
+        window->setExtension(&server, &registration);
+        auto *action = window->findChild<QAction *>(QStringLiteral("settingsAction"));
+        QVERIFY(action);
+        QString hostState;
+        bool section = false;
+        answerNext<SettingsDialog>([&](SettingsDialog &dialog) {
+            section = dialog.findChild<QGroupBox *>(QStringLiteral("extensionSection")) != nullptr;
+            hostState = dialog.hostStateText();
+        });
+        action->trigger();
+        QVERIFY(section);
+        QCOMPARE(hostState, QStringLiteral("The helper program mirantepages-host is missing"));
         window.reset();
     }
 

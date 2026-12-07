@@ -2,6 +2,7 @@
 #include "ui/MainWindow.h"
 
 #include "Version.h"
+#include "bridge/ExtensionServer.h"
 #include "core/DeviceSettings.h"
 #include "core/Model.h"
 #include "core/Store.h"
@@ -101,6 +102,10 @@ struct MainWindow::Private {
 
     EntityActions *actions = nullptr;
     WebServices web;
+    // The browser extension's server and the host's registration, for
+    // Settings…; either may be null.
+    ExtensionServer *extensionServer = nullptr;
+    platform::HostRegistration *hostRegistration = nullptr;
     std::unique_ptr<PageServices> services;   // made with the actions
     QSplitter *splitter = nullptr;
     Sidebar *sidebar = nullptr;
@@ -420,11 +425,12 @@ struct MainWindow::Private {
         }
     }
 
-    // Settings…: the two page counts. The pool takes its limit at once; tab
-    // groups read the other count when they start loading.
+    // Settings…: the two page counts, and the browser extension when the
+    // window has its server and registration. The pool takes its limit at
+    // once; tab groups read the other count when they start loading.
     void showSettings()
     {
-        SettingsDialog dialog(settings, q);
+        SettingsDialog dialog(settings, q, hostRegistration, extensionServer);
         if (dialog.exec() != QDialog::Accepted)
             return;
         if (web.pool)
@@ -874,9 +880,26 @@ QString MainWindow::warningText() const { return d->warningBar->isHidden() ? QSt
 
 void MainWindow::setConfirm(std::function<bool(const QString &question)> confirm) { d->confirm = std::move(confirm); }
 
-// T0 stubs: task T3 implements these two.
-void MainWindow::setExtension(ExtensionServer *, platform::HostRegistration *) {}
-void MainWindow::bringToFront() {}
+void MainWindow::setExtension(ExtensionServer *server, platform::HostRegistration *registration)
+{
+    if (d->extensionServer)
+        disconnect(d->extensionServer, nullptr, this, nullptr);
+    d->extensionServer = server;
+    d->hostRegistration = registration;
+    if (!server)
+        return;
+    // openInApp from the extension: the tab group opens, and its window
+    // comes to the front. A detached window that has it was raised by
+    // openTabGroup().
+    connect(server, &ExtensionServer::openInAppRequested, this, [this](const QString &tabGroupId) {
+        openTabGroup(tabGroupId);
+        TabArea *area = d->areaOf(tabGroupId);
+        if (!area || area == d->area)
+            bringToFront();
+    });
+}
+
+void MainWindow::bringToFront() { Private::raiseWindow(this); }
 
 void MainWindow::closeEvent(QCloseEvent *event)
 {
