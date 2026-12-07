@@ -25,7 +25,7 @@ All ids are UUIDs, created once and never reused.
 | `id` | UUID |
 | `name` | For example "Work" |
 | `order` | Manual position in the sidebar |
-| `colour` | Optional. `"#rrggbb"`. Tints the group's projects in the sidebar and the top tabs of its open tab groups. Without it, a palette colour is chosen by a hash of the id, as in Mirante. |
+| `colour` | Optional. `"#rrggbb"`. Tints the group's projects in the sidebar and the item tab strip of its open tab groups. Without it, a palette colour is chosen by a hash of the id, as in Mirante. |
 | `profile` | Optional. The id of the group's default [profile](#profile). |
 
 ## Project

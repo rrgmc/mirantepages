@@ -3,7 +3,11 @@
 ## Repository layout
 
 ```
-CMakeLists.txt, CMakePresets.json, Taskfile.yml
+CMakeLists.txt, CMakePresets.json, Taskfile.yml, VERSION
+cmake/         target helpers, the precompiled header, Version.h.in
+resources/
+  icons/       line icons, compiled into the app
+  sample/      the sample workspace, compiled into the app as :/sample
 src/
   main.cpp
   core/        Model, entities, JSON conversion, Store (files), watcher, conflict copies, migrations
@@ -13,7 +17,7 @@ src/
   web/         ProfileManager, WebPage, ViewPool, PageFreezer, popups, permission bar
   ui/          AppStyle, SidebarDelegate, MainWindow, Sidebar, TabGroupView, TabStrip, PageToolbar, InboxView, dialogs, Switcher
   bridge/      ExtensionServer (QLocalServer), Protocol, BrowserOpener
-  platform/    code that differs per system: host registration, single instance
+  platform/    code that differs per system: attached dialogs, dialog screens, host registration, single instance
 host/          mirantepages-host (Qt Core and Qt Network only)
 extension/     the Chrome extension (TypeScript, built with esbuild)
 tests/         Qt Test, one executable per area
@@ -52,6 +56,7 @@ Mirante Pages copies code from `mirante-core` and `mirante-modules`, under the s
 | Notes view and `MarkdownView` | Becomes the Markdown kind |
 | `AppStyle`, with its drawing of tabs, tab close buttons and tool buttons, push buttons without a focus ring, and forms that fill their dialog | None to the drawing. The tab strip adds icons, colour dots and drag on top of it. See [look](ui.md#look). |
 | `AttachedDialogs` for macOS | None |
+| `DialogScreens`, a Windows fix that opens a dialog on its window's screen | None |
 | Line icons in `resources/icons/` | New icons are drawn in the same style |
 | Header tint and group colour palette | The tint goes on the item tab strip instead of cell headers |
 | Sidebar tree and `SidebarDelegate`, with its rounded selection, group pills and project tints; `Ctrl+K` switcher | New levels, no dashboards, priority markers or Focus |
@@ -62,7 +67,8 @@ Not copied: the layout tree and dashboards, the module system and manifests, set
 ## Build
 
 - CMake, with presets for `dev`, `release` and `ci`, and a `Taskfile.yml` for common commands, as in Mirante.
-- Qt 6.10 (6.10.3 to start): Widgets, WebEngineWidgets, WebChannel and Network. CI installs the same version with these modules. See [decision 0023](decisions/0023-qt-6-10.md). No qtkeychain, since nothing is a secret yet.
+- Qt 6.10 (6.10.3 to start). See [decision 0023](decisions/0023-qt-6-10.md). The presets find Qt through the environment variable `QT_ROOT_DIR`. CI installs the same version and sets that variable. See [decision 0024](decisions/0024-qt-from-qt-root-dir-and-modules-when-used.md).
+- A Qt module is added in the milestone that first uses it. M1 uses Core, Gui, Widgets, Svg and Test. WebEngineWidgets and WebChannel come in M3, and Network in M4. No qtkeychain, since nothing is a secret yet.
 - `mirantepages-host` is a second executable target. It is placed next to the app: inside `Contents/MacOS/` of the macOS bundle, so it is signed and notarised with the app; next to the `.exe` on Windows; in `/opt/mirantepages` on Linux.
 - The extension builds with `npm run build` in `extension/`, with esbuild and TypeScript. CI builds it, and the app's packages carry the built extension in an `extension` folder. Its tests use Vitest with a fake `chrome` object.
 

@@ -1,6 +1,6 @@
 # 0024. Qt found through `QT_ROOT_DIR`, and Qt modules added when first used
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-07
 
 ## Context
