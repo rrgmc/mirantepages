@@ -34,6 +34,8 @@ constexpr int defaultHiddenPageLimit = 12;
 constexpr int minHiddenPageLimit = 0;
 constexpr int maxHiddenPageLimit = 100;
 
+const QString hostRegistrationOffKey = QStringLiteral("extension/hostRegistrationOff");
+
 const QString tabsKey = QStringLiteral("tabs");
 const QString currentKey = QStringLiteral("current");
 const QString geometryKey = QStringLiteral("geometry");
@@ -305,8 +307,18 @@ void DeviceSettings::setHiddenPageLimit(int pages)
     d->settings->setValue(hiddenPageLimitKey, std::clamp(pages, minHiddenPageLimit, maxHiddenPageLimit));
 }
 
-// T0 stub: task T3 implements these two.
-bool DeviceSettings::hostRegistrationOff() const { return false; }
-void DeviceSettings::setHostRegistrationOff(bool) {}
+bool DeviceSettings::hostRegistrationOff() const
+{
+    return d->settings->value(hostRegistrationOffKey, false).toBool();
+}
+
+void DeviceSettings::setHostRegistrationOff(bool off)
+{
+    // Off is the exception, so the key is kept only while it is on.
+    if (off)
+        d->settings->setValue(hostRegistrationOffKey, true);
+    else
+        d->settings->remove(hostRegistrationOffKey);
+}
 
 } // namespace mirantepages
