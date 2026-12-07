@@ -5,6 +5,7 @@
 #include "core/Edits.h"
 #include "core/Model.h"
 #include "core/Sorting.h"
+#include "core/Store.h"
 #include "kinds/KindRegistry.h"
 #include "ui/DestinationPicker.h"
 #include "ui/DisplayNames.h"
@@ -122,6 +123,8 @@ struct EntityActions::Private
     std::function<bool(QDialog &)> exec;
     std::function<bool(const QString &)> confirm;
     std::function<Qt::KeyboardModifiers()> modifiers;
+    std::function<void(const QString &)> inform;
+    const Store *store = nullptr;
     Removal removal;
 
     Private(EntityActions *q, Model &model, DeviceSettings &settings, const KindRegistry &kinds,
@@ -186,6 +189,36 @@ struct EntityActions::Private
 
     void addRecent(const QString &tabGroupId) { settings.addRecentDestination(workspaceDir, tabGroupId); }
 
+    // A task that can take a tab group or an item from the destination
+    // picker: known, active, and not in the trash.
+    bool isDestination(const Task *task) const
+    {
+        return task && !task->isClosed() && !model.taskInTrash(task->id);
+    }
+
+    // Whether the store would write a change to each task and Inbox entry.
+    // When one cannot be changed, informs the user and says false, so a
+    // command that changes two files changes neither. See Store::canChange().
+    bool canChange(const std::vector<const Task *> &tasks, const std::vector<const InboxEntry *> &list = {}) const
+    {
+        if (!store)
+            return true;
+        const QString why = EntityActions::tr("its file could not be read or was written by a newer version.");
+        for (const Task *task : tasks) {
+            if (task && !store->canChange(store::taskPath(task->id))) {
+                inform(EntityActions::tr("Task %1 cannot be changed: %2").arg(task->title, why));
+                return false;
+            }
+        }
+        for (const InboxEntry *entry : list) {
+            if (!store->canChange(store::inboxPath(entry->id))) {
+                inform(EntityActions::tr("The Inbox entry %1 cannot be changed: %2").arg(itemTitle(entry->item), why));
+                return false;
+            }
+        }
+        return true;
+    }
+
     // Runs the tab group dialog for a new tab group, named name, and adds it
     // last in the task.
     QString newTabGroup(const QString &taskId, const QString &name)
@@ -224,6 +257,9 @@ EntityActions::EntityActions(Model &model, DeviceSettings &settings, const KindR
             == QMessageBox::Yes;
     };
     d->modifiers = [] { return QGuiApplication::queryKeyboardModifiers(); };
+    d->inform = [this](const QString &text) {
+        QMessageBox::information(d->dialogParent, QGuiApplication::applicationDisplayName(), text);
+    };
 }
 
 EntityActions::~EntityActions() = default;
@@ -241,6 +277,10 @@ void EntityActions::setModifiers(std::function<Qt::KeyboardModifiers()> modifier
 {
     d->modifiers = std::move(modifiers);
 }
+
+void EntityActions::setInform(std::function<void(const QString &text)> inform) { d->inform = std::move(inform); }
+
+void EntityActions::setStore(const Store *store) { d->store = store; }
 
 // Creating.
 
@@ -322,10 +362,22 @@ void EntityActions::editGroup(const QString &id)
     const Group *group = d->model.group(id);
     if (!group)
         return;
-    GroupDialog dialog(*group, d->dialogParent);
-    if (!d->exec(dialog) || !d->model.group(id))
+    const Group before = *group;
+    GroupDialog dialog(before, d->dialogParent);
+    if (!d->exec(dialog))
         return;
-    d->model.setGroup(dialog.value());
+    group = d->model.group(id);
+    if (!group)
+        return;
+    // The fields edited in the dialog over the group as it is now, which a
+    // reload may have changed while the dialog was open.
+    const Group value = dialog.value();
+    Group changed = *group;
+    if (value.name != before.name)
+        changed.name = value.name;
+    if (value.colour != before.colour)
+        changed.colour = value.colour;
+    d->model.setGroup(changed);
 }
 
 void EntityActions::editProject(const QString &id)
@@ -396,13 +448,28 @@ void EntityActions::editItem(const QString &id)
     const Item *item = d->model.item(id);
     if (!item)
         return;
-    ItemDialog dialog(*item, d->kinds, false, d->dialogParent);
+    const Item before = *item;
+    ItemDialog dialog(before, d->kinds, false, d->dialogParent);
     if (!d->exec(dialog))
         return;
+    item = d->model.item(id);
     const TabGroup *tabGroup = d->model.tabGroupOfItem(id);
-    if (!tabGroup)
+    if (!item || !tabGroup)
         return;
-    d->model.setItem(tabGroup->id, dialog.value());
+    // The fields edited in the dialog over the item as it is now, which a
+    // reload may have changed while the dialog was open: the title, and the
+    // configuration keys the typed address changed.
+    const Item value = dialog.value();
+    Item changed = *item;
+    if (value.title != before.title || value.titleFromPage != before.titleFromPage) {
+        changed.title = value.title;
+        changed.titleFromPage = value.titleFromPage;
+    }
+    for (auto it = value.config.begin(); it != value.config.end(); ++it) {
+        if (before.config.value(it.key()) != it.value())
+            changed.config.insert(it.key(), it.value());
+    }
+    d->model.setItem(tabGroup->id, changed);
 }
 
 void EntityActions::setState(const QString &taskId, TaskState state)
@@ -500,7 +567,7 @@ void EntityActions::moveTabGroup(const QString &id, const QString &taskId, const
 {
     const Task *from = d->model.taskOfTabGroup(id);
     const Task *to = d->model.task(taskId);
-    if (!from || !to)
+    if (!from || !to || (from != to && !d->canChange({from, to})))
         return;
     // The index among the destination's tab groups without the moved one.
     int index = -1;
@@ -520,6 +587,10 @@ void EntityActions::moveItem(const QString &id, const QString &tabGroupId, const
 {
     const TabGroup *to = d->model.tabGroup(tabGroupId);
     if (!d->model.item(id) || !to)
+        return;
+    const Task *fromTask = d->model.taskOfTabGroup(d->model.tabGroupOfItem(id)->id);
+    const Task *toTask = d->model.taskOfTabGroup(tabGroupId);
+    if (fromTask != toTask && !d->canChange({fromTask, toTask}))
         return;
     int index = -1;
     int position = 0;
@@ -570,7 +641,8 @@ void EntityActions::moveTabGroupTo(const QString &id)
     picker.setExcluded(task->id);
     QString taskId;
     bool newTabGroup = false;
-    if (d->pick(picker, &taskId, &newTabGroup))
+    // The task chosen may have closed or gone to the trash while the picker was open.
+    if (d->pick(picker, &taskId, &newTabGroup) && d->isDestination(d->model.task(taskId)))
         moveTabGroup(id, taskId, QString());
 }
 
@@ -586,11 +658,19 @@ void EntityActions::moveItemTo(const QString &id)
     bool newTabGroup = false;
     if (!d->pick(picker, &chosenId, &newTabGroup))
         return;
+    // The destination may have gone, closed or gone to the trash while the
+    // picker was open. Both tasks are checked before a new tab group is made.
+    const Task *task = newTabGroup ? d->model.task(chosenId) : d->model.taskOfTabGroup(chosenId);
+    const TabGroup *from = d->model.tabGroupOfItem(id);
+    if (!d->isDestination(task) || !from || !d->canChange({d->model.taskOfTabGroup(from->id), task}))
+        return;
     const QString destination = newTabGroup ? this->newTabGroup(chosenId) : chosenId;
     if (destination.isEmpty() || !d->model.tabGroup(destination) || !d->model.item(id))
         return;
     moveItem(id, destination, QString());
-    d->addRecent(destination);
+    // moveItem() may have refused it.
+    if (d->model.tabGroupOfItem(id) == d->model.tabGroup(destination))
+        d->addRecent(destination);
 }
 
 // The trash.
@@ -837,7 +917,7 @@ void EntityActions::fileEntries(const QStringList &entryIds, const QString &tabG
     const TabGroup *tabGroup = d->model.tabGroup(tabGroupId);
     const Task *task = d->model.taskOfTabGroup(tabGroupId);
     const std::vector<const InboxEntry *> list = d->entries(entryIds);
-    if (!tabGroup || !task || list.empty())
+    if (!tabGroup || !task || list.empty() || !d->canChange({task}, list))
         return;
     int index = -1;
     for (std::size_t i = 0; i < tabGroup->items.size(); ++i) {
@@ -871,6 +951,11 @@ void EntityActions::fileEntriesTo(const QStringList &entryIds)
     bool newTabGroup = false;
     if (!d->pick(picker, &chosenId, &newTabGroup))
         return;
+    // The destination may have gone, closed or gone to the trash while the
+    // picker was open. The files are checked before a new tab group is made.
+    const Task *task = newTabGroup ? d->model.task(chosenId) : d->model.taskOfTabGroup(chosenId);
+    if (!d->isDestination(task) || !d->canChange({task}, d->entries(entryIds)))
+        return;
     // A new tab group is offered the entries' suggested name.
     const QString destination = newTabGroup ? d->newTabGroup(chosenId, suggested) : chosenId;
     if (!destination.isEmpty())
@@ -884,7 +969,8 @@ QString EntityActions::newTabGroupFromEntries(const QStringList &entryIds)
     DestinationPicker picker(d->model, DestinationPicker::Mode::Task, {}, d->dialogParent);
     QString taskId;
     bool newTabGroup = false;
-    if (!d->pick(picker, &taskId, &newTabGroup) || !d->model.task(taskId))
+    if (!d->pick(picker, &taskId, &newTabGroup) || !d->isDestination(d->model.task(taskId))
+        || !d->canChange({d->model.task(taskId)}, d->entries(entryIds)))
         return {};
     TabGroupDialog dialog(edits::newTabGroup(edits::suggestedName(d->entries(entryIds))), d->dialogParent);
     if (!d->exec(dialog))
@@ -892,7 +978,7 @@ QString EntityActions::newTabGroupFromEntries(const QStringList &entryIds)
     // Looked up again: the dialogs let the model change.
     const Task *task = d->model.task(taskId);
     const std::vector<const InboxEntry *> list = d->entries(entryIds);
-    if (!task || list.empty())
+    if (!d->isDestination(task) || list.empty() || !d->canChange({task}, list))
         return {};
     TabGroup tabGroup = dialog.value();
     tabGroup.items = d->itemsOf(list);
@@ -1103,9 +1189,5 @@ void EntityActions::fillAddMenu(QMenu *menu, SidebarModel::Kind selectedKind, co
     menu->addAction(tr("New Task…"), this, [this, projectId] { newTask(projectId); })->setEnabled(project != nullptr);
     menu->addAction(tr("New Tab Group…"), this, [this, taskId] { newTabGroup(taskId); })->setEnabled(task != nullptr);
 }
-
-// Review stubs. The UI fix task implements these.
-void EntityActions::setInform(std::function<void(const QString &)>) {}
-void EntityActions::setStore(const Store *) {}
 
 } // namespace mirantepages
