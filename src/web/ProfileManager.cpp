@@ -1,6 +1,8 @@
 // Adapted from mirante-core src/web/ProfileManager.cpp.
 #include "web/ProfileManager.h"
 
+#include "web/WebPage.h"
+
 #include <QApplication>
 #include <QCryptographicHash>
 #include <QDir>
@@ -17,6 +19,7 @@
 #include <QWebEngineDownloadRequest>
 #include <QWebEngineProfile>
 #include <QWebEngineView>
+#include <QtDebug>
 
 #include <vector>
 
@@ -37,6 +40,14 @@ bool isPlainName(const QString &s)
 {
     static const QRegularExpression plain(QStringLiteral("^[A-Za-z0-9_-]+$"));
     return plain.match(s).hasMatch();
+}
+
+// Whether a profile id has a folder of its own. An id that is not a plain
+// name maps to the default's folder, which is not its own to remove or
+// clear.
+bool ownsFolder(const QString &profileId)
+{
+    return isPlainName(profileId);
 }
 
 // The folder name under root for a workspace id.
@@ -72,13 +83,17 @@ QString askWithDialog(QWebEngineDownloadRequest *download, const QString &sugges
 }
 
 // Removes a folder, trying again for a while if a file in it is still in use.
-// The timer stops when the manager is destroyed.
-void removeFolderSoon(QObject *owner, const QString &path, int attemptsLeft, std::function<void()> done)
+// done gets whether the folder is gone. The timer stops when the manager is
+// destroyed.
+void removeFolderSoon(QObject *owner, const QString &path, int attemptsLeft, std::function<void(bool)> done)
 {
     QDir dir(path);
-    if (!dir.exists() || dir.removeRecursively() || attemptsLeft <= 1) {
+    const bool removed = !dir.exists() || dir.removeRecursively();
+    if (removed || attemptsLeft <= 1) {
+        if (!removed)
+            qWarning().noquote() << "Could not remove the profile folder" << QDir::toNativeSeparators(path);
         if (done)
-            done();
+            done(removed);
         return;
     }
     QTimer::singleShot(kRemoveIntervalMs, owner, [owner, path, attemptsLeft, done = std::move(done)]() mutable {
@@ -95,14 +110,16 @@ struct ProfileManager::Private {
     QString workspace;
     // Loaded profiles by their folder. The manager deletes them.
     QHash<QString, QWebEngineProfile *> profiles;
-    // Removed profiles, waiting for deleteLater. Their folders are removed
-    // once they are gone.
+    // Removed profiles, waiting for their cache to be cleared and for their
+    // last page to go, then for deleteLater. Their folders are removed once
+    // they are gone.
     std::vector<QPointer<QWebEngineProfile>> released;
     // Released profiles whose HTTP cache is still being cleared. Deleting a
     // profile while that runs corrupts memory, so they are deleted only
     // after clearHttpCacheCompleted.
     QSet<QWebEngineProfile *> clearing;
-    // Folders still to remove when the manager is destroyed.
+    // Folders being removed, and still to remove when the manager is
+    // destroyed. profile() does not make a profile over one of them.
     QStringList pendingFolders;
     // Folders of profiles being cleared, and the temporary profile that
     // stands in for them meanwhile.
@@ -161,18 +178,19 @@ struct ProfileManager::Private {
     }
 
     // Removes the profile kept in this folder, loaded or not, and the
-    // folder. done runs once the folder is gone, or the attempts ran out.
-    void removeFolder(const QString &path, std::function<void()> done = {})
+    // folder. done runs once the folder is gone, with true, or once the
+    // attempts ran out, with false.
+    void removeFolder(const QString &path, std::function<void(bool)> done = {})
     {
         if (pendingFolders.contains(path))
             return;
         pendingFolders.append(path);
         // Once the folder is gone, it can be removed again later, such as a
         // profile cleared twice.
-        auto finished = [this, path, done = std::move(done)] {
+        auto finished = [this, path, done = std::move(done)](bool removed) {
             pendingFolders.removeAll(path);
             if (done)
-                done();
+                done(removed);
         };
 
         QWebEngineProfile *profile = profiles.take(path);
@@ -186,13 +204,15 @@ struct ProfileManager::Private {
             removeFolderSoon(q, path, kRemoveAttempts, finished);
         });
         released.emplace_back(profile);
-        // The profile is deleted only once its cache is cleared; see clearing.
+        // The profile is deleted only once its cache is cleared, see
+        // clearing, and once no page uses it. Pages that no view closed,
+        // such as a sign-in dialog's, keep it until they go.
         clearing.insert(profile);
         QObject::connect(
             profile, &QWebEngineProfile::clearHttpCacheCompleted, q,
             [this, profile] {
                 clearing.remove(profile);
-                profile->deleteLater();
+                whenUnused(profile, q, [profile] { profile->deleteLater(); });
             },
             Qt::SingleShotConnection);
         profile->cookieStore()->deleteAllCookies();
@@ -267,9 +287,10 @@ QWebEngineProfile *ProfileManager::profile(const QString &profileId)
 {
     const QString name = storageName(profileId.isEmpty() ? kDefaultProfile : profileId);
     const QString path = storagePath(profileId);
-    // A profile being cleared must not be made again over its folder. A
-    // profile without a storage name is off the record: it keeps nothing.
-    if (d->clearingFolders.contains(path)) {
+    // A profile being cleared or removed must not be made again over its
+    // folder. A profile without a storage name is off the record: it keeps
+    // nothing.
+    if (d->clearingFolders.contains(path) || d->pendingFolders.contains(path)) {
         if (!d->standIn) {
             d->standIn = new QWebEngineProfile(this);
             d->setUp(d->standIn);
@@ -282,18 +303,18 @@ QWebEngineProfile *ProfileManager::profile(const QString &profileId)
 
 void ProfileManager::removeProfile(const QString &profileId)
 {
-    if (profileId.isEmpty())
+    if (profileId.isEmpty() || !ownsFolder(profileId))
         return;
-    // An id that is not a plain name maps to the default's folder, which is
-    // not its own to remove.
-    if (storageName(profileId) == storageName(kDefaultProfile) && profileId != kDefaultProfile)
-        return;
+    // The views close the pages that no item holds before anything goes.
+    emit profileRemoved(profileId);
     d->removeFolder(storagePath(profileId));
 }
 
 void ProfileManager::clearProfile(const QString &profileId)
 {
     const QString id = profileId.isEmpty() ? kDefaultProfile : profileId;
+    if (!ownsFolder(id))
+        return;
     const QString path = storagePath(id);
     if (d->clearingFolders.contains(path))
         return;
@@ -301,7 +322,9 @@ void ProfileManager::clearProfile(const QString &profileId)
     emit profileClearing(id);
     // The views delete their pages later, and the profile must go after them.
     QTimer::singleShot(0, this, [this, id, path] {
-        d->removeFolder(path, [this, id, path] {
+        // A folder that could not be removed still ends the clearing, so
+        // the views can load their pages again. removeFolderSoon() warned.
+        d->removeFolder(path, [this, id, path](bool) {
             d->clearingFolders.remove(path);
             emit profileCleared(id);
         });

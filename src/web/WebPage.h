@@ -5,6 +5,8 @@
 #include <QWebEnginePage>
 #include <QWebEnginePermission>
 
+#include <functional>
+
 class QWebEngineProfile;
 
 namespace mirantepages {
@@ -28,6 +30,14 @@ signals:
     // with its page before returning. Without one, the request is dropped.
     void newTabRequested(QWebEngineNewWindowRequest &request);
 };
+
+// How many WebPages use the profile now, sign-in dialogs' pages included.
+// A page counts from its construction until it is destroyed.
+int pagesUsing(const QWebEngineProfile *profile);
+// Calls done once no WebPage uses the profile: at once when none does now,
+// else after the last one is destroyed. Nothing is called if context or the
+// profile goes first. ProfileManager deletes a profile it released this way.
+void whenUnused(QWebEngineProfile *profile, QObject *context, std::function<void()> done);
 
 // Whether a permission is asked or denied without asking. Pure, for tests.
 enum class PermissionHandling { Ask, Deny };

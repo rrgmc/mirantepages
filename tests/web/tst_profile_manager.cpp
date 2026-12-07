@@ -2,9 +2,11 @@
 //
 // Tests ProfileManager in a temporary folder: storage names and paths per
 // workspace, one profile per id, persistent cookies, the user agent, cookie
-// isolation between profiles, clearing and removing a profile, and
-// downloads answered by the test. No test uses the network.
+// isolation between profiles, clearing and removing a profile, a removed
+// profile kept until its last page goes, and downloads answered by the
+// test. No test uses the network.
 #include "web/ProfileManager.h"
+#include "web/WebPage.h"
 
 #include "../support/WebTestMain.h"
 
@@ -278,6 +280,74 @@ private slots:
         // The profile with the id "default" is removed like any other.
         manager->removeProfile(kDefault);
         QTRY_VERIFY_WITH_TIMEOUT(!QDir(manager->storagePath(kDefault)).exists(), 15000);
+    }
+
+    // profileRemoved() comes before anything is released, and only for ids
+    // that have a folder of their own.
+    void removeProfileTellsTheViewsFirst()
+    {
+        QPointer<QWebEngineProfile> work = manager->profile(QStringLiteral("work"));
+        const QString folder = manager->storagePath(QStringLiteral("work"));
+        QStringList removed;
+        bool aliveWhenTold = false;
+        connect(manager.get(), &ProfileManager::profileRemoved, this, [&](const QString &id) {
+            removed << id;
+            aliveWhenTold = work && QDir(folder).exists() && manager->profile(id) == work.data();
+        });
+        manager->removeProfile(QString());
+        manager->removeProfile(QStringLiteral("../x"));
+        QVERIFY(removed.isEmpty());
+
+        manager->removeProfile(QStringLiteral("work"));
+        QCOMPARE(removed, QStringList{QStringLiteral("work")});
+        QVERIFY(aliveWhenTold);
+        disconnect(manager.get(), &ProfileManager::profileRemoved, this, nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(!QDir(folder).exists(), 15000);
+    }
+
+    // A released profile is deleted only once its last page is gone, and
+    // its folder removed after that. Meanwhile, and until the folder is
+    // gone, profile() gives the temporary profile that keeps nothing, not
+    // a new profile over the folder.
+    void removedProfileWaitsForItsPages()
+    {
+        QPointer<QWebEngineProfile> work = manager->profile(QStringLiteral("work"));
+        const QString folder = manager->storagePath(QStringLiteral("work"));
+        auto page = std::make_unique<WebPage>(work.data());
+        QCOMPARE(pagesUsing(work), 1);
+
+        manager->removeProfile(QStringLiteral("work"));
+        QWebEngineProfile *standIn = manager->profile(QStringLiteral("work"));
+        QVERIFY(standIn != work.data());
+        QVERIFY(standIn->isOffTheRecord());
+        // The cache clear ends long before this; the page still holds it.
+        QTest::qWait(1500);
+        QVERIFY(work);
+        QVERIFY(QDir(folder).exists());
+        QCOMPARE(manager->profile(QStringLiteral("work")), standIn);
+
+        page.reset();
+        QTRY_VERIFY_WITH_TIMEOUT(work.isNull(), 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(!QDir(folder).exists(), 15000);
+        QTRY_VERIFY_WITH_TIMEOUT(!manager->profile(QStringLiteral("work"))->isOffTheRecord(), 5000);
+        QWebEngineProfile *fresh = manager->profile(QStringLiteral("work"));
+        QCOMPARE(fresh->storageName(), QStringLiteral("w1_p-work"));
+    }
+
+    // An id that is not a plain name maps to the default's folder, which it
+    // must not clear.
+    void clearProfileIgnoresIdsThatAreNoPlainName()
+    {
+        QPointer<QWebEngineProfile> standard = manager->profile(kDefault);
+        QSignalSpy clearing(manager.get(), &ProfileManager::profileClearing);
+        manager->clearProfile(QStringLiteral("../x"));
+        manager->clearProfile(QStringLiteral("a/b"));
+        QCOMPARE(clearing.count(), 0);
+        QVERIFY(!manager->isClearing(kDefault));
+        QTest::qWait(200);
+        QVERIFY(standard);
+        QCOMPARE(manager->profile(kDefault), standard.data());
+        QVERIFY(QDir(manager->storagePath(kDefault)).exists());
     }
 
     // Clearing a profile deletes its data and keeps the profile: views are
