@@ -1,0 +1,66 @@
+// What the popup and the import page say about the connection.
+
+import type { StatusInfo } from "./messages";
+import { pages } from "./choose";
+import { PROTOCOL_VERSION, protocolMajor, type AddItemsAnswer } from "./protocol";
+
+export const RELOAD_EXTENSION = "Reload the extension at chrome://extensions";
+
+/**
+ * The problem to show, or null when the app is connected and matches. For a
+ * connected app of another version, a note to reload the extension.
+ */
+export function statusProblem(status: StatusInfo): { text: string; canStart: boolean } | null {
+  switch (status.state) {
+    case "connected":
+      return null;
+    case "connecting":
+      return { text: "Connecting to Mirante Pages…", canStart: false };
+    case "hostMissing":
+      return {
+        text: "The Mirante Pages helper is not registered. Open Mirante Pages and check Settings.",
+        canStart: false,
+      };
+    case "appNotRunning":
+      return { text: "Mirante Pages is not running.", canStart: true };
+    case "mismatch": {
+      const app = protocolMajor(status.appProtocol ?? 0);
+      const ours = protocolMajor(PROTOCOL_VERSION);
+      return app > ours
+        ? { text: `Mirante Pages is newer than this extension. ${RELOAD_EXTENSION}.`, canStart: false }
+        : { text: "This extension is newer than Mirante Pages. Update Mirante Pages.", canStart: false };
+    }
+  }
+}
+
+/** The note when the app and the extension are of different versions. */
+export function versionNote(status: StatusInfo): string | null {
+  if (status.state !== "connected") return null;
+  if (!status.appVersion || status.appVersion === status.extensionVersion) return null;
+  return `${RELOAD_EXTENSION}.`;
+}
+
+/** The index after moving by delta through count rows, kept inside them. */
+export function moveIndex(current: number, delta: number, count: number): number {
+  if (count <= 0) return -1;
+  if (current < 0) return delta > 0 ? 0 : count - 1;
+  return Math.max(0, Math.min(count - 1, current + delta));
+}
+
+/**
+ * The text after sending: "Sent 6 pages to Review MR 13500", with how many
+ * tabs were skipped, or that the pages wait for the app.
+ */
+export function sentMessage(
+  response: { answer?: AddItemsAnswer; queued?: boolean },
+  destination: string,
+  itemCount: number,
+  skippedHere: number,
+): string {
+  if (response.queued || !response.answer) {
+    return `${pages(itemCount)} will go to the Inbox when Mirante Pages runs.`;
+  }
+  const skipped = skippedHere + response.answer.skipped;
+  const text = `Sent ${pages(response.answer.added)} to ${destination}`;
+  return skipped > 0 ? `${text} (${skipped} skipped)` : text;
+}

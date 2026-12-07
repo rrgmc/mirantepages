@@ -1,0 +1,66 @@
+// The messages between the extension's pages (the popup and the import page)
+// and the service worker, through chrome.runtime.sendMessage(). Only the
+// service worker holds the native port.
+
+import type { ConnectionStatus } from "./connection";
+import type { AddItemsAnswer, Destinations, Item, Target } from "./protocol";
+
+export type PageRequest =
+  | { kind: "status" }
+  | { kind: "listDestinations" }
+  | { kind: "addItems"; target: Target; items: Item[] }
+  | { kind: "startApp" }
+  | { kind: "openInApp"; tabGroupId: string };
+
+/** What the popup needs to know about the connection. */
+export interface StatusInfo extends ConnectionStatus {
+  extensionVersion: string;
+  /** Pages waiting for the app. */
+  waiting: number;
+}
+
+export type Failure = { ok: false; code: string; message: string };
+
+export type StatusResponse = { ok: true; status: StatusInfo };
+export type DestinationsResponse = { ok: true; destinations: Destinations } | Failure;
+/** queued: the Inbox send waits for the app. */
+export type AddItemsResponse = { ok: true; answer?: AddItemsAnswer; queued?: boolean; waiting?: number } | Failure;
+export type StartAppResponse = { ok: true; running: boolean } | Failure;
+export type OpenInAppResponse = { ok: true } | Failure;
+
+/** The broadcast the service worker sends to open pages when the status changes. */
+export interface StatusChanged {
+  kind: "statusChanged";
+  status: StatusInfo;
+}
+
+export function isStatusChanged(message: unknown): message is StatusChanged {
+  return typeof message === "object" && message !== null && (message as { kind?: unknown }).kind === "statusChanged";
+}
+
+type ResponseOf<R extends PageRequest> = R extends { kind: "status" }
+  ? StatusResponse
+  : R extends { kind: "listDestinations" }
+    ? DestinationsResponse
+    : R extends { kind: "addItems" }
+      ? AddItemsResponse
+      : R extends { kind: "startApp" }
+        ? StartAppResponse
+        : OpenInAppResponse;
+
+/** Sends a request to the service worker and gives its response. */
+export async function ask<R extends PageRequest>(
+  runtime: Pick<typeof chrome.runtime, "sendMessage">,
+  request: R,
+): Promise<ResponseOf<R>> {
+  try {
+    const response = (await runtime.sendMessage(request)) as ResponseOf<R> | undefined;
+    if (response) return response;
+  } catch {
+    // The service worker could not be reached; answer as below.
+  }
+  return { ok: false, code: "disconnected", message: "The extension's service worker did not answer." } as ResponseOf<R>;
+}
+
+/** The cached destination tree, in chrome.storage.session. */
+export const TREE_CACHE_KEY = "destinations";

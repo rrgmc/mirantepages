@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Mirante Pages</title>
+    <link rel="stylesheet" href="popup.css" />
+    <script type="module" src="popup.js"></script>
+  </head>
+  <body>
+    <main id="main">
+      <div id="problem" class="notice" hidden>
+        <p id="problem-text"></p>
+        <button type="button" id="start-app" hidden>Start Mirante Pages</button>
+      </div>
+      <p id="version-note" class="note" hidden></p>
+
+      <fieldset id="what">
+        <legend>Send</legend>
+        <div id="choices"></div>
+        <p id="skipped" class="note" hidden></p>
+      </fieldset>
+
+      <div id="picker">
+        <input id="search" type="search" placeholder="Search…" autocomplete="off" spellcheck="false" aria-label="Search tab groups" />
+        <div id="destinations"></div>
+      </div>
+
+      <p id="error" class="error" role="alert" hidden></p>
+
+      <div class="actions">
+        <button type="button" id="send-inbox" class="primary">Send to Inbox</button>
+      </div>
+      <footer>
+        <button type="button" id="import" class="link">Import Tab Groups…</button>
+      </footer>
+    </main>
+
+    <section id="sent" hidden>
+      <p id="sent-text" role="status"></p>
+      <button type="button" id="open-in-app" hidden>Open in app</button>
+    </section>
+  </body>
+</html>

@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Import Tab Groups – Mirante Pages</title>
+    <link rel="stylesheet" href="import.css" />
+    <script type="module" src="import.js"></script>
+  </head>
+  <body>
+    <main>
+      <h1>Import Tab Groups</h1>
+      <p class="notice">
+        Chrome shows only the tab groups that are open in a window. To import a saved tab group that is closed, open
+        it in Chrome first, then choose Refresh. Importing copies the pages; Chrome's tab groups stay as they are.
+      </p>
+      <div id="problem" class="problem" hidden>
+        <p id="problem-text"></p>
+        <button type="button" id="start-app" hidden>Start Mirante Pages</button>
+      </div>
+
+      <table id="rows">
+        <thead>
+          <tr>
+            <th><input type="checkbox" id="check-all" aria-label="Choose all" /></th>
+            <th>Tab group</th>
+            <th>Tabs</th>
+            <th>Window</th>
+            <th>Destination</th>
+            <th>State</th>
+          </tr>
+        </thead>
+        <tbody id="row-list"></tbody>
+      </table>
+      <p id="empty" class="empty" hidden>No tab group is open in Chrome.</p>
+
+      <div class="actions">
+        <button type="button" id="import" class="primary" disabled>Import</button>
+        <button type="button" id="refresh">Refresh</button>
+        <span id="summary" class="note" role="status"></span>
+      </div>
+    </main>
+  </body>
+</html>
