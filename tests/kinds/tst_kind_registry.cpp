@@ -1,11 +1,19 @@
 // Tests KindRegistry and the kinds that registerKinds() adds: their order,
 // ids, names, icons and addresses, the members the item dialog uses
-// (acceptsUrl, configFromUrl, newConfig, defaultTitle), and an unknown id.
+// (acceptsUrl, configFromUrl, newConfig, defaultTitle, usesProfile), the
+// view keys, the views that createView() makes, and an unknown id.
 #include "kinds/ItemKind.h"
 #include "kinds/KindRegistry.h"
+#include "kinds/markdown/MarkdownView.h"
+#include "kinds/web/WebView.h"
+
+#include "../support/WebTestMain.h"
+#include "FakeItemContext.h"
 
 #include <QJsonObject>
 #include <QTest>
+
+#include <memory>
 
 using namespace mirantepages;
 
@@ -157,6 +165,55 @@ private slots:
                  QStringLiteral("Notes"));
     }
 
+    void usesProfile()
+    {
+        KindRegistry registry;
+        registerKinds(registry);
+        QVERIFY(registry.find(QStringLiteral("web"))->usesProfile());
+        QVERIFY(!registry.find(QStringLiteral("markdown"))->usesProfile());
+        // The default, for kinds without a page.
+        QVERIFY(!FakeKind().usesProfile());
+    }
+
+    void viewKeys()
+    {
+        KindRegistry registry;
+        registerKinds(registry);
+        QCOMPARE(registry.find(QStringLiteral("web"))->viewKeys(),
+                 (QStringList{QStringLiteral("url"), QStringLiteral("zoom")}));
+        QCOMPARE(registry.find(QStringLiteral("markdown"))->viewKeys(), QStringList{QStringLiteral("text")});
+        QVERIFY(FakeKind().viewKeys().isEmpty());
+    }
+
+    void viewsMadeByCreateView()
+    {
+        KindRegistry registry;
+        registerKinds(registry);
+
+        FakeItemContext webContext(QJsonObject{{QStringLiteral("url"), QStringLiteral("https://example.com/")}});
+        std::unique_ptr<ItemView> web(registry.find(QStringLiteral("web"))->createView(webContext));
+        QVERIFY(qobject_cast<WebView *>(web.get()));
+        QVERIFY(web->isHeavy());
+        QVERIFY(!web->isLoaded());
+        QVERIFY(web->toolbar());
+        QCOMPARE(web->currentUrl(), QUrl(QStringLiteral("https://example.com/")));
+
+        FakeItemContext noteContext(QJsonObject{{QStringLiteral("text"), QStringLiteral("# Note")}});
+        std::unique_ptr<ItemView> note(registry.find(QStringLiteral("markdown"))->createView(noteContext));
+        QVERIFY(qobject_cast<MarkdownView *>(note.get()));
+        QVERIFY(!note->isHeavy());
+        QVERIFY(note->isLoaded());
+        QVERIFY(note->toolbar());
+        QVERIFY(note->currentUrl().isEmpty());
+
+        // The default is a light view with nothing in it.
+        FakeItemContext fakeContext;
+        std::unique_ptr<ItemView> fake(FakeKind().createView(fakeContext));
+        QVERIFY(fake);
+        QVERIFY(!fake->isHeavy());
+        QCOMPARE(fake->toolbar(), nullptr);
+    }
+
     void unknownIdGivesNull()
     {
         KindRegistry registry;
@@ -179,5 +236,5 @@ private slots:
     }
 };
 
-QTEST_GUILESS_MAIN(TestKindRegistry)
+MP_WEB_TEST_MAIN(TestKindRegistry)
 #include "tst_kind_registry.moc"
