@@ -1,0 +1,1 @@
+- On macOS, the window can be moved to another desktop again. Since 0.11.0 it went back to the desktop it was moved from.
