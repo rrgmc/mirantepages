@@ -125,6 +125,24 @@ private slots:
         QCOMPARE(requested.at(0).at(1).value<QList<QUrl>>(), addresses);
     }
 
+    void tooLongHandOverIsRefused()
+    {
+        QTemporaryDir dir;
+        SingleInstance first(dir.path());
+        QVERIFY(first.tryLock());
+        QSignalSpy requested(&first, &SingleInstance::activationRequested);
+
+        SingleInstance second(dir.path());
+        QVERIFY(!second.tryLock());
+        const QUrl huge(QStringLiteral("https://example.com/") + QString(1100 * 1024, QLatin1Char('a')));
+        {
+            HandOver handOver(second, QString(), 3000, {huge});
+            QTRY_VERIFY_WITH_TIMEOUT(handOver.done(), 5000);
+            QVERIFY(!handOver.succeeded());
+        }
+        QCOMPARE(requested.count(), 0);
+    }
+
     void handOverFailsWhenNobodyAnswers()
     {
         // A holder that does not listen, as one that hangs at start.

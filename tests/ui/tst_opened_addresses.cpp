@@ -26,9 +26,12 @@ private slots:
     {
         const QList<QUrl> urls = OpenedAddresses::webAddresses(
             {QStringLiteral("https://example.org/a?b=1#c"), QStringLiteral("--hidden"), QStringLiteral("notes.md"),
+             QStringLiteral("https://example.org/a b|c"),
              QStringLiteral("ftp://files.example.org/x"), QStringLiteral("HTTP://Example.com/"),
              QStringLiteral("http://"), QStringLiteral("mailto:someone@example.org")});
-        QCOMPARE(urls, (QList<QUrl>{url("https://example.org/a?b=1#c"), url("HTTP://Example.com/")}));
+        // A link with characters that should be encoded is kept.
+        QCOMPARE(urls, (QList<QUrl>{url("https://example.org/a?b=1#c"), url("https://example.org/a b|c"),
+                                    url("HTTP://Example.com/")}));
     }
 
     void waitsForAHandler()
@@ -78,17 +81,19 @@ private slots:
         OpenedAddresses opened;
         opened.setBusy([] { return false; });
         QList<QList<QUrl>> calls;
-        opened.setHandler([&calls, &opened](const QList<QUrl> &urls) {
+        qsizetype callsDuringTheFirst = -1;
+        opened.setHandler([&calls, &opened, &callsDuringTheFirst](const QList<QUrl> &urls) {
             calls << urls;
             if (calls.size() == 1) {
                 // As while the picker's own event loop runs.
                 opened.add({url("https://example.org/2")});
                 QTest::qWait(20);
-                QCOMPARE(calls.size(), 1);
+                callsDuringTheFirst = calls.size();
             }
         });
         opened.add({url("https://example.org/1")});
         QTRY_COMPARE(calls.size(), 2);
+        QCOMPARE(callsDuringTheFirst, 1);
         QCOMPARE(calls.at(1), QList<QUrl>{url("https://example.org/2")});
     }
 

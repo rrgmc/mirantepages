@@ -7,4 +7,6 @@ namespace mirantepages::platform {
 
 bool appIsInFront() { return QApplication::activeWindow() != nullptr; }
 
+void allowOthersToTakeForeground() {}
+
 } // namespace mirantepages::platform

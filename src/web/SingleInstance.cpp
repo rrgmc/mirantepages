@@ -22,7 +22,7 @@ namespace {
 // The hand-over is one line of JSON from the later start, such as
 // {"workspace":"C:/work","addresses":["https://example.com/"]}, answered with
 // "ok". Longer messages are refused.
-constexpr qsizetype kMaxMessage = 64 * 1024;
+constexpr qsizetype kMaxMessage = 1024 * 1024;
 const QByteArray kAnswer = QByteArrayLiteral("ok\n");
 const QString kWorkspaceKey = QStringLiteral("workspace");
 const QString kAddressesKey = QStringLiteral("addresses");
@@ -156,7 +156,12 @@ void SingleInstance::acceptConnection()
                     socket->abort();
                 return;
             }
-            const QByteArray line = socket->readLine(kMaxMessage);
+            const QByteArray line = socket->readLine(kMaxMessage + 1);
+            // A line cut at the limit is refused, not read in part.
+            if (!line.endsWith('\n')) {
+                socket->abort();
+                return;
+            }
             const QJsonObject message = QJsonDocument::fromJson(line).object();
             // One message per connection.
             disconnect(socket, &QLocalSocket::readyRead, this, nullptr);
@@ -169,7 +174,7 @@ void SingleInstance::acceptConnection()
             QTimer::singleShot(kCloseAfterMs, socket, &QLocalSocket::abort);
             QList<QUrl> addresses;
             for (const QJsonValue &value : message.value(kAddressesKey).toArray()) {
-                const QUrl url(value.toString(), QUrl::StrictMode);
+                const QUrl url(value.toString(), QUrl::TolerantMode);
                 if (url.isValid() && !url.isEmpty())
                     addresses << url;
             }

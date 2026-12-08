@@ -35,8 +35,9 @@ public:
 
     // Unset, the default, the addresses wait.
     void setHandler(std::function<void(const QList<QUrl> &urls)> handler);
-    // Says whether the addresses must wait, as for an open dialog. The
-    // default asks QApplication::activeModalWidget(); tests replace it.
+    // Says whether the addresses must wait, as for an open dialog or menu.
+    // The default asks QApplication::activeModalWidget() and
+    // activePopupWidget(); tests replace it.
     void setBusy(std::function<bool()> busy);
 
 protected:

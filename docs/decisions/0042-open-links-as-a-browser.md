@@ -22,7 +22,7 @@ A link opened in Mirante Pages, from any of these, brings the window to the fron
 - On macOS the bundle's `Info.plist` declares `http` and `https` (`resources/macos/Info.plist.in`). The app takes `QFileOpenEvent`s with a web address.
 - On Windows the NSIS setup registers the app as a browser for all users and the uninstaller removes it.
 - On Linux the desktop file lists the two schemes and passes `%U`.
-- On Windows and Linux the links come as command-line arguments. A start that finds the app running hands them over with its workspace, as `SingleInstance` already does, and exits.
+- On Windows and Linux the links come as command-line arguments. Windows passes the link after `--`, and every argument after the first address counts as an address, so a crafted link cannot pass options such as `--workspace`. A start that finds the app running hands them over with its workspace, as `SingleInstance` already does, lets the running app take the foreground, and exits.
 - Links that come while a dialog is open wait until it closes. Links that come together share one picker.
 
 ## Alternatives
@@ -38,3 +38,4 @@ A link opened in Mirante Pages, from any of these, brings the window to the fron
 - Choosy, Windows' Default apps and Linux desktops offer Mirante Pages as a browser. Where the system lets it be the default browser, every link then asks for a tab group.
 - A build that is not installed is not offered on Windows and Linux. On macOS, Launch Services finds any copy of the bundle, including a build's.
 - The picker has no "Open without saving" choice yet; a link always becomes an item.
+- If Mirante Pages is the default browser, Open in Browser without the extension opens the "Add to" picker instead of a browser, because it hands the page to the system's default browser. With a chooser such as Choosy as the default browser, the chooser asks.

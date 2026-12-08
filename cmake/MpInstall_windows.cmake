@@ -47,7 +47,7 @@ endmacro()
 
 # Registers Mirante Pages as a browser for http and https links, so Windows'
 # Default apps and link choosers offer it; the uninstaller removes it. The
-# links come as the first argument. The 32-bit setup writes the 64-bit view of
+# link comes after "--", so it cannot pass options. The 32-bit setup writes the 64-bit view of
 # the registry, which Windows reads. See
 # docs/decisions/0042-open-links-as-a-browser.md.
 macro(mp_add_nsis_browser_registration)
@@ -56,7 +56,7 @@ SetRegView 64
 WriteRegStr SHCTX "Software\Classes\MirantePages.URL" "" "Mirante Pages web address"
 WriteRegStr SHCTX "Software\Classes\MirantePages.URL" "FriendlyTypeName" "Mirante Pages web address"
 WriteRegStr SHCTX "Software\Classes\MirantePages.URL\DefaultIcon" "" "$INSTDIR\bin\mirantepages.exe,0"
-WriteRegStr SHCTX "Software\Classes\MirantePages.URL\shell\open\command" "" '"$INSTDIR\bin\mirantepages.exe" "%1"'
+WriteRegStr SHCTX "Software\Classes\MirantePages.URL\shell\open\command" "" '"$INSTDIR\bin\mirantepages.exe" -- "%1"'
 WriteRegStr SHCTX "Software\Clients\StartMenuInternet\MirantePages" "" "Mirante Pages"
 WriteRegStr SHCTX "Software\Clients\StartMenuInternet\MirantePages\DefaultIcon" "" "$INSTDIR\bin\mirantepages.exe,0"
 WriteRegStr SHCTX "Software\Clients\StartMenuInternet\MirantePages\shell\open\command" "" '"$INSTDIR\bin\mirantepages.exe"'

@@ -9,4 +9,9 @@ namespace mirantepages::platform {
 // between hiding the app and bringing it to the front.
 bool appIsInFront();
 
+// Lets the running app take the foreground when a later start hands over to
+// it, such as for a link. Windows gives the right to the process the user
+// started, the later start, so it passes it on. Nothing elsewhere.
+void allowOthersToTakeForeground();
+
 } // namespace mirantepages::platform

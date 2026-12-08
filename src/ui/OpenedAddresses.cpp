@@ -16,7 +16,8 @@ constexpr int kRetryMs = 250;
 
 OpenedAddresses::OpenedAddresses(QObject *parent) : QObject(parent)
 {
-    m_busy = [] { return QApplication::activeModalWidget() != nullptr; };
+    // A menu, as a context menu, runs its own event loop too.
+    m_busy = [] { return QApplication::activeModalWidget() != nullptr || QApplication::activePopupWidget() != nullptr; };
     m_timer.setSingleShot(true);
     connect(&m_timer, &QTimer::timeout, this, &OpenedAddresses::deliver);
 }
@@ -27,7 +28,9 @@ QList<QUrl> OpenedAddresses::webAddresses(const QStringList &arguments)
 {
     QList<QUrl> urls;
     for (const QString &argument : arguments) {
-        const QUrl url(argument, QUrl::StrictMode);
+        // Other apps pass links with spaces and other characters that should
+        // be encoded; they are kept.
+        const QUrl url(argument, QUrl::TolerantMode);
         if (isWebAddress(url))
             urls << url;
     }

@@ -20,4 +20,6 @@ bool appIsInFront()
     return process == GetCurrentProcessId();
 }
 
+void allowOthersToTakeForeground() { AllowSetForegroundWindow(ASFW_ANY); }
+
 } // namespace mirantepages::platform

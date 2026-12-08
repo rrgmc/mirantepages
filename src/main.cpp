@@ -10,6 +10,7 @@
 #include "platform/AppIcon.h"
 #include "platform/AttachedDialogs.h"
 #include "platform/DialogScreens.h"
+#include "platform/Foreground.h"
 #include "platform/LoginItem.h"
 #include "platform/base/HostRegistration.h"
 #include "ui/AppStyle.h"
@@ -87,6 +88,10 @@ int main(int argc, char *argv[])
         QApplication::translate("main", "Starts hidden in the tray, as at sign-in. Starting Mirante Pages again "
                                         "shows the window."));
     parser.addOption(hiddenOption);
+    // Everything after the first address is an address too, so a link
+    // cannot pass options such as --workspace. Windows also puts "--" before
+    // the link it passes.
+    parser.setOptionsAfterPositionalArgumentsMode(QCommandLineParser::ParseAsPositionalArguments);
     parser.addPositionalArgument(
         QStringLiteral("addresses"),
         QApplication::translate("main", "Web addresses to add to a tab group, chosen in a dialog."),
@@ -112,6 +117,9 @@ int main(int argc, char *argv[])
     const QString requested = parser.isSet(workspaceOption) ? workspaceFolder(parser.value(workspaceOption)) : QString();
     mirantepages::SingleInstance instance(webDataFolder);
     if (!instance.tryLock()) {
+        // The running app may take the foreground, which Windows gives to
+        // this start only.
+        mirantepages::platform::allowOthersToTakeForeground();
         if (instance.heldElsewhere() && instance.handOver(requested, addresses))
             return 0;
         // The holder may have quit meanwhile.
