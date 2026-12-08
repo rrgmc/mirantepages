@@ -39,7 +39,12 @@ struct WorkspaceInfo {
     // usable ones, unchanged.
     QJsonArray otherProfiles;
     QString defaultProfile;          // as stored
+    // Host name in lower case -> icon, such as "logo:jira"; written only
+    // when not empty. Values are kept as stored. See docs/data-model.md#icons.
+    QJsonObject hostIcons;
     QJsonObject extra;
+    // The icon of host, matched in lower case; empty when none or not a string.
+    QString hostIcon(const QString &host) const;
     static std::optional<WorkspaceInfo> fromJson(const QJsonObject &json, QString *error = nullptr);
     QJsonObject toJson() const;
 };
@@ -76,6 +81,7 @@ struct Item {
     QString profile;            // written only when set
     QString addedAt;            // ISO 8601 UTC
     QString source;             // "extension" or empty; written only when set
+    QString icon;               // "logo:<slug>" or "image:<file>"; written only when set
     QJsonObject extra;
     static std::optional<Item> fromJson(const QJsonObject &json, QString *error = nullptr);
     QJsonObject toJson() const;

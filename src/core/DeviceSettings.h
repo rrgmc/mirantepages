@@ -65,6 +65,10 @@ public:
     // 100. See docs/web-views.md#memory-policy.
     int hiddenPageLimit() const;
     void setHiddenPageLimit(int pages);
+    // Whether items show their pages' own icons (favicons): true by default.
+    // See docs/data-model.md#icons.
+    bool pageIcons() const;
+    void setPageIcons(bool on);
 
     // True after Unregister in Settings, so the next start does not register
     // the native messaging host again; false by default, and after Register.

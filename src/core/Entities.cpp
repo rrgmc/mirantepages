@@ -246,6 +246,7 @@ std::optional<WorkspaceInfo> WorkspaceInfo::fromJson(const QJsonObject &json, QS
         }
     }
     r.string(QStringLiteral("defaultProfile"), &info.defaultProfile);
+    r.object(QStringLiteral("hostIcons"), &info.hostIcons);
     info.extra = r.extra();
     return info;
 }
@@ -255,12 +256,22 @@ QJsonObject WorkspaceInfo::toJson() const
     QJsonArray allProfiles = listToJson(profiles);
     for (const QJsonValue &other : otherProfiles)
         allProfiles.append(other);
-    return withExtra({
+    QJsonObject json{
         {kId, id},
         {QStringLiteral("name"), name},
         {QStringLiteral("profiles"), allProfiles},
         {QStringLiteral("defaultProfile"), defaultProfile},
-    }, extra);
+    };
+    if (!hostIcons.isEmpty())
+        json.insert(QStringLiteral("hostIcons"), hostIcons);
+    return withExtra(json, extra);
+}
+
+QString WorkspaceInfo::hostIcon(const QString &host) const
+{
+    if (host.isEmpty())
+        return {};
+    return hostIcons.value(host.toLower()).toString();
 }
 
 std::optional<Group> Group::fromJson(const QJsonObject &json, QString *error)
@@ -331,6 +342,7 @@ std::optional<Item> Item::fromJson(const QJsonObject &json, QString *error)
     r.string(QStringLiteral("profile"), &item.profile);
     r.string(QStringLiteral("addedAt"), &item.addedAt);
     r.string(QStringLiteral("source"), &item.source);
+    r.string(QStringLiteral("icon"), &item.icon);
     item.extra = r.extra();
     return item;
 }
@@ -350,6 +362,8 @@ QJsonObject Item::toJson() const
         json.insert(QStringLiteral("profile"), profile);
     if (!source.isEmpty())
         json.insert(QStringLiteral("source"), source);
+    if (!icon.isEmpty())
+        json.insert(QStringLiteral("icon"), icon);
     return withExtra(json, extra);
 }
 

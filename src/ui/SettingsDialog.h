@@ -33,6 +33,8 @@ public:
     int hiddenPageLimit() const;
     void setLoadAtOnce(int pages);         // for tests
     void setHiddenPageLimit(int pages);    // for tests
+    bool pageIcons() const;                // "Show the pages' own icons"
+    void setPageIcons(bool on);            // for tests
     // The Window section. OK writes the appearance, the hotkey and the tray
     // choice. The caller applies the appearance, and starting at sign-in,
     // which the system keeps.

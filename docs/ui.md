@@ -96,7 +96,7 @@ The breadcrumb above the item tabs shows where the shown tab group lives: "Work 
 
 Each item of the open tab group is one tab, in the tab group's order.
 
-- The tab shows the page's icon and the item's title. A Markdown tab shows a note icon.
+- The tab shows the item's [icon](#item-icons) and title.
 - **Select several tabs** as in Chrome: `Ctrl+click` adds a tab to the selection or takes it out, `Shift+click` selects the tabs from the last one clicked, and `Ctrl+Shift+click` adds that range. The selected tabs other than the current one have a light fill of the highlight colour. Any other change of the current tab selects it alone. See [decision 0037](decisions/0037-select-several-tabs-as-in-chrome.md).
 - **Reorder** by dragging. The new order is saved. Dragging a selected tab takes the other selected tabs with it: when it is let go, they go next to it, in their order.
 - **Move** a tab to another tab group by dragging it onto the sidebar, or with "Move to…". Selected tabs move together.
@@ -179,6 +179,22 @@ Projects and tasks deleted from the sidebar go to the trash first. See [decision
 - **Empty Trash…** deletes everything in the trash for good, after one confirmation that names the counts, such as "Permanently delete 1 project and 6 tasks in the trash?". It is disabled when the trash is empty.
 - Nothing opens from the trash. Projects and tasks in the trash are left out of the sidebar tree, the destination picker and the project and task lists of dialogs. Tab groups of a task in the trash close.
 
+## Item icons
+
+Each item shows one icon, in the sidebar, on its tab, in the switcher and in the Inbox list: its own icon, else its host's, else its page's icon (favicon), else its kind's line icon. A Markdown note's line icon is a note; a web page's is a page. See [icons](data-model.md#icons) and [decision 0047](decisions/0047-custom-item-icons.md).
+
+The item dialog has an **Icon** row: a button that shows the chosen icon and its name, with a menu:
+
+- **Default Icon**: no icon of its own, so the item shows its host's icon, its page's icon or its kind's line icon.
+- **Logo…** opens a picker of brand logos, such as Jira and GitLab: a search field over a list of logos with their names. Typing filters by name; Up and Down move the selection; Return or a double click chooses.
+- **Image File…** opens a file dialog for an image. The image is copied into the workspace, so it syncs. A file that cannot be read, or is larger than 1 MB, is refused with a message. The sample workspace disables it.
+
+For a web page with an address, a check box under it reads **Use for every page of** and the address's host, such as "Use for every page of jira.mycompany.com". It follows the address as it is typed.
+
+- The dialog opens with the item's own icon and the box off. An item without one, whose host has an icon, opens with the host's icon and the box on.
+- On OK with the box on, the chosen icon becomes the host's, and the item keeps no icon of its own. Choosing Default Icon with the box on removes the host's icon.
+- On OK with the box off, the chosen icon becomes the item's own. If the dialog opened with the box on, the host's icon is removed.
+
 ## Switcher
 
 `Ctrl+K`, or View > Go To…, opens a switcher over the main window. It finds tab groups by name, and items by title or address, across the workspace. Choosing a tab group opens it. Choosing an item opens its tab group at that tab. The window comes to the front.
@@ -209,9 +225,9 @@ Mirante Pages looks like Mirante. Standard controls, such as buttons, menus, lis
   - The [open row](#sidebar) has the same shape, filled with 22 % of the highlight colour over the row's own background.
   - Projects and tasks have Mirante's markers in place of an icon: a small rounded square for a project and a small dot for a task, in Mirante's faint blue of a Normal priority. A task with a colour shows a rounded square in its colour instead of its dot.
   - Tab group rows have a dot in their colour and their number of items, dimmed, on the right.
-  - Item rows show the item's whole title in a tooltip, since the sidebar may cut it short.
+  - Item rows show the item's [icon](#item-icons), and its whole title in a tooltip, since the sidebar may cut it short.
   - Done and archived tasks, when shown, are dimmed.
-- **Icons** are single-colour line drawings, 16 by 16, with a 1.2 pixel stroke in grey (`#4b5563`), as Mirante's. The style redraws them in the highlighted text colour on the current tab. Mirante's icons are copied where they fit, such as back, reload, open in browser, filter, expand and collapse. New ones, such as tab group, Inbox, Markdown, keep and save page, are drawn in the same way. A page's own icon (favicon) is shown in its colours.
+- **Icons** are single-colour line drawings, 16 by 16, with a 1.2 pixel stroke in grey (`#4b5563`), as Mirante's. The style redraws them in the highlighted text colour on the current tab. Mirante's icons are copied where they fit, such as back, reload, open in browser, filter, expand and collapse. New ones, such as tab group, Inbox, Markdown, keep and save page, are drawn in the same way. A page's own icon (favicon), a brand logo and an image file are shown in their colours.
 - **The warning bar** and the Undo bar have dark text on amber, with no frame.
 - **Push buttons** show no focus ring. The default button still shows by its colour.
 - **Forms** in dialogs fill the dialog's width and start at its top left on every platform.
@@ -224,6 +240,7 @@ Settings… (Mirante Pages > Settings… on macOS) holds this computer's options
 
 - how many pages load at once when a tab group opens;
 - the hidden page limit;
+- "Show the pages' own icons", on by default. Off, web pages show the line icon of their kind unless they have an [icon](#item-icons) of their own or of their host;
 - **Window**: Appearance, which is "Same as the system", "Light" or "Dark"; the global hotkey, with Clear; "Closing the window keeps Mirante Pages running in the tray"; and "Start Mirante Pages when I sign in". See [tray and global hotkey](#tray-and-global-hotkey);
 - the browser extension: whether the native messaging host is registered, with Register and Unregister buttons, whether the extension is connected, and **Install the Extension…**, which shows the steps. See [browser extension](browser-extension.md#installing-the-extension).
 

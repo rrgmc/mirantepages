@@ -35,6 +35,8 @@ constexpr int defaultHiddenPageLimit = 12;
 constexpr int minHiddenPageLimit = 0;
 constexpr int maxHiddenPageLimit = 100;
 
+const QString pageIconsKey = QStringLiteral("pages/pageIcons");
+
 const QString hostRegistrationOffKey = QStringLiteral("extension/hostRegistrationOff");
 
 const QString globalHotkeyKey = QStringLiteral("window/globalHotkey");
@@ -274,6 +276,20 @@ int DeviceSettings::hiddenPageLimit() const
 void DeviceSettings::setHiddenPageLimit(int pages)
 {
     d->settings->setValue(hiddenPageLimitKey, std::clamp(pages, minHiddenPageLimit, maxHiddenPageLimit));
+}
+
+bool DeviceSettings::pageIcons() const
+{
+    return d->settings->value(pageIconsKey, true).toBool();
+}
+
+void DeviceSettings::setPageIcons(bool on)
+{
+    // On is the default, so the key is kept only while it is off.
+    if (on)
+        d->settings->remove(pageIconsKey);
+    else
+        d->settings->setValue(pageIconsKey, false);
 }
 
 bool DeviceSettings::hostRegistrationOff() const

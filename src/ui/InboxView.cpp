@@ -8,6 +8,7 @@
 #include "ui/DisplayNames.h"
 #include "ui/DragData.h"
 #include "ui/ItemContexts.h"
+#include "ui/ItemIcons.h"
 #include "ui/LineIcons.h"
 #include "ui/PageServices.h"
 #include "web/ProfileManager.h"
@@ -151,7 +152,9 @@ struct InboxView::Private : TabHost {
                 const ItemKind *kind = kinds.find(item.kind);
                 auto *row = new QTreeWidgetItem(list);
                 row->setData(TitleColumn, Qt::UserRole, entry->id);
-                row->setIcon(TitleColumn, lineIcon(kind ? kind->iconName() : QStringLiteral("unknown")));
+                row->setIcon(TitleColumn, services && services->itemIcons
+                                              ? services->itemIcons->icon(item)
+                                              : lineIcon(kind ? kind->iconName() : QStringLiteral("unknown")));
                 row->setText(TitleColumn, displaynames::itemTitle(item, kind));
                 const QString address = kind ? kind->address(item.config) : QString();
                 row->setText(AddressColumn, address);
@@ -461,7 +464,12 @@ void InboxView::setPageServices(PageServices *services)
 {
     if (d->services && d->services->web.profiles)
         disconnect(d->services->web.profiles, nullptr, this, nullptr);
+    if (d->services && d->services->itemIcons)
+        disconnect(d->services->itemIcons, nullptr, this, nullptr);
     d->services = services;
+    if (ItemIcons *icons = services ? services->itemIcons : nullptr)
+        connect(icons, &ItemIcons::changed, this, [this] { d->fill(); });
+    d->fill();
     if (ProfileManager *profiles = services ? services->web.profiles : nullptr) {
         connect(profiles, &ProfileManager::profileClearing, this,
                 [this](const QString &id) { d->profileClearing(id); });

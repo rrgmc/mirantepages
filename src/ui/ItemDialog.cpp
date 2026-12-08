@@ -1,13 +1,19 @@
 #include "ui/ItemDialog.h"
 
 #include "kinds/KindRegistry.h"
+#include "ui/ImageIcons.h"
+#include "ui/ItemIcons.h"
+#include "ui/LogoPicker.h"
 #include "ui/ProfileChooser.h"
 
 #include <QCheckBox>
 #include <QDialogButtonBox>
+#include <QFileDialog>
 #include <QFormLayout>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMenu>
+#include <QToolButton>
 #include <QUrl>
 #include <QVBoxLayout>
 
@@ -40,6 +46,18 @@ struct ItemDialog::Private
     ProfileChooser *profile = nullptr;   // only for a kind that uses a profile, when profiles are given
     QCheckBox *mobile = nullptr;    // only for a kind with a mobile version
     QLabel *message = nullptr;      // why OK was refused
+    QFormLayout *form = nullptr;
+    int iconRow = 0;                // where the Icon row goes
+
+    // The Icon row, after setItemIcons().
+    ItemIcons *icons = nullptr;
+    QToolButton *iconButton = nullptr;
+    QCheckBox *forHost = nullptr;
+    QJsonObject hostIcons;          // as given
+    QString icon;                   // the choice, as stored; empty for Default Icon
+    QString startHost;              // the host whose icon the dialog opened with
+    std::function<QString(const QString &)> chooseLogo;
+    std::function<QString()> chooseImage;
 
     // The typed address as a URL, or an invalid URL if there is none.
     QUrl typedUrl() const
@@ -77,6 +95,34 @@ struct ItemDialog::Private
         if (isNew && kind)
             title->setPlaceholderText(kind->defaultTitle(config()));
     }
+
+    // The host of the address typed, else of the saved one, in lower case.
+    QString host() const
+    {
+        if (address) {
+            const QUrl url = typedUrl();
+            if (url.isValid() && kind->acceptsUrl(url))
+                return url.host().toLower();
+        }
+        return kind ? QUrl(kind->address(item.config)).host().toLower() : QString();
+    }
+
+    void updateIcon()
+    {
+        if (!icons)
+            return;
+        QIcon shown = icons->customIcon(icon);
+        QString text = icons->customIconName(icon);
+        if (shown.isNull()) {
+            shown = icons->pageIcon(item.kind, QUrl(address ? typedUrl() : QUrl()));
+            text = ItemDialog::tr("Default Icon");
+        }
+        iconButton->setIcon(shown);
+        iconButton->setText(text);
+        const QString h = host();
+        forHost->setText(ItemDialog::tr("Use for every page of %1").arg(h));
+        forHost->setVisible(!h.isEmpty());
+    }
 };
 
 ItemDialog::ItemDialog(const Item &item, const KindRegistry &kinds, bool isNew, const std::vector<Profile> &profiles,
@@ -98,6 +144,7 @@ ItemDialog::ItemDialog(const Item &item, const KindRegistry &kinds, bool isNew, 
     d->title->setObjectName(QStringLiteral("title"));
 
     auto *form = new QFormLayout;
+    d->form = form;
     form->addRow(tr("Title:"), d->title);
 
     if (kindHasAddress(d->kind, item.config)) {
@@ -108,6 +155,7 @@ ItemDialog::ItemDialog(const Item &item, const KindRegistry &kinds, bool isNew, 
         connect(d->address, &QLineEdit::textChanged, this, [this] { d->updatePlaceholder(); });
     }
     d->updatePlaceholder();
+    d->iconRow = form->rowCount();
 
     if (d->kind && d->kind->usesProfile() && !profiles.empty()) {
         d->profile = new ProfileChooser(profiles, inheritedText, this);
@@ -161,7 +209,129 @@ Item ItemDialog::value() const
     }
     if (d->profile)
         item.profile = d->profile->profile();
+    if (d->icons)
+        item.icon = iconForHost() ? QString() : d->icon;
     return item;
+}
+
+void ItemDialog::setItemIcons(ItemIcons *icons, const QJsonObject &hostIcons)
+{
+    if (d->icons || !icons)
+        return;
+    d->icons = icons;
+    d->hostIcons = hostIcons;
+    d->chooseLogo = [this](const QString &current) {
+        LogoPicker picker(current, this);
+        return picker.exec() == QDialog::Accepted ? picker.slug() : QString();
+    };
+    d->chooseImage = [this] {
+        return QFileDialog::getOpenFileName(this, tr("Choose Image"), QString(),
+                                            tr("Images (*.png *.jpg *.jpeg *.gif *.bmp *.svg *.ico *.webp)"));
+    };
+
+    d->iconButton = new QToolButton(this);
+    d->iconButton->setObjectName(QStringLiteral("icon"));
+    d->iconButton->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    d->iconButton->setPopupMode(QToolButton::InstantPopup);
+    auto *menu = new QMenu(d->iconButton);
+    menu->addAction(tr("Default Icon"), this, [this] { chooseDefaultIcon(); });
+    menu->addAction(tr("Logo…"), this, [this] { chooseLogo(); });
+    QAction *image = menu->addAction(tr("Image File…"), this, [this] { chooseImage(); });
+    image->setEnabled(icons->images().canImport());
+    d->iconButton->setMenu(menu);
+
+    d->forHost = new QCheckBox(this);
+    d->forHost->setObjectName(QStringLiteral("iconForHost"));
+
+    // The item's own icon first; else its host's, with the box on.
+    d->icon = d->item.icon;
+    if (d->icon.isEmpty()) {
+        const QString host = d->host();
+        const QString hostIcon = host.isEmpty() ? QString() : hostIcons.value(host).toString();
+        if (!hostIcon.isEmpty()) {
+            d->icon = hostIcon;
+            d->startHost = host;
+            d->forHost->setChecked(true);
+        }
+    }
+
+    d->form->insertRow(d->iconRow, tr("Icon:"), d->iconButton);
+    d->form->insertRow(d->iconRow + 1, QString(), d->forHost);
+    if (d->address)
+        connect(d->address, &QLineEdit::textChanged, this, [this] { d->updateIcon(); });
+    d->updateIcon();
+}
+
+QJsonObject ItemDialog::hostIcons() const
+{
+    QJsonObject result = d->hostIcons;
+    if (!d->icons)
+        return result;
+    if (iconForHost()) {
+        if (d->icon.isEmpty())
+            result.remove(d->host());
+        else
+            result.insert(d->host(), d->icon);
+    } else if (!d->startHost.isEmpty()) {
+        result.remove(d->startHost);
+    }
+    return result;
+}
+
+void ItemDialog::setChooseLogo(std::function<QString(const QString &)> choose) { d->chooseLogo = std::move(choose); }
+
+void ItemDialog::setChooseImage(std::function<QString()> choose) { d->chooseImage = std::move(choose); }
+
+QString ItemDialog::iconChoice() const { return d->icon; }
+
+QString ItemDialog::iconText() const { return d->iconButton ? d->iconButton->text() : QString(); }
+
+void ItemDialog::chooseDefaultIcon()
+{
+    d->icon.clear();
+    d->updateIcon();
+}
+
+void ItemDialog::chooseLogo()
+{
+    if (!d->icons || !d->chooseLogo)
+        return;
+    const QString prefix = ItemIcons::logoValue(QString());
+    const QString current = d->icon.startsWith(prefix) ? d->icon.mid(prefix.size()) : QString();
+    const QString slug = d->chooseLogo(current);
+    if (slug.isEmpty())
+        return;
+    d->icon = ItemIcons::logoValue(slug);
+    d->updateIcon();
+}
+
+void ItemDialog::chooseImage()
+{
+    if (!d->icons || !d->chooseImage || !d->icons->images().canImport())
+        return;
+    const QString path = d->chooseImage();
+    if (path.isEmpty())
+        return;
+    QString error;
+    const QString name = d->icons->images().import(path, &error);
+    if (name.isEmpty()) {
+        d->message->setText(error);
+        d->message->show();
+        return;
+    }
+    d->message->hide();
+    d->icon = ItemIcons::imageValue(name);
+    d->updateIcon();
+}
+
+bool ItemDialog::hasIconForHost() const { return d->forHost && !d->forHost->isHidden(); }
+
+bool ItemDialog::iconForHost() const { return hasIconForHost() && d->forHost->isChecked(); }
+
+void ItemDialog::setIconForHost(bool on)
+{
+    if (d->forHost)
+        d->forHost->setChecked(on);
 }
 
 bool ItemDialog::hasAddress() const { return d->address != nullptr; }

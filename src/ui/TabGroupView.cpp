@@ -12,6 +12,7 @@
 #include "ui/EntityActions.h"
 #include "ui/ItemContexts.h"
 #include "ui/ItemPlaceholder.h"
+#include "ui/ItemIcons.h"
 #include "ui/LineIcons.h"
 #include "ui/PageServices.h"
 #include "ui/TabLoader.h"
@@ -231,21 +232,28 @@ struct TabGroupView::Private : TabHost {
 
     // Tabs.
 
-    // The page's icon when known, else the cached icon of its host, else the
-    // kind's line icon; dimmed while a heavy view is unloaded.
+    // The item's icon (ItemIcons), or without ItemIcons the page's icon when
+    // known, else the cached icon of its host, else the kind's line icon;
+    // dimmed while a heavy view is unloaded.
     QIcon iconOf(const QString &id) const
     {
         const Tab tab = tabs.value(id);
-        QIcon icon = tab.pageIcon;
-        if (icon.isNull() && services.web.icons) {
-            const QString host = addressOf(id).host();
-            if (!host.isEmpty())
-                icon = services.web.icons->icon(host);
-        }
-        if (icon.isNull()) {
-            const Item *item = TabStrip::isTemporaryId(id) ? nullptr : model.item(id);
-            const ItemKind *kind = kinds.find(item ? item->kind : webKind);
-            icon = lineIcon(kind ? kind->iconName() : QStringLiteral("unknown"));
+        const Item *item = TabStrip::isTemporaryId(id) ? nullptr : model.item(id);
+        QIcon icon;
+        if (services.itemIcons) {
+            icon = item ? services.itemIcons->icon(*item, addressOf(id), tab.pageIcon)
+                        : services.itemIcons->pageIcon(webKind, addressOf(id), tab.pageIcon);
+        } else {
+            icon = tab.pageIcon;
+            if (icon.isNull() && services.web.icons) {
+                const QString host = addressOf(id).host();
+                if (!host.isEmpty())
+                    icon = services.web.icons->icon(host);
+            }
+            if (icon.isNull()) {
+                const ItemKind *kind = kinds.find(item ? item->kind : webKind);
+                icon = lineIcon(kind ? kind->iconName() : QStringLiteral("unknown"));
+            }
         }
         if (tab.view && tab.view->isHeavy() && !tab.view->isLoaded()) {
             QIcon dimmed;
@@ -1164,6 +1172,13 @@ TabGroupView::TabGroupView(PageServices &services, const QString &tabGroupId, QW
     layout->setSpacing(0);
     layout->addWidget(d->header);
     layout->addWidget(d->stack, 1);
+
+    if (services.itemIcons) {
+        connect(services.itemIcons, &ItemIcons::changed, this, [this] {
+            for (auto it = d->tabs.cbegin(); it != d->tabs.cend(); ++it)
+                d->refreshTab(it.key());
+        });
+    }
 
     d->loader = new TabLoader(this);
     d->loader->setFull([this] { return d->services.web.pool && d->services.web.pool->isFull(); });

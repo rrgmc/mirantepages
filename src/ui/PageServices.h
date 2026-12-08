@@ -6,6 +6,7 @@ class BrowserOpener;
 class DeviceSettings;
 class EntityActions;
 class IconCache;
+class ItemIcons;
 class KindRegistry;
 class Model;
 class ProfileManager;
@@ -32,6 +33,9 @@ struct PageServices {
     EntityActions &actions;
     DeviceSettings &settings;
     WebServices web;
+    // The icons items show; null in tests that do not need them, where
+    // tabs show their page's icon or their kind's line icon.
+    ItemIcons *itemIcons = nullptr;
 };
 
 } // namespace mirantepages

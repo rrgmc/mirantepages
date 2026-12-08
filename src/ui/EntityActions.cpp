@@ -178,6 +178,7 @@ struct EntityActions::Private
     std::function<void()> savePending;
     const Store *store = nullptr;
     BrowserOpener *opener = nullptr;
+    ItemIcons *itemIcons = nullptr;
     std::function<ItemView *(const QString &)> itemView;
     Removal removal;
 
@@ -248,6 +249,30 @@ struct EntityActions::Private
     bool isDestination(const Task *task) const
     {
         return task && !task->isClosed() && !model.taskInTrash(task->id);
+    }
+
+    // Writes the item dialog's change to the workspace's host icons: the
+    // entries that differ between before and after, over the workspace as
+    // it is now.
+    void applyHostIcons(const QJsonObject &before, const QJsonObject &after)
+    {
+        if (before == after)
+            return;
+        if (store && !store->canChange(store::workspaceFileName())) {
+            inform(EntityActions::tr("The workspace file cannot be changed now, so the icon for the host was not "
+                                     "saved."));
+            return;
+        }
+        WorkspaceInfo workspace = model.workspace();
+        for (auto it = before.begin(); it != before.end(); ++it) {
+            if (!after.contains(it.key()))
+                workspace.hostIcons.remove(it.key());
+        }
+        for (auto it = after.begin(); it != after.end(); ++it) {
+            if (before.value(it.key()) != it.value())
+                workspace.hostIcons.insert(it.key(), it.value());
+        }
+        model.setWorkspace(workspace);
     }
 
     // Whether the store would write a change to each task and Inbox entry.
@@ -469,9 +494,13 @@ QString EntityActions::newItem(const QString &tabGroupId, const QString &kindId)
     } else {
         ItemDialog dialog(edits::newItem(kindId, QString(), config), d->kinds, true, d->model.profiles(),
                           itemInherited(d->model, tabGroupId), d->dialogParent);
+        const QJsonObject hostIcons = d->model.workspace().hostIcons;
+        if (d->itemIcons)
+            dialog.setItemIcons(d->itemIcons, hostIcons);
         if (!d->exec(dialog))
             return {};
         item = dialog.value();
+        d->applyHostIcons(hostIcons, dialog.hostIcons());
     }
     const Task *task = d->model.taskOfTabGroup(tabGroupId);
     if (!task)
@@ -586,6 +615,9 @@ void EntityActions::editItem(const QString &id)
     const TabGroup *owner = d->model.tabGroupOfItem(id);
     ItemDialog dialog(before, d->kinds, false, d->model.profiles(),
                       itemInherited(d->model, owner ? owner->id : QString()), d->dialogParent);
+    const QJsonObject hostIcons = d->model.workspace().hostIcons;
+    if (d->itemIcons)
+        dialog.setItemIcons(d->itemIcons, hostIcons);
     if (!d->exec(dialog))
         return;
     item = d->model.item(id);
@@ -607,7 +639,10 @@ void EntityActions::editItem(const QString &id)
     }
     if (value.profile != before.profile)
         changed.profile = value.profile;
+    if (value.icon != before.icon)
+        changed.icon = value.icon;
     d->model.setItem(tabGroup->id, changed);
+    d->applyHostIcons(hostIcons, dialog.hostIcons());
 }
 
 void EntityActions::setState(const QString &taskId, TaskState state)
@@ -1680,6 +1715,8 @@ void EntityActions::fillAddMenu(QMenu *menu, SidebarModel::Kind selectedKind, co
 }
 
 void EntityActions::setBrowserOpener(BrowserOpener *opener) { d->opener = opener; }
+
+void EntityActions::setItemIcons(ItemIcons *icons) { d->itemIcons = icons; }
 
 void EntityActions::setItemViews(std::function<ItemView *(const QString &itemId)> viewOf)
 {

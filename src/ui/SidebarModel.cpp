@@ -8,6 +8,7 @@
 #include "ui/ColourDot.h"
 #include "ui/DisplayNames.h"
 #include "ui/DragData.h"
+#include "ui/ItemIcons.h"
 #include "ui/LineIcons.h"
 #include "ui/Tints.h"
 
@@ -178,6 +179,7 @@ struct SidebarModel::Private {
     const Model &model;
     const KindRegistry &kinds;
     bool showClosedTasks = false;
+    ItemIcons *itemIcons = nullptr;
     Tree tree;
 
     Private(const Model &m, const KindRegistry &k) : model(m), kinds(k) {}
@@ -400,6 +402,29 @@ SidebarModel::SidebarModel(const Model &model, const KindRegistry &kinds, QObjec
 
 SidebarModel::~SidebarModel() = default;
 
+void SidebarModel::setItemIcons(ItemIcons *icons)
+{
+    if (d->itemIcons)
+        disconnect(d->itemIcons, nullptr, this, nullptr);
+    d->itemIcons = icons;
+    if (icons)
+        connect(icons, &ItemIcons::changed, this, [this] { itemIconsChanged(); });
+    itemIconsChanged();
+}
+
+// Repaints the item rows, which are the children of the tab group rows.
+void SidebarModel::itemIconsChanged()
+{
+    for (const Node &node : d->tree.nodes) {
+        if (node.kind != Kind::TabGroup || node.children.empty())
+            continue;
+        const int first = node.children.front();
+        const int last = node.children.back();
+        emit dataChanged(createIndex(d->tree.nodes[std::size_t(first)].row, 0, quintptr(first)),
+                         createIndex(d->tree.nodes[std::size_t(last)].row, 0, quintptr(last)), {Qt::DecorationRole});
+    }
+}
+
 void SidebarModel::setShowClosedTasks(bool show)
 {
     beginResetModel();
@@ -564,8 +589,11 @@ QVariant SidebarModel::data(const QModelIndex &index, int role) const
         const ItemKind *kind = d->kinds.find(item->kind);
         if (role == Qt::DisplayRole)
             return displaynames::itemTitle(*item, kind);
-        if (role == Qt::DecorationRole)
+        if (role == Qt::DecorationRole) {
+            if (d->itemIcons)
+                return d->itemIcons->icon(*item);
             return kind ? lineIcon(kind->iconName()) : lineIcon(QStringLiteral("unknown"));
+        }
         // The whole title, which the narrow sidebar may cut short. An item of
         // an unknown kind also says so.
         if (role == Qt::ToolTipRole) {

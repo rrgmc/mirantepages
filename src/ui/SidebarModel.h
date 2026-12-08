@@ -9,6 +9,7 @@
 
 namespace mirantepages {
 
+class ItemIcons;
 class KindRegistry;
 class Model;
 
@@ -44,6 +45,8 @@ public:
     SidebarModel(const Model &model, const KindRegistry &kinds, QObject *parent = nullptr);
     ~SidebarModel() override;
 
+    // The icons of item rows; without it, the kind's line icon.
+    void setItemIcons(ItemIcons *icons);
     void setShowClosedTasks(bool show);   // resets the model
     bool showClosedTasks() const;
     QModelIndex indexOf(const QString &id) const;   // invalid if not shown
@@ -73,6 +76,7 @@ signals:
     void fileRequested(const QStringList &entryIds, const QString &tabGroupId, const QString &beforeId);
 
 private:
+    void itemIconsChanged();
     struct Private;
     std::unique_ptr<Private> d;
 };

@@ -8,6 +8,7 @@
 #include "kinds/KindRegistry.h"
 #include "ui/ColourDot.h"
 #include "ui/DisplayNames.h"
+#include "ui/ItemIcons.h"
 #include "ui/LineIcons.h"
 #include "ui/Tints.h"
 
@@ -255,6 +256,7 @@ struct Switcher::Private {
     Switcher *q = nullptr;
     const Model *model = nullptr;
     const KindRegistry *kinds = nullptr;
+    const ItemIcons *itemIcons = nullptr;
     QLineEdit *edit = nullptr;
     QListWidget *list = nullptr;
     QObject *filter = nullptr;
@@ -291,6 +293,8 @@ QIcon Switcher::Private::iconOf(const SwitcherEntry &entry) const
     const Item *item = model->item(entry.id);
     if (!item)
         return QIcon();
+    if (itemIcons)
+        return itemIcons->icon(*item);
     const ItemKind *kind = kinds->find(item->kind);
     return kind ? lineIcon(kind->iconName()) : lineIcon(QStringLiteral("unknown"));
 }
@@ -437,6 +441,8 @@ Switcher::Switcher(const Model &model, const KindRegistry &kinds, QWidget *paren
 
     hide();
 }
+
+void Switcher::setItemIcons(const ItemIcons *icons) { d->itemIcons = icons; }
 
 Switcher::~Switcher()
 {

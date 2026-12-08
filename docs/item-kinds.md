@@ -50,7 +50,7 @@ An item without a saved address, as a new tab made with `+` is, takes the first 
 
 - A new item takes the page's title when the page loads, and sets `titleFromPage`. Each later load updates the title while `titleFromPage` is set. Renaming the item clears it.
 - An item the extension sends with a title keeps it, without `titleFromPage` ([decision 0046](decisions/0046-imported-titles-stay-as-chrome-showed-them.md)).
-- The page's icon is cached on this computer, in the app's local data folder, by host name, up to 64 pixels, written about a second after it changes. Icons are not synced. A tab without a cached icon shows a generic one until its page loads.
+- The page's icon is cached on this computer, in the app's local data folder, by host name, up to 64 pixels, written about a second after it changes. Icons are not synced. A tab without a cached icon shows a generic one until its page loads. The sidebar, the switcher and the Inbox show the cached icon too. An item's own icon, or its host's, comes first, and the setting "Show the pages' own icons" can turn page icons off: see [icons](data-model.md#icons).
 
 ### View
 

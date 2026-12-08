@@ -77,8 +77,29 @@ Moving a tab group to another task moves it from one task file to the other. The
 | `profile` | Optional. Replaces the tab group's or group's profile. Offered only for kinds that show web pages. |
 | `addedAt` | When the item was created, as an ISO 8601 UTC string |
 | `source` | Optional. `extension` when the browser extension created it. |
+| `icon` | Optional. The item's own [icon](#icons): `logo:<slug>` or `image:<file>`. |
 
 An item whose kind is not known to this build of the app is shown as a placeholder tab. Its `kind` and `config` are kept unchanged, as Mirante does with items of missing modules.
+
+## Icons
+
+An item shows the first of these that it has. See [decision 0047](decisions/0047-custom-item-icons.md).
+
+1. Its own `icon`.
+2. Its host's icon: `hostIcons` in `workspace.mirantepages` is an object from a host name, in lower case, such as `"jira.mycompany.com"`, to an icon. Only web pages have a host. The host must match exactly.
+3. Its page's icon, when "Show the pages' own icons" is on in [Settings](ui.md#settings): the icon of its loaded page, else the one [cached for its host](item-kinds.md#title-and-icon).
+4. Its kind's line icon.
+
+An icon is a string:
+
+| Value | Icon |
+|---|---|
+| `logo:<slug>` | A brand logo of [Simple Icons](https://simpleicons.org), such as `logo:jira`, compiled into the app. |
+| `image:<file>` | An image file in the workspace's `icons/` folder, such as `image:3f2a….png`. |
+
+An icon that cannot be drawn, such as an unknown slug, another kind of value, or an image file not synced yet, is skipped and kept as it is.
+
+**Image files.** Choosing an image copies it into `icons/`. Its name is the first 32 hexadecimal digits of the SHA-256 hash of its content, then its extension in lower case, so the same image chosen twice, or on two computers, makes one file. The app reads any format Qt reads, SVG included, up to 1 MB. Files are never changed or deleted by the app, even when no item uses them any more. The app watches the folder, so an image that arrives through the sync tool shows when it arrives. The sample workspace takes no image files.
 
 ## Inbox
 
@@ -118,11 +139,12 @@ A project or task with a `trashedAt` value is in the trash, as in Mirante. A pro
 
 ```
 <workspace folder>/
-  workspace.mirantepages      id, name, profiles, default profile
+  workspace.mirantepages      id, name, profiles, default profile, host icons
   groups/<uuid>.json
   projects/<uuid>.json
   tasks/<uuid>.json           the task, its tab groups and their items
   inbox/<uuid>.json           one Inbox entry
+  icons/<hash>.<ext>          an image file chosen as an icon
 ```
 
 These rules are the same as Mirante's. See [decision 0002](decisions/0002-files-in-a-synced-folder.md).
@@ -144,6 +166,7 @@ Settings that belong to one computer are kept with `QSettings`, outside the work
 - the window's place and size, and the sidebar width;
 - the shown tab group, the Inbox or the Trash, and the tab group's current tab, per workspace;
 - how many pages load at once when a tab group opens, and the hidden page limit of the [memory policy](web-views.md#memory-policy);
+- whether the pages' own icons show, on by default;
 - the recent destinations of the destination picker and the extension's picker, per workspace, at most eight.
 - whether the user unregistered the extension's native messaging host, so the app does not register it again at start.
 

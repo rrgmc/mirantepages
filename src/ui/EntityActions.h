@@ -21,6 +21,7 @@ namespace mirantepages {
 
 class BrowserOpener;
 class DeviceSettings;
+class ItemIcons;
 class ItemView;
 class KindRegistry;
 class Model;
@@ -67,6 +68,10 @@ public:
     // leaves the tab group's Open in Browser out of the menu. It must outlive
     // this object.
     void setBrowserOpener(BrowserOpener *opener);
+    // The icons of items, for the item dialog's Icon row, which then also
+    // changes the workspace's host icons. Null, the default, leaves the row
+    // out. It must outlive this object.
+    void setItemIcons(ItemIcons *icons);
     // Finds the page view of an item in an open tab group, for Reload and
     // Back to Saved in the sidebar; null when it has none. Unset, the
     // default, finds none, and the sidebar menus leave both commands out.

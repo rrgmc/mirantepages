@@ -9,6 +9,7 @@
 
 namespace mirantepages {
 
+class ItemIcons;
 class KindRegistry;
 class Model;
 
@@ -35,6 +36,9 @@ public:
     // kinds gives an item's title when it has none, and its address.
     Switcher(const Model &model, const KindRegistry &kinds, QWidget *parent = nullptr);
     ~Switcher() override;
+
+    // The icons of items; without it, the kind's line icon.
+    void setItemIcons(const ItemIcons *icons);
 
     // Moves the switcher into window, if it is not there yet, clears the
     // query, lists every candidate and takes the focus.

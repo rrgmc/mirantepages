@@ -81,10 +81,13 @@ void IconCache::store(const QString &host, const QIcon &icon)
     if (host.isEmpty() || icon.isNull())
         return;
     const QString name = fileName(host);
+    const QIcon previous = this->icon(host);
     m_icons.insert(name, icon);
     const QImage image = imageOf(icon);
     if (image.isNull())
         return;
+    if (previous.isNull() || imageOf(previous) != image)
+        emit iconChanged(host.toLower());
     const auto written = m_written.constFind(name);
     if (written != m_written.constEnd() && written.value() == image) {
         m_waiting.remove(name);

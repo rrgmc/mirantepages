@@ -39,6 +39,11 @@ public:
     // "nul", before its first ".", gets "_" in front.
     static QString fileName(const QString &host);
 
+signals:
+    // store() changed the icon of a host, in lower case: a new host, or an
+    // image that differs from the one held before.
+    void iconChanged(const QString &host);
+
 private:
     QString m_folder;
     mutable QHash<QString, QIcon> m_icons;

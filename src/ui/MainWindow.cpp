@@ -24,6 +24,8 @@
 #include "ui/ConflictBar.h"
 #include "ui/DisplayNames.h"
 #include "ui/EntityActions.h"
+#include "ui/ImageIcons.h"
+#include "ui/ItemIcons.h"
 #include "ui/InboxView.h"
 #include "ui/LineIcons.h"
 #include "ui/ProfilesDialog.h"
@@ -137,6 +139,7 @@ struct MainWindow::Private {
 
     EntityActions *actions = nullptr;
     WebServices web;
+    ItemIcons *itemIcons = nullptr;
     // The browser extension's server and the host's registration, for
     // Settings…; either may be null.
     ExtensionServer *extensionServer = nullptr;
@@ -411,6 +414,7 @@ struct MainWindow::Private {
     {
         if (!switcher) {
             switcher = new Switcher(model, kinds, q);
+            switcher->setItemIcons(itemIcons);
             switcher->setObjectName(QStringLiteral("switcher"));
             // The window comes to the front with the chosen tab group, as
             // for the extension's openInApp.
@@ -556,6 +560,7 @@ struct MainWindow::Private {
             return;
         if (web.pool)
             web.pool->setLimit(settings.hiddenPageLimit());
+        itemIcons->setPageIconsShown(settings.pageIcons());
         // Unknown follows the system again.
         QGuiApplication::styleHints()->setColorScheme(settings.appearance());
         // The dialog has closed, so a hotkey that could not be registered is
@@ -851,7 +856,10 @@ MainWindow::MainWindow(Model &model, Store &store, DeviceSettings &settings, con
     resize(1280, 800);
     setMinimumSize(720, 480);
 
+    d->itemIcons = new ItemIcons(model, kinds, web.icons, this);
+    d->itemIcons->setPageIconsShown(settings.pageIcons());
     d->sidebar = new Sidebar(model, kinds);
+    d->sidebar->model()->setItemIcons(d->itemIcons);
     d->splitter = new QSplitter(Qt::Horizontal, this);
     d->splitter->setChildrenCollapsible(false);
     d->splitter->addWidget(d->sidebar);
@@ -867,6 +875,7 @@ MainWindow::MainWindow(Model &model, Store &store, DeviceSettings &settings, con
     d->actions->setParent(this);
     d->actions->setStore(&store);
     d->actions->setBrowserOpener(web.opener);
+    d->actions->setItemIcons(d->itemIcons);
     // An item's page view, when its tab group is open, for Reload and Back
     // to Saved in the sidebar.
     d->actions->setItemViews([this](const QString &itemId) -> ItemView * {
@@ -874,7 +883,8 @@ MainWindow::MainWindow(Model &model, Store &store, DeviceSettings &settings, con
         TabGroupView *view = tabGroup ? d->area->tabGroupView(tabGroup->id) : nullptr;
         return view ? view->viewOf(itemId) : nullptr;
     });
-    d->services = std::make_unique<PageServices>(PageServices{model, kinds, *d->actions, settings, web});
+    d->services =
+        std::make_unique<PageServices>(PageServices{model, kinds, *d->actions, settings, web, d->itemIcons});
     d->addArea(content);
     d->actions->setSavePending([this] { d->savePendingEdits(); });
     if (web.pool)
@@ -1002,6 +1012,7 @@ bool MainWindow::openWorkspace(const QString &path)
     d->area->closeAll();
     d->workspace = absolute;
     d->actions->setWorkspaceDir(absolute);
+    d->itemIcons->images().setWorkspace(absolute);
     // A removal in the workspace left cannot be undone here.
     d->undoBar->hide();
     d->newGroupAction->setEnabled(true);
