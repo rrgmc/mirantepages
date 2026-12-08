@@ -50,6 +50,13 @@ public:
     SidebarState state() const;
     void setState(const SidebarState &state);
     void reveal(const QString &id);   // expands its parents and selects it
+    // What the page area shows: a tab group id, kInboxId or kTrashId, empty
+    // for none, and the tab group's current item, empty for none. Its row
+    // gets a soft tint: the item's row, else the tab group's. When a
+    // collapsed row hides it, the nearest row that can be seen takes the
+    // tint. It follows rows that open and close, and the model's resets.
+    void setOpen(const QString &id, const QString &itemId = {});
+    QString openRowId() const;   // the tinted row's id; empty for none
 
     // The context menu of a row: of the selected rows when it is one of
     // them, else of that row alone. See decision 0040.

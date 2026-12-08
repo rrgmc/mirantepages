@@ -116,6 +116,12 @@ void SidebarTree::drawRow(QPainter *painter, const QStyleOptionViewItem &option,
             tint = option.palette.color(QPalette::Highlight);
         fill = tints::mix(option.palette.color(QPalette::Base), tint, tints::projectStrength);
     }
+    // The row of what the page area shows, so it can be found after another
+    // row was selected. Over a project's own tint, as Mirante's hover tint.
+    if (!selected && open.isValid() && index == open) {
+        const QColor base = fill.isValid() ? fill : option.palette.color(QPalette::Base);
+        fill = tints::mix(base, option.palette.color(QPalette::Active, QPalette::Highlight), tints::openRowStrength);
+    }
     if (fill.isValid()) {
         painter->save();
         painter->setRenderHint(QPainter::Antialiasing);
@@ -131,6 +137,14 @@ void SidebarTree::drawRow(QPainter *painter, const QStyleOptionViewItem &option,
     for (const auto group : {QPalette::Active, QPalette::Inactive})
         rowOption.palette.setColor(group, QPalette::Highlight, Qt::transparent);
     QTreeView::drawRow(painter, rowOption, index);
+}
+
+void SidebarTree::setOpenRow(const QModelIndex &index)
+{
+    if (open == QPersistentModelIndex(index))
+        return;
+    open = index;
+    viewport()->update();
 }
 
 // On macOS, QTreeView emits activated() for a double click but not for Enter,

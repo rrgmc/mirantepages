@@ -577,6 +577,21 @@ private slots:
         QCOMPARE(window->tabGroupView(reviewId)->strip()->currentIndex(), 1);
     }
 
+    // The sidebar tints the row of what is shown, and follows the current tab.
+    void sidebarTintsOpenRow()
+    {
+        openSample();
+        window->sidebar()->reveal(pipelineItemId);
+        window->openTabGroup(reviewId, pipelineItemId);
+        QCOMPARE(window->sidebar()->openRowId(), pipelineItemId);
+        TabGroupView *view = window->tabGroupView(reviewId);
+        view->strip()->setCurrentIndex(0);
+        QVERIFY(view->currentItemId() != pipelineItemId);
+        QCOMPARE(window->sidebar()->openRowId(), view->currentItemId());
+        window->openInbox();
+        QCOMPARE(window->sidebar()->openRowId(), kInboxId);
+    }
+
     void unknownTabGroupOpensNothing()
     {
         openSample();

@@ -254,7 +254,11 @@ struct MainWindow::Private {
         area->setLeadingWidget(showSidebarButton);
         QObject::connect(showSidebarButton, &QToolButton::clicked, q, [this] { showSidebar(true); });
         static_cast<QVBoxLayout *>(content->layout())->addWidget(area, 1);
-        QObject::connect(area, &TabArea::tabsChanged, q, [this] { saveOpenTabs(); });
+        QObject::connect(area, &TabArea::tabsChanged, q, [this] {
+            saveOpenTabs();
+            const OpenTabsState shown = openTabsState();
+            sidebar->setOpen(shown.current, shown.currentItem);
+        });
         // The breadcrumb's group, project or task, or Show in Sidebar.
         QObject::connect(area, &TabArea::revealRequested, q, [this](const QString &id) {
             if (!sidebar->isVisibleTo(q))

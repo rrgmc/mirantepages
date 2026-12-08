@@ -3,7 +3,7 @@
 // resets and moves, the expand and collapse buttons, the name label, reveal,
 // the colours in light and dark palettes, the menus, the keys, the Trash row
 // and a drop. Several selected rows of one kind: selecting, menus, keys,
-// collapsing and resets.
+// collapsing and resets. The tint of the open row.
 #include "core/Model.h"
 #include "kinds/KindRegistry.h"
 #include "platform/Shortcuts.h"
@@ -16,6 +16,7 @@
 #include <QApplication>
 #include <QContextMenuEvent>
 #include <QDropEvent>
+#include <QImage>
 #include <QKeySequence>
 #include <QLabel>
 #include <QMenu>
@@ -521,6 +522,82 @@ private slots:
         // An id that is not shown changes nothing.
         f.sidebar->reveal(upgradeGo);
         QCOMPARE(f.tree()->currentIndex(), f.at(pipeline));
+    }
+
+    // The open item's row takes the tint, else its tab group's, else the
+    // nearest row a collapsed row leaves in sight. It follows rows that open
+    // and close.
+    void openRowFollowsExpansion()
+    {
+        Fixture f;
+        // Tasks start collapsed: the task stands in for its tab group.
+        f.sidebar->setOpen(reviewMr, pipeline);
+        QCOMPARE(f.sidebar->openRowId(), fixLogin);
+        f.tree()->expand(f.at(fixLogin));
+        QCOMPARE(f.sidebar->openRowId(), reviewMr);
+        f.tree()->expand(f.at(reviewMr));
+        QCOMPARE(f.sidebar->openRowId(), pipeline);
+        // The outermost collapsed row wins.
+        f.tree()->collapse(f.at(work));
+        QCOMPARE(f.sidebar->openRowId(), work);
+        f.tree()->expand(f.at(work));
+        QCOMPARE(f.sidebar->openRowId(), pipeline);
+        f.tree()->collapse(f.at(fixLogin));
+        QCOMPARE(f.sidebar->openRowId(), fixLogin);
+
+        // A temporary tab is current: no item.
+        f.tree()->expand(f.at(fixLogin));
+        f.sidebar->setOpen(reviewMr);
+        QCOMPARE(f.sidebar->openRowId(), reviewMr);
+        f.sidebar->setOpen(kInboxId);
+        QCOMPARE(f.sidebar->openRowId(), kInboxId);
+        f.sidebar->setOpen({});
+        QVERIFY(f.sidebar->openRowId().isEmpty());
+    }
+
+    // The tint is put back after a reset of the model, and goes with a row
+    // that is no longer in the tree.
+    void openRowSurvivesReset()
+    {
+        Fixture f;
+        f.show(hotel);
+        f.sidebar->setOpen(flights, hotel);
+        QCOMPARE(f.sidebar->openRowId(), hotel);
+        Task t = *f.model.task(fixLogin);
+        t.title = QStringLiteral("Fix the login");
+        f.model.setTask(t);
+        QCOMPARE(f.sidebar->openRowId(), hotel);
+        f.trash(holidays);
+        QVERIFY(f.sidebar->openRowId().isEmpty());
+    }
+
+    // The open row is painted with a soft tint of the highlight colour, and
+    // the selection's full colour wins over it.
+    void openRowPainted()
+    {
+        Fixture f;
+        QVERIFY(QTest::qWaitForWindowExposed(f.sidebar.get()));
+        f.show(pipeline);
+        f.tree()->setCurrentIndex(f.at(mrPage));
+        f.sidebar->setOpen(reviewMr, pipeline);
+        const QPalette palette = f.tree()->palette();
+        const QColor base = palette.color(QPalette::Active, QPalette::Base);
+        const QColor highlight = palette.color(QPalette::Active, QPalette::Highlight);
+        const auto colourAt = [&](const QString &id) {
+            const QImage image = f.tree()->viewport()->grab().toImage();
+            const qreal ratio = image.devicePixelRatio();
+            const QRect rect = f.tree()->visualRect(f.at(id));
+            const QPoint point(SidebarTree::selectionInset + 8, rect.center().y());
+            return QColor(image.pixel(QPoint(qRound(point.x() * ratio), qRound(point.y() * ratio))));
+        };
+        const auto near = [](const QColor &a, const QColor &b) {
+            return qAbs(a.red() - b.red()) <= 2 && qAbs(a.green() - b.green()) <= 2 && qAbs(a.blue() - b.blue()) <= 2;
+        };
+        const QColor tint = tints::mix(base, highlight, tints::openRowStrength);
+        QVERIFY2(near(colourAt(pipeline), tint), qPrintable(colourAt(pipeline).name()));
+        QVERIFY2(near(colourAt(mrPage), highlight), qPrintable(colourAt(mrPage).name()));
+        f.tree()->setCurrentIndex(f.at(pipeline));
+        QVERIFY2(near(colourAt(pipeline), highlight), qPrintable(colourAt(pipeline).name()));
     }
 
     // The header holds the buttons, as in Mirante, without the workspace's

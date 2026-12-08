@@ -12,6 +12,7 @@ namespace mirantepages::tints {
 
 constexpr qreal projectStrength = 0.10;    // sidebar project rows
 constexpr qreal itemStripStrength = 0.12;  // item tab strip and, in M3, the page toolbar
+constexpr qreal openRowStrength = 0.22;    // the sidebar row of what is shown, as Mirante's hover tint
 
 QColor mix(const QColor &base, const QColor &colour, qreal amount);
 // Sets the widget's Window colour to mix(application Window, colour, strength), with autoFillBackground.

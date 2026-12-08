@@ -14,7 +14,8 @@ class QMouseEvent;
 
 namespace mirantepages {
 
-// The sidebar's tree view: the rounded selection and the tinted project rows.
+// The sidebar's tree view: the rounded selection, the tinted project rows and
+// the soft tint of the open row, the row of what the page area shows.
 // AppStyle knows it by its class name, "mirantepages::SidebarTree".
 //
 // Its selection holds rows of one kind, all shown: a selection model drops
@@ -33,6 +34,10 @@ public:
     // The row the view last chose a selection command for: the row clicked,
     // or the row a key moved to. Its kind is the selection's.
     QModelIndex selectionTarget() const { return target; }
+    // The row that gets the open tint, or an invalid index for none. Sidebar
+    // chooses it: see Sidebar::setOpen().
+    void setOpenRow(const QModelIndex &index);
+    QModelIndex openRow() const { return open; }
     // Sets the model, and the selection model that keeps one kind.
     void setModel(QAbstractItemModel *model) override;
 signals:
@@ -56,6 +61,7 @@ private:
 
     Qt::KeyboardModifiers lastPressModifiers;
     mutable QPersistentModelIndex target;
+    QPersistentModelIndex open;
 };
 
 } // namespace mirantepages

@@ -23,6 +23,7 @@
 #include <algorithm>
 #include <functional>
 #include <utility>
+#include <vector>
 
 namespace mirantepages {
 
@@ -135,6 +136,9 @@ struct Sidebar::Private {
     // The current and the selected rows survive a reset of the model too.
     QString currentId;
     QStringList selectedIds;
+    // What the page area shows: see Sidebar::setOpen().
+    QString openId;
+    QString openItemId;
 
     explicit Private(const Model &m) : model(m) {}
 
@@ -201,6 +205,29 @@ struct Sidebar::Private {
         if (current.isValid())
             tree->selectionModel()->setCurrentIndex(current, QItemSelectionModel::NoUpdate);
         tree->selectionModel()->select(selection, QItemSelectionModel::ClearAndSelect);
+    }
+
+    // Tints the row of the open item, else of the open tab group, Inbox or
+    // Trash. When a collapsed row hides it, that row takes the tint: the
+    // nearest row the user can see. Nothing if it is not in the tree, as for
+    // a closed task while closed tasks are hidden.
+    void applyOpen()
+    {
+        QModelIndex index = openItemId.isEmpty() ? QModelIndex() : sidebarModel->indexOf(openItemId);
+        if (!index.isValid() && !openId.isEmpty())
+            index = sidebarModel->indexOf(openId);
+        if (index.isValid()) {
+            std::vector<QModelIndex> ancestors;
+            for (QModelIndex parent = index.parent(); parent.isValid(); parent = parent.parent())
+                ancestors.push_back(parent);
+            for (auto it = ancestors.rbegin(); it != ancestors.rend(); ++it) {
+                if (!tree->isExpanded(*it)) {
+                    index = *it;
+                    break;
+                }
+            }
+        }
+        tree->setOpenRow(index);
     }
 
     static bool startsCollapsed(SidebarModel::Kind kind)
@@ -344,12 +371,14 @@ Sidebar::Sidebar(const Model &model, const KindRegistry &kinds, QWidget *parent)
             d->expanded.remove(d->id(index));
         else
             d->collapsed.insert(d->id(index));
+        d->applyOpen();
     });
     connect(d->tree, &QTreeView::expanded, this, [this](const QModelIndex &index) {
         if (Private::startsCollapsed(d->kind(index)))
             d->expanded.insert(d->id(index));
         else
             d->collapsed.remove(d->id(index));
+        d->applyOpen();
     });
     connect(d->sidebarModel, &QAbstractItemModel::modelAboutToBeReset, this, [this] {
         d->currentId = d->id(d->tree->currentIndex());
@@ -358,6 +387,7 @@ Sidebar::Sidebar(const Model &model, const KindRegistry &kinds, QWidget *parent)
     connect(d->sidebarModel, &QAbstractItemModel::modelReset, this, [this] {
         d->applyExpansion({});
         d->restoreSelection();
+        d->applyOpen();
     });
     d->applyExpansion({});
 
@@ -549,6 +579,15 @@ void Sidebar::reveal(const QString &id)
     d->tree->selectionModel()->setCurrentIndex(index, QItemSelectionModel::ClearAndSelect);
     d->tree->scrollTo(index);
 }
+
+void Sidebar::setOpen(const QString &id, const QString &itemId)
+{
+    d->openId = id;
+    d->openItemId = itemId;
+    d->applyOpen();
+}
+
+QString Sidebar::openRowId() const { return d->id(d->tree->openRow()); }
 
 // The background follows the system's switch between light and dark. Qt
 // tells of it with a PaletteChange, since the inherited colours change. The

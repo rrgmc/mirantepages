@@ -1,0 +1,1 @@
+- The sidebar tints the row of the shown tab group's current tab, or of the Inbox or the Trash, so it can be found after selecting another row. A collapsed row that hides it takes the tint instead.
