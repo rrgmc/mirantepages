@@ -14,6 +14,7 @@
 #include "platform/base/HostRegistration.h"
 #include "ui/AppStyle.h"
 #include "ui/MainWindow.h"
+#include "ui/OpenedAddresses.h"
 #include "web/IconCache.h"
 #include "web/ProfileManager.h"
 #include "web/SingleInstance.h"
@@ -86,11 +87,24 @@ int main(int argc, char *argv[])
         QApplication::translate("main", "Starts hidden in the tray, as at sign-in. Starting Mirante Pages again "
                                         "shows the window."));
     parser.addOption(hiddenOption);
+    parser.addPositionalArgument(
+        QStringLiteral("addresses"),
+        QApplication::translate("main", "Web addresses to add to a tab group, chosen in a dialog."),
+        QStringLiteral("[address...]"));
     parser.process(app);
+
+    // Web addresses opened from outside the app: the http and https ones on
+    // the command line, as Windows and Linux pass a link to their browser,
+    // and the links macOS sends as file open events. They wait for the
+    // window. See docs/decisions/0042-open-links-as-a-browser.md.
+    mirantepages::OpenedAddresses opened;
+    app.installEventFilter(&opened);
+    const QList<QUrl> addresses = mirantepages::OpenedAddresses::webAddresses(parser.positionalArguments());
 
     // --- One instance per web data folder -------------------------------
     // Two processes must not use the same web logins at once. A later start
-    // hands its --workspace over to the running instance and exits. See
+    // hands its --workspace and its addresses over to the running instance
+    // and exits. See
     // docs/web-views.md#profiles.
     const QString webDataFolder = parser.isSet(webDataOption)
         ? QFileInfo(parser.value(webDataOption)).absoluteFilePath()
@@ -98,7 +112,7 @@ int main(int argc, char *argv[])
     const QString requested = parser.isSet(workspaceOption) ? workspaceFolder(parser.value(workspaceOption)) : QString();
     mirantepages::SingleInstance instance(webDataFolder);
     if (!instance.tryLock()) {
-        if (instance.heldElsewhere() && instance.handOver(requested))
+        if (instance.heldElsewhere() && instance.handOver(requested, addresses))
             return 0;
         // The holder may have quit meanwhile.
         if (!instance.tryLock()) {
@@ -187,18 +201,23 @@ int main(int argc, char *argv[])
     });
     window.startTrayAndHotkey();
 
+    // The addresses go to the destination picker once the window is ready.
+    opened.add(addresses);
+    opened.setHandler([&window](const QList<QUrl> &urls) { window.addOpenedPages(urls); });
+
     // A later start handed over: open its workspace, if it gave one, and come
     // to the front. A dialog may hold entities of the open workspace, so the
     // workspace is not switched under it. The workspace already open is not
-    // opened again.
+    // opened again. Its addresses wait for the picker.
     QObject::connect(&instance, &mirantepages::SingleInstance::activationRequested, &window,
-                     [&window](const QString &folder) {
+                     [&window, &opened](const QString &folder, const QList<QUrl> &urls) {
                          const QString wanted = workspaceFolder(folder);
                          const bool other = !wanted.isEmpty()
                              && QDir(wanted).absolutePath() != QDir(window.workspace()).absolutePath();
                          if (other && !QApplication::activeModalWidget())
                              window.openWorkspace(wanted);
                          window.bringToFront();
+                         opened.add(urls);
                      });
 
     return QApplication::exec();

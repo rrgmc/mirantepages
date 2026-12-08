@@ -1031,6 +1031,16 @@ void MainWindow::openTabGroup(const QString &tabGroupId, const QString &itemId)
         d->area->openTabGroup(tabGroupId, itemId);
 }
 
+void MainWindow::addOpenedPages(const QList<QUrl> &urls)
+{
+    bringToFront();
+    const QStringList added = d->actions->addPagesTo(urls);
+    if (added.isEmpty())
+        return;
+    if (const TabGroup *tabGroup = d->model.tabGroupOfItem(added.first()))
+        openTabGroup(tabGroup->id, added.first());
+}
+
 void MainWindow::openInbox()
 {
     if (d->area->view(kInboxId)) {

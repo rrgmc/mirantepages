@@ -4,8 +4,10 @@ Type=Application
 Name=Mirante Pages
 GenericName=Web page organiser
 Comment=Keeps web pages organised by work, and opens them as tabs
-Exec=/opt/mirantepages/bin/mirantepages
+Exec=/opt/mirantepages/bin/mirantepages %U
 Icon=mirantepages
 StartupWMClass=mirantepages
 Terminal=false
-Categories=Office;Network;
+Categories=Office;Network;WebBrowser;
+# Offered as a browser for web links. See docs/decisions/0042-open-links-as-a-browser.md.
+MimeType=x-scheme-handler/http;x-scheme-handler/https;

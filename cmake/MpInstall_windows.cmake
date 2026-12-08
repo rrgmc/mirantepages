@@ -42,6 +42,42 @@ macro(_mp_package_system)
     set(CPACK_NSIS_URL_INFO_ABOUT "${PROJECT_HOMEPAGE_URL}")
     set(CPACK_NSIS_CONTACT "realerangel@gmail.com")
     mp_add_nsis_finish_options()
+    mp_add_nsis_browser_registration()
+endmacro()
+
+# Registers Mirante Pages as a browser for http and https links, so Windows'
+# Default apps and link choosers offer it; the uninstaller removes it. The
+# links come as the first argument. The 32-bit setup writes the 64-bit view of
+# the registry, which Windows reads. See
+# docs/decisions/0042-open-links-as-a-browser.md.
+macro(mp_add_nsis_browser_registration)
+    set(CPACK_NSIS_EXTRA_INSTALL_COMMANDS [=[
+SetRegView 64
+WriteRegStr SHCTX "Software\Classes\MirantePages.URL" "" "Mirante Pages web address"
+WriteRegStr SHCTX "Software\Classes\MirantePages.URL" "FriendlyTypeName" "Mirante Pages web address"
+WriteRegStr SHCTX "Software\Classes\MirantePages.URL\DefaultIcon" "" "$INSTDIR\bin\mirantepages.exe,0"
+WriteRegStr SHCTX "Software\Classes\MirantePages.URL\shell\open\command" "" '"$INSTDIR\bin\mirantepages.exe" "%1"'
+WriteRegStr SHCTX "Software\Clients\StartMenuInternet\MirantePages" "" "Mirante Pages"
+WriteRegStr SHCTX "Software\Clients\StartMenuInternet\MirantePages\DefaultIcon" "" "$INSTDIR\bin\mirantepages.exe,0"
+WriteRegStr SHCTX "Software\Clients\StartMenuInternet\MirantePages\shell\open\command" "" '"$INSTDIR\bin\mirantepages.exe"'
+WriteRegStr SHCTX "Software\Clients\StartMenuInternet\MirantePages\Capabilities" "ApplicationName" "Mirante Pages"
+WriteRegStr SHCTX "Software\Clients\StartMenuInternet\MirantePages\Capabilities" "ApplicationDescription" "Keeps web pages organised by work, and opens them as tabs"
+WriteRegStr SHCTX "Software\Clients\StartMenuInternet\MirantePages\Capabilities" "ApplicationIcon" "$INSTDIR\bin\mirantepages.exe,0"
+WriteRegStr SHCTX "Software\Clients\StartMenuInternet\MirantePages\Capabilities\StartMenu" "StartMenuInternet" "MirantePages"
+WriteRegStr SHCTX "Software\Clients\StartMenuInternet\MirantePages\Capabilities\URLAssociations" "http" "MirantePages.URL"
+WriteRegStr SHCTX "Software\Clients\StartMenuInternet\MirantePages\Capabilities\URLAssociations" "https" "MirantePages.URL"
+WriteRegStr SHCTX "Software\RegisteredApplications" "Mirante Pages" "Software\Clients\StartMenuInternet\MirantePages\Capabilities"
+SetRegView lastused
+System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
+]=])
+    set(CPACK_NSIS_EXTRA_UNINSTALL_COMMANDS [=[
+SetRegView 64
+DeleteRegValue SHCTX "Software\RegisteredApplications" "Mirante Pages"
+DeleteRegKey SHCTX "Software\Clients\StartMenuInternet\MirantePages"
+DeleteRegKey SHCTX "Software\Classes\MirantePages.URL"
+SetRegView lastused
+System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
+]=])
 endmacro()
 
 # The setup's icons, and a "Run Mirante Pages" checkbox on its last page.

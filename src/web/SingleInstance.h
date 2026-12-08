@@ -3,7 +3,9 @@
 
 #include <QLockFile>
 #include <QObject>
+#include <QList>
 #include <QString>
+#include <QUrl>
 
 #include <memory>
 
@@ -19,7 +21,8 @@ namespace mirantepages {
 // The process that takes the lock, ".lock" in the folder, also listens on a
 // local server named after the folder. A later start that finds the lock
 // held hands over to it: it sends the workspace given with --workspace, if
-// any, and exits. The holder then emits activationRequested().
+// any, and the web addresses given to open, and exits. The holder then emits
+// activationRequested().
 class SingleInstance : public QObject {
     Q_OBJECT
 public:
@@ -35,11 +38,12 @@ public:
     // True when tryLock() failed because another process holds the lock.
     bool heldElsewhere() const;
 
-    // Sends the workspace folder, or an empty string for none, to the
-    // process holding the lock, and waits for its answer. Retries the
-    // connection until the timeout. True when the holder confirmed. Blocks;
-    // it needs no event loop.
-    bool handOver(const QString &workspaceFolder, int timeoutMs = 5000) const;
+    // Sends the workspace folder, or an empty string for none, and the
+    // addresses to open, to the process holding the lock, and waits for its
+    // answer. Retries the connection until the timeout. True when the holder
+    // confirmed. Blocks; it needs no event loop.
+    bool handOver(const QString &workspaceFolder, const QList<QUrl> &addresses = {},
+                  int timeoutMs = 5000) const;
 
     // "mirantepages-" and a hash of the folder's absolute path and the
     // user's home folder.
@@ -47,8 +51,9 @@ public:
 
 signals:
     // A later start handed over. workspaceFolder is the absolute path given
-    // with its --workspace, or empty.
-    void activationRequested(const QString &workspaceFolder);
+    // with its --workspace, or empty; addresses are the ones it was given to
+    // open, in order, without those that are not valid.
+    void activationRequested(const QString &workspaceFolder, const QList<QUrl> &addresses);
 
 private:
     void acceptConnection();

@@ -153,6 +153,17 @@ A Markdown tab has an Edit and Preview switch instead. See [Markdown](item-kinds
 - "New tab group in this task…" is offered on a task.
 - Moving a tab group with "Move to Task…" opens the same dialog to choose a task. It lists no tab groups and no recent destinations.
 
+## Links from other apps
+
+Mirante Pages is offered as a browser: on macOS in apps such as Choosy, on Windows in Default apps, and on Linux as a web browser. See [decision 0042](decisions/0042-open-links-as-a-browser.md).
+
+- A link opened in Mirante Pages brings the window to the front and opens the [destination picker](#destination-picker), titled "Add to".
+- The tab group chosen gets a web page item for each link, at its end, and shows the first one. "New tab group in this task…" asks for a name first.
+- Cancelling adds nothing.
+- Only `http` and `https` links are taken.
+- Links that come while a dialog is open wait until it closes. Links that come together share one picker.
+- On Windows and Linux, `mirantepages <address>…` does the same from the command line.
+
 ## Trash
 
 Projects and tasks deleted from the sidebar go to the trash first. See [decision 0025](decisions/0025-trash-as-a-list-in-a-top-tab.md) and [data model](data-model.md#trash).

@@ -1,9 +1,10 @@
 // Adapted from mirante-core tests/web/tst_single_instance.cpp.
 //
 // Tests SingleInstance in temporary folders: the lock, a lock held elsewhere,
-// the hand-over of a later start to the holder, independent folders, server
-// names, and a lock left by a process that no longer runs. The later start
-// runs on its own thread, because the holder answers from the event loop.
+// the hand-over of a later start to the holder, with its addresses,
+// independent folders, server names, and a lock left by a process that no
+// longer runs. The later start runs on its own thread, because the holder
+// answers from the event loop.
 #include "web/SingleInstance.h"
 
 #include <QCoreApplication>
@@ -24,9 +25,10 @@ namespace {
 // Runs handOver() on another thread, so the holder's event loop can answer.
 class HandOver {
 public:
-    HandOver(const SingleInstance &instance, const QString &workspaceFolder, int timeoutMs)
-        : m_thread([this, &instance, workspaceFolder, timeoutMs] {
-            m_result = instance.handOver(workspaceFolder, timeoutMs) ? 1 : 0;
+    HandOver(const SingleInstance &instance, const QString &workspaceFolder, int timeoutMs,
+             const QList<QUrl> &addresses = {})
+        : m_thread([this, &instance, workspaceFolder, addresses, timeoutMs] {
+            m_result = instance.handOver(workspaceFolder, addresses, timeoutMs) ? 1 : 0;
         })
     {
     }
@@ -99,6 +101,28 @@ private slots:
         }
         QTRY_COMPARE(requested.count(), 1);
         QCOMPARE(requested.at(0).at(0).toString(), QString());
+        QVERIFY(requested.at(0).at(1).value<QList<QUrl>>().isEmpty());
+    }
+
+    void handOverWithAddresses()
+    {
+        QTemporaryDir dir;
+        SingleInstance first(dir.path());
+        QVERIFY(first.tryLock());
+        QSignalSpy requested(&first, &SingleInstance::activationRequested);
+
+        SingleInstance second(dir.path());
+        QVERIFY(!second.tryLock());
+        const QList<QUrl> addresses{QUrl(QStringLiteral("https://example.com/a b?q=1#top")),
+                                    QUrl(QStringLiteral("http://example.org/"))};
+        {
+            HandOver handOver(second, QString(), 5000, addresses);
+            QTRY_VERIFY(handOver.done());
+            QVERIFY(handOver.succeeded());
+        }
+        QTRY_COMPARE(requested.count(), 1);
+        QCOMPARE(requested.at(0).at(0).toString(), QString());
+        QCOMPARE(requested.at(0).at(1).value<QList<QUrl>>(), addresses);
     }
 
     void handOverFailsWhenNobodyAnswers()
@@ -111,7 +135,7 @@ private slots:
         SingleInstance second(dir.path());
         QVERIFY(!second.tryLock());
         QVERIFY(second.heldElsewhere());
-        QVERIFY(!second.handOver(QString(), 300));
+        QVERIFY(!second.handOver(QString(), {}, 300));
     }
 
     void otherFolderIsIndependent()

@@ -8,6 +8,7 @@
 #include "ui/PageServices.h"
 
 #include <QList>
+#include <QUrl>
 
 #include <functional>
 #include <memory>
@@ -55,6 +56,11 @@ public:
     // Shows the tab group, opening it if it is not open yet.
     void openTabGroup(const QString &tabGroupId, const QString &itemId = {});
     void openInbox();
+    // Web addresses opened from outside the app, as a link handed over by
+    // the system: the window comes to the front, the destination picker asks
+    // for a tab group, and the tab group shows the first new page. See
+    // decision 0042.
+    void addOpenedPages(const QList<QUrl> &urls);
     void openTrash();
     void closeTab(const QString &id);   // tab group id, kInboxId or kTrashId
     QStringList openTabs() const;       // the open views, in the order opened

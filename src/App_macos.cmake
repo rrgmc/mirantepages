@@ -9,6 +9,9 @@ set_target_properties(mirantepages PROPERTIES
     MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
     MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
     MACOSX_BUNDLE_COPYRIGHT "Copyright (c) 2026 Rangel Reale"
+    # Qt's template with the http and https schemes, so the app is offered
+    # as a browser. See decision 0042.
+    MACOSX_BUNDLE_INFO_PLIST "${PROJECT_SOURCE_DIR}/resources/macos/Info.plist.in"
     # The bundle is "Mirante Pages.app", with that executable. See decision
     # 0030.
     OUTPUT_NAME "Mirante Pages")

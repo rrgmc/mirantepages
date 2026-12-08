@@ -175,6 +175,13 @@ public:
     // id is the new item's id; empty makes one.
     QString addPage(const QString &tabGroupId, const QUrl &url, const QString &title = {},
                     const QString &beforeId = {}, const QString &id = {});
+    // Addresses opened from outside the app, as a link handed over by the
+    // system or by another start of the app: the destination picker, titled
+    // "Add to", then one web page item per address, in order, at the end of
+    // the tab group chosen, recorded as a recent destination. Addresses no
+    // kind accepts are left out. Returns the new items' ids, in order, or
+    // none when cancelled or nothing was added. See decision 0042.
+    QStringList addPagesTo(const QList<QUrl> &urls);
     // A web page item without an address, titled "New Page" with
     // titleFromPage set, as + and Ctrl+T make. Its view saves the first
     // address loaded in it. See decision 0026.

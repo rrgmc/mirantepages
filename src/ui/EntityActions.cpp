@@ -1713,6 +1713,41 @@ QString EntityActions::addPage(const QString &tabGroupId, const QUrl &url, const
     return addItem(tabGroupId, item, beforeId);
 }
 
+QStringList EntityActions::addPagesTo(const QList<QUrl> &urls)
+{
+    QList<QUrl> accepted;
+    for (const QUrl &url : urls) {
+        if (d->kindFor(url))
+            accepted << url;
+    }
+    if (accepted.isEmpty())
+        return {};
+    DestinationPicker picker(d->model, DestinationPicker::Mode::TabGroup,
+                             d->settings.recentDestinations(d->workspaceDir), d->dialogParent);
+    picker.setWindowTitle(tr("Add to"));
+    QString chosenId;
+    bool newTabGroup = false;
+    if (!d->pick(picker, &chosenId, &newTabGroup))
+        return {};
+    // The destination may have gone, closed or gone to the trash while the
+    // picker was open. The file is checked before a new tab group is made.
+    const Task *task = newTabGroup ? d->model.task(chosenId) : d->model.taskOfTabGroup(chosenId);
+    if (!d->isDestination(task) || !d->canChange({task}))
+        return {};
+    const QString tabGroupId = newTabGroup ? d->newTabGroup(chosenId, QString()) : chosenId;
+    if (tabGroupId.isEmpty())
+        return {};
+    QStringList added;
+    for (const QUrl &url : std::as_const(accepted)) {
+        const QString id = addPage(tabGroupId, url);
+        if (!id.isEmpty())
+            added << id;
+    }
+    if (!added.isEmpty())
+        d->addRecent(tabGroupId);
+    return added;
+}
+
 QString EntityActions::addBlankPage(const QString &tabGroupId, const QString &beforeId)
 {
     const ItemKind *kind = d->kinds.find(webKind);

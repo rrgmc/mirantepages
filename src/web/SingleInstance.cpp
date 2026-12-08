@@ -7,6 +7,7 @@
 #include <QDeadlineTimer>
 #include <QDir>
 #include <QFileInfo>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLocalServer>
@@ -19,10 +20,12 @@ namespace mirantepages {
 namespace {
 
 // The hand-over is one line of JSON from the later start, such as
-// {"workspace":"C:/work"}, answered with "ok". Longer messages are refused.
+// {"workspace":"C:/work","addresses":["https://example.com/"]}, answered with
+// "ok". Longer messages are refused.
 constexpr qsizetype kMaxMessage = 64 * 1024;
 const QByteArray kAnswer = QByteArrayLiteral("ok\n");
 const QString kWorkspaceKey = QStringLiteral("workspace");
+const QString kAddressesKey = QStringLiteral("addresses");
 // How long the holder keeps a connection open after answering.
 constexpr int kCloseAfterMs = 10000;
 
@@ -85,7 +88,7 @@ bool SingleInstance::heldElsewhere() const
     return !m_lock.isLocked() && m_lock.error() == QLockFile::LockFailedError;
 }
 
-bool SingleInstance::handOver(const QString &workspaceFolder, int timeoutMs) const
+bool SingleInstance::handOver(const QString &workspaceFolder, const QList<QUrl> &addresses, int timeoutMs) const
 {
     const QDeadlineTimer deadline(timeoutMs);
     const QString name = serverName(m_folder);
@@ -103,6 +106,12 @@ bool SingleInstance::handOver(const QString &workspaceFolder, int timeoutMs) con
     QJsonObject message;
     if (!workspaceFolder.isEmpty())
         message.insert(kWorkspaceKey, workspaceFolder);
+    if (!addresses.isEmpty()) {
+        QJsonArray list;
+        for (const QUrl &url : addresses)
+            list.append(url.toString(QUrl::FullyEncoded));
+        message.insert(kAddressesKey, list);
+    }
     socket.write(QJsonDocument(message).toJson(QJsonDocument::Compact) + '\n');
     // On Windows the write may be done already, and then there is nothing to
     // wait for.
@@ -158,7 +167,13 @@ void SingleInstance::acceptConnection()
             // disconnecting a pipe discards what the other end has not read.
             // A later start that never closes is cut off.
             QTimer::singleShot(kCloseAfterMs, socket, &QLocalSocket::abort);
-            emit activationRequested(message.value(kWorkspaceKey).toString());
+            QList<QUrl> addresses;
+            for (const QJsonValue &value : message.value(kAddressesKey).toArray()) {
+                const QUrl url(value.toString(), QUrl::StrictMode);
+                if (url.isValid() && !url.isEmpty())
+                    addresses << url;
+            }
+            emit activationRequested(message.value(kWorkspaceKey).toString(), addresses);
         });
     }
 }

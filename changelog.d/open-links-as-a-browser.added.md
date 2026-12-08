@@ -1,0 +1,1 @@
+- Mirante Pages can be chosen as a browser: on macOS, in apps such as Choosy; on Windows, in Default apps; on Linux, as a web browser. A link opened in it asks for a tab group and adds the page there.

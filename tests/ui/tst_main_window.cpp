@@ -513,6 +513,21 @@ private slots:
         QCOMPARE(qobject_cast<QLabel *>(currentPage())->text(), emptyText());
     }
 
+    // Addresses opened from outside: the picker, then the tab group shows
+    // the first new page.
+    void openedPagesGoThroughThePicker()
+    {
+        openSample();
+        answerDialogs(QString(), reviewId);
+        const QStringList before = urlsOf(*model, reviewId);
+        window->addOpenedPages({QUrl(QStringLiteral("https://example.org/one")),
+                                QUrl(QStringLiteral("https://example.org/two"))});
+        const QStringList expected = before
+            + QStringList{QStringLiteral("https://example.org/one"), QStringLiteral("https://example.org/two")};
+        QCOMPARE(urlsOf(*model, reviewId), expected);
+        QCOMPARE(window->currentTab(), reviewId);
+    }
+
     // One tab group shows at a time; the others stay open.
     void openTabGroupShowsIt()
     {

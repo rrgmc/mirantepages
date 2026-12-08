@@ -2085,6 +2085,60 @@ private slots:
         QCOMPARE(model.tabGroup(docsId)->items.size(), std::size_t(5));
     }
 
+    void addPagesThroughThePicker()
+    {
+        QString title;
+        expect<DestinationPicker>([&title](DestinationPicker &picker) {
+            title = picker.windowTitle();
+            picker.choose(reviewId);
+            return true;
+        });
+        const QStringList added = actions->addPagesTo({QUrl(QStringLiteral("https://example.org/one")),
+                                                       QUrl(QStringLiteral("ftp://files.example.org/x")),
+                                                       QUrl(QStringLiteral("http://example.com/two"))});
+        QCOMPARE(title, QStringLiteral("Add to"));
+        // The address no kind takes is left out; the others keep their order.
+        QCOMPARE(added.size(), 2);
+        QCOMPARE(itemIds(model.tabGroup(reviewId)), (QStringList{itemD, added.at(0), added.at(1)}));
+        QCOMPARE(model.item(added.at(0))->config.value(QStringLiteral("url")).toString(),
+                 QStringLiteral("https://example.org/one"));
+        QCOMPARE(model.item(added.at(1))->config.value(QStringLiteral("url")).toString(),
+                 QStringLiteral("http://example.com/two"));
+        QVERIFY(model.item(added.at(0))->titleFromPage);
+        QCOMPARE(settings->recentDestinations(workspaceDir).first(), reviewId);
+
+        // "New tab group in this task…": the tab group dialog, then the pages.
+        expect<DestinationPicker>([](DestinationPicker &picker) {
+            picker.choose(apiId, true);
+            return true;
+        });
+        expect<TabGroupDialog>([](TabGroupDialog &dialog) {
+            dialog.setName(QStringLiteral("Links"));
+            return true;
+        });
+        const QStringList more = actions->addPagesTo({QUrl(QStringLiteral("https://example.org/three"))});
+        QCOMPARE(more.size(), 1);
+        const TabGroup *links = model.tabGroupOfItem(more.first());
+        QVERIFY(links);
+        QCOMPARE(links->name, QStringLiteral("Links"));
+        QCOMPARE(model.taskOfTabGroup(links->id)->id, apiId);
+        QCOMPARE(settings->recentDestinations(workspaceDir).first(), links->id);
+
+        // Cancelled: nothing added.
+        const std::size_t before = model.tabGroup(reviewId)->items.size();
+        expect<DestinationPicker>([](DestinationPicker &picker) {
+            picker.choose(reviewId);
+            return false;
+        });
+        QVERIFY(actions->addPagesTo({QUrl(QStringLiteral("https://example.org/four"))}).isEmpty());
+        QCOMPARE(model.tabGroup(reviewId)->items.size(), before);
+
+        // No address a kind takes: no picker.
+        QVERIFY(actions->addPagesTo({QUrl(QStringLiteral("ftp://files.example.org/x"))}).isEmpty());
+        QVERIFY(actions->addPagesTo({}).isEmpty());
+        QCOMPARE(dialogCount, 4);
+    }
+
     void addBlankPage()
     {
         const QString id = actions->addBlankPage(docsId, itemC);

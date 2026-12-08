@@ -49,6 +49,7 @@ Each file records one design decision: what was decided, what else was considere
 | [0039](0039-tabs-do-not-remove-items.md) | Tabs have no close button; items are removed in the sidebar only | Proposed |
 | [0040](0040-select-several-sidebar-rows-of-one-kind.md) | Select several sidebar rows of one kind | Proposed |
 | [0041](0041-mobile-version-of-a-page.md) | A page can show its mobile version | Proposed |
+| [0042](0042-open-links-as-a-browser.md) | Mirante Pages opens links as a browser, through the destination picker | Proposed |
 
 ## Template
 

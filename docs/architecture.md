@@ -18,7 +18,7 @@ src/
     web/       the Web page kind
     markdown/  the Markdown kind
   web/         ProfileManager, WebPage, PageArea, MobileMode, LoginDialog, ViewPool, SingleInstance, IconCache, PageFreezer
-  ui/          AppStyle, SidebarDelegate, MainWindow, Sidebar, TabArea, Breadcrumb, TabGroupView, TabStrip, InboxView, dialogs, Switcher, InstallExtensionDialog
+  ui/          AppStyle, SidebarDelegate, MainWindow, Sidebar, TabArea, Breadcrumb, TabGroupView, TabStrip, InboxView, dialogs, Switcher, InstallExtensionDialog, OpenedAddresses
   bridge/      BrowserOpener, ExtensionServer (QLocalServer) and ProtocolHandler
   host/        the native messaging host's code, as a library: framing, HostRelay, StdioChannel
   platform/    code that differs per system: attached dialogs, dialog screens, the window icon, the tray, the global hotkey, starting at sign-in
@@ -52,6 +52,7 @@ docs/
 | `TabLoader` | ui | Staged loading of an opened tab group's pages. |
 | `EntityActions` | ui | Every command that creates, edits, moves or deletes an entity, for menus, drops, the Inbox and the trash. Runs the dialogs, then calls `Model`. |
 | `DestinationPicker` | ui | The "Move to…" dialog: search, recent destinations, the tree of tab groups or tasks. |
+| `OpenedAddresses` | ui | Links opened from outside the app, from the command line, a later start or macOS's open events, kept until the window and no dialog wait. |
 | `ConflictBar` | ui | Lists conflict copies with Keep current, Use other and Compare. |
 | `TrashView` | ui | The trash as a list, shown like the Inbox. |
 | `TabGroupView` | ui | One open tab group: its `TabStrip`, the current view's toolbar, and a stack of the item views, including temporary tabs. |
@@ -102,19 +103,19 @@ Not copied: the layout tree and dashboards, the module system and manifests, set
 - `mirantepages-host` is a second executable target, linked to the `mp_host` library only, so it uses Qt Core and Qt Network. The libraries are `ui -> bridge -> host -> platform_base`, `ui -> platform -> platform_base` and `web -> platform_base`. It is placed next to the app: inside `Contents/MacOS/` of the macOS bundle, so it is signed and notarised with the app; next to the `.exe` on Windows; in `/opt/mirantepages/bin` on Linux. In a build it is next to the app's executable too: in the bundle on macOS, in `build/<preset>/src` on Linux and in `build/<preset>` on Windows, where Qt builds every executable in the top build folder. The install layout of each package is in [decision 0030](decisions/0030-packages-from-cmake-install-and-cpack.md).
 - Each build makes `<build>/bin`, a copy of the app and the host that starts without Qt on `PATH`: `windeployqt` on Windows, the bundle with `macdeployqt` on macOS, a plain copy on Linux. Chrome needs it on Windows to start the host. See `cmake/MpDeploy.cmake` and [decision 0028](decisions/0028-bin-folder-as-in-mirante.md).
 - The extension builds with `npm run build` in `extension/`, with esbuild and TypeScript. CI builds it, and the app's packages carry the built extension in an `extension` folder. Its tests use Vitest with a fake `chrome` object.
-- Packages come from `cmake --install` and CPack, as in Mirante: a signed and notarised `.dmg` on macOS, an NSIS setup on Windows and a `.deb` on Ubuntu, each with the host and the built extension. `tools/check-package.py` checks the install. `.github/workflows/release.yml` builds them on a version tag and makes a draft release. See decisions [0030](decisions/0030-packages-from-cmake-install-and-cpack.md) and [0031](decisions/0031-releases-from-a-version-tag.md).
+- Packages come from `cmake --install` and CPack, as in Mirante: a signed and notarised `.dmg` on macOS, an NSIS setup on Windows and a `.deb` on Ubuntu, each with the host and the built extension. `tools/check-package.py` checks the install. Each package offers the app as a browser for `http` and `https` links ([decision 0042](decisions/0042-open-links-as-a-browser.md)): the bundle's `resources/macos/Info.plist.in`, the setup's registry keys and the desktop file. `.github/workflows/release.yml` builds them on a version tag and makes a draft release. See decisions [0030](decisions/0030-packages-from-cmake-install-and-cpack.md) and [0031](decisions/0031-releases-from-a-version-tag.md).
 - The app icon and the extension's are drawn from `resources/app/mirantepages.svg` by `tools/make-icons.mjs` (`task icons`), which needs `rsvg-convert`. Its output is committed. See [decision 0035](decisions/0035-app-icon-monte-with-a-bookmark.md).
 
 ## Tests
 
 - **core**: JSON conversion, unknown fields kept, migrations, the pure edits, `FileWriter`, `FolderWatcher`, `Store` writes and reloads, conflict copies, moving a tab group between task files, Inbox filing, two stores on one folder.
 - **core** also: the profile an item uses, the open tabs in the device settings, fuzzy matching, making a new workspace.
-- **web**: `ProfileManager`, `WebPage`'s rules, `PageArea`'s messages and column, the mobile version's headers and JavaScript values (`tst_mobile_mode`), `ViewPool`, `SingleInstance`, `IconCache`, `PageFreezer`. Tests that make pages use `tests/support/WebTestMain.h`.
+- **web**: `ProfileManager`, `WebPage`'s rules, `PageArea`'s messages and column, the mobile version's headers and JavaScript values (`tst_mobile_mode`), `ViewPool`, `SingleInstance`, `IconCache`, `PageFreezer`. Tests that make pages use `tests/support/WebTestMain.h`. `SingleInstance` also hands over links.
 - **kinds**: each kind's `acceptsUrl`, `configFromUrl`, default title, the web view's saved address, zoom, mobile version and loading, and the Markdown save rules.
 - **bridge**: `BrowserOpener` with a fake URL handler; from M4, every protocol message against a `Model` with fixture data, including the checks (bad schemes, too many items, unknown ids, protocol version), with a fake socket. `BrowserOpener` with a fake extension connection and a fake URL handler.
 - **host**: framing of the 32-bit length messages and of lines, relaying in both directions, reconnecting, `startApp`, with a fake app server and a fake launcher; the server name and the extension id.
 - **platform** also: host registration in a temporary folder, what the host starts, the packaged extension's folder, the window icon's files, and registering the global hotkey.
-- **ui**: the commands of `EntityActions`, selecting several tabs and their drags and menu, the dialogs, the destination picker, sidebar drops, the Inbox and Trash lists, the conflict and Undo bars, opening and closing tab groups, temporary tabs and Keep, drag reordering, staged loading, the breadcrumb, restoring the shown tab group, the Inbox previews, the switcher, freezing the pages of minimised windows and a hidden app, hiding to the tray, the settings' Window section, New Workspace, Install the Extension.
+- **ui**: the commands of `EntityActions`, selecting several tabs and their drags and menu, the dialogs, the destination picker, sidebar drops, the Inbox and Trash lists, the conflict and Undo bars, opening and closing tab groups, temporary tabs and Keep, drag reordering, staged loading, the breadcrumb, restoring the shown tab group, the Inbox previews, the switcher, freezing the pages of minimised windows and a hidden app, hiding to the tray, the settings' Window section, New Workspace, Install the Extension, links opened from outside (`tst_opened_addresses`).
 - **extension**: choosing what to send, the waiting queue, reconnecting, `openTabs` making a Chrome tab group, the import page.
 
 Tests run on Linux, macOS and Windows in GitHub Actions, on the offscreen platform where they can.

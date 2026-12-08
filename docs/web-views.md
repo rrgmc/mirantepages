@@ -9,7 +9,7 @@ Each [profile](data-model.md#profile) of the open workspace has its own `QWebEng
 - **Persistent.** Cookies, local storage and site permissions are kept on disk, with `ForcePersistentCookies`, so logins survive restarts.
 - **User agent.** Chromium's user agent without the `QtWebEngine/<version>` part, so sites see an ordinary Chromium.
 - **Location.** `profiles/<workspace id>/p-<profile id>` in the app's local data folder. Never synced: the user logs in once per profile on each computer.
-- **One process per web data folder.** A `.lock` file in the `profiles` folder stops a second instance. A second start hands its request, such as a workspace to open, to the running instance and exits. `--web-data <folder>` chooses another web data folder, so two instances on one computer can open one workspace, with `--settings` for separate settings, to check sync.
+- **One process per web data folder.** A `.lock` file in the `profiles` folder stops a second instance. A second start hands its request, such as a workspace to open or links to add, to the running instance and exits. `--web-data <folder>` chooses another web data folder, so two instances on one computer can open one workspace, with `--settings` for separate settings, to check sync.
 - **Deleting or clearing a profile** removes its logins on this computer, as in Mirante. Views hear of it first: clearing unloads the pages of that profile and loads them again after, and deleting closes the temporary tabs and Inbox previews in it. A released profile stays until its last page closes; then its folder is removed. Meanwhile pages that ask for it get a temporary profile that keeps nothing.
 - Profiles separate logins. They are not a security sandbox: all pages run in the same Chromium processes.
 
