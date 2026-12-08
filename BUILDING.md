@@ -150,7 +150,7 @@ MP_NOTARY_KEY=<path of the .p8 file> MP_NOTARY_KEY_ID=<key id> MP_NOTARY_ISSUER=
 Releases are made by `.github/workflows/release.yml` from a version tag. See [decision 0031](docs/decisions/0031-releases-from-a-version-tag.md).
 
 1. Raise the version in `VERSION`, as `X.Y.Z`. The extension's version follows it.
-2. Write the section `## [X.Y.Z]` of `CHANGELOG.md`, and commit both on `master`.
+2. Merge the fragments in `changelog.d/` into the section `## [X.Y.Z]` of `CHANGELOG.md` and delete them (`/personal-rules:release` does both), and commit it with `VERSION` on `master`. See [decision 0032](docs/decisions/0032-changelog-fragments.md).
 3. Push the tag: `git tag vX.Y.Z && git push origin vX.Y.Z`. A prerelease is `vX.Y.Z-rc.N`. The workflow fails if X.Y.Z differs from `VERSION`.
 4. The workflow builds, tests and checks the app on the three systems, signs and notarises the macOS disk image, and makes a draft release with the three packages and the changelog's section. Check the draft and try the packages.
 5. Publish the draft on GitHub.

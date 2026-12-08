@@ -25,6 +25,7 @@ A personal desktop app that keeps web pages in groups, projects, tasks and tab g
 - The design lives in `docs/`. Read the documents that apply before changing behaviour, and update them in the same commit when behaviour changes.
 - Use the terms of the glossary in `docs/README.md`.
 - Record each significant design decision as a new file in `docs/decisions/`, with the template in its `README.md`, and add it to the index. Never rewrite an accepted decision; add one that supersedes it.
+- A change that people who use the app would notice adds a fragment in `changelog.d/`, as its [README](changelog.d/README.md) says; never edit `CHANGELOG.md` directly.
 - Write the detailed code plan of a milestone in `docs/plans/` just before implementing it, with a checklist of manual checks in `docs/plans/<milestone>-checks.md`. Tick the milestone's boxes in `docs/roadmap.md` as they are met.
 
 ## Code copied from Mirante

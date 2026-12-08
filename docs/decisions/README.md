@@ -39,6 +39,8 @@ Each file records one design decision: what was decided, what else was considere
 | [0029](0029-freeze-pages-of-minimised-windows-and-a-hidden-app.md) | Freeze the pages of minimised windows and of a hidden app | Proposed |
 | [0030](0030-packages-from-cmake-install-and-cpack.md) | Packages from `cmake --install` and CPack, as in Mirante | Proposed |
 | [0031](0031-releases-from-a-version-tag.md) | Releases from a version tag, built and signed on GitHub Actions | Proposed |
+| [0032](0032-changelog-fragments.md) | Changelog fragments in `changelog.d` | Proposed |
+| [0033](0033-tiered-ci.md) | Tiered CI: Linux on a branch, every system on master | Proposed |
 
 ## Template
 
