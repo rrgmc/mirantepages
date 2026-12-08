@@ -1,1 +1,0 @@
-- F4 hides and shows the sidebar, instead of Ctrl+B (Cmd+B on macOS).

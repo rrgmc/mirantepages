@@ -1,2 +1,0 @@
-- A web page tab can show its site's mobile version, from Mobile Version in the tab's context menu or from the item dialog.
-- Reset Zoom in the tab's context menu returns the selected pages to 100 %, loaded or not.

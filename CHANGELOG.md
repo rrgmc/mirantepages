@@ -2,6 +2,34 @@
 
 All notable changes to Mirante Pages are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.10.0] - 2026-12-08
+
+### Added
+
+- A web page tab can show its site's mobile version, from Mobile Version in the tab's context menu or from the item dialog.
+- Reset Zoom in the tab's context menu returns the selected pages to 100 %, loaded or not.
+- PDF files open in their tab instead of asking where to save them.
+- Several sidebar rows of one kind can be selected with Ctrl+click (Command+click on macOS) and Shift+click, then dragged, deleted or moved together. Their menu holds the commands they share.
+- An item's menu in the sidebar has Reload, Back to Saved, Copy Address and Open in Browser, as its tab's menu does, for one item or several.
+- The Menu key, or Shift+F10, opens the menu of the current sidebar row.
+
+### Changed
+
+- The main window shows one tab group at a time, with a breadcrumb of its group, project and task above its tabs, in place of a top tab for every tab group opened. Tab groups shown earlier stay loaded, so going back to one keeps its pages.
+- F4 hides and shows the sidebar, instead of Ctrl+B (Cmd+B on macOS).
+- Tabs of items have no close button, and a middle click, `Ctrl+W` and the tab's menu no longer remove an item. Items are removed in the sidebar only, with "Remove Item…". Temporary tabs still close with a middle click, `Ctrl+W` or their menu.
+
+### Removed
+
+- Tab groups can no longer move to their own window.
+- `Ctrl+Shift+W`, which removed a tab's item without asking.
+
+### Fixed
+
+- On macOS, the window that asks where to save a download, or which file to open, no longer shows a small empty window beside it.
+- The sidebar's drop line no longer stays at an earlier place while the mouse is over a row that does not take the drop, where nothing would be dropped.
+- Undo after removing a note from the sidebar brings back its last typing.
+
 ## [0.9.1] - 2026-12-08
 
 ### Fixed

@@ -1,1 +1,0 @@
-- PDF files open in their tab instead of asking where to save them.

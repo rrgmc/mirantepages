@@ -1,1 +1,0 @@
-- Tabs of items have no close button, and a middle click, `Ctrl+W` and the tab's menu no longer remove an item. Items are removed in the sidebar only, with "Remove Item…". Temporary tabs still close with a middle click, `Ctrl+W` or their menu.

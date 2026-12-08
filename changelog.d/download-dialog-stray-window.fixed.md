@@ -1,1 +1,0 @@
-- On macOS, the window that asks where to save a download, or which file to open, no longer shows a small empty window beside it.
