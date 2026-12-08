@@ -35,6 +35,7 @@
 #include <QApplication>
 #include <QCloseEvent>
 #include <QDir>
+#include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFrame>
@@ -321,9 +322,16 @@ struct MainWindow::Private {
         if (!switcher) {
             switcher = new Switcher(model, kinds, q);
             switcher->setObjectName(QStringLiteral("switcher"));
+            // The window that shows the chosen tab group comes to the front.
+            // openTabGroup() raises a detached window that has it; the main
+            // window is raised here, as for the extension's openInApp.
             QObject::connect(switcher, &Switcher::activated, q, [this](const SwitcherEntry &entry) {
                 q->openTabGroup(entry.tabGroupId, entry.kind == SwitcherEntry::Kind::Item ? entry.id : QString());
+                if (areaOf(entry.tabGroupId) == area)
+                    raiseWindow(q);
             });
+            // A new or reloaded workspace makes the listed entries stale.
+            QObject::connect(&model, &Model::modelReset, switcher, &QWidget::hide);
         }
         QWidget *target = q;
         QWidget *active = QApplication::activeWindow();
@@ -687,8 +695,13 @@ struct MainWindow::Private {
                        .arg(QDir::toNativeSeparators(folder), error));
             return false;
         }
-        if (!q->openWorkspace(folder))
+        // When the user does not leave the open workspace, the folder is
+        // left as it was, so a later New Workspace… asks again and adds the
+        // group below.
+        if (!q->openWorkspace(folder)) {
+            QFile::remove(QDir(folder).filePath(store::workspaceFileName()));
             return false;
+        }
         // A new workspace starts with one group, "Default", so the first
         // project has somewhere to go.
         if (model.groups().empty() && !store.isReadOnly()) {

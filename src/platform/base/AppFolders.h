@@ -21,8 +21,9 @@ QString packagedExtensionFolder(const QString &appDir);
 QString extensionFolder(const QString &appDir);
 
 // Whether appDir is in a place macOS or the user's download will not keep:
-// a disk image under /Volumes/, or a path App Translocation made, which holds
-// "/AppTranslocation/". The dialog then says to move the app to
+// a read-only disk image under /Volumes/, or a path App Translocation made,
+// which holds "/AppTranslocation/". A writable disk under /Volumes/ is not
+// temporary. The dialog then says to move the app to
 // Applications first. False on Windows and Linux.
 bool runsFromTemporaryPlace(const QString &appDir);
 

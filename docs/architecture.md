@@ -21,8 +21,8 @@ src/
   ui/          AppStyle, SidebarDelegate, MainWindow, Sidebar, TabArea, TabGroupView, TabStrip, DetachedWindow, InboxView, dialogs, Switcher, InstallExtensionDialog
   bridge/      BrowserOpener, ExtensionServer (QLocalServer) and ProtocolHandler
   host/        the native messaging host's code, as a library: framing, HostRelay, StdioChannel
-  platform/    code that differs per system: attached dialogs, dialog screens
-    base/      the part that needs Qt Core only: host registration, starting the app, binary standard input and output
+  platform/    code that differs per system: attached dialogs, dialog screens, the window icon
+    base/      the part that needs Qt Core only: host registration, starting the app, binary standard input and output, the packaged extension's folder
 host/          main.cpp of mirantepages-host (Qt Core and Qt Network only)
 tools/         the icon tool, the macOS signing and packaging scripts, the package check
 extension/     the Chrome extension (TypeScript, built with esbuild)
@@ -101,13 +101,13 @@ Not copied: the layout tree and dashboards, the module system and manifests, set
 ## Tests
 
 - **core**: JSON conversion, unknown fields kept, migrations, the pure edits, `FileWriter`, `FolderWatcher`, `Store` writes and reloads, conflict copies, moving a tab group between task files, Inbox filing, two stores on one folder.
-- **core** also: the profile an item uses, the open tabs in the device settings.
-- **web**: `ProfileManager`, `WebPage`'s rules, `PageArea`'s messages, `ViewPool`, `SingleInstance`, `IconCache`. Tests that make pages use `tests/support/WebTestMain.h`.
+- **core** also: the profile an item uses, the open tabs in the device settings, fuzzy matching, making a new workspace.
+- **web**: `ProfileManager`, `WebPage`'s rules, `PageArea`'s messages, `ViewPool`, `SingleInstance`, `IconCache`, `PageFreezer`. Tests that make pages use `tests/support/WebTestMain.h`.
 - **kinds**: each kind's `acceptsUrl`, `configFromUrl`, default title, the web view's saved address, zoom and loading, and the Markdown save rules.
 - **bridge**: `BrowserOpener` with a fake URL handler; from M4, every protocol message against a `Model` with fixture data, including the checks (bad schemes, too many items, unknown ids, protocol version), with a fake socket. `BrowserOpener` with a fake extension connection and a fake URL handler.
 - **host**: framing of the 32-bit length messages and of lines, relaying in both directions, reconnecting, `startApp`, with a fake app server and a fake launcher; the server name and the extension id.
-- **platform** also: host registration in a temporary folder, and what the host starts.
-- **ui**: the commands of `EntityActions`, the dialogs, the destination picker, sidebar drops, the Inbox and Trash lists, the conflict and Undo bars, opening and closing tab groups, temporary tabs and Keep, drag reordering, staged loading, detached windows, restoring open tab groups, the Inbox previews.
+- **platform** also: host registration in a temporary folder, what the host starts, the packaged extension's folder, and the window icon's files.
+- **ui**: the commands of `EntityActions`, the dialogs, the destination picker, sidebar drops, the Inbox and Trash lists, the conflict and Undo bars, opening and closing tab groups, temporary tabs and Keep, drag reordering, staged loading, detached windows, restoring open tab groups, the Inbox previews, the switcher, freezing the pages of minimised windows and a hidden app, New Workspace, Install the Extension.
 - **extension**: choosing what to send, the waiting queue, reconnecting, `openTabs` making a Chrome tab group, the import page.
 
 Tests run on Linux, macOS and Windows in GitHub Actions, on the offscreen platform where they can.

@@ -381,10 +381,19 @@ jobs:
     permissions:
       contents: write
     steps:
+      # The three packages by name, not the macOS bundle the signing job
+      # took, which is large.
       - uses: actions/download-artifact@v8
         with:
-          pattern: mirantepages-*
-          merge-multiple: true
+          name: mirantepages-macOS
+          path: packages
+      - uses: actions/download-artifact@v8
+        with:
+          name: mirantepages-Windows
+          path: packages
+      - uses: actions/download-artifact@v8
+        with:
+          name: mirantepages-Linux
           path: packages
 
       # Only the changelog, for the release's notes. Nothing of the app runs.
@@ -403,7 +412,6 @@ jobs:
           VERSION: ${{ needs.prepare.outputs.version }}
           PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
         run: |
-          rm -f packages/mirantepages-bundle.tar
           ls -l packages
           if ! gh release view "$TAG" > /dev/null 2>&1; then
             flags=(--verify-tag --draft)

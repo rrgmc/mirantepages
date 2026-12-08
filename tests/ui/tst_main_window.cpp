@@ -1754,6 +1754,14 @@ private slots:
         QCOMPARE(window->openTabs(), QStringList{releaseNotesId});
         QCOMPARE(detached->tabArea()->currentTab(), reviewId);
         QCOMPARE(window->tabGroupView(reviewId)->currentItemId(), pipelineItemId);
+
+        // A tab group shown in the main window brings it back, also from
+        // minimised.
+        window->setWindowState(Qt::WindowMinimized);
+        QVERIFY(window->isMinimized());
+        emit switcher->activated(tabGroup);
+        QCOMPARE(window->currentTab(), releaseNotesId);
+        QVERIFY(!window->isMinimized());
     }
 
     // The New Workspace action, with the folder and the name answered by the
