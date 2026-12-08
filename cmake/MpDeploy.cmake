@@ -39,4 +39,4 @@ function(mp_add_bin_folder target)
     add_custom_target(${target}_bin_folder ALL DEPENDS "${stamp}")
 endfunction()
 
-include(MpDeploy_${MP_SYSTEM})
+mp_include_system_files(MpDeploy)

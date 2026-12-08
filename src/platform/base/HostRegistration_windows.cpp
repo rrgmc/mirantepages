@@ -13,6 +13,9 @@
 #endif
 #include <windows.h>
 
+// The registry functions that the key is read and deleted with.
+#pragma comment(lib, "advapi32")
+
 #include <string>
 
 namespace mirantepages::platform::hostregistration {

@@ -98,4 +98,4 @@ function(mp_add_package)
     include(CPack)
 endfunction()
 
-include(MpInstall_${MP_SYSTEM})
+mp_include_system_files(MpInstall)

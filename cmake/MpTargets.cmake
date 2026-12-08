@@ -2,21 +2,62 @@
 #
 # Helpers for Mirante Pages' libraries and tests.
 
+# The system this build is for, as the names of platform files spell it. This
+# is the build's only test of the system: everything that differs per system
+# is in files named for it, which mp_select_system_files and
+# mp_include_system_files pick, so CI's platforms rules can see them (decision
+# 0033).
+if(WIN32)
+    set(MP_SYSTEM windows)
+elseif(APPLE)
+    set(MP_SYSTEM macos)
+else()
+    set(MP_SYSTEM linux)
+endif()
+
+# mp_select_system_files(<list variable>)
+#
+# Removes from the list the files of other systems. A file whose name ends in
+# the systems it is for, such as AppLauncher_windows.cpp,
+# BinaryStdio_macos_linux.cpp or tst_app_launcher_macos.cpp, stays only on
+# those systems. Code and tests only some systems compile live in such files,
+# never under #ifdef in a shared file.
+function(mp_select_system_files list_variable)
+    set(selected)
+    foreach(file IN LISTS ${list_variable})
+        get_filename_component(stem "${file}" NAME_WE)
+        if(stem MATCHES "_((windows|macos|linux)(_(windows|macos|linux))*)$")
+            string(REPLACE "_" ";" systems "${CMAKE_MATCH_1}")
+            if(NOT MP_SYSTEM IN_LIST systems)
+                continue()
+            endif()
+        endif()
+        list(APPEND selected "${file}")
+    endforeach()
+    set(${list_variable} "${selected}" PARENT_SCOPE)
+endfunction()
+
+# mp_include_system_files(<stem>)
+#
+# Includes the files <stem>_<system>[_<system>].cmake beside the calling
+# file that are for this system, such as App_macos.cmake or
+# MpTargets_macos_linux.cmake, in the caller's scope. CMake that differs per
+# system lives in such files instead of under if(WIN32) or if(APPLE). A system
+# without a file of its own includes nothing.
+macro(mp_include_system_files stem)
+    file(GLOB _mp_system_files CONFIGURE_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/${stem}_*.cmake")
+    mp_select_system_files(_mp_system_files)
+    foreach(_mp_system_file IN LISTS _mp_system_files)
+        include("${_mp_system_file}")
+    endforeach()
+endmacro()
+
 # mp_set_warnings(<target>)
 #
-# Applies the project's warning flags to a target. MP_WERROR makes them errors.
+# Applies the project's warning flags to a target, those of the system's
+# compiler (MpTargets_<system>.cmake). MP_WERROR makes them errors.
 function(mp_set_warnings target)
-    if(MSVC)
-        target_compile_options(${target} PRIVATE /W4 /permissive- /utf-8)
-        if(MP_WERROR)
-            target_compile_options(${target} PRIVATE /WX)
-        endif()
-    else()
-        target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic)
-        if(MP_WERROR)
-            target_compile_options(${target} PRIVATE -Werror)
-        endif()
-    endif()
+    _mp_warning_options(${target})
 endfunction()
 
 # Makes AUTOMOC run again for <target> when its list of sources changes.
@@ -58,38 +99,6 @@ function(mp_precompile_headers target)
     else()
         target_precompile_headers(${target} PRIVATE "${PROJECT_SOURCE_DIR}/cmake/MpPrecompiled.h")
     endif()
-endfunction()
-
-# The system this build is for, as the names of platform files spell it.
-if(WIN32)
-    set(MP_SYSTEM windows)
-elseif(APPLE)
-    set(MP_SYSTEM macos)
-else()
-    set(MP_SYSTEM linux)
-endif()
-
-# mp_select_system_files(<list variable>)
-#
-# Removes from the list the files of other systems. A file whose name ends in
-# the systems it is for, such as AppLauncher_windows.cpp,
-# BinaryStdio_macos_linux.cpp or tst_app_launcher_macos.cpp, stays only on
-# those systems. Code and tests only some systems compile live in such files,
-# never under #ifdef in a shared file, so CI's platforms rules can see them
-# (decision 0033).
-function(mp_select_system_files list_variable)
-    set(selected)
-    foreach(file IN LISTS ${list_variable})
-        get_filename_component(stem "${file}" NAME_WE)
-        if(stem MATCHES "_((windows|macos|linux)(_(windows|macos|linux))*)$")
-            string(REPLACE "_" ";" systems "${CMAKE_MATCH_1}")
-            if(NOT MP_SYSTEM IN_LIST systems)
-                continue()
-            endif()
-        endif()
-        list(APPEND selected "${file}")
-    endforeach()
-    set(${list_variable} "${selected}" PARENT_SCOPE)
 endfunction()
 
 # mp_add_library(<name> LIBS <targets...> [EXCLUDE <subfolder>])
@@ -147,11 +156,7 @@ function(mp_add_test name)
         MP_TEST_DATA_DIR="${PROJECT_SOURCE_DIR}/tests/data"
         MP_EXTENSION_DIR="${PROJECT_SOURCE_DIR}/extension")
     mp_set_warnings(${name})
-    # QSKIP and other Qt Test macros are variadic. Called with one argument,
-    # they trip this pedantic Clang warning in C++17.
-    if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
-        target_compile_options(${name} PRIVATE -Wno-gnu-zero-variadic-macro-arguments)
-    endif()
+    _mp_test_options(${name})
     if(ARG_PCH_FROM)
         mp_precompile_headers(${name} REUSE_FROM ${ARG_PCH_FROM})
     else()
@@ -187,3 +192,6 @@ function(mp_add_tests folder)
         endif()
     endforeach()
 endfunction()
+
+# _mp_warning_options and _mp_test_options, for the system's compiler.
+mp_include_system_files(MpTargets)

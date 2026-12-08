@@ -7,16 +7,8 @@
 qt_add_executable(mirantepages-host main.cpp)
 target_link_libraries(mirantepages-host PRIVATE mp_host)
 mp_set_warnings(mirantepages-host)
-if(APPLE)
-    # The bundle's name comes from the app's OUTPUT_NAME, "Mirante Pages".
-    set(_mp_host_dir "$<TARGET_BUNDLE_CONTENT_DIR:mirantepages>/MacOS")
-elseif(CMAKE_RUNTIME_OUTPUT_DIRECTORY)
-    # On Windows, qt_standard_project_setup() builds every executable, the
-    # app's included, in the top build folder, since Windows has no RPATH.
-    set(_mp_host_dir "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}")
-else()
-    set(_mp_host_dir "${PROJECT_BINARY_DIR}/src")
-endif()
+# The folder of the app's executable, _mp_host_dir, from Host_<system>.cmake.
+mp_include_system_files(Host)
 set_target_properties(mirantepages-host PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${_mp_host_dir}")
 # Building the app builds the host.
 add_dependencies(mirantepages mirantepages-host)

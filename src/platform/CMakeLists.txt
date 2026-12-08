@@ -6,13 +6,9 @@
 add_subdirectory(base)
 mp_add_library(mp_platform LIBS mp_platform_base Qt6::Widgets EXCLUDE base)
 
-# macOS code in Objective-C++, which the library's *.cpp glob leaves out.
-if(APPLE)
-    target_sources(mp_platform PRIVATE AttachedDialogsMac.mm)
-    # The precompiled header is C++, which Objective-C++ cannot use.
-    set_source_files_properties(AttachedDialogsMac.mm PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
-    target_link_libraries(mp_platform PRIVATE "-framework AppKit")
-endif()
+# macOS code in Objective-C++, which the library's *.cpp glob leaves out, in
+# Platform_macos.cmake.
+mp_include_system_files(Platform)
 
 # The window icon's PNG files, as :/app/mirantepages-<size>.png. Every system
 # compiles them in, so the tests can find them; setAppIcon() leaves them unused

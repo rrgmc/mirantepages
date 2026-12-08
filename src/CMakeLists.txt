@@ -15,29 +15,12 @@ add_subdirectory(bridge)
 add_subdirectory(ui)
 
 qt_add_executable(mirantepages WIN32 MACOSX_BUNDLE main.cpp)
-# The executable's icon and version on Windows, and the bundle's icon,
-# identifier and version on macOS. While the app runs on Windows and Linux, the
-# window icon comes from resources/app/icons, through platform::setAppIcon().
-# tools/make-icons.mjs draws every icon.
-if(WIN32)
-    configure_file("${PROJECT_SOURCE_DIR}/resources/app/mirantepages.rc.in"
-        "${CMAKE_CURRENT_BINARY_DIR}/generated/mirantepages.rc" @ONLY)
-    target_sources(mirantepages PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated/mirantepages.rc")
-elseif(APPLE)
-    set(bundle_icon "${PROJECT_SOURCE_DIR}/resources/app/mirantepages.icns")
-    set_source_files_properties("${bundle_icon}" PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
-    target_sources(mirantepages PRIVATE "${bundle_icon}")
-    set_target_properties(mirantepages PROPERTIES
-        MACOSX_BUNDLE_ICON_FILE mirantepages.icns
-        MACOSX_BUNDLE_GUI_IDENTIFIER com.rrgmc.mirantepages
-        MACOSX_BUNDLE_BUNDLE_NAME "Mirante Pages"
-        MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
-        MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
-        MACOSX_BUNDLE_COPYRIGHT "Copyright (c) 2026 Rangel Reale"
-        # The bundle is "Mirante Pages.app", with that executable. See
-        # decision 0030.
-        OUTPUT_NAME "Mirante Pages")
-endif()
+# The executable's icon and version on Windows (App_windows.cmake), and the
+# bundle's icon, identifier and version on macOS (App_macos.cmake). While the
+# app runs on Windows and Linux, the window icon comes from
+# resources/app/icons, through platform::setAppIcon(). tools/make-icons.mjs
+# draws every icon.
+mp_include_system_files(App)
 target_link_libraries(mirantepages PRIVATE mp_ui)
 # The icons are SVG files, which Qt loads with the plugins of Qt Svg. Linking
 # it makes the deploy tools copy those plugins into the packages.
