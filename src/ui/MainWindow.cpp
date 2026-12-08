@@ -4,6 +4,8 @@
 #include "Version.h"
 #include "bridge/ExtensionServer.h"
 #include "core/DeviceSettings.h"
+#include "core/Edits.h"
+#include "core/GroupColours.h"
 #include "core/Model.h"
 #include "core/Store.h"
 #include "kinds/KindRegistry.h"
@@ -39,8 +41,10 @@
 #include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QHash>
+#include <QInputDialog>
 #include <QKeySequence>
 #include <QLabel>
+#include <QLineEdit>
 #include <QMenu>
 #include <QMenuBar>
 #include <QMessageBox>
@@ -129,6 +133,10 @@ struct MainWindow::Private {
     // another workspace opens.
     QString refusal;
     std::function<bool(const QString &)> confirm;
+    // For File > New Workspace…: the folder, from a title and a start
+    // folder, and the name, from a title and a suggested name.
+    std::function<QString(const QString &, const QString &)> chooseFolder;
+    std::function<QString(const QString &, const QString &)> askName;
 
     EntityActions *actions = nullptr;
     WebServices web;
@@ -549,6 +557,12 @@ struct MainWindow::Private {
         QMenuBar *bar = q->menuBar();
 
         QMenu *file = bar->addMenu(MainWindow::tr("&File"));
+        // Adapted from mirante-core src/ui/MainWindow.cpp, the New Workspace
+        // action.
+        QAction *newWorkspace = file->addAction(MainWindow::tr("&New Workspace…"));
+        newWorkspace->setObjectName(QStringLiteral("newWorkspaceAction"));
+        newWorkspace->setShortcut(QKeySequence::New);
+        QObject::connect(newWorkspace, &QAction::triggered, q, [this] { promptNewWorkspace(); });
         QAction *open = file->addAction(MainWindow::tr("&Open Workspace…"));
         open->setShortcut(QKeySequence::Open);
         QObject::connect(open, &QAction::triggered, q, [this] {
@@ -637,6 +651,53 @@ struct MainWindow::Private {
                                .arg(QStringLiteral(MP_APP_NAME), QStringLiteral(MP_VERSION),
                                     QStringLiteral(MP_DESCRIPTION), QStringLiteral(MP_HOMEPAGE),
                                     QString::fromLatin1(qVersion())));
+    }
+
+    // Chooses a folder. One that is already a workspace opens; any other is
+    // made a workspace after asking for its name.
+    void promptNewWorkspace()
+    {
+        const QString start = isSample(workspace) ? QString() : workspace;
+        const QString folder = chooseFolder(MainWindow::tr("New Workspace: choose its folder"), start);
+        if (folder.isEmpty())
+            return;
+        if (store::isWorkspace(folder))
+            q->openWorkspace(folder);
+        else
+            promptCreate(folder);
+    }
+
+    // Adapted from mirante-core src/ui/MainWindow.cpp, promptCreate(). Asks
+    // for a name, then makes the folder a workspace and opens it.
+    void promptCreate(const QString &folder)
+    {
+        const QString name = askName(MainWindow::tr("New Workspace"), QDir(folder).dirName()).trimmed();
+        if (!name.isEmpty())
+            createWorkspace(folder, name);
+    }
+
+    // Adapted from mirante-core src/ui/MainWindow.cpp,
+    // MainWindow::createWorkspace(), without the root dashboard. When the
+    // folder cannot be made a workspace, the warning bar says why.
+    bool createWorkspace(const QString &folder, const QString &name)
+    {
+        QString error;
+        if (!store::createWorkspace(folder, name, &error)) {
+            refuse(MainWindow::tr("The folder %1 cannot be made a workspace: %2.")
+                       .arg(QDir::toNativeSeparators(folder), error));
+            return false;
+        }
+        if (!q->openWorkspace(folder))
+            return false;
+        // A new workspace starts with one group, "Default", so the first
+        // project has somewhere to go.
+        if (model.groups().empty() && !store.isReadOnly()) {
+            Group group = edits::newGroup(MainWindow::tr("Default"));
+            group.order = 0;
+            group.colour = groupcolours::palette().first();
+            model.setGroup(group);
+        }
+        return true;
     }
 
     // The files the store could not read or write: how many, and the first
@@ -743,6 +804,14 @@ MainWindow::MainWindow(Model &model, Store &store, DeviceSettings &settings, con
         web.pool->setLimit(settings.hiddenPageLimit());
     d->confirm = [this](const QString &question) {
         return QMessageBox::question(this, QGuiApplication::applicationDisplayName(), question) == QMessageBox::Yes;
+    };
+    d->chooseFolder = [this](const QString &title, const QString &start) {
+        return QFileDialog::getExistingDirectory(this, title, start);
+    };
+    d->askName = [this](const QString &title, const QString &name) {
+        bool ok = false;
+        const QString answer = QInputDialog::getText(this, title, tr("Name:"), QLineEdit::Normal, name, &ok);
+        return ok ? answer : QString();
     };
 
     // The window's place and size, and the sidebar's width, from the last
@@ -988,6 +1057,16 @@ TabGroupView *MainWindow::tabGroupView(const QString &tabGroupId) const
 QString MainWindow::warningText() const { return d->warningBar->isHidden() ? QString() : d->warningLabel->text(); }
 
 void MainWindow::setConfirm(std::function<bool(const QString &question)> confirm) { d->confirm = std::move(confirm); }
+
+void MainWindow::setChooseFolder(std::function<QString(const QString &title, const QString &start)> choose)
+{
+    d->chooseFolder = std::move(choose);
+}
+
+void MainWindow::setAskName(std::function<QString(const QString &title, const QString &name)> ask)
+{
+    d->askName = std::move(ask);
+}
 
 void MainWindow::setExtension(ExtensionServer *server, platform::HostRegistration *registration)
 {

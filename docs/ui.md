@@ -23,6 +23,16 @@
 How these are drawn is in [look](#look).
 - **Page area**: the current tab's view. A web page shows a toolbar above it. See [the page toolbar](#the-page-toolbar).
 
+### Workspaces
+
+The File menu opens and makes workspaces.
+
+- **New Workspace…** (`Ctrl+N`) asks for a folder. A folder that is already a workspace opens. For any other folder, the app asks for a name, with the folder's name filled in. It then writes the folder's `workspace.mirantepages` and opens it. Other files in the folder stay as they are. A new workspace starts with one group, "Default", so the first project has somewhere to go.
+- When a folder cannot be made a workspace, the warning bar says why, and the open workspace stays.
+- **Open Workspace…** (`Ctrl+O`) opens a folder's `workspace.mirantepages`.
+- **Open Recent** lists the workspaces opened on this computer, the most recent first.
+- **Open Sample Workspace** opens the sample that is built into the app. The sample is read-only: changes to it are not saved.
+
 ## Sidebar
 
 - Each level can be collapsed. The state is kept on this computer.
