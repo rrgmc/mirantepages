@@ -11,7 +11,14 @@ You need:
 
 ## Installing Qt
 
-Install Qt 6.10.3 with the [Qt Maintenance Tool](https://doc.qt.io/qt-6/get-and-install-qt.html), or with [aqtinstall](https://github.com/miurahr/aqtinstall):
+With [uv](https://docs.astral.sh/uv/) installed, the setup script of your system installs Qt with aqtinstall and prints the `QT_ROOT_DIR` to set. Qt goes into the folder `QT_ROOT` names, which projects and worktrees can share, or else into `.qt` in the checkout:
+
+```sh
+sh scripts/setup.sh                # macOS and Linux
+pwsh -File scripts/setup.ps1       # Windows
+```
+
+Or install Qt 6.10.3 with the [Qt Maintenance Tool](https://doc.qt.io/qt-6/get-and-install-qt.html), or with [aqtinstall](https://github.com/miurahr/aqtinstall) by hand:
 
 ```sh
 aqt install-qt mac desktop 6.10.3 clang_64 -m qtwebengine qtwebchannel qtpositioning                # macOS
