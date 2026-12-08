@@ -290,6 +290,9 @@ int AppStyle::styleHint(StyleHint hint, const QStyleOption *option, const QWidge
     switch (hint) {
     case SH_TabBar_CloseButtonPosition:
         return QTabBar::RightSide;
+    // Tabs start at the left of their bar. The macOS style centres them.
+    case SH_TabBar_Alignment:
+        return int(Qt::AlignLeft);
     // Forms fill their dialog, as on Windows and Linux. The macOS style keeps
     // fields at their natural width and centres the form, which cuts long
     // values such as addresses short.
