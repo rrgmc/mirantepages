@@ -1,1 +1,0 @@
-- Tab groups can no longer move to their own window.

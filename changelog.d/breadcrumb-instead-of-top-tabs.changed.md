@@ -1,1 +1,0 @@
-- The main window shows one tab group at a time, with a breadcrumb of its group, project and task above its tabs, in place of a top tab for every tab group opened. Tab groups shown earlier stay loaded, so going back to one keeps its pages.
