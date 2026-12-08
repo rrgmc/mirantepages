@@ -119,10 +119,11 @@ write(
   ico([16, 20, 24, 32, 40, 48, 64, 256].map((size) => ({ size, data: pngOf(size, "plain") }))),
 );
 
-// The entries of the .icns file, with their pixel sizes.
+// The entries of the .icns file, with their pixel sizes. There are no 16 and 32
+// pixel entries at 1x: macOS decodes PNG data in their types, icp4 and icp5, as
+// noise, and its own ic04 and ic05 need ARGB data instead of PNG. Without them
+// macOS scales the larger entries down.
 const ICNS_TYPES = [
-  ["icp4", 16],
-  ["icp5", 32],
   ["ic07", 128],
   ["ic08", 256],
   ["ic09", 512],
