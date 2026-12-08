@@ -169,4 +169,11 @@ Without the secrets, the macOS app is signed ad hoc and not notarised. The Windo
 
 ## CI
 
-`.github/workflows/ci.yml` builds and tests the `ci` preset on macOS, Windows and Linux for each push that changes more than documentation. It can also be started by hand from the Actions tab.
+`.github/workflows/ci.yml` builds and tests the `ci` preset, and checks the extension. It is tiered ([decision 0033](docs/decisions/0033-tiered-ci.md)):
+
+| Run | Systems |
+|---|---|
+| A push to a branch, or a pull request | Linux, plus macOS or Windows when a file only that system uses changed (the `platforms` rules in `ci.yml`) |
+| A push to `master`, a run started by hand from the Actions tab, a change to a workflow or `CMakePresets.json`, or the pull request label `ci:full` | macOS, Windows and Linux |
+
+A change to documentation, `Taskfile.yml` or the release's scripts builds nothing, and a change to the extension alone checks only the extension. To run every system on a branch, start the workflow by hand: `gh workflow run ci.yml --ref <branch>`. The check `CI result` passes when every job passed or was skipped. When a new folder or job is added, update the path rules of the `changes` job in the same change.
