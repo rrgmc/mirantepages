@@ -7,6 +7,7 @@
 #include "core/Model.h"
 #include "core/Store.h"
 #include "kinds/KindRegistry.h"
+#include "web/PageFreezer.h"
 #include "web/ProfileManager.h"
 #include "web/ViewPool.h"
 #include "ui/ColourDot.h"
@@ -20,6 +21,7 @@
 #include "ui/SettingsDialog.h"
 #include "ui/Sidebar.h"
 #include "ui/SidebarModel.h"
+#include "ui/Switcher.h"
 #include "ui/TabArea.h"
 #include "ui/TabGroupView.h"
 #include "ui/Tints.h"
@@ -34,8 +36,10 @@
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFrame>
+#include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QHash>
+#include <QKeySequence>
 #include <QLabel>
 #include <QMenu>
 #include <QMenuBar>
@@ -78,6 +82,32 @@ public:
 
 private:
     std::function<bool()> onQuit;
+};
+
+// Sees a detached window's state changes, which minimise or restore it, and
+// its Close event, before the window handles them.
+class DetachedWatcher : public QObject {
+public:
+    DetachedWatcher(std::function<void(QWidget *)> onStateChange, std::function<void(QWidget *)> onClose,
+                    QObject *parent)
+        : QObject(parent), onStateChange(std::move(onStateChange)), onClose(std::move(onClose))
+    {
+    }
+
+    bool eventFilter(QObject *watched, QEvent *event) override
+    {
+        if (auto *window = qobject_cast<QWidget *>(watched)) {
+            if (event->type() == QEvent::WindowStateChange)
+                onStateChange(window);
+            else if (event->type() == QEvent::Close)
+                onClose(window);
+        }
+        return false;
+    }
+
+private:
+    std::function<void(QWidget *)> onStateChange;
+    std::function<void(QWidget *)> onClose;
 };
 
 } // namespace
@@ -126,6 +156,17 @@ struct MainWindow::Private {
     QAction *showClosedAction = nullptr;
     QAction *newGroupAction = nullptr;
     QAction *manageProfilesAction = nullptr;
+    QAction *goToAction = nullptr;
+    // The Ctrl+K switcher, made at its first use. It moves into the window
+    // it shows over, and back to the main window before a detached window
+    // that holds it closes.
+    QPointer<Switcher> switcher;
+
+    // Freezes the pages of hidden windows: minimised ones, and every window
+    // while the app is hidden. See decision 0028.
+    PageFreezer *freezer = nullptr;
+    DetachedWatcher *detachedWatcher = nullptr;
+    bool appHidden = false;
 
     QWidget *buildWarningBar()
     {
@@ -226,9 +267,63 @@ struct MainWindow::Private {
     {
         auto *window = new DetachedWindow(*services);
         detached.append(window);
+        window->installEventFilter(detachedWatcher);
         connectArea(window->tabArea());
         QObject::connect(window, &DetachedWindow::closed, q, [this, window] { forget(window); });
         return window;
+    }
+
+    // A window is hidden while it is minimised, and every window while the
+    // app is hidden. Its pages freeze while it is hidden, and thaw when it
+    // shows again.
+    void updateFreezing(QWidget *window)
+    {
+        if (appHidden || window->isMinimized())
+            freezer->freeze(window);
+        else
+            freezer->thaw(window);
+    }
+
+    void setAppHidden(bool hidden)
+    {
+        if (hidden == appHidden)
+            return;
+        appHidden = hidden;
+        updateFreezing(q);
+        for (DetachedWindow *window : std::as_const(detached))
+            updateFreezing(window);
+    }
+
+    // A detached window about to close: its pages are no longer followed,
+    // and the switcher, if it is there, goes back to the main window, so it
+    // is not deleted with the window.
+    void detachedClosing(QWidget *window)
+    {
+        freezer->thaw(window);
+        if (switcher && switcher->parentWidget() == window) {
+            switcher->hide();
+            switcher->setParent(q);
+        }
+    }
+
+    // Go To…: the switcher over the active window when it is the main
+    // window or one of its detached windows, else over the main window.
+    void showSwitcher()
+    {
+        if (!switcher) {
+            switcher = new Switcher(model, kinds, q);
+            switcher->setObjectName(QStringLiteral("switcher"));
+            QObject::connect(switcher, &Switcher::activated, q, [this](const SwitcherEntry &entry) {
+                q->openTabGroup(entry.tabGroupId, entry.kind == SwitcherEntry::Kind::Item ? entry.id : QString());
+            });
+        }
+        QWidget *target = q;
+        QWidget *active = QApplication::activeWindow();
+        for (DetachedWindow *window : std::as_const(detached)) {
+            if (window == active)
+                target = window;
+        }
+        switcher->popup(target);
     }
 
     // A detached window closed: its tab groups are closed, and the open tabs
@@ -500,6 +595,13 @@ struct MainWindow::Private {
         QObject::connect(quit, &QAction::triggered, q, &QWidget::close);
 
         QMenu *view = bar->addMenu(MainWindow::tr("&View"));
+        // In every window, also while a page has the focus.
+        goToAction = view->addAction(MainWindow::tr("&Go To…"));
+        goToAction->setObjectName(QStringLiteral("goToAction"));
+        goToAction->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_K));
+        goToAction->setShortcutContext(Qt::ApplicationShortcut);
+        QObject::connect(goToAction, &QAction::triggered, q, [this] { showSwitcher(); });
+        view->addSeparator();
         showClosedAction = view->addAction(MainWindow::tr("Show &Done and Archived Tasks"));
         showClosedAction->setObjectName(QStringLiteral("showClosedTasks"));
         showClosedAction->setCheckable(true);
@@ -612,6 +714,9 @@ MainWindow::MainWindow(Model &model, Store &store, DeviceSettings &settings, con
     : QMainWindow(parent), d(std::make_unique<Private>(this, model, store, settings, kinds))
 {
     d->web = web;
+    d->freezer = new PageFreezer(this);
+    d->detachedWatcher = new DetachedWatcher([this](QWidget *window) { d->updateFreezing(window); },
+                                             [this](QWidget *window) { d->detachedClosing(window); }, this);
     setWindowTitle(QStringLiteral(MP_APP_NAME));
     resize(1280, 800);
     setMinimumSize(720, 480);
@@ -692,6 +797,10 @@ MainWindow::MainWindow(Model &model, Store &store, DeviceSettings &settings, con
         d->saveOpenTabs();
     });
 #endif
+
+    // Hide on macOS hides every window without minimising it.
+    connect(qApp, &QGuiApplication::applicationStateChanged, this,
+            [this](Qt::ApplicationState state) { d->setAppHidden(state == Qt::ApplicationHidden); });
 
     connect(&store, &Store::problemsChanged, this, [this] { d->updateWarning(); });
     connect(&model, &Model::modelReset, this, [this] { d->updateTitle(); });
@@ -927,7 +1036,13 @@ void MainWindow::showEvent(QShowEvent *event)
     }
 }
 
-// The top tabs follow the palette in their TabArea.
-void MainWindow::changeEvent(QEvent *event) { QMainWindow::changeEvent(event); }
+// The top tabs follow the palette in their TabArea. Minimising the window
+// freezes its pages, and restoring it thaws them.
+void MainWindow::changeEvent(QEvent *event)
+{
+    QMainWindow::changeEvent(event);
+    if (event->type() == QEvent::WindowStateChange)
+        d->updateFreezing(this);
+}
 
 } // namespace mirantepages

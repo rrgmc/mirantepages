@@ -71,7 +71,7 @@ Each item of the open tab group is one tab, in the tab group's order.
 - **Paste** an address onto the tab strip, or drop a link from another program, to add a web page item.
 - **Close** with `×`, middle click or `Ctrl+W`. This removes the item from the tab group. A dialog asks first: "Remove 'title' from 'tab group'?", with Remove and Cancel. Holding Shift, with a click on `×`, a middle click or `Ctrl+Shift+W`, removes without asking. After a removal, a bar shows "Removed 'title'. Undo" for ten seconds. A temporary tab closes without asking, since it is not saved. See [decision 0016](decisions/0016-closing-a-tab-removes-the-item-after-confirmation.md).
 - **Duplicate**, **Rename…**, **Copy Address**, **Open in Browser**, **Move to…** and **Close Tab** are in the tab's context menu. A temporary tab's menu has Keep instead of Duplicate, Rename and Move.
-- `Ctrl+Tab` and `Ctrl+Shift+Tab` move between tabs; on macOS, Control+Tab and Control+Shift+Tab. `Ctrl+1` to `Ctrl+8` select a tab, and `Ctrl+9` the last one.
+- `Ctrl+Tab` and `Ctrl+Shift+Tab` move between tabs, as do `Ctrl+PageDown` and `Ctrl+PageUp`; on macOS, Control+Tab and Control+Shift+Tab, or Command+Option+Right and Command+Option+Left. `Ctrl+1` to `Ctrl+8` select a tab, and `Ctrl+9` the last one.
 - On macOS, `Ctrl` in this document means Command.
 
 ### Temporary tabs
@@ -107,7 +107,7 @@ A Markdown tab has an Edit and Preview switch instead. See [Markdown](item-kinds
 - Previews unload while their profile's data is cleared, and close when their profile is deleted.
 - **File** entries by dragging them onto a tab group in the sidebar, or with "Move to…" (`M`), which opens the [destination picker](#destination-picker). They are added in the list's order, and leave the Inbox.
 - Selecting several entries and choosing "New tab group from selection…" asks for a task and a name. When the entries came from one Chrome tab group, its name is suggested.
-- Deleting entries, with "Delete" or the `Delete` key, asks no question and shows an Undo bar.
+- Deleting entries, with "Delete" or the `Delete` key (and `Backspace` on macOS), asks no question and shows an Undo bar.
 - The `M` and `Delete` keys act only while the focus is in the list, not in a preview.
 
 ## Destination picker

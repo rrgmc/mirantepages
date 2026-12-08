@@ -12,6 +12,10 @@
 //
 // Then M4's extension: openInApp opens a tab group, and Settings… shows the
 // extension's section.
+//
+// Then M5's: minimising a window or hiding the app freezes the pages, and
+// showing them thaws them; View > Go To… shows the switcher over the active
+// window, and a chosen entry opens its tab group.
 #include "../support/LightKinds.h"
 #include "../support/WebTestMain.h"
 
@@ -36,6 +40,7 @@
 #include "ui/SettingsDialog.h"
 #include "ui/Sidebar.h"
 #include "ui/SidebarModel.h"
+#include "ui/Switcher.h"
 #include "ui/TabArea.h"
 #include "ui/TabGroupView.h"
 #include "ui/TabStrip.h"
@@ -58,6 +63,8 @@
 #include <QJsonObject>
 #include <QLabel>
 #include <QLocale>
+#include <QMenu>
+#include <QMenuBar>
 #include <QMimeData>
 #include <QPalette>
 #include <QPointer>
@@ -67,6 +74,8 @@
 #include <QTest>
 #include <QTimer>
 #include <QTreeWidget>
+#include <QWebEnginePage>
+#include <QWebEngineView>
 
 #include <memory>
 
@@ -196,6 +205,23 @@ public:
         return false;
     }
 };
+
+using LifecycleState = QWebEnginePage::LifecycleState;
+
+// A shown web view in window, outside its tabs, with a loaded page: the light
+// kinds make views without pages. The page is in the default profile, which
+// keeps nothing on disk.
+QWebEnginePage *addLoadedPage(QWidget *window)
+{
+    auto *view = new QWebEngineView(window);
+    view->setGeometry(0, 0, 200, 100);
+    view->show();
+    QSignalSpy loaded(view->page(), &QWebEnginePage::loadFinished);
+    view->setHtml(QStringLiteral("<p>A page</p>"));
+    if (!loaded.wait(10000) || !loaded.at(0).at(0).toBool())
+        return nullptr;
+    return view->page();
+}
 
 } // namespace
 
@@ -1545,6 +1571,185 @@ private slots:
         dark.setColor(QPalette::WindowText, QColor(0xe6, 0xe6, 0xe6));
         QApplication::setPalette(dark);
         QTRY_VERIFY(window->topTabBar()->tabIcon(0).pixmap(16, 16).toImage() != light);
+    }
+
+private:
+    // The main window and a detached window, each shown, with a loaded page.
+    // Fails the test if any of it is missing.
+    void showWithPages(QPointer<DetachedWindow> &detached, QWebEnginePage *&mainPage, QWebEnginePage *&detachedPage)
+    {
+        openSample();
+        window->openTabGroup(reviewId);
+        window->openTabGroup(releaseNotesId);
+        window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(window.get()));
+        detached = window->detachTab(releaseNotesId);
+        QVERIFY(detached);
+        QVERIFY(QTest::qWaitForWindowExposed(detached.data()));
+        mainPage = addLoadedPage(window.get());
+        QVERIFY(mainPage);
+        detachedPage = addLoadedPage(detached.data());
+        QVERIFY(detachedPage);
+        QVERIFY(mainPage->isVisible());
+        QVERIFY(detachedPage->isVisible());
+    }
+
+private slots:
+    // The offscreen platform does not minimise, but setWindowState() sends
+    // the WindowStateChange event that a real minimise sends.
+    void minimisingFreezesTheWindowsPages()
+    {
+        QPointer<DetachedWindow> detached;
+        QWebEnginePage *mainPage = nullptr;
+        QWebEnginePage *detachedPage = nullptr;
+        showWithPages(detached, mainPage, detachedPage);
+        if (QTest::currentTestFailed())
+            return;
+
+        window->setWindowState(Qt::WindowMinimized);
+        QVERIFY(!mainPage->isVisible());
+        QTRY_COMPARE(mainPage->lifecycleState(), LifecycleState::Frozen);
+        QVERIFY(detachedPage->isVisible());
+        QCOMPARE(detachedPage->lifecycleState(), LifecycleState::Active);
+        window->setWindowState(Qt::WindowNoState);
+        QCOMPARE(mainPage->lifecycleState(), LifecycleState::Active);
+        QVERIFY(mainPage->isVisible());
+
+        detached->setWindowState(Qt::WindowMinimized);
+        QVERIFY(!detachedPage->isVisible());
+        QTRY_COMPARE(detachedPage->lifecycleState(), LifecycleState::Frozen);
+        QCOMPARE(mainPage->lifecycleState(), LifecycleState::Active);
+        detached->setWindowState(Qt::WindowNoState);
+        QCOMPARE(detachedPage->lifecycleState(), LifecycleState::Active);
+        QVERIFY(detachedPage->isVisible());
+
+        // A detached window closed while minimised drops its pages.
+        detached->setWindowState(Qt::WindowMinimized);
+        QTRY_COMPARE(detachedPage->lifecycleState(), LifecycleState::Frozen);
+        QVERIFY(detached->close());
+        QTRY_VERIFY(detached.isNull());
+        QCOMPARE(mainPage->lifecycleState(), LifecycleState::Active);
+    }
+
+    // Hide on macOS: the app is hidden, and no window is minimised.
+    void hidingTheAppFreezesEveryWindow()
+    {
+        QPointer<DetachedWindow> detached;
+        QWebEnginePage *mainPage = nullptr;
+        QWebEnginePage *detachedPage = nullptr;
+        showWithPages(detached, mainPage, detachedPage);
+        if (QTest::currentTestFailed())
+            return;
+
+        emit qApp->applicationStateChanged(Qt::ApplicationHidden);
+        QVERIFY(!mainPage->isVisible());
+        QVERIFY(!detachedPage->isVisible());
+        QTRY_COMPARE(mainPage->lifecycleState(), LifecycleState::Frozen);
+        QTRY_COMPARE(detachedPage->lifecycleState(), LifecycleState::Frozen);
+
+        // Showing the app thaws every window that is not minimised.
+        detached->setWindowState(Qt::WindowMinimized);
+        emit qApp->applicationStateChanged(Qt::ApplicationActive);
+        QCOMPARE(mainPage->lifecycleState(), LifecycleState::Active);
+        QVERIFY(mainPage->isVisible());
+        QCOMPARE(detachedPage->lifecycleState(), LifecycleState::Frozen);
+        detached->setWindowState(Qt::WindowNoState);
+        QCOMPARE(detachedPage->lifecycleState(), LifecycleState::Active);
+        QVERIFY(detachedPage->isVisible());
+    }
+
+    void goToIsInTheViewMenu()
+    {
+        auto *goTo = window->findChild<QAction *>(QStringLiteral("goToAction"));
+        QVERIFY(goTo);
+        QCOMPARE(goTo->shortcut(), QKeySequence(Qt::CTRL | Qt::Key_K));
+        QCOMPARE(goTo->shortcutContext(), Qt::ApplicationShortcut);
+        QMenu *menu = nullptr;
+        for (QAction *action : window->menuBar()->actions()) {
+            if (action->menu() && action->menu()->actions().contains(goTo))
+                menu = action->menu();
+        }
+        QVERIFY(menu);
+        QCOMPARE(menu->title(), QStringLiteral("&View"));
+        QCOMPARE(goTo->text(), QStringLiteral("&Go To…"));
+    }
+
+    void goToShowsTheSwitcherOverTheActiveWindow()
+    {
+        openSample();
+        window->openTabGroup(reviewId);
+        window->openTabGroup(releaseNotesId);
+        window->show();
+        window->activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(window.get()));
+        auto *goTo = window->findChild<QAction *>(QStringLiteral("goToAction"));
+        QVERIFY(goTo);
+        QVERIFY(!window->findChild<Switcher *>());
+
+        goTo->trigger();
+        QPointer<Switcher> switcher = window->findChild<Switcher *>();
+        QVERIFY(switcher);
+        QCOMPARE(switcher->parentWidget(), window.get());
+        QVERIFY(switcher->isVisible());
+
+        // In a detached window, Ctrl+K shows the same switcher there.
+        QPointer<DetachedWindow> detached = window->detachTab(releaseNotesId);
+        QVERIFY(detached);
+        detached->activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(detached.data()));
+        QTest::keyClick(detached.data(), Qt::Key_K, Qt::ControlModifier);
+        QCOMPARE(switcher->parentWidget(), detached.data());
+        QVERIFY(switcher->isVisible());
+        QCOMPARE(window->findChildren<Switcher *>().size(), 0);
+
+        // It goes back to the main window before the detached window closes.
+        QVERIFY(detached->close());
+        QTRY_VERIFY(detached.isNull());
+        QVERIFY(switcher);
+        QCOMPARE(switcher->parentWidget(), window.get());
+        QVERIFY(switcher->isHidden());
+
+        // Over the main window when the active window is not one of its own.
+        QWidget other;
+        other.show();
+        other.activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(&other));
+        goTo->trigger();
+        QCOMPARE(switcher->parentWidget(), window.get());
+        QCOMPARE(window->findChildren<Switcher *>().size(), 1);
+    }
+
+    void switcherOpensTheChosenTabGroup()
+    {
+        openSample();
+        window->findChild<QAction *>(QStringLiteral("goToAction"))->trigger();
+        auto *switcher = window->findChild<Switcher *>();
+        QVERIFY(switcher);
+
+        SwitcherEntry item;
+        item.kind = SwitcherEntry::Kind::Item;
+        item.id = pipelineItemId;
+        item.tabGroupId = reviewId;
+        emit switcher->activated(item);
+        QCOMPARE(window->currentTab(), reviewId);
+        QCOMPARE(window->tabGroupView(reviewId)->currentItemId(), pipelineItemId);
+
+        SwitcherEntry tabGroup;
+        tabGroup.kind = SwitcherEntry::Kind::TabGroup;
+        tabGroup.id = releaseNotesId;
+        tabGroup.tabGroupId = releaseNotesId;
+        emit switcher->activated(tabGroup);
+        QCOMPARE(window->openTabs(), (QStringList{reviewId, releaseNotesId}));
+        QCOMPARE(window->currentTab(), releaseNotesId);
+
+        // A tab group open in a detached window shows there.
+        QPointer<DetachedWindow> detached = window->detachTab(reviewId);
+        QVERIFY(detached);
+        window->openTabGroup(releaseNotesId);
+        emit switcher->activated(item);
+        QCOMPARE(window->openTabs(), QStringList{releaseNotesId});
+        QCOMPARE(detached->tabArea()->currentTab(), reviewId);
+        QCOMPARE(window->tabGroupView(reviewId)->currentItemId(), pipelineItemId);
     }
 };
 
