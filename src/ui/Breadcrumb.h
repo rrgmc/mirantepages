@@ -16,7 +16,8 @@ namespace mirantepages {
 // and task, then the tab group with its colour dot, as
 // "Work › backend › SW-1234 › Review". The Inbox and the Trash show their
 // own name. Each segment is a flat button; the area decides what a click
-// does. See docs/ui.md#breadcrumb.
+// does. The text is larger than the window's; the places above the shown
+// one are muted. See docs/ui.md#breadcrumb.
 class Breadcrumb : public QWidget {
     Q_OBJECT
 public:
@@ -28,7 +29,8 @@ public:
 
     explicit Breadcrumb(QWidget *parent = nullptr);
 
-    // The last segment is the shown place, in bold. None empties the bar.
+    // The last segment is the shown place, in bold and the full text
+    // colour. None empties the bar.
     void setSegments(const QList<Segment> &segments);
     QList<Segment> segments() const;
     QStringList texts() const;
@@ -39,9 +41,12 @@ signals:
     void menuRequested(const QPoint &globalPos);   // a right click on the bar
 
 protected:
+    void changeEvent(QEvent *event) override;
     void contextMenuEvent(QContextMenuEvent *event) override;
 
 private:
+    void applyLook();
+
     QHBoxLayout *m_layout = nullptr;
     QList<Segment> m_segments;
     QList<QToolButton *> m_buttons;

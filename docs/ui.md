@@ -85,7 +85,7 @@ One tab group shows at a time, or the Inbox or the Trash. There is no row of ope
 
 ### Breadcrumb
 
-The breadcrumb above the item tabs shows where the shown tab group lives: "Work › backend › SW-1234 › Review". The tab group's name is last, in bold, after a dot in its colour. It follows renames and moves at once.
+The breadcrumb above the item tabs shows where the shown tab group lives: "Work › backend › SW-1234 › Review". The tab group's name is last, in bold, after a dot in its colour. Its text is a little larger than the window's. The group, project and task are in a medium weight and a muted colour, so the tab group's name stands out, as breadcrumbs on the web and in Fluent show the current page. It follows renames and moves at once.
 
 - A click on the group, project or task selects its row in the sidebar, and shows the sidebar if it is hidden.
 - A click on the tab group's name, or a right click anywhere on the breadcrumb, opens its menu: Show in Sidebar, Open in Browser, Copy All Addresses, Edit Tab Group… and Close.
@@ -195,7 +195,7 @@ Mirante Pages looks like Mirante. Standard controls, such as buttons, menus, lis
 
 - **Tool buttons** outside a toolbar, such as the sidebar buttons and the page toolbar, are flat. A light rounded fill shows when the mouse is over one, and a stronger one while it is pressed or on.
 - **Tabs**, in the item tab strip and the Inbox's view, are rounded fills. The current tab is filled with the highlight colour, the same colour as the sidebar's selected row. Its text, icon and close button take the highlighted text colour. The tab under the mouse has a light grey fill.
-- **The breadcrumb** is a row of flat buttons separated by a dimmed `›`. The tab group's name is bold, after a small dot in its colour, as Chrome's tab groups show it.
+- **The breadcrumb** is a row of flat buttons separated by a muted `›`, in text 15% larger than the window's. The group, project and task are in a medium weight and a muted colour. The tab group's name is bold, in the full text colour, after a dot in its colour, as Chrome's tab groups show it.
 - **Tabs start at the left** of every tab bar, on every platform, as in a browser.
 - **Close buttons on tabs**, in the Inbox's view, are on the right. The item tab strip has none. They show on the current tab and on the tab under the mouse only.
 - **The item tab strip** and the page toolbar sit on a light tint of the tab group's group colour, 12% mixed into the window colour, as Mirante's item cell headers do. The tab group's place in the hierarchy shows without reading.

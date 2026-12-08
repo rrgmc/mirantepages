@@ -286,6 +286,12 @@ private slots:
         QVERIFY(segments[0].icon.isNull());
         QVERIFY(breadcrumb->button(3)->font().bold());
         QVERIFY(!breadcrumb->button(0)->font().bold());
+        // Larger than the window's text; the places above the tab group are muted.
+        QVERIFY(breadcrumb->button(0)->font().pointSizeF() > area.font().pointSizeF());
+        QCOMPARE(breadcrumb->button(3)->palette().color(QPalette::ButtonText),
+                 area.palette().color(QPalette::WindowText));
+        QVERIFY(breadcrumb->button(0)->palette().color(QPalette::ButtonText)
+                != area.palette().color(QPalette::WindowText));
         QCOMPARE(breadcrumb->button(4), nullptr);
 
         // It follows the tab group, its task, project and group.
