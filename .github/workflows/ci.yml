@@ -76,11 +76,11 @@ jobs:
       # Files only some systems compile or read: changing them also builds
       # those systems. Code, tests and CMake files named
       # *_<system>[_<system>].* are built only on the systems their name lists
-      # (mp_select_system_files, include(MpInstall_<system>)). Linux is always
+      # (mp_select_system_files, mp_include_system_files). Linux is always
       # built, so it needs no line.
       platforms: |
-        macos: src/*_macos* tests/*_macos* cmake/*_macos* src/platform/AttachedDialogsMac.mm resources/macos resources/app/mirantepages.icns
-        windows: src/*_windows* tests/*_windows* cmake/*_windows* resources/app/mirantepages.rc.in resources/app/mirantepages.ico
+        macos: src/*_macos* host/*_macos* tests/*_macos* cmake/*_macos* src/platform/AttachedDialogsMac.mm resources/macos resources/app/mirantepages.icns
+        windows: src/*_windows* host/*_windows* tests/*_windows* cmake/*_windows* resources/app/mirantepages.rc.in resources/app/mirantepages.ico
 
   # Linux always; macOS and Windows on a full run or when their own files
   # changed.
