@@ -5,8 +5,11 @@
 # Release, warnings as errors, and no precompiled headers. Qt comes from
 # jurplel/install-qt-action, which caches it and sets QT_ROOT_DIR for the
 # presets. ccache keeps compiled objects between runs. A push that changes only
-# documentation builds nothing. A second job checks, tests and builds the
-# Chrome extension. See docs/plans/m1-app-skeleton.md, part 1, and
+# documentation builds nothing. A first job checks, tests and builds the
+# Chrome extension, and the app's jobs take its build. After the tests they
+# install the app, check what was installed and start the installed host. CI
+# makes no packages; release.yml does. See docs/plans/m1-app-skeleton.md, part
+# 1, docs/plans/m5-finishing-and-release.md, part 4, and
 # docs/decisions/0024-qt-from-qt-root-dir-and-modules-when-used.md.
 
 name: CI
@@ -35,6 +38,7 @@ env:
 jobs:
   build:
     name: build (${{ matrix.os }})
+    needs: extension
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -42,6 +46,12 @@ jobs:
         os: [macos-15, windows-2022, ubuntu-24.04]
     steps:
       - uses: actions/checkout@v4
+
+      # The install copies the extension's build into the app.
+      - uses: actions/download-artifact@v8
+        with:
+          name: extension-dist
+          path: extension/dist
 
       # The default archives include qtsvg. A Qt module is added here in the
       # milestone that first uses it (decision 0024). M3 adds Qt WebEngine,
@@ -98,6 +108,20 @@ jobs:
       - name: Build
         run: cmake --build --preset ci -- -k 0
 
+      # The app finds the host in its own folder. qt_standard_project_setup()
+      # sets CMAKE_RUNTIME_OUTPUT_DIRECTORY on Windows, so the host must follow
+      # it there.
+      - name: Check that the app and the host are in one folder (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          for file in mirantepages.exe mirantepages-host.exe; do
+            if [ ! -f "build/ci/$file" ]; then
+              echo "::error::build/ci holds no $file."
+              exit 1
+            fi
+          done
+
       # Chromium's sandbox needs a setup the runners do not have. Qt
       # WebEngine checks only that the variable is set, so it is off on every
       # system, which is harmless: tests load data: addresses and local pages
@@ -106,6 +130,42 @@ jobs:
         env:
           QTWEBENGINE_DISABLE_SANDBOX: 1
         run: ctest --preset ci
+
+      # The prefix is absolute and native, which GITHUB_WORKSPACE is on every
+      # system. On Linux the install puts the app in opt/mirantepages under
+      # the prefix, as the package does under /.
+      - name: Install and check
+        shell: bash
+        run: |
+          cmake --install build/ci --component MirantePages --prefix "$GITHUB_WORKSPACE/build/ci/install"
+          if [ "$RUNNER_OS" = Windows ]; then python=python; else python=python3; fi
+          "$python" tools/check-package.py build/ci/install
+
+      # With its input closed, the host ends at once with 0, which shows that
+      # it finds its libraries where it was installed.
+      - name: Start the installed host
+        shell: bash
+        timeout-minutes: 1
+        run: |
+          case "$RUNNER_OS" in
+            macOS) host="build/ci/install/Mirante Pages.app/Contents/MacOS/mirantepages-host" ;;
+            Windows) host=build/ci/install/bin/mirantepages-host.exe ;;
+            *) host=build/ci/install/opt/mirantepages/bin/mirantepages-host ;;
+          esac
+          "$host" < /dev/null
+
+      # The installed host must load Qt from the bundle, not from the runner's
+      # Qt, which a user's Mac does not have.
+      - name: Check the host's libraries (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          host="build/ci/install/Mirante Pages.app/Contents/MacOS/mirantepages-host"
+          test -n "$QT_ROOT_DIR"
+          otool -L "$host"
+          if { otool -L "$host"; otool -l "$host"; } | grep -F "$QT_ROOT_DIR"; then
+            echo "::error::The installed host names the runner's Qt folder $QT_ROOT_DIR."
+            exit 1
+          fi
 
   # The Chrome extension: types, tests and the build that Chrome loads. See
   # docs/plans/m4-browser-extension.md, part 5.
@@ -135,3 +195,11 @@ jobs:
 
       - name: Build
         run: npm run build
+
+      # The app's jobs install it with the app.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: extension-dist
+          path: extension/dist
+          if-no-files-found: error
+          retention-days: 7
