@@ -10,6 +10,7 @@ M5 finishes the app and ships it:
 - Packages for macOS, Windows and Ubuntu, each with the host and the built extension, and a release workflow on version tags.
 - Settings > Install the Extension…, which shows the steps.
 - A README with installation and first steps.
+- File > New Workspace…, which the packaged app needs to be usable.
 
 ## Headers
 
@@ -228,6 +229,16 @@ The secrets, in the environment `release`, keep Mirante's names: `MACOS_CERTIFIC
 
 `BUILDING.md` drops "early development", names Qt WebEngine and the modules CI installs, and adds the packaging tasks of part 4.
 
+## Part 8: New Workspace…
+
+The app can open a workspace and the read-only sample, but it cannot make a new workspace, so a packaged app could not be used. Mirante has File > New Workspace…; it is copied here, without Mirante's root dashboard, Rename… and Move….
+
+- **`store::createWorkspace(dir, name, error)`**, adapted from Mirante's `src/core/Store.cpp`, as its header says. It writes `workspace.mirantepages` with `QSaveFile`, through the same JSON conversion as `Store`, with `schemaVersion`.
+- **File > New Workspace…** (`Ctrl+N`), first in the File menu: chooses a folder with `QFileDialog::getExistingDirectory()`. A folder that is already a workspace opens. Otherwise the app asks for a name, with the folder's name filled in, makes the folder a workspace and opens it. A new workspace starts with one group, "Default", with the first group colour, so the first project has somewhere to go.
+- When the folder cannot be made a workspace, the warning bar says why, as a refused workspace does.
+- **[UI](../ui.md)** gets a "Workspaces" note under Main window: File > New Workspace…, Open Workspace…, Open Recent and Open Sample Workspace, and that the sample is read-only.
+- **Tests**: `tst_store_write` (or a new `tst_create_workspace`) for `createWorkspace()`: the file, its id, name and profile, a folder that does not exist, a folder that is already a workspace, other files left alone; `tst_main_window`: creating a workspace through `MainWindow` with the folder and name answered by the test, the "Default" group, and the warning on failure. The dialogs are replaceable as `setConfirm()` is.
+
 ## Part 7: tests
 
 - **core**: `tst_fuzzy_match`, copied from Mirante.
@@ -249,9 +260,10 @@ As in M1 to M4, with M1's [rules](m1-app-skeleton.md#rules), [roles](m1-app-skel
 | T4 | `m5-packages` | The CMake, install, signing scripts, package check and Taskfile of part 4. | root `CMakeLists.txt`, `cmake/`, `host/CMakeLists.txt`, `src/platform/base/CMakeLists.txt`, `resources/linux/`, `resources/macos/`, `tools/*.sh`, `tools/check-package.py`, `Taskfile.yml`, `BUILDING.md` | T0 | high |
 | T5 | `m5-install-dialog` | Part 5, with its tests. | `src/platform/base/AppFolders.cpp`, `src/ui/{InstallExtensionDialog,SettingsDialog}.cpp`, `tests/platform/tst_app_folders.cpp`, `tests/ui/tst_install_extension_dialog.cpp`, `tests/ui/tst_settings_dialog.cpp` | T0 | medium |
 | T6 | `m5-release` | The workflows and the changelog of part 4. | `.github/`, `CHANGELOG.md` | T0 | medium |
+| T8 | `m5-new-workspace` | Part 8, with its tests. | `src/core/Store.cpp` (`createWorkspace()` only), `src/ui/MainWindow.cpp`, `docs/ui.md`, `tests/core/tst_create_workspace.cpp`, `tests/ui/tst_main_window.cpp` | T2 merged | medium |
 | T7 | none | The coordinator: merge, build and test both presets, `task package` on macOS, the README, the review, the roadmap, the checks list. | any | all | coordinator |
 
-**Waves.** Wave 1: T1 to T6 at once. Then T7. T3 changes `src/CMakeLists.txt`, which T4 needs for the bundle's name: T4 assumes `Mirante Pages.app` and the coordinator checks the two together after the merge.
+**Waves.** Wave 1: T1 to T6 at once. Wave 2: T8, once T2 is merged, since both change `MainWindow`. Then T7. T3 changes `src/CMakeLists.txt`, which T4 needs for the bundle's name: T4 assumes `Mirante Pages.app` and the coordinator checks the two together after the merge.
 
 ## Checking
 

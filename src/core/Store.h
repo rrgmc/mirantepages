@@ -33,6 +33,12 @@ QString workspaceFileName();                       // "workspace.mirantepages"
 bool isWorkspace(const QString &dir);
 QStringList newerFiles(const QString &dir);        // relative paths, sorted
 QStringList conflictCopies(const QString &dir);    // relative paths, sorted
+// Makes the folder a workspace by writing its workspace.mirantepages, with
+// the name, a new id and one profile, "Default", which is the default. False,
+// with the reason in error, when the folder does not exist, is already a
+// workspace, or the file cannot be written. Other files in the folder are
+// left as they are. Adapted from mirante-core's store::createWorkspace().
+bool createWorkspace(const QString &dir, const QString &name, QString *error = nullptr);
 // Reads dir into model with one reset(). Does not check isWorkspace or newerFiles.
 LoadResult load(const QString &dir, Model &model);
 // Every file of the model, by relative path, each with its schemaVersion.

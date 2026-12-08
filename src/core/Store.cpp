@@ -1262,3 +1262,15 @@ bool Store::hasUnsavedChanges() const
 }
 
 } // namespace mirantepages
+
+namespace mirantepages::store {
+
+// Stub for T0; T8 implements it.
+bool createWorkspace(const QString &, const QString &, QString *error)
+{
+    if (error)
+        *error = QStringLiteral("not implemented");
+    return false;
+}
+
+} // namespace mirantepages::store
