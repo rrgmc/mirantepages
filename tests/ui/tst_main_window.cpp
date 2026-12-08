@@ -15,12 +15,15 @@
 //
 // Then M5's: minimising a window or hiding the app freezes the pages, and
 // showing them thaws them; View > Go To… shows the switcher over the active
-// window, and a chosen entry opens its tab group.
+// window, and a chosen entry opens its tab group. File > New Workspace…
+// makes a folder a workspace with a "Default" group, opens a folder that is
+// already one, and shows on the warning bar why a folder cannot be one.
 #include "../support/LightKinds.h"
 #include "../support/WebTestMain.h"
 
 #include "bridge/ExtensionServer.h"
 #include "core/DeviceSettings.h"
+#include "core/GroupColours.h"
 #include "core/Model.h"
 #include "core/Store.h"
 #include "kinds/ItemContext.h"
@@ -74,6 +77,7 @@
 #include <QTest>
 #include <QTimer>
 #include <QTreeWidget>
+#include <QUuid>
 #include <QWebEnginePage>
 #include <QWebEngineView>
 
@@ -1750,6 +1754,119 @@ private slots:
         QCOMPARE(window->openTabs(), QStringList{releaseNotesId});
         QCOMPARE(detached->tabArea()->currentTab(), reviewId);
         QCOMPARE(window->tabGroupView(reviewId)->currentItemId(), pipelineItemId);
+    }
+
+    // The New Workspace action, with the folder and the name answered by the
+    // test. starts and suggested record the start folder and the name offered.
+    QAction *newWorkspaceAnswering(const QString &folder, const QString &name, QStringList *starts = nullptr,
+                                   QStringList *suggested = nullptr)
+    {
+        window->setChooseFolder([folder, starts](const QString &, const QString &start) {
+            if (starts)
+                *starts << start;
+            return folder;
+        });
+        window->setAskName([name, suggested](const QString &, const QString &text) {
+            if (suggested)
+                *suggested << text;
+            return name;
+        });
+        return window->findChild<QAction *>(QStringLiteral("newWorkspaceAction"));
+    }
+
+    void newWorkspaceIsFirstInTheFileMenu()
+    {
+        const QList<QAction *> menus = window->menuBar()->actions();
+        QVERIFY(!menus.isEmpty());
+        QMenu *file = menus.first()->menu();
+        QVERIFY(file);
+        const QList<QAction *> actions = file->actions();
+        QVERIFY(!actions.isEmpty());
+        QCOMPARE(actions.first()->objectName(), QStringLiteral("newWorkspaceAction"));
+        QCOMPARE(actions.first()->text(), QStringLiteral("&New Workspace…"));
+        QCOMPARE(actions.first()->shortcut(), QKeySequence(QKeySequence::New));
+    }
+
+    void newWorkspaceMakesAndOpensIt()
+    {
+        QTemporaryDir parent;
+        QVERIFY(parent.isValid());
+        const QString folder = QDir(parent.path()).filePath(QStringLiteral("Research"));
+        QVERIFY(QDir().mkpath(folder));
+        const QString absolute = QDir(folder).absolutePath();
+        QStringList starts;
+        QStringList suggested;
+        QAction *action = newWorkspaceAnswering(folder, QStringLiteral("  My research  "), &starts, &suggested);
+        QVERIFY(action);
+        action->trigger();
+
+        QCOMPARE(starts, QStringList{QString()});   // nothing was open
+        QCOMPARE(suggested, QStringList{QStringLiteral("Research")});
+        QVERIFY(store::isWorkspace(folder));
+        QCOMPARE(window->workspace(), absolute);
+        QCOMPARE(model->workspace().name, QStringLiteral("My research"));
+        QCOMPARE(window->windowTitle(), QStringLiteral("My research - Mirante Pages"));
+        QCOMPARE(window->warningText(), QString());
+        QCOMPARE(settings->recentWorkspaces(), QStringList{absolute});
+        QCOMPARE(settings->lastWorkspace(), absolute);
+
+        // One group, "Default", with the first colour, written to the folder.
+        const std::vector<const Group *> groups = model->groups();
+        QCOMPARE(groups.size(), size_t(1));
+        QCOMPARE(groups.front()->name, QStringLiteral("Default"));
+        QCOMPARE(groups.front()->order, 0);
+        QCOMPARE(groups.front()->colour, groupcolours::palette().first());
+        QVERIFY(!QUuid(groups.front()->id).isNull());
+        const QString groupFile = folder + QStringLiteral("/groups/") + groups.front()->id + QStringLiteral(".json");
+        store->flush();
+        QTRY_VERIFY(QFileInfo::exists(groupFile));
+    }
+
+    void newWorkspaceStartsAtTheOpenWorkspace()
+    {
+        openSample();
+        QStringList starts;
+        newWorkspaceAnswering(QString(), QString(), &starts)->trigger();
+        QCOMPARE(starts, QStringList{sampleDir});
+        // An empty folder answer cancels.
+        QCOMPARE(window->workspace(), sampleDir);
+        QCOMPARE(window->warningText(), QString());
+    }
+
+    void newWorkspaceCancelledName()
+    {
+        QTemporaryDir folder;
+        newWorkspaceAnswering(folder.path(), QStringLiteral("   "))->trigger();
+        QVERIFY(!store::isWorkspace(folder.path()));
+        QCOMPARE(window->workspace(), QString());
+        QCOMPARE(window->warningText(), QString());
+    }
+
+    void newWorkspaceOpensAnExistingOne()
+    {
+        QStringList suggested;
+        newWorkspaceAnswering(sampleDir, QStringLiteral("Unused"), nullptr, &suggested)->trigger();
+        QVERIFY(suggested.isEmpty());   // no name asked
+        QCOMPARE(window->workspace(), sampleDir);
+        QCOMPARE(model->workspace().name, QStringLiteral("Sample workspace"));
+        // Its groups are as they were: no "Default" is added.
+        for (const Group *group : model->groups())
+            QVERIFY(group->name != QStringLiteral("Default"));
+    }
+
+    void newWorkspaceWarnsWhenItCannot()
+    {
+        openSample();
+        QTemporaryDir parent;
+        const QString missing = QDir(parent.path()).filePath(QStringLiteral("gone"));
+        newWorkspaceAnswering(missing, QStringLiteral("Gone"))->trigger();
+        QCOMPARE(window->warningText(),
+                 QStringLiteral("The folder %1 cannot be made a workspace: the folder does not exist.")
+                     .arg(QDir::toNativeSeparators(missing)));
+        // The open workspace stays.
+        QCOMPARE(window->workspace(), sampleDir);
+        QCOMPARE(settings->recentWorkspaces(), QStringList{sampleDir});
+        QVERIFY(model->tabGroup(reviewId));
     }
 };
 

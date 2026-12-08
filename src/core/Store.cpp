@@ -2,6 +2,7 @@
 #include "core/Store.h"
 
 #include "core/ConflictNames.h"
+#include "core/Edits.h"
 #include "core/FileWriter.h"
 #include "core/FolderWatcher.h"
 #include "core/Migrations.h"
@@ -15,6 +16,7 @@
 #include <QJsonParseError>
 #include <QJsonValue>
 #include <QRegularExpression>
+#include <QSaveFile>
 #include <QSet>
 #include <QThread>
 #include <QTimer>
@@ -1265,12 +1267,39 @@ bool Store::hasUnsavedChanges() const
 
 namespace mirantepages::store {
 
-// Stub for T0; T8 implements it.
-bool createWorkspace(const QString &, const QString &, QString *error)
+// Adapted from mirante-core src/core/Store.cpp, createWorkspace() and
+// writeWorkspaceFile(). Unlike Mirante, a folder that is already a workspace
+// is refused, and the file gets one profile, as the model reads it.
+bool createWorkspace(const QString &dir, const QString &name, QString *error)
 {
-    if (error)
-        *error = QStringLiteral("not implemented");
-    return false;
+    const auto fail = [error](const QString &message) {
+        if (error)
+            *error = message;
+        return false;
+    };
+    if (dir.isEmpty() || !QFileInfo(dir).isDir())
+        return fail(QCoreApplication::translate("Store", "the folder does not exist"));
+    if (isWorkspace(dir))
+        return fail(QCoreApplication::translate("Store", "the folder is already a workspace"));
+
+    // The same profile as a workspace that lists none, so its logins are
+    // kept under the same name.
+    Profile profile;
+    profile.id = QStringLiteral("default");
+    profile.name = QCoreApplication::translate("Store", "Default");
+    WorkspaceInfo info;
+    info.id = edits::newId();
+    info.name = name;
+    info.profiles = {profile};
+    info.defaultProfile = profile.id;
+
+    QSaveFile file(filePath(dir, kWorkspaceFile));
+    if (!file.open(QIODevice::WriteOnly))
+        return fail(file.errorString());
+    file.write(toBytes(withSchemaVersion(info.toJson())));
+    if (!file.commit())
+        return fail(file.errorString());
+    return true;
 }
 
 } // namespace mirantepages::store

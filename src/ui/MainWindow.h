@@ -84,6 +84,11 @@ public:
     // Asks the user to confirm, as before quitting with changes that could
     // not be saved. The default shows a message box; tests answer instead.
     void setConfirm(std::function<bool(const QString &question)> confirm);
+    // Ask for the folder and the name of File > New Workspace…. The defaults
+    // show a folder dialog and a text prompt; tests answer instead. An empty
+    // answer cancels.
+    void setChooseFolder(std::function<QString(const QString &title, const QString &start)> choose);
+    void setAskName(std::function<QString(const QString &title, const QString &name)> ask);
 
 protected:
     void closeEvent(QCloseEvent *event) override;
