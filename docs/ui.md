@@ -212,7 +212,7 @@ Mirante Pages looks like Mirante. Standard controls, such as buttons, menus, lis
 - **Push buttons** show no focus ring. The default button still shows by its colour.
 - **Forms** in dialogs fill the dialog's width and start at its top left on every platform.
 - **Dialogs on macOS** are attached to the window they belong to, as child windows, so they stay directly above it. A dialog that shows a native panel instead, such as the save panel of a download, is left alone: its own Qt window is off screen, and attaching it would show it. The code is Mirante's `AttachedDialogs`, in `src/platform/`.
-- **Light and dark.** Every colour is taken from the palette or mixed into it, so the look works in the system's light and dark modes.
+- **Light and dark.** Every colour is taken from the palette or mixed into it, so the look works in light and dark modes. The app follows the system's mode unless Appearance in [Settings](#settings) chooses one. See [decision 0043](decisions/0043-appearance-setting.md).
 
 ## Settings
 
@@ -220,7 +220,7 @@ Settings… (Mirante Pages > Settings… on macOS) holds this computer's options
 
 - how many pages load at once when a tab group opens;
 - the hidden page limit;
-- **Window**: the global hotkey, with Clear; "Closing the window keeps Mirante Pages running in the tray"; and "Start Mirante Pages when I sign in". See [tray and global hotkey](#tray-and-global-hotkey);
+- **Window**: Appearance, which is "Same as the system", "Light" or "Dark"; the global hotkey, with Clear; "Closing the window keeps Mirante Pages running in the tray"; and "Start Mirante Pages when I sign in". See [tray and global hotkey](#tray-and-global-hotkey);
 - the browser extension: whether the native messaging host is registered, with Register and Unregister buttons, whether the extension is connected, and **Install the Extension…**, which shows the steps. See [browser extension](browser-extension.md#installing-the-extension).
 
 ## Tray and global hotkey

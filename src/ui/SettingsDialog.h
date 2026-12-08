@@ -17,8 +17,8 @@ class HostRegistration;
 
 // Settings… (Mirante Pages > Settings… on macOS): this computer's options:
 // how many pages load at once when a tab group opens, the hidden page limit,
-// the global hotkey, the tray and starting at sign-in, and, when given the
-// registration and the server, the browser extension. See docs/ui.md#settings
+// the appearance, the global hotkey, the tray and starting at sign-in, and,
+// when given the registration and the server, the browser extension. See docs/ui.md#settings
 // and docs/plans/m4-browser-extension.md#settings.
 class SettingsDialog : public QDialog {
     Q_OBJECT
@@ -33,8 +33,11 @@ public:
     int hiddenPageLimit() const;
     void setLoadAtOnce(int pages);         // for tests
     void setHiddenPageLimit(int pages);    // for tests
-    // The Window section. OK writes the hotkey and the tray choice; the
-    // caller applies starting at sign-in, which the system keeps.
+    // The Window section. OK writes the appearance, the hotkey and the tray
+    // choice. The caller applies the appearance, and starting at sign-in,
+    // which the system keeps.
+    Qt::ColorScheme appearance() const;
+    void setAppearance(Qt::ColorScheme scheme);          // for tests
     QKeySequence globalHotkey() const;
     void setGlobalHotkey(const QKeySequence &sequence);   // for tests
     bool closeToTray() const;

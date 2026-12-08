@@ -110,7 +110,8 @@ void Breadcrumb::applyLook()
 void Breadcrumb::changeEvent(QEvent *event)
 {
     // A child's own palette or font does not reach here, so this does not loop.
-    if (event->type() == QEvent::PaletteChange || event->type() == QEvent::FontChange)
+    if (event->type() == QEvent::ApplicationPaletteChange || event->type() == QEvent::PaletteChange
+        || event->type() == QEvent::FontChange)
         applyLook();
     QWidget::changeEvent(event);
 }

@@ -11,6 +11,7 @@
 #include <QCoreApplication>
 
 #include <QCheckBox>
+#include <QComboBox>
 #include <QDialogButtonBox>
 #include <QDir>
 #include <QFormLayout>
@@ -65,6 +66,7 @@ struct SettingsDialog::Private {
     QSpinBox *hiddenPageLimit = nullptr;
 
     // The Window section.
+    QComboBox *appearance = nullptr;
     QKeySequenceEdit *hotkey = nullptr;
     QLabel *hotkeyError = nullptr;
     QCheckBox *closeToTray = nullptr;
@@ -109,6 +111,13 @@ struct SettingsDialog::Private {
         auto *box = new QGroupBox(SettingsDialog::tr("Window"), q);
         box->setObjectName(QStringLiteral("windowSection"));
 
+        appearance = new QComboBox(box);
+        appearance->setObjectName(QStringLiteral("appearance"));
+        appearance->addItem(SettingsDialog::tr("Same as the system"), int(Qt::ColorScheme::Unknown));
+        appearance->addItem(SettingsDialog::tr("Light"), int(Qt::ColorScheme::Light));
+        appearance->addItem(SettingsDialog::tr("Dark"), int(Qt::ColorScheme::Dark));
+        appearance->setCurrentIndex(qMax(0, appearance->findData(int(settings->appearance()))));
+
         hotkey = new QKeySequenceEdit(box);
         hotkey->setObjectName(QStringLiteral("globalHotkey"));
         hotkey->setMaximumSequenceLength(1);
@@ -137,6 +146,7 @@ struct SettingsDialog::Private {
         startAtSignIn->hide();
 
         auto *form = new QFormLayout(box);
+        form->addRow(SettingsDialog::tr("Appearance:"), appearance);
         form->addRow(SettingsDialog::tr("Global hotkey:"), hotkeyRow);
         form->addRow(QString(), help(SettingsDialog::tr("Shows or hides Mirante Pages from any application."), box));
         form->addRow(QString(), hotkeyError);
@@ -321,6 +331,16 @@ void SettingsDialog::setLoadAtOnce(int pages) { d->loadAtOnce->setValue(pages); 
 
 void SettingsDialog::setHiddenPageLimit(int pages) { d->hiddenPageLimit->setValue(pages); }
 
+Qt::ColorScheme SettingsDialog::appearance() const
+{
+    return Qt::ColorScheme(d->appearance->currentData().toInt());
+}
+
+void SettingsDialog::setAppearance(Qt::ColorScheme scheme)
+{
+    d->appearance->setCurrentIndex(qMax(0, d->appearance->findData(int(scheme))));
+}
+
 QKeySequence SettingsDialog::globalHotkey() const { return d->hotkey->keySequence(); }
 
 void SettingsDialog::setGlobalHotkey(const QKeySequence &sequence) { d->hotkey->setKeySequence(sequence); }
@@ -358,6 +378,7 @@ void SettingsDialog::accept()
 {
     d->settings->setLoadAtOnce(loadAtOnce());
     d->settings->setHiddenPageLimit(hiddenPageLimit());
+    d->settings->setAppearance(appearance());
     d->settings->setGlobalHotkey(globalHotkey().toString(QKeySequence::PortableText));
     // Without a tray the box is off and disabled; the stored choice stays.
     if (d->closeToTray->isEnabled())

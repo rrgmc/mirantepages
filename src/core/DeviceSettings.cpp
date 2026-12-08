@@ -39,6 +39,8 @@ const QString hostRegistrationOffKey = QStringLiteral("extension/hostRegistratio
 
 const QString globalHotkeyKey = QStringLiteral("window/globalHotkey");
 const QString closeToTrayKey = QStringLiteral("window/closeToTray");
+// "light" or "dark"; anything else follows the system.
+const QString appearanceKey = QStringLiteral("window/appearance");
 
 const QString currentKey = QStringLiteral("current");
 const QString tabGroupKey = QStringLiteral("tabGroup");
@@ -306,6 +308,31 @@ bool DeviceSettings::closeToTray() const
 void DeviceSettings::setCloseToTray(bool on)
 {
     d->settings->setValue(closeToTrayKey, on);
+}
+
+Qt::ColorScheme DeviceSettings::appearance() const
+{
+    const QString value = d->settings->value(appearanceKey).toString();
+    if (value == QLatin1String("light"))
+        return Qt::ColorScheme::Light;
+    if (value == QLatin1String("dark"))
+        return Qt::ColorScheme::Dark;
+    return Qt::ColorScheme::Unknown;
+}
+
+void DeviceSettings::setAppearance(Qt::ColorScheme scheme)
+{
+    switch (scheme) {
+    case Qt::ColorScheme::Light:
+        d->settings->setValue(appearanceKey, QStringLiteral("light"));
+        break;
+    case Qt::ColorScheme::Dark:
+        d->settings->setValue(appearanceKey, QStringLiteral("dark"));
+        break;
+    default:
+        d->settings->remove(appearanceKey);
+        break;
+    }
 }
 
 } // namespace mirantepages

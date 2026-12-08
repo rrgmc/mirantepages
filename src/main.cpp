@@ -22,6 +22,7 @@
 #include "web/ViewPool.h"
 
 #include <QApplication>
+#include <QStyleHints>
 #include <QCommandLineOption>
 #include <QCommandLineParser>
 #include <QDir>
@@ -147,6 +148,8 @@ int main(int argc, char *argv[])
         ? std::make_unique<mirantepages::DeviceSettings>(parser.value(settingsOption))
         : std::make_unique<mirantepages::DeviceSettings>();
     mirantepages::DeviceSettings &settings = *ownedSettings;
+    // Light or dark, as chosen in Settings, before any window shows.
+    QGuiApplication::styleHints()->setColorScheme(settings.appearance());
     mirantepages::KindRegistry kinds;
     mirantepages::registerKinds(kinds);
 

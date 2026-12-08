@@ -4,6 +4,7 @@
 #include <QByteArray>
 #include <QString>
 #include <QStringList>
+#include <Qt>
 
 #include <memory>
 
@@ -82,6 +83,10 @@ public:
     // quitting: false by default.
     bool closeToTray() const;
     void setCloseToTray(bool on);
+    // Light, dark, or Qt::ColorScheme::Unknown to follow the system, which is
+    // the default. See docs/decisions/0043-appearance-setting.md.
+    Qt::ColorScheme appearance() const;
+    void setAppearance(Qt::ColorScheme scheme);
 
 private:
     struct Private;

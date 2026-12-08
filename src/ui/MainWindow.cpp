@@ -46,6 +46,7 @@
 #include <QFileInfo>
 #include <QFrame>
 #include <QGuiApplication>
+#include <QStyleHints>
 #include <QHBoxLayout>
 #include <QHash>
 #include <QIcon>
@@ -534,6 +535,8 @@ struct MainWindow::Private {
             return;
         if (web.pool)
             web.pool->setLimit(settings.hiddenPageLimit());
+        // Unknown follows the system again.
+        QGuiApplication::styleHints()->setColorScheme(settings.appearance());
         // The dialog has closed, so a hotkey that could not be registered is
         // told here.
         registerHotkey();

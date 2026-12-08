@@ -440,6 +440,27 @@ private slots:
         const QSettings file(iniPath(), QSettings::IniFormat);
         QVERIFY(file.value(QStringLiteral("window/closeToTray")).toBool());
     }
+
+    void appearance()
+    {
+        {
+            DeviceSettings device(iniPath());
+            QCOMPARE(device.appearance(), Qt::ColorScheme::Unknown);
+            device.setAppearance(Qt::ColorScheme::Dark);
+        }
+        QCOMPARE(DeviceSettings(iniPath()).appearance(), Qt::ColorScheme::Dark);
+        {
+            const QSettings file(iniPath(), QSettings::IniFormat);
+            QCOMPARE(file.value(QStringLiteral("window/appearance")).toString(), QStringLiteral("dark"));
+        }
+        DeviceSettings(iniPath()).setAppearance(Qt::ColorScheme::Light);
+        QCOMPARE(DeviceSettings(iniPath()).appearance(), Qt::ColorScheme::Light);
+        // Following the system again removes the key.
+        DeviceSettings(iniPath()).setAppearance(Qt::ColorScheme::Unknown);
+        QCOMPARE(DeviceSettings(iniPath()).appearance(), Qt::ColorScheme::Unknown);
+        const QSettings file(iniPath(), QSettings::IniFormat);
+        QVERIFY(!file.contains(QStringLiteral("window/appearance")));
+    }
 };
 
 QTEST_GUILESS_MAIN(TestDeviceSettings)

@@ -12,6 +12,7 @@
 #include "ui/SettingsDialog.h"
 
 #include <QCheckBox>
+#include <QComboBox>
 #include <QGroupBox>
 #include <QKeySequenceEdit>
 #include <QLabel>
@@ -133,6 +134,27 @@ private slots:
         SettingsDialog dialog(settings);
         QCOMPARE(dialog.globalHotkey(), platform::defaultGlobalHotkey());
         QVERIFY(!dialog.closeToTray());
+        QCOMPARE(dialog.appearance(), Qt::ColorScheme::Unknown);
+    }
+
+    void appearanceShowsAndOkWritesIt()
+    {
+        DeviceSettings settings(iniPath());
+        settings.setAppearance(Qt::ColorScheme::Dark);
+        {
+            SettingsDialog dialog(settings);
+            auto *box = dialog.findChild<QComboBox *>(QStringLiteral("appearance"));
+            QVERIFY(box);
+            QCOMPARE(box->count(), 3);
+            QCOMPARE(box->currentText(), QStringLiteral("Dark"));
+            dialog.setAppearance(Qt::ColorScheme::Light);
+            dialog.reject();
+            QCOMPARE(settings.appearance(), Qt::ColorScheme::Dark);
+        }
+        SettingsDialog dialog(settings);
+        dialog.setAppearance(Qt::ColorScheme::Unknown);
+        dialog.accept();
+        QCOMPARE(settings.appearance(), Qt::ColorScheme::Unknown);
     }
 
     void clearEmptiesTheHotkeyAndOkWritesIt()

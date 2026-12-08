@@ -1,0 +1,1 @@
+- Settings has an Appearance choice: the same as the system, light or dark.
