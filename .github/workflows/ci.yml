@@ -73,11 +73,13 @@ jobs:
         tools/notarise-macos.sh tools/package-macos.sh
       components: |
         extension: extension
-      # Files only one system compiles or reads: changing them also builds
-      # that system. Linux is always built, so it needs no line.
+      # Files only some systems compile or read: changing them also builds
+      # those systems. A file named *_<system>[_<system>].cpp is built only on
+      # the systems its name lists (mp_add_library). Linux is always built, so
+      # it needs no line.
       platforms: |
-        macos: src/platform/AttachedDialogsMac.mm resources/macos resources/app/mirantepages.icns
-        windows: resources/app/mirantepages.rc.in resources/app/mirantepages.ico
+        macos: src/platform/*_macos* src/platform/AttachedDialogsMac.mm resources/macos resources/app/mirantepages.icns
+        windows: src/platform/*_windows* resources/app/mirantepages.rc.in resources/app/mirantepages.ico
 
   # Linux always; macOS and Windows on a full run or when their own files
   # changed.
