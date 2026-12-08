@@ -46,7 +46,7 @@ A heavy page uses a few hundred MB, and a tab group can hold many pages.
 
 ## Mobile version
 
-A web page item can show its site's mobile version, from **Mobile Version** in the tab's context menu or the check box in the item dialog. It is kept in the item as `mobile`, so it is synced. See [decision 0039](decisions/0039-mobile-version-of-a-page.md).
+A web page item can show its site's mobile version, from **Mobile Version** in the tab's context menu or the check box in the item dialog. It is kept in the item as `mobile`, so it is synced. See [decision 0041](decisions/0041-mobile-version-of-a-page.md).
 
 - **Requests.** A request interceptor set on that page only sends the reduced user agent of Chrome on Android, with this Chromium's major version, and `Sec-CH-UA-Mobile: ?1` and `Sec-CH-UA-Platform: "Android"`. The page stays in its profile, with its logins.
 - **JavaScript.** A script that runs before the page's own, in every frame, shows the same user agent in `navigator.userAgent`, `appVersion`, `platform` and `userAgentData`, and a screen 412 by 915 pixels.

@@ -1036,7 +1036,7 @@ struct TabGroupView::Private : TabHost {
     // Reload, and Back to Saved while a page is away from its saved address,
     // for loaded pages; Reset Zoom, enabled while an item keeps a zoom; and
     // Mobile Version for the items that have one, checked when all of them
-    // show it (decision 0039).
+    // show it (decision 0041).
     void addPageActions(QMenu *menu, const QStringList &ids)
     {
         const QList<ItemView *> views = viewsOf(ids);

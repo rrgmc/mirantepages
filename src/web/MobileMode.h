@@ -8,7 +8,7 @@ namespace mirantepages {
 
 // The values that a page in mobile version shows to sites, so they send
 // their mobile version. See docs/web-views.md#mobile-version and decision
-// 0039.
+// 0041.
 
 // The width, in CSS pixels, of the column that shows a page in mobile
 // version: the width of a common Android phone.

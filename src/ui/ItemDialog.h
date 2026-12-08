@@ -21,7 +21,7 @@ class KindRegistry;
 // For a kind that usesProfile(), and when profiles are given, the dialog
 // has a profile choice whose first entry is inheritedText, such as "Same as
 // tab group (Work)". For a kind with hasMobileVersion(), a check box sets
-// config.mobile (decision 0039).
+// config.mobile (decision 0041).
 class ItemDialog : public QDialog {
     Q_OBJECT
 public:

@@ -25,8 +25,8 @@ class PageArea;
 // bar above the page; Ctrl++, Ctrl+- and Ctrl+0 zoom, and the zoom is saved
 // in config.zoom, written only when not 1. Ctrl+Shift+O opens the current
 // address in the browser. config.mobile shows the site's mobile version
-// (decision 0039); a change reloads the page. These shortcuts work while focus is in the view or
-// its toolbar.
+// (decision 0041); a change reloads the page. These shortcuts work while
+// focus is in the view or its toolbar.
 //
 // An item without a saved address, as a new page made with + is, takes the
 // first address loaded in it as its saved address.

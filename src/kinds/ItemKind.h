@@ -38,7 +38,7 @@ public:
     // Whether the item dialog offers a profile choice. Web: true.
     virtual bool usesProfile() const { return false; }
     // Whether the item can show a site's mobile version, as config.mobile
-    // (decision 0039). Web: true; Markdown keeps the default.
+    // (decision 0041). Web: true; Markdown keeps the default.
     virtual bool hasMobileVersion() const { return false; }
     // Whether the item keeps a zoom factor in config.zoom, which the tab's
     // menu can reset. Web: true; Markdown keeps the default.
@@ -57,7 +57,7 @@ public:
 };
 
 // Whether an item's config asks for its site's mobile version, for a kind
-// whose hasMobileVersion() is true (decision 0039).
+// whose hasMobileVersion() is true (decision 0041).
 inline bool showsMobileVersion(const QJsonObject &config)
 {
     return config.value(QStringLiteral("mobile")).toBool();
