@@ -2,6 +2,16 @@
 
 A personal desktop app that keeps web pages in groups, projects, tasks and tab groups, and opens them as tabs, with a Chrome extension. Qt 6.10, Qt Widgets and Qt WebEngine, C++17, CMake; the extension is TypeScript. It is a sibling of Mirante and copies code from it. Start with [docs/README.md](docs/README.md).
 
+## Commands
+
+[BUILDING.md](BUILDING.md) has the details. Set `QT_ROOT_DIR` to the Qt folder first.
+
+- `scripts/setup.sh` or `scripts/setup.ps1`: install Qt with aqtinstall, and print the `QT_ROOT_DIR` to set.
+- `task build`: build the `dev` preset; `PRESET=<name>` picks another.
+- `task test`: build the `dev` preset and run its tests through `ctest`. Run it before calling a change done; `task test PRESET=ci` is what CI runs.
+- `task extension-test`: check the extension's types and run its tests; `task extension` builds it into `extension/dist`.
+- `task package`: build, test and package the release preset of this system.
+
 ## Git workflow
 
 - Never work on `master`. Each piece of work gets its own branch, named after the work, such as `m1-app-skeleton`.

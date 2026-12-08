@@ -22,3 +22,6 @@ CLAUDE.local.md
 # Qt installed locally by aqtinstall, and its log
 /.qt/
 aqtinstall.log
+
+# personal-rules: machine-local notes never get committed.
+local/
