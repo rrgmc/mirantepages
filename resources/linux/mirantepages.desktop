@@ -1,0 +1,11 @@
+# Adapted from mirante-core resources/linux/mirante.desktop.
+[Desktop Entry]
+Type=Application
+Name=Mirante Pages
+GenericName=Web page organiser
+Comment=Keeps web pages organised by work, and opens them as tabs
+Exec=/opt/mirantepages/bin/mirantepages
+Icon=mirantepages
+StartupWMClass=mirantepages
+Terminal=false
+Categories=Office;Network;

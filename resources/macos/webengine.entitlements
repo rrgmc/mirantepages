@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Adapted from mirante-core resources/macos/webengine.entitlements.
+     The entitlements of QtWebEngineProcess under the hardened runtime.
+     Chromium's JavaScript engine writes and runs machine code, and the helper
+     loads Qt's frameworks. The app and the host have none. See
+     docs/decisions/0029-packages-from-cmake-install-and-cpack.md. -->
+<plist version="1.0">
+<dict>
+    <key>com.apple.security.cs.allow-jit</key>
+    <true/>
+    <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
+    <true/>
+    <key>com.apple.security.cs.disable-library-validation</key>
+    <true/>
+</dict>
+</plist>
