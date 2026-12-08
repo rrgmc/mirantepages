@@ -58,6 +58,11 @@ tasks:
       - npm run typecheck
       - npm test
 
+  icons:
+    desc: Draw the icons of the extension and the app, which are committed
+    cmds:
+      - node tools/make-icons.mjs
+
   clean:
     desc: Remove the build folder of a preset (PRESET=dev)
     cmds:
