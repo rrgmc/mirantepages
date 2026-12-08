@@ -1,0 +1,1 @@
+- File > Show Workspace Folder opens the workspace's folder in Explorer, Finder or the file manager.

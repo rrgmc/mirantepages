@@ -43,6 +43,7 @@
 #include <QApplication>
 #include <QCloseEvent>
 #include <QDataStream>
+#include <QDesktopServices>
 #include <QDir>
 #include <QFile>
 #include <QFileDialog>
@@ -67,6 +68,7 @@
 #include <QSplitter>
 #include <QTimer>
 #include <QToolButton>
+#include <QUrl>
 #include <QVBoxLayout>
 
 #include <utility>
@@ -136,6 +138,8 @@ struct MainWindow::Private {
     // folder, and the name, from a title and a suggested name.
     std::function<QString(const QString &, const QString &)> chooseFolder;
     std::function<QString(const QString &, const QString &)> askName;
+    // For File > Show Workspace Folder.
+    std::function<void(const QString &)> openFolder;
 
     EntityActions *actions = nullptr;
     WebServices web;
@@ -165,6 +169,7 @@ struct MainWindow::Private {
     int shownSidebarWidth = 0;
     QAction *newGroupAction = nullptr;
     QAction *manageProfilesAction = nullptr;
+    QAction *showFolderAction = nullptr;
     QAction *goToAction = nullptr;
     // The Ctrl+K switcher, made at its first use.
     QPointer<Switcher> switcher;
@@ -617,6 +622,15 @@ struct MainWindow::Private {
             clear->setEnabled(!folders.isEmpty());
             QObject::connect(clear, &QAction::triggered, q, [this] { settings.clearRecentWorkspaces(); });
         });
+        // Adapted from mirante-core src/ui/MainWindow.cpp, the Show Folder
+        // action. The sample, built into the app, has no folder to show.
+        showFolderAction = file->addAction(MainWindow::tr("Show Workspace &Folder"));
+        showFolderAction->setObjectName(QStringLiteral("showWorkspaceFolder"));
+        showFolderAction->setEnabled(false);   // until a workspace folder opens
+        QObject::connect(showFolderAction, &QAction::triggered, q, [this] {
+            if (!workspace.isEmpty() && !isSample(workspace))
+                openFolder(workspace);
+        });
         file->addSeparator();
         newGroupAction = file->addAction(MainWindow::tr("New &Group…"));
         newGroupAction->setObjectName(QStringLiteral("newGroup"));
@@ -893,6 +907,7 @@ MainWindow::MainWindow(Model &model, Store &store, DeviceSettings &settings, con
     d->chooseFolder = [this](const QString &title, const QString &start) {
         return QFileDialog::getExistingDirectory(this, title, start);
     };
+    d->openFolder = [](const QString &folder) { QDesktopServices::openUrl(QUrl::fromLocalFile(folder)); };
     d->askName = [this](const QString &title, const QString &name) {
         bool ok = false;
         const QString answer = QInputDialog::getText(this, title, tr("Name:"), QLineEdit::Normal, name, &ok);
@@ -1015,6 +1030,7 @@ bool MainWindow::openWorkspace(const QString &path)
     d->undoBar->hide();
     d->newGroupAction->setEnabled(true);
     d->manageProfilesAction->setEnabled(true);
+    d->showFolderAction->setEnabled(!isSample(absolute));
     if (isSample(absolute)) {
         // The next start opens the sample again, which is not a recent folder.
         d->settings.setLastWorkspace(QString());
@@ -1133,6 +1149,11 @@ void MainWindow::setChooseFolder(std::function<QString(const QString &title, con
 void MainWindow::setAskName(std::function<QString(const QString &title, const QString &name)> ask)
 {
     d->askName = std::move(ask);
+}
+
+void MainWindow::setFolderOpener(std::function<void(const QString &folder)> opener)
+{
+    d->openFolder = std::move(opener);
 }
 
 void MainWindow::setExtension(ExtensionServer *server, platform::HostRegistration *registration)

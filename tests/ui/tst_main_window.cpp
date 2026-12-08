@@ -894,6 +894,25 @@ private slots:
         QCOMPARE(window->windowTitle(), QStringLiteral("Sample workspace - Mirante Pages"));
     }
 
+    // File > Show Workspace Folder opens the open folder, and is disabled
+    // until one opens and for the compiled-in sample, which has none.
+    void showWorkspaceFolder()
+    {
+        QStringList opened;
+        window->setFolderOpener([&opened](const QString &folder) { opened.append(folder); });
+        auto *action = window->findChild<QAction *>(QStringLiteral("showWorkspaceFolder"));
+        QVERIFY(action);
+        QVERIFY(!action->isEnabled());
+        window->openSampleWorkspace();
+        QVERIFY(!action->isEnabled());
+        action->trigger();
+        QVERIFY(opened.isEmpty());
+        openSample();
+        QVERIFY(action->isEnabled());
+        action->trigger();
+        QCOMPARE(opened, QStringList{sampleDir});
+    }
+
     void newGroupCommandRevealsRow()
     {
         auto *action = window->findChild<QAction *>(QStringLiteral("newGroup"));
