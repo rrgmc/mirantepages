@@ -70,6 +70,10 @@ qt_standard_project_setup()
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 include(MpTargets)
+# The install and the packages: MP_EXTENSION_DIST, the built extension that
+# the install copies, and on macOS MP_MACOS_DISTRIBUTION_IDENTITY, the
+# certificate that signs the installed app. See decision 0029.
+include(MpInstall)
 
 enable_testing()
 
@@ -77,4 +81,10 @@ configure_file(cmake/Version.h.in "${CMAKE_CURRENT_BINARY_DIR}/generated/Version
 
 add_subdirectory(src)
 add_subdirectory(host)
+
+# `cmake --install <build> --component MirantePages`, then `cpack` in the
+# build folder.
+mp_add_install(mirantepages mirantepages-host)
+mp_add_package()
+
 add_subdirectory(tests)
