@@ -292,3 +292,14 @@ These were decided while M5 was built.
 - **Install the Extension…** is enabled also in an instance that does not serve the extension. On macOS it is not attached to Settings, since `AttachedDialogs` leaves a dialog whose parent is a dialog alone.
 - **CI** installs and checks the package on all three systems after the tests, and starts the installed host. The release workflow calls `cpack` from the folder of the `cmake` it uses, since Chocolatey puts another `cpack` on the Windows runners.
 - **New Workspace…** was added (part 8), since a packaged app could not make a workspace.
+
+### After the review
+
+A review of the milestone's diff led to these changes.
+
+- **Choosing in the switcher** brings the main window to the front, also from minimised, when it shows the chosen tab group, as the extension's Open in app does. The switcher hides when the model is reset, so it never lists another workspace's entries.
+- **New Workspace…** removes the file it wrote when the user chooses to stay in the open workspace, so the folder is asked about again later and gets its "Default" group.
+- **An app under `/Volumes/`** is told to move only when its volume is read-only, as a disk image is, so an app kept on a second disk is not.
+- **`setDesktopFileName()`** moved into `platform::setAppIcon()`, so `main.cpp` has no code per system.
+- **The publish job** downloads the three packages by name, not the macOS bundle.
+- **The deploy script** passes the executables' build paths on Windows and Linux. The review asked for the installed paths; Qt 6.10's own `qt_generate_deploy_app_script()` passes the build paths too, so it stays.
