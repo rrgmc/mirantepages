@@ -9,3 +9,9 @@ if(icon_files)
         BASE "${PROJECT_SOURCE_DIR}/resources/icons"
         FILES ${icon_files})
 endif()
+
+# The brand logos of BrandIcons, opened as :/brands/simple-icons.json.
+qt_add_resources(mp_ui brands
+    PREFIX /brands
+    BASE "${PROJECT_SOURCE_DIR}/resources/brands"
+    FILES "${PROJECT_SOURCE_DIR}/resources/brands/simple-icons.json")
