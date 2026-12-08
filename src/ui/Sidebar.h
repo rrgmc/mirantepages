@@ -43,6 +43,10 @@ public:
     // Collapses every task in the task's group except that task, which stays
     // as it is. Tasks of other groups stay as they are too.
     void collapseOtherTasks(const QString &taskId);
+    // Expands or collapses every tab group of the task. Expanding also
+    // expands the task, so that its tab groups show; collapsing leaves the
+    // task as it is.
+    void setTabGroupsExpanded(const QString &taskId, bool expanded);
     SidebarState state() const;
     void setState(const SidebarState &state);
     void reveal(const QString &id);   // expands its parents and selects it

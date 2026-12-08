@@ -929,6 +929,7 @@ MainWindow::MainWindow(Model &model, Store &store, DeviceSettings &settings, con
             [this](const QString &tabGroupId, const QString &itemId) { openTabGroup(tabGroupId, itemId); });
     connect(actions, &EntityActions::openInboxRequested, this, &MainWindow::openInbox);
     connect(actions, &EntityActions::collapseOtherTasksRequested, d->sidebar, &Sidebar::collapseOtherTasks);
+    connect(actions, &EntityActions::tabGroupsExpansionRequested, d->sidebar, &Sidebar::setTabGroupsExpanded);
     connect(actions, &EntityActions::undoOffered, d->undoBar, &UndoBar::showMessage);
     connect(d->undoBar, &UndoBar::undoRequested, actions, &EntityActions::undo);
 

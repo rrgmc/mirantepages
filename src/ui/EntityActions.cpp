@@ -1483,6 +1483,10 @@ void EntityActions::fillMenu(QMenu *menu, SidebarModel::Kind kind, const QString
         menu->addAction(tr("New Tab Group…"), this, [this, id] { newTabGroup(id); });
         menu->addSeparator();
         menu->addAction(tr("Collapse Other Tasks"), this, [this, id] { emit collapseOtherTasksRequested(id); });
+        menu->addAction(tr("Expand Tab Groups"), this, [this, id] { emit tabGroupsExpansionRequested(id, true); })
+            ->setEnabled(!task->tabGroups.empty());
+        menu->addAction(tr("Collapse Tab Groups"), this, [this, id] { emit tabGroupsExpansionRequested(id, false); })
+            ->setEnabled(!task->tabGroups.empty());
         menu->addSeparator();
         menu->addAction(tr("Edit Task…"), this, [this, id] { editTask(id); });
         addStateMenu(menu, this, model, {id});

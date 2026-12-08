@@ -476,6 +476,41 @@ private slots:
         QVERIFY(f.expanded(holidays));
     }
 
+    // Expand Tab Groups opens the task and all its tab groups; Collapse Tab
+    // Groups closes the tab groups and leaves the task open. Other tasks'
+    // tab groups stay as they are.
+    void setTabGroupsExpanded()
+    {
+        Fixture f;
+        const QString notes = QStringLiteral("tg-notes");
+        Task login = *f.model.task(fixLogin);
+        login.tabGroups.push_back(
+            tabGroup(notes, QStringLiteral("Notes"), {item(QStringLiteral("i-notes"), QStringLiteral("Notes"))}));
+        f.model.setTask(login);
+        f.show(flights);
+        f.tree()->expand(f.at(flights));
+        f.tree()->collapse(f.at(fixLogin));
+        QVERIFY(!f.expanded(reviewMr));
+        QVERIFY(!f.expanded(notes));
+
+        f.sidebar->setTabGroupsExpanded(fixLogin, true);
+        QVERIFY(f.expanded(fixLogin));
+        QVERIFY(f.expanded(reviewMr));
+        QVERIFY(f.expanded(notes));
+        QVERIFY(f.expanded(flights));
+
+        f.sidebar->setTabGroupsExpanded(fixLogin, false);
+        QVERIFY(f.expanded(fixLogin));
+        QVERIFY(!f.expanded(reviewMr));
+        QVERIFY(!f.expanded(notes));
+        QVERIFY(f.expanded(flights));
+
+        // Ids that are not tasks do nothing.
+        f.sidebar->setTabGroupsExpanded(reviewMr, true);
+        f.sidebar->setTabGroupsExpanded(QStringLiteral("unknown"), true);
+        QVERIFY(!f.expanded(reviewMr));
+    }
+
     void reveal()
     {
         Fixture f;

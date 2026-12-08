@@ -234,6 +234,8 @@ signals:
     void openInboxRequested();
     // "Collapse Other Tasks" in a task's menu.
     void collapseOtherTasksRequested(const QString &taskId);
+    // "Expand Tab Groups" (expanded true) or "Collapse Tab Groups" in a task's menu.
+    void tabGroupsExpansionRequested(const QString &taskId, bool expanded);
 
 private:
     // Reload, Back to Saved, Copy Address or Addresses and Open in Browser,

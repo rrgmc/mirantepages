@@ -503,6 +503,19 @@ void Sidebar::collapseOtherTasks(const QString &taskId)
     });
 }
 
+void Sidebar::setTabGroupsExpanded(const QString &taskId, bool expanded)
+{
+    using Kind = SidebarModel::Kind;
+    const QModelIndex task = d->sidebarModel->indexOf(taskId);
+    if (!task.isValid() || d->kind(task) != Kind::Task)
+        return;
+    if (expanded)
+        d->tree->expand(task);
+    d->forEach(Kind::TabGroup, task, [this, expanded](const QModelIndex &tabGroup) {
+        d->tree->setExpanded(tabGroup, expanded);
+    });
+}
+
 SidebarState Sidebar::state() const
 {
     SidebarState state;
