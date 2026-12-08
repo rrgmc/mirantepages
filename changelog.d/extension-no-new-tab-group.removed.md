@@ -1,0 +1,1 @@
+- The extension's popup no longer offers "New tab group…" under each task, which kept the list short. Create the tab group in the app, then send to it.

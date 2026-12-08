@@ -213,10 +213,6 @@ select {
   flex: none;
 }
 
-.row.new {
-  color: var(--accent);
-}
-
 .dot {
   width: 9px;
   height: 9px;
@@ -228,25 +224,6 @@ select {
   color: var(--muted);
   padding: 6px;
   margin: 0;
-}
-
-.new-form {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 6px;
-  padding: 4px 6px;
-}
-
-.new-form select {
-  grid-column: 1;
-}
-
-.new-form .buttons {
-  grid-column: 2;
-  grid-row: 1 / span 2;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
 }
 
 .actions {

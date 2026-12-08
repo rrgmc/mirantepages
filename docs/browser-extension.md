@@ -45,13 +45,12 @@ The toolbar button opens a popup. See [decision 0013](decisions/0013-destination
 │     ▾ backend                            │
 │       ▾ SW-1234                          │
 │           ● Review MR 13500              │
-│           + New tab group…               │
 │ [ Send to Inbox ]                        │
 └──────────────────────────────────────────┘
 ```
 
 - **What to send.** The choices that apply are shown: this tab; the selected tabs, when there are several; the current tab's Chrome tab group, when it is in one. The default is the tab group when the tab is in one, else the selected tabs, else this tab.
-- **Where to send it.** A search field, recent destinations, then the tree of groups, projects, active tasks and tab groups. Clicking a tab group sends at once. "New tab group…" under a task asks for a name. When a Chrome tab group is being sent, its name and colour are filled in.
+- **Where to send it.** A search field, recent destinations, then the tree of groups, projects, active tasks and tab groups. Clicking a tab group sends at once. The popup does not make new tab groups: that would add a row under every task and make the list too long. A new tab group is made in the app, or from the [import page](#importing-chromes-tab-groups).
 - **Send to Inbox** sends without choosing.
 - **Import Tab Groups…**, at the bottom, opens the [import page](#importing-chromes-tab-groups).
 - After sending, the popup shows "Sent 6 pages to Review MR 13500" with **Open in app**, and closes after two seconds.

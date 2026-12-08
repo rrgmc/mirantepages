@@ -5,7 +5,7 @@
 import { findSendChoices, type ChoiceKind, type SendChoices } from "../lib/choose";
 import { byId, el, prefersDark } from "../lib/dom";
 import { TREE_CACHE_KEY, ask, isStatusChanged, type StatusInfo } from "../lib/messages";
-import { CHROME_COLOURS, chromeColourHex, type Destinations, type Target } from "../lib/protocol";
+import { chromeColourHex, type Destinations, type Target } from "../lib/protocol";
 import { moveIndex, sentMessage, statusProblem, versionNote } from "../lib/statusText";
 import { isDestinations, pathText, recentTabGroups, searchTabGroups, type TabGroupEntry } from "../lib/tree";
 
@@ -18,7 +18,6 @@ const state = {
   status: null as StatusInfo | null,
   fetchedTree: false,
   collapsed: new Set<string>(),
-  newGroupTask: null as string | null,
   busy: false,
 };
 
@@ -183,59 +182,6 @@ function branchRow(key: string, name: string, depth: number, colour?: string): H
   );
 }
 
-function newGroupForm(taskId: string, depth: number): HTMLElement {
-  const choice = currentChoice();
-  const name = el("input", {
-    type: "text",
-    placeholder: "Tab group name",
-    "aria-label": "New tab group name",
-    value: choice?.group?.name ?? "",
-  });
-  const colour = el(
-    "select",
-    { "aria-label": "Colour" },
-    CHROME_COLOURS.map((value) =>
-      el("option", { value, text: value[0]!.toUpperCase() + value.slice(1), selected: value === (choice?.group?.colour ?? "grey") }),
-    ),
-  );
-  const cancel = () => {
-    state.newGroupTask = null;
-    drawDestinations();
-  };
-  const form = el(
-    "form",
-    {
-      class: "new-form",
-      style: `padding-left:${6 + depth * 14}px`,
-      onsubmit: (event: Event) => {
-        event.preventDefault();
-        const title = name.value.trim();
-        void send({ newTabGroup: { taskId, name: title, colour: colour.value } }, title || "New Tab Group");
-      },
-      onkeydown: (event: Event) => {
-        if ((event as KeyboardEvent).key === "Escape") {
-          event.preventDefault();
-          event.stopPropagation();
-          cancel();
-        }
-      },
-    },
-    [
-      name,
-      colour,
-      el("div", { class: "buttons" }, [
-        el("button", { type: "submit", class: "primary", text: "Create" }),
-        el("button", { type: "button", text: "Cancel", onclick: cancel }),
-      ]),
-    ],
-  );
-  queueMicrotask(() => {
-    name.focus();
-    form.scrollIntoView({ block: "nearest" });
-  });
-  return form;
-}
-
 function drawDestinations(focusKey?: string): void {
   destinationsBox.replaceChildren();
   const destinations = state.destinations;
@@ -274,25 +220,6 @@ function drawDestinations(focusKey?: string): void {
         const path = [group.name, project.name, task.name];
         for (const tabGroup of task.tabGroups) {
           destinationsBox.append(tabGroupRow({ ...tabGroup, taskId: task.id, path }, false, 3));
-        }
-        if (state.newGroupTask === task.id) {
-          destinationsBox.append(newGroupForm(task.id, 3));
-        } else {
-          destinationsBox.append(
-            el(
-              "button",
-              {
-                type: "button",
-                class: "row new",
-                style: `padding-left:${6 + 3 * 14}px`,
-                onclick: () => {
-                  state.newGroupTask = task.id;
-                  drawDestinations();
-                },
-              },
-              ["+ New tab group…"],
-            ),
-          );
         }
       }
     }
