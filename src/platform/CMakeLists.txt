@@ -13,7 +13,7 @@ mp_include_system_files(Platform)
 # The window icon's PNG files, as :/app/mirantepages-<size>.png. Every system
 # compiles them in, so the tests can find them; setAppIcon() leaves them unused
 # on macOS. tools/make-icons.mjs draws them. With them is the macOS menu bar's
-# icon, :/app/mirantepages-tray.svg, a bookmark drawn by hand to match.
+# icon, :/app/mirantepages-tray.svg, drawn by hand to match.
 set(app_icon_files "${PROJECT_SOURCE_DIR}/resources/app/icons/mirantepages-tray.svg")
 foreach(size 16 24 32 48 64 128 256 512)
     list(APPEND app_icon_files "${PROJECT_SOURCE_DIR}/resources/app/icons/mirantepages-${size}.png")

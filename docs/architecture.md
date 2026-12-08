@@ -82,7 +82,7 @@ Mirante Pages copies code from `mirante-core` and `mirante-modules`, under the s
 | `AttachedDialogs` for macOS | Split into a file per system, as the next line of [Build](#build) says |
 | `DialogScreens`, a Windows fix that opens a dialog on its window's screen | Split into a file per system, as the next line of [Build](#build) says |
 | `Tray` with its native macOS status item, `GlobalHotkey`, `LoginItem`, `ActiveSpace`, `appIsInFront()`, hiding to the tray and the settings' Window section | Split into a file per system; no attention count or notifications; no sign-in checkbox in the Windows setup. See [decision 0034](decisions/0034-tray-global-hotkey-and-start-at-sign-in.md). |
-| `MiranteDeploy.cmake`, the bin folder of each build | Copies the host too, and runs when either executable changes; no signing yet |
+| `MiranteDeploy.cmake`, the bin folder of each build | Copies the host too, and runs when either executable changes; on macOS the copy is signed ad hoc ([decision 0036](decisions/0036-macos-bin-folder-signed-ad-hoc.md)) |
 | Line icons in `resources/icons/` | New icons are drawn in the same style |
 | Header tint and group colour palette | The tint goes on the item tab strip instead of cell headers |
 | Sidebar tree and `SidebarDelegate`, with its rounded selection, group pills, project tints, project and task markers and indentation; hiding the sidebar with `Ctrl+B`; `Ctrl+K` switcher | New levels; the markers in the Normal colour only, since there are no priorities; no dashboards or Focus |
@@ -101,7 +101,7 @@ Not copied: the layout tree and dashboards, the module system and manifests, set
 - Each build makes `<build>/bin`, a copy of the app and the host that starts without Qt on `PATH`: `windeployqt` on Windows, the bundle with `macdeployqt` on macOS, a plain copy on Linux. Chrome needs it on Windows to start the host. See `cmake/MpDeploy.cmake` and [decision 0028](decisions/0028-bin-folder-as-in-mirante.md).
 - The extension builds with `npm run build` in `extension/`, with esbuild and TypeScript. CI builds it, and the app's packages carry the built extension in an `extension` folder. Its tests use Vitest with a fake `chrome` object.
 - Packages come from `cmake --install` and CPack, as in Mirante: a signed and notarised `.dmg` on macOS, an NSIS setup on Windows and a `.deb` on Ubuntu, each with the host and the built extension. `tools/check-package.py` checks the install. `.github/workflows/release.yml` builds them on a version tag and makes a draft release. See decisions [0030](decisions/0030-packages-from-cmake-install-and-cpack.md) and [0031](decisions/0031-releases-from-a-version-tag.md).
-- The app icon is drawn by `tools/make-icons.mjs`, as the extension's. Its output is committed.
+- The app icon and the extension's are drawn from `resources/app/mirantepages.svg` by `tools/make-icons.mjs` (`task icons`), which needs `rsvg-convert`. Its output is committed. See [decision 0035](decisions/0035-app-icon-monte-with-a-bookmark.md).
 
 ## Tests
 

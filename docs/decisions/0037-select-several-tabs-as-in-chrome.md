@@ -1,4 +1,4 @@
-# 0035. Select several tabs, as in Chrome
+# 0037. Select several tabs, as in Chrome
 
 - Status: Proposed
 - Date: 2026-12-08

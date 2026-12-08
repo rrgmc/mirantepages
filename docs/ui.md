@@ -76,7 +76,7 @@ Several tab groups can be open at once, as tabs of the top tab bar. See [decisio
 Each item of the open tab group is one tab, in the tab group's order.
 
 - The tab shows the page's icon and the item's title. A Markdown tab shows a note icon.
-- **Select several tabs** as in Chrome: `Ctrl+click` adds a tab to the selection or takes it out, `Shift+click` selects the tabs from the last one clicked, and `Ctrl+Shift+click` adds that range. The selected tabs other than the current one have a light fill of the highlight colour. Any other change of the current tab selects it alone. See [decision 0035](decisions/0035-select-several-tabs-as-in-chrome.md).
+- **Select several tabs** as in Chrome: `Ctrl+click` adds a tab to the selection or takes it out, `Shift+click` selects the tabs from the last one clicked, and `Ctrl+Shift+click` adds that range. The selected tabs other than the current one have a light fill of the highlight colour. Any other change of the current tab selects it alone. See [decision 0037](decisions/0037-select-several-tabs-as-in-chrome.md).
 - **Reorder** by dragging. The new order is saved. Dragging a selected tab takes the other selected tabs with it: when it is let go, they go next to it, in their order.
 - **Move** a tab to another open tab group by dragging it onto that top tab, or to any tab group by dragging it onto the sidebar or with "Move to…". Selected tabs move together.
 - **Add** with the `+` button or `Ctrl+T`: a new web page item, "New Page", with its address field focused. The first address loaded in it becomes its saved address ([decision 0026](decisions/0026-a-new-tab-is-a-page-without-an-address.md)). The `+` button's menu holds New Web Page and New Markdown Note.

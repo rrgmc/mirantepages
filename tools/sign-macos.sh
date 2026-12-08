@@ -3,7 +3,8 @@
 #
 # Signs an installed Mirante Pages.app. The install runs it after macdeployqt,
 # which leaves the bundle's binaries unsigned, and the signing job of the
-# release workflow runs it with a Developer ID. See
+# release workflow runs it with a Developer ID. Each build also runs it ad hoc
+# on the copy in <build>/bin (cmake/MpDeploy_macos.cmake). See
 # docs/decisions/0030-packages-from-cmake-install-and-cpack.md and
 # docs/decisions/0031-releases-from-a-version-tag.md.
 #

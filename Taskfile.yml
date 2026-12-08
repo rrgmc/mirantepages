@@ -78,7 +78,7 @@ tasks:
       - npm test
 
   icons:
-    desc: Draw the icons of the extension and the app, which are committed
+    desc: Draw the icons of the extension and the app from resources/app/mirantepages.svg (needs rsvg-convert); they are committed
     cmds:
       - node tools/make-icons.mjs
 
