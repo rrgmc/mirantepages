@@ -22,4 +22,6 @@ bool appIsInFront()
 
 void allowOthersToTakeForeground() { AllowSetForegroundWindow(ASFW_ANY); }
 
+bool trayClickTakesForeground() { return true; }
+
 } // namespace mirantepages::platform

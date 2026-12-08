@@ -100,7 +100,8 @@ public:
     // edits, the window's place and what is shown are saved first.
     void hideToTray();
     // The global hotkey and a click on the tray icon: hides the app if it is
-    // in front, else brings it back.
+    // in front, else brings it back. On Windows a click on the tray icon
+    // hides the app if its window shows on the current virtual desktop.
     void toggleVisible();
     bool isInTray() const;
     QString hotkeyError() const;   // empty when the hotkey registered, or has not started

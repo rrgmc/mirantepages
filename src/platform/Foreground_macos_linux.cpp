@@ -9,4 +9,6 @@ bool appIsInFront() { return QApplication::activeWindow() != nullptr; }
 
 void allowOthersToTakeForeground() {}
 
+bool trayClickTakesForeground() { return false; }
+
 } // namespace mirantepages::platform

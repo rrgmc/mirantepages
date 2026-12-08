@@ -14,4 +14,9 @@ bool appIsInFront();
 // started, the later start, so it passes it on. Nothing elsewhere.
 void allowOthersToTakeForeground();
 
+// Whether a click on the tray icon takes the foreground from this app, so
+// appIsInFront() cannot tell whether the click should hide it. True on
+// Windows, where the click makes the taskbar the foreground window.
+bool trayClickTakesForeground();
+
 } // namespace mirantepages::platform

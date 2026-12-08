@@ -10,6 +10,7 @@
 #include "core/Store.h"
 #include "kinds/KindRegistry.h"
 #include "platform/ActiveSpace.h"
+#include "platform/CurrentDesktop.h"
 #include "platform/Foreground.h"
 #include "platform/GlobalHotkey.h"
 #include "platform/LoginItem.h"
@@ -353,7 +354,7 @@ struct MainWindow::Private {
         });
         tray = new platform::Tray(QApplication::windowIcon(), QIcon(QStringLiteral(":/app/mirantepages-tray.svg")),
                                   QStringLiteral(MP_APP_NAME), menu, q);
-        QObject::connect(tray, &platform::Tray::triggered, q, &MainWindow::toggleVisible);
+        QObject::connect(tray, &platform::Tray::triggered, q, [this] { toggleFromTray(); });
         QObject::connect(tray, &platform::Tray::reopened, q, [this] {
             if (!q->isVisible())
                 q->bringToFront();
@@ -362,6 +363,22 @@ struct MainWindow::Private {
         // A hidden start shows no Dock icon on macOS.
         if (startedHidden && !q->isVisible())
             tray->setDockIconVisible(false);
+    }
+
+    // A click on the tray icon. Where the click takes the foreground, as on
+    // Windows, the app cannot tell whether it was in front, so a window that
+    // shows on the current desktop hides.
+    void toggleFromTray()
+    {
+        if (!platform::trayClickTakesForeground()) {
+            q->toggleVisible();
+            return;
+        }
+        if (q->isVisible() && !q->isMinimized() && platform::isOnCurrentDesktop(q)
+            && !QApplication::activeModalWidget())
+            q->hideToTray();
+        else
+            q->bringToFront();
     }
 
     // Turns starting at sign-in on or off after Settings…, and tells the user
@@ -1132,6 +1149,9 @@ void MainWindow::bringToFront()
     platform::showOnActiveSpace(hidden);
     d->setInTray(false);
     Private::raiseWindow(this);
+    // On Windows the window, with its dialogs, comes to the current virtual
+    // desktop.
+    platform::moveToCurrentDesktop(this);
     if (QWidget *modal = QApplication::activeModalWidget()) {
         modal->raise();
         modal->activateWindow();

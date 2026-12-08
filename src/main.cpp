@@ -9,6 +9,7 @@
 #include "kinds/KindRegistry.h"
 #include "platform/AppIcon.h"
 #include "platform/AttachedDialogs.h"
+#include "platform/CurrentDesktop.h"
 #include "platform/DialogScreens.h"
 #include "platform/Foreground.h"
 #include "platform/LoginItem.h"
@@ -60,8 +61,10 @@ int main(int argc, char *argv[])
     QApplication::setStyle(new mirantepages::AppStyle);
     // On macOS, dialogs stay attached to their window.
     mirantepages::platform::installAttachedDialogs();
-    // On Windows, dialogs open on the screen of their window.
+    // On Windows, dialogs open on the screen and the virtual desktop of their
+    // window.
     mirantepages::platform::installDialogScreens();
+    mirantepages::platform::installDialogsOnOwnersDesktop();
 
     QCommandLineParser parser;
     parser.addHelpOption();
