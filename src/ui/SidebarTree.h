@@ -1,27 +1,61 @@
 // Adapted from mirante-core src/ui/SidebarTree.h.
 #pragma once
 
+#include <QPersistentModelIndex>
 #include <QTreeView>
 
+class QContextMenuEvent;
+class QDragLeaveEvent;
+class QDragMoveEvent;
+class QDropEvent;
 class QEvent;
 class QKeyEvent;
+class QMouseEvent;
 
 namespace mirantepages {
 
 // The sidebar's tree view: the rounded selection and the tinted project rows.
 // AppStyle knows it by its class name, "mirantepages::SidebarTree".
+//
+// Its selection holds rows of one kind, all shown: a selection model drops
+// the other rows before they are selected (decision 0040).
 class SidebarTree : public QTreeView {
     Q_OBJECT
 public:
     explicit SidebarTree(QWidget *parent = nullptr);
     // The rounded selection's distance from each side of the viewport.
     static constexpr int selectionInset = 6;
+    // The keyboard modifiers of the last mouse press, so a click that only
+    // selects, with Ctrl or Shift, does not open the row.
+    Qt::KeyboardModifiers pressModifiers() const { return lastPressModifiers; }
+    // Whether every parent of the row is expanded.
+    bool isShown(const QModelIndex &index) const;
+    // The row the view last chose a selection command for: the row clicked,
+    // or the row a key moved to. Its kind is the selection's.
+    QModelIndex selectionTarget() const { return target; }
+    // Sets the model, and the selection model that keeps one kind.
+    void setModel(QAbstractItemModel *model) override;
 signals:
     void enterPressed(const QModelIndex &index);   // Enter or Return, on every platform
+    // The context menu of a row, at a global position: the row under the
+    // mouse, or the current row for the Menu key and Shift+F10.
+    void menuRequested(const QModelIndex &index, const QPoint &globalPos);
 protected:
+    QItemSelectionModel::SelectionFlags selectionCommand(const QModelIndex &index,
+                                                         const QEvent *event = nullptr) const override;
+    void mousePressEvent(QMouseEvent *event) override;
+    void contextMenuEvent(QContextMenuEvent *event) override;
+    void dragMoveEvent(QDragMoveEvent *event) override;
+    void dragLeaveEvent(QDragLeaveEvent *event) override;
+    void dropEvent(QDropEvent *event) override;
     void drawRow(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override;
     void keyPressEvent(QKeyEvent *event) override;
     void changeEvent(QEvent *event) override;
+private:
+    void requestMenuOfCurrent();
+
+    Qt::KeyboardModifiers lastPressModifiers;
+    mutable QPersistentModelIndex target;
 };
 
 } // namespace mirantepages

@@ -39,6 +39,7 @@ The File menu opens and makes workspaces.
 - Each level can be collapsed. The state is kept on this computer.
 - Done and archived tasks are hidden. A filter button shows them, dimmed.
 - **Open a tab group**: click it, or select it and press `Enter`. It shows in the main window, in place of what was shown.
+- **Select several rows of one kind**: `Ctrl+click` (`Command+click` on macOS) adds a row to the selection or takes it out, `Shift+click` adds the rows from the last one clicked to the one clicked now. Selecting a row of another kind starts a new selection with it, and a range keeps only the rows of the clicked row's kind. The Inbox and the Trash are selected alone. A click with `Ctrl` or `Shift` opens nothing. Collapsing a row takes the rows under it out of the selection. See [decision 0040](decisions/0040-select-several-sidebar-rows-of-one-kind.md).
 - A **`+` button** in the sidebar header offers New Group…, New Project…, New Task… and New Tab Group…. Each new entity goes in the selected row's group, project or task; an entry is disabled when the selection has none.
 - **Context menus** create, rename, recolour, move and delete each entity:
 
@@ -49,14 +50,27 @@ The File menu opens and makes workspaces.
   | Project | New Task…, Edit Project…, Move to Group ▸, Delete Project… |
   | Task | New Tab Group…, Edit Task…, State ▸ (Active, Done, Archived), Delete Task… |
   | Tab group | Open, Open in Browser, Copy All Addresses, New Web Page…, New Markdown Note, Edit Tab Group…, Move to Task…, Remove Tab Group… |
-  | Item | Open, Edit Item…, Move to…, Remove Item… |
+  | Item | Open, Reload, Back to Saved, Copy Address, Open in Browser, Edit Item…, Move to…, Remove Item… |
 
-  The Edit dialogs rename, recolour, and move a project to another group or a task to another project. "New Markdown Note" adds a note named "Notes" without a dialog.
+  The Edit dialogs rename, recolour, and move a project to another group or a task to another project. "New Markdown Note" adds a note named "Notes" without a dialog. An item's Reload and Back to Saved show while its tab group is open with a web page for it, and act on that tab as the tab's menu does.
+
+- **The menu of a selected row acts on all the selected rows**; the menu of a row outside the selection acts on that row alone. With several rows, it holds the commands they share:
+
+  | Rows | Commands |
+  |---|---|
+  | Groups | Delete N Groups… |
+  | Projects | Move to Group ▸, Delete N Projects… |
+  | Tasks | State ▸, Delete N Tasks… |
+  | Tab groups | Open in Browser, Copy All Addresses, Move to Task…, Remove N Tab Groups… |
+  | Items | Reload, Back to Saved, Copy Addresses, Open in Browser, Move to…, Remove N Items… |
+
+  One picker serves all the rows of Move to Task… and Move to…; they go to the end of the destination, in their order.
 
 "Open in Browser" and "Copy All Addresses" use the tab group's web pages' saved addresses.
-- `F2` on a row opens its Edit dialog. `Delete`, and `Backspace` on macOS, does what the row's delete command does.
-- **Deleting.** "Delete Project…" and "Delete Task…" move the project or task to the [trash](#trash), without a question, since it can be undone. Holding `Shift` while choosing them deletes for good, after a confirmation. "Delete Group…" asks first and names what goes with the group, such as "Delete group Work, its 2 projects and 5 tasks?". "Remove Tab Group…" and "Remove Item…" ask first, unless `Shift` is held, then show the Undo bar for ten seconds. The open tabs save their last edits before the removal, so Undo brings a note back with its last typing. See [decision 0016](decisions/0016-closing-a-tab-removes-the-item-after-confirmation.md).
-- **Drag and drop** reorders siblings and moves projects, tasks, tab groups and items to new parents: a project onto a group, a task onto a project, a tab group onto a task, an item onto a tab group, at the end, or between the rows of another parent at that place. Groups only reorder. A drop on the dragged row or its own children is refused. Dropping Inbox entries on a tab group files them. Dropping an item from a tab strip on a tab group in the sidebar moves the item there.
+- The **Menu key**, or `Shift+F10`, opens the menu of the current row, on every system. Mac keyboards have no Menu key; a PC keyboard's works.
+- `F2` on a row opens its Edit dialog. `Delete`, and `Backspace` on macOS, does what the delete command of the selected rows does.
+- **Deleting.** "Delete Project…" and "Delete Task…" move the project or task to the [trash](#trash), without a question, since it can be undone. Holding `Shift` while choosing them deletes for good, after a confirmation. "Delete Group…" asks first and names what goes with the group, such as "Delete group Work, its 2 projects and 5 tasks?". "Remove Tab Group…" and "Remove Item…" ask first, unless `Shift` is held, then show the Undo bar for ten seconds. Several selected rows get one question, naming the counts, such as "Remove 3 tab groups and their 12 items?", and one Undo. The open tabs save their last edits before the removal, so Undo brings a note back with its last typing. See [decision 0016](decisions/0016-closing-a-tab-removes-the-item-after-confirmation.md).
+- **Drag and drop** reorders siblings and moves projects, tasks, tab groups and items to new parents: a project onto a group, a task onto a project, a tab group onto a task, an item onto a tab group, at the end, or between the rows of another parent at that place. Dragging a selected row takes all the selected rows, which go there together in their order. The drop line shows only where the drop would be taken. Groups only reorder. A drop on the dragged row or its own children is refused. Dropping Inbox entries on a tab group files them. Dropping an item from a tab strip on a tab group in the sidebar moves the item there.
 - **Expanding a tab group** in the sidebar lists its items. Clicking an item opens its tab group and selects that tab.
 
 ## Open tab groups

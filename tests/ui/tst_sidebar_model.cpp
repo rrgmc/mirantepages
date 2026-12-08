@@ -270,6 +270,8 @@ private slots:
     void dropMovesWithBeforeId();
     void dropOnRowGoesBefore();
     void dropSeveralItems();
+    void dropSeveralRowsOfEveryKind();
+    void mimeDataOfSeveralRows();
     void dropBeforeIdWithHiddenSiblings();
     void dropFilesWithBeforeId();
     void refusedDropEmitsNothing();
@@ -914,7 +916,7 @@ void TestSidebarModel::dropOnRowGoesBefore()
 }
 
 // Several items, the selected tabs of a strip, each go before the same row,
-// in their order. Only items move several at a time.
+// in their order.
 void TestSidebarModel::dropSeveralItems()
 {
     Fixture f;
@@ -931,10 +933,79 @@ void TestSidebarModel::dropSeveralItems()
     moves.clear();
     QVERIFY(f.sidebar->canDropMimeData(data.get(), Qt::MoveAction, -1, 0, f.at(flights)));
 
+}
+
+// Several selected rows of any kind each go before the same row, in their
+// order (decision 0040).
+void TestSidebarModel::dropSeveralRowsOfEveryKind()
+{
+    Fixture f;
+    QSignalSpy moves(f.sidebar.get(), &SidebarModel::moveRequested);
+    const auto expect = [&](Kind kind, const QStringList &ids, const QString &parentId, const QString &beforeId) {
+        QCOMPARE(moves.count(), ids.size());
+        for (int i = 0; i < ids.size(); ++i) {
+            QCOMPARE(moves.at(i).at(0).value<Kind>(), kind);
+            QCOMPARE(moves.at(i).at(1).toString(), ids.at(i));
+            QCOMPARE(moves.at(i).at(2).toString(), parentId);
+            QCOMPARE(moves.at(i).at(3).toString(), beforeId);
+        }
+        moves.clear();
+    };
+
+    // Tasks from two projects, at the end of one.
     const std::unique_ptr<QMimeData> tasks(dragdata::makeRow({Kind::Task, holidays, {addCache}}));
-    QVERIFY(!f.sidebar->canDropMimeData(tasks.get(), Qt::MoveAction, -1, 0, f.at(backend)));
-    QVERIFY(!f.sidebar->dropMimeData(tasks.get(), Qt::MoveAction, -1, 0, f.at(backend)));
+    QVERIFY(!f.sidebar->dropMimeData(tasks.get(), Qt::MoveAction, -1, 0, f.at(frontend)));
+    expect(Kind::Task, {holidays, addCache}, frontend, QString());
+
+    // Tab groups before another one.
+    const std::unique_ptr<QMimeData> tabGroups(dragdata::makeRow({Kind::TabGroup, flights, {docs}}));
+    QVERIFY(!f.sidebar->dropMimeData(tabGroups.get(), Qt::MoveAction, -1, 0, f.at(reviewMr)));
+    expect(Kind::TabGroup, {flights, docs}, fixLogin, reviewMr);
+
+    // Projects and groups.
+    const std::unique_ptr<QMimeData> projects(dragdata::makeRow({Kind::Project, home, {frontend}}));
+    QVERIFY(!f.sidebar->dropMimeData(projects.get(), Qt::MoveAction, -1, 0, f.at(backend)));
+    expect(Kind::Project, {home, frontend}, work, backend);
+    const std::unique_ptr<QMimeData> groups(dragdata::makeRow({Kind::Group, personal, {work}}));
+    QVERIFY(!f.sidebar->dropMimeData(groups.get(), Qt::MoveAction, -1, 0, QModelIndex()));
+    expect(Kind::Group, {personal, work}, QString(), QString());
+
+    // Just below the first of several rows gathers them there: Holidays goes
+    // after Fix login, before the next row that is not dragged.
+    const std::unique_ptr<QMimeData> gather(dragdata::makeRow({Kind::Task, fixLogin, {holidays}}));
+    QVERIFY(f.sidebar->canDropMimeData(gather.get(), Qt::MoveAction, 1, 0, f.at(backend)));
+    QVERIFY(!f.sidebar->dropMimeData(gather.get(), Qt::MoveAction, 1, 0, f.at(backend)));
+    expect(Kind::Task, {fixLogin, holidays}, backend, addCache);
+
+    // Just above the first of them keeps their order.
+    QVERIFY(!f.sidebar->dropMimeData(gather.get(), Qt::MoveAction, 0, 0, f.at(backend)));
+    expect(Kind::Task, {fixLogin, holidays}, backend, addCache);
+
+    // Still refused: on the first row, under a row of the wrong kind.
+    QVERIFY(!f.sidebar->canDropMimeData(tasks.get(), Qt::MoveAction, -1, 0, f.at(holidays)));
+    QVERIFY(!f.sidebar->canDropMimeData(tasks.get(), Qt::MoveAction, -1, 0, f.at(work)));
     QCOMPARE(moves.count(), 0);
+}
+
+// The drag of several rows holds those of the first one's kind, in the
+// tree's order, whatever order the view gives them in.
+void TestSidebarModel::mimeDataOfSeveralRows()
+{
+    Fixture f;
+    const std::unique_ptr<QMimeData> data(
+        f.sidebar->mimeData({f.at(holidays), f.at(fixLogin), f.at(reviewMr), f.at(addCache), f.at(fixLogin)}));
+    QVERIFY(data);
+    const std::optional<dragdata::Row> row = dragdata::readRow(data.get());
+    QVERIFY(row);
+    QCOMPARE(row->kind, Kind::Task);
+    QCOMPARE(row->id, fixLogin);
+    QCOMPARE(row->more, (QStringList{addCache, holidays}));
+
+    // The Inbox and the Trash are not dragged.
+    const std::unique_ptr<QMimeData> items(f.sidebar->mimeData({f.at(kInboxId), f.at(hotel), f.at(mrPage)}));
+    QVERIFY(items);
+    QCOMPARE(dragdata::readRow(items.get())->ids(), (QStringList{mrPage, hotel}));
+    QVERIFY(!f.sidebar->mimeData({f.at(kInboxId)}));
 }
 
 // beforeId names a row, not a place: done and archived tasks hidden between

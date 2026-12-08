@@ -843,6 +843,13 @@ MainWindow::MainWindow(Model &model, Store &store, DeviceSettings &settings, con
     d->actions->setParent(this);
     d->actions->setStore(&store);
     d->actions->setBrowserOpener(web.opener);
+    // An item's page view, when its tab group is open, for Reload and Back
+    // to Saved in the sidebar.
+    d->actions->setItemViews([this](const QString &itemId) -> ItemView * {
+        const TabGroup *tabGroup = d->model.tabGroupOfItem(itemId);
+        TabGroupView *view = tabGroup ? d->area->tabGroupView(tabGroup->id) : nullptr;
+        return view ? view->viewOf(itemId) : nullptr;
+    });
     d->services = std::make_unique<PageServices>(PageServices{model, kinds, *d->actions, settings, web});
     d->addArea(content);
     d->actions->setSavePending([this] { d->savePendingEdits(); });
@@ -884,13 +891,13 @@ MainWindow::MainWindow(Model &model, Store &store, DeviceSettings &settings, con
 
     // The sidebar's menus, keys and drops go to the EntityActions.
     EntityActions *actions = d->actions;
-    d->sidebar->setMenuFiller([actions](QMenu *menu, SidebarModel::Kind kind, const QString &id) {
-        actions->fillMenu(menu, kind, id);
+    d->sidebar->setMenuFiller([actions](QMenu *menu, SidebarModel::Kind kind, const QStringList &ids) {
+        actions->fillRowsMenu(menu, kind, ids);
     });
     d->sidebar->setAddMenuFiller([actions](QMenu *menu, SidebarModel::Kind kind, const QString &id) {
         actions->fillAddMenu(menu, kind, id);
     });
-    connect(d->sidebar, &Sidebar::removeRequested, actions, &EntityActions::removeRow);
+    connect(d->sidebar, &Sidebar::removeRequested, actions, &EntityActions::removeRows);
     connect(d->sidebar, &Sidebar::editRequested, actions, &EntityActions::editRow);
     connect(d->sidebar->model(), &SidebarModel::moveRequested, actions, &EntityActions::moveRow);
     connect(d->sidebar->model(), &SidebarModel::fileRequested, actions, &EntityActions::fileEntries);

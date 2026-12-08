@@ -44,9 +44,10 @@ Each file records one design decision: what was decided, what else was considere
 | [0034](0034-tray-global-hotkey-and-start-at-sign-in.md) | A tray icon, a global hotkey and starting at sign-in, as in Mirante | Proposed |
 | [0035](0035-app-icon-monte-with-a-bookmark.md) | The app icon is Mirante's "Monte" with a bookmark, in teal | Proposed |
 | [0036](0036-macos-bin-folder-signed-ad-hoc.md) | The macOS copy in the bin folder is signed ad hoc | Proposed |
-| [0037](0037-select-several-tabs-as-in-chrome.md) | Select several tabs, as in Chrome | Proposed |
+| [0037](0037-select-several-tabs-as-in-chrome.md) | Select several tabs, as in Chrome | Proposed; several rows of any kind dragged by 0040 |
 | [0038](0038-one-shown-tab-group-with-a-breadcrumb.md) | One tab group shown at a time, with a breadcrumb | Proposed |
 | [0039](0039-tabs-do-not-remove-items.md) | Tabs have no close button; items are removed in the sidebar only | Proposed |
+| [0040](0040-select-several-sidebar-rows-of-one-kind.md) | Select several sidebar rows of one kind | Proposed |
 
 ## Template
 

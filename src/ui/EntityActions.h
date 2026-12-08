@@ -21,6 +21,7 @@ namespace mirantepages {
 
 class BrowserOpener;
 class DeviceSettings;
+class ItemView;
 class KindRegistry;
 class Model;
 class Store;
@@ -66,6 +67,10 @@ public:
     // leaves the tab group's Open in Browser out of the menu. It must outlive
     // this object.
     void setBrowserOpener(BrowserOpener *opener);
+    // Finds the page view of an item in an open tab group, for Reload and
+    // Back to Saved in the sidebar; null when it has none. Unset, the
+    // default, finds none, and the sidebar menus leave both commands out.
+    void setItemViews(std::function<ItemView *(const QString &itemId)> viewOf);
 
     // Creating. Each returns the new id, or empty if cancelled or the parent
     // is unknown. The new entity comes last among its siblings, and
@@ -101,6 +106,9 @@ public:
     // A sidebar drop: calls the move above that fits kind.
     void moveRow(SidebarModel::Kind kind, const QString &id, const QString &parentId, const QString &beforeId);
     void moveTabGroupTo(const QString &id);   // "Move to Task…": the picker in Task mode
+    // "Move to Task…" on several tab groups: one picker, then each goes to
+    // the end of the task chosen, in the order given.
+    void moveTabGroupsTo(const QStringList &ids);
     void moveItemTo(const QString &id);       // "Move to…": the picker; recorded as a recent destination
     // "Move to…" on several tabs: one picker, then each item goes to the end
     // of the tab group chosen, in the order given.
@@ -121,8 +129,16 @@ public:
     void removeGroup(const QString &id);
     void removeProject(const QString &id);
     void removeTask(const QString &id);
+    // Several groups, projects or tasks, as selected in the sidebar: one
+    // confirmation naming the counts. One id asks as the commands above do.
+    void removeGroups(const QStringList &ids);
+    void removeProjects(const QStringList &ids);
+    void removeTasks(const QStringList &ids);
     // Asks first unless Shift is held, then offers Undo (decision 0016).
     void removeTabGroup(const QString &id);
+    // Several tab groups: one question naming the counts, unless Shift is
+    // held, and one Undo for all of them.
+    void removeTabGroups(const QStringList &ids);
     void removeItem(const QString &id);
     // Several items, as the selected tabs of a strip: one question naming
     // the count, unless Shift is held, and one Undo for all of them.
@@ -130,6 +146,9 @@ public:
     // What Delete on a sidebar row does: trash a project or task, or delete
     // it for good with Shift; remove the others as above.
     void removeRow(SidebarModel::Kind kind, const QString &id);
+    // What Delete does on several selected rows of one kind: as above, with
+    // one question for all of them. See decision 0040.
+    void removeRows(SidebarModel::Kind kind, const QStringList &ids);
 
     // The Inbox. Filing adds the entries' items to the tab group, in the
     // order of the list, before beforeId, then deletes the entries, and
@@ -173,6 +192,16 @@ public:
     // The saved addresses of the tab group's items, one per line, to the
     // clipboard.
     void copyAllAddresses(const QString &tabGroupId);
+    // The same for several tab groups, one after the other.
+    void copyAllAddressesOf(const QStringList &tabGroupIds);
+
+    // Items in the sidebar, as the tab's menu does them. Reload and Back to
+    // Saved act on the items' page views in open tab groups; Back to Saved
+    // does not load an unloaded page. The addresses are the saved ones.
+    void reloadItems(const QStringList &ids);
+    void backToSavedItems(const QStringList &ids);
+    void copyItemAddresses(const QStringList &ids);   // one per line
+    void openItemsInBrowser(const QStringList &ids);  // in one call, so they open together
 
     // Undoes the last removal still offered: puts the tab group, the items or
     // the Inbox entries back where they were, if their task or tab group is
@@ -182,6 +211,9 @@ public:
     // The commands of a sidebar row, a TrashView row and the + button. See
     // docs/plans/m2-editing-and-sync.md#menus.
     void fillMenu(QMenu *menu, SidebarModel::Kind kind, const QString &id);
+    // The menu of several selected sidebar rows of one kind: the commands
+    // they share. One id fills fillMenu()'s. See decision 0040.
+    void fillRowsMenu(QMenu *menu, SidebarModel::Kind kind, const QStringList &ids);
     void fillTrashMenu(QMenu *menu, SidebarModel::Kind kind, const QString &id);
     void fillAddMenu(QMenu *menu, SidebarModel::Kind selectedKind, const QString &selectedId);
 
@@ -195,6 +227,10 @@ signals:
     void openInboxRequested();
 
 private:
+    // Reload, Back to Saved, Copy Address or Addresses and Open in Browser,
+    // for items in a sidebar menu.
+    void addItemPageActions(QMenu *menu, const QStringList &ids);
+
     struct Private;
     std::unique_ptr<Private> d;
 };

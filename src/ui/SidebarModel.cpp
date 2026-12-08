@@ -249,9 +249,7 @@ std::optional<Drop> SidebarModel::Private::drop(const QMimeData *data, int row, 
         moved = *it;
         result.kind = dragged->kind;
         result.id = dragged->id;
-        // Several rows move only as items, the selected tabs of a strip.
-        if (!dragged->more.isEmpty() && dragged->kind != Kind::Item)
-            return std::nullopt;
+        // The other selected rows, or the other selected tabs of a strip.
         result.more = dragged->more;
     } else {
         result.entryIds = dragdata::readInbox(data);
@@ -295,21 +293,25 @@ std::optional<Drop> SidebarModel::Private::drop(const QMimeData *data, int row, 
 
     // Between rows: before the row after the drop point, which must be of
     // the dragged kind, as the Inbox and the Trash are not. A drop just above
-    // or below the dragged row would leave it in place, so it is refused:
+    // or below a row dragged alone would leave it in place, so it is refused:
     // naming the next row, or the end, could move it past hidden siblings.
+    // Several rows dropped there gather at that place.
     if (row >= 0) {
         const std::vector<int> &children = parentNode < 0 ? tree.roots : tree.nodes[std::size_t(parentNode)].children;
         const std::size_t next = std::size_t(std::min(row, int(children.size())));
-        if (moved >= 0 && tree.nodes[std::size_t(moved)].parent == parentNode) {
+        if (moved >= 0 && result.more.isEmpty() && tree.nodes[std::size_t(moved)].parent == parentNode) {
             const std::size_t at = std::size_t(tree.nodes[std::size_t(moved)].row);
             if (next == at || next == at + 1)
                 return std::nullopt;
         }
-        // The rows moved with the first one go before the next row that is
-        // not one of them.
+        // The rows moved go before the next row that is not one of them.
         std::size_t after = next;
-        while (after < children.size() && result.more.contains(tree.nodes[std::size_t(children[after])].id))
+        while (after < children.size()) {
+            const QString &id = tree.nodes[std::size_t(children[after])].id;
+            if (id != result.id && !result.more.contains(id))
+                break;
             ++after;
+        }
         if (after < children.size()) {
             const Node &before = tree.nodes[std::size_t(children[after])];
             if (before.kind != result.kind)
@@ -607,15 +609,38 @@ Qt::DropActions SidebarModel::supportedDropActions() const { return Qt::MoveActi
 
 QStringList SidebarModel::mimeTypes() const { return {dragdata::rowMimeType(), dragdata::inboxMimeType()}; }
 
-// A drag carries one row: the first draggable one among the indexes.
+void SidebarModel::sortInTreeOrder(QModelIndexList &indexes)
+{
+    // The rows from the top level down to the index; a parent's path is a
+    // prefix of its children's, so it sorts before them.
+    const auto path = [](QModelIndex index) {
+        std::vector<int> rows;
+        for (; index.isValid(); index = index.parent())
+            rows.push_back(index.row());
+        std::reverse(rows.begin(), rows.end());
+        return rows;
+    };
+    std::stable_sort(indexes.begin(), indexes.end(),
+                     [&path](const QModelIndex &a, const QModelIndex &b) { return path(a) < path(b); });
+}
+
+// A drag carries the draggable rows of the first one's kind, in the tree's
+// order: the first as the row, the others in its more list.
 QMimeData *SidebarModel::mimeData(const QModelIndexList &indexes) const
 {
-    for (const QModelIndex &index : indexes) {
+    QModelIndexList sorted = indexes;
+    sortInTreeOrder(sorted);
+    std::optional<dragdata::Row> row;
+    for (const QModelIndex &index : std::as_const(sorted)) {
         const Node *node = d->node(index);
-        if (node && isDraggable(node->kind))
-            return dragdata::makeRow({node->kind, node->id, {}});
+        if (!node || !isDraggable(node->kind))
+            continue;
+        if (!row)
+            row = dragdata::Row{node->kind, node->id, {}};
+        else if (node->kind == row->kind && node->id != row->id && !row->more.contains(node->id))
+            row->more.append(node->id);
     }
-    return nullptr;
+    return row ? dragdata::makeRow(*row) : nullptr;
 }
 
 bool SidebarModel::canDropMimeData(const QMimeData *data, Qt::DropAction action, int row, int /*column*/,

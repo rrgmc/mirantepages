@@ -1,0 +1,1 @@
+- The sidebar's drop line no longer stays at an earlier place while the mouse is over a row that does not take the drop, where nothing would be dropped.

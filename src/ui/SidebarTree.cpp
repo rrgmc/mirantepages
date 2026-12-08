@@ -4,9 +4,15 @@
 #include "ui/SidebarModel.h"
 #include "ui/Tints.h"
 
+#include <QContextMenuEvent>
+#include <QDragMoveEvent>
 #include <QEvent>
+#include <QItemSelectionModel>
 #include <QKeyEvent>
+#include <QMouseEvent>
 #include <QPainter>
+
+#include <algorithm>
 
 namespace mirantepages {
 
@@ -34,6 +40,53 @@ bool deriveColours(QPalette &palette)
         set(QPalette::Inactive, role, palette.color(QPalette::Active, role));
     return changed;
 }
+
+SidebarModel::Kind kindOf(const QModelIndex &index)
+{
+    return SidebarModel::Kind(index.data(SidebarModel::KindRole).toInt());
+}
+
+// Keeps the selection to shown rows of one kind, the kind of the row the
+// view acts on, so the view's own record of a Shift range holds only those
+// rows. A row of another kind starts a new selection.
+class OneKindSelectionModel : public QItemSelectionModel {
+public:
+    OneKindSelectionModel(QAbstractItemModel *model, const SidebarTree *tree)
+        : QItemSelectionModel(model, const_cast<SidebarTree *>(tree)), tree(tree)
+    {
+    }
+
+    using QItemSelectionModel::select;
+    void select(const QItemSelection &selection, QItemSelectionModel::SelectionFlags command) override
+    {
+        if (!(command & (Select | Toggle)) || selection.isEmpty()) {
+            QItemSelectionModel::select(selection, command);
+            return;
+        }
+        const QModelIndexList indexes = selection.indexes();
+        // The row acted on, unless the selection is set anew without it, as
+        // when the sidebar puts it back after a reset.
+        QModelIndex anchor = tree->selectionTarget();
+        if (!anchor.isValid() || ((command & Clear) && !indexes.contains(anchor)))
+            anchor = indexes.first();
+        const SidebarModel::Kind wanted = kindOf(anchor);
+        QItemSelection kept;
+        for (const QModelIndex &index : indexes) {
+            if (kindOf(index) == wanted && tree->isShown(index))
+                kept.select(index, index);
+        }
+        if (!(command & Clear)) {
+            const QModelIndexList selected = selectedIndexes();
+            if (std::any_of(selected.begin(), selected.end(),
+                            [wanted](const QModelIndex &index) { return kindOf(index) != wanted; }))
+                command |= Clear;
+        }
+        QItemSelectionModel::select(kept, command);
+    }
+
+private:
+    const SidebarTree *tree;
+};
 
 } // namespace
 
@@ -81,7 +134,9 @@ void SidebarTree::drawRow(QPainter *painter, const QStyleOptionViewItem &option,
 }
 
 // On macOS, QTreeView emits activated() for a double click but not for Enter,
-// so the key is handled here, the same on every platform.
+// so the key is handled here, the same on every platform. So are the Menu key
+// and Shift+F10, which open the current row's menu: macOS sends no context
+// menu event for them.
 void SidebarTree::keyPressEvent(QKeyEvent *event)
 {
     if ((event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter) && state() != EditingState
@@ -90,7 +145,98 @@ void SidebarTree::keyPressEvent(QKeyEvent *event)
         event->accept();
         return;
     }
+    const Qt::KeyboardModifiers modifiers = event->modifiers() & ~Qt::KeypadModifier;
+    if ((event->key() == Qt::Key_Menu && modifiers == Qt::NoModifier)
+        || (event->key() == Qt::Key_F10 && modifiers == Qt::ShiftModifier)) {
+        requestMenuOfCurrent();
+        event->accept();
+        return;
+    }
     QTreeView::keyPressEvent(event);
+}
+
+void SidebarTree::requestMenuOfCurrent()
+{
+    const QModelIndex index = currentIndex();
+    if (!index.isValid() || !isShown(index))
+        return;
+    scrollTo(index);
+    const QRect rect = visualRect(index);
+    emit menuRequested(index, viewport()->mapToGlobal(QPoint(rect.left() + rect.height(), rect.center().y())));
+}
+
+// A right click asks for the row under the mouse. A context menu from the
+// keyboard, which some systems send for the Menu key, asks for the current
+// row: its position is not on a row.
+void SidebarTree::contextMenuEvent(QContextMenuEvent *event)
+{
+    event->accept();
+    if (event->reason() == QContextMenuEvent::Keyboard) {
+        requestMenuOfCurrent();
+        return;
+    }
+    const QModelIndex index = indexAt(event->pos());
+    if (index.isValid())
+        emit menuRequested(index, event->globalPos());
+}
+
+// Qt keeps drawing the last accepted drop line while the mouse moves over a
+// place that refuses the drop, where nothing would be dropped. The line shows
+// only while the place under the mouse takes the drop.
+void SidebarTree::dragMoveEvent(QDragMoveEvent *event)
+{
+    setDropIndicatorShown(true);
+    QTreeView::dragMoveEvent(event);
+    if (!event->isAccepted()) {
+        setDropIndicatorShown(false);
+        viewport()->update();
+    }
+}
+
+void SidebarTree::dragLeaveEvent(QDragLeaveEvent *event)
+{
+    QTreeView::dragLeaveEvent(event);
+    setDropIndicatorShown(true);
+}
+
+void SidebarTree::dropEvent(QDropEvent *event)
+{
+    QTreeView::dropEvent(event);
+    setDropIndicatorShown(true);
+}
+
+bool SidebarTree::isShown(const QModelIndex &index) const
+{
+    for (QModelIndex parent = index.parent(); parent.isValid(); parent = parent.parent()) {
+        if (!isExpanded(parent))
+            return false;
+    }
+    return true;
+}
+
+void SidebarTree::setModel(QAbstractItemModel *model)
+{
+    QItemSelectionModel *old = selectionModel();
+    QTreeView::setModel(model);
+    QItemSelectionModel *made = selectionModel();
+    if (model)
+        setSelectionModel(new OneKindSelectionModel(model, this));
+    // The view does not delete the selection models it replaces.
+    if (made != old)
+        delete made;
+    delete old;
+}
+
+QItemSelectionModel::SelectionFlags SidebarTree::selectionCommand(const QModelIndex &index, const QEvent *event) const
+{
+    target = index;
+    return QTreeView::selectionCommand(index, event);
+}
+
+void SidebarTree::mousePressEvent(QMouseEvent *event)
+{
+    lastPressModifiers = event->modifiers();
+    QTreeView::mousePressEvent(event);
 }
 
 // The colours set in the constructor are set again when the application's

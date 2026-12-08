@@ -2,7 +2,8 @@
 // Enter, branch arrows, the filter button, expansion and its state across
 // resets and moves, the expand and collapse buttons, the name label, reveal,
 // the colours in light and dark palettes, the menus, the keys, the Trash row
-// and a drop.
+// and a drop. Several selected rows of one kind: selecting, menus, keys,
+// collapsing and resets.
 #include "core/Model.h"
 #include "kinds/KindRegistry.h"
 #include "platform/Shortcuts.h"
@@ -153,11 +154,11 @@ struct Fixture {
             tree()->expand(parent);
     }
 
-    void click(const QString &id)
+    void click(const QString &id, Qt::KeyboardModifiers modifiers = {})
     {
         const QRect rect = tree()->visualRect(at(id));
         QVERIFY(rect.isValid());
-        QTest::mouseClick(tree()->viewport(), Qt::LeftButton, {}, rect.center());
+        QTest::mouseClick(tree()->viewport(), Qt::LeftButton, modifiers, rect.center());
     }
 
     // A click on the row's branch arrow, in the indentation left of the row.
@@ -520,7 +521,8 @@ private slots:
         QCOMPARE(f.sidebar->currentId(), kInboxId);
     }
 
-    // The filler gets the row under the mouse. An empty menu is not shown.
+    // The filler gets the row under the mouse, which is not selected. An
+    // empty menu is not shown.
     void contextMenuFilledForRow()
     {
         Fixture f;
@@ -529,8 +531,9 @@ private slots:
         // No filler: nothing happens.
         f.contextMenu(reviewMr);
 
-        QList<std::pair<SidebarModel::Kind, QString>> calls;
-        f.sidebar->setMenuFiller([&](QMenu *, SidebarModel::Kind kind, const QString &id) { calls.append({kind, id}); });
+        QList<std::pair<SidebarModel::Kind, QStringList>> calls;
+        f.sidebar->setMenuFiller(
+            [&](QMenu *, SidebarModel::Kind kind, const QStringList &ids) { calls.append({kind, ids}); });
         const std::pair<QString, SidebarModel::Kind> rows[] = {
             {kInboxId, SidebarModel::Kind::Inbox}, {work, SidebarModel::Kind::Group},
             {backend, SidebarModel::Kind::Project}, {fixLogin, SidebarModel::Kind::Task},
@@ -540,12 +543,12 @@ private slots:
             QVERIFY2(!f.contextMenu(id), qPrintable(id));
             QCOMPARE(calls.size(), 1);
             QCOMPARE(calls.first().first, kind);
-            QCOMPARE(calls.first().second, id);
+            QCOMPARE(calls.first().second, QStringList{id});
         }
 
         // A filled menu is shown, and the chosen action runs.
         bool triggered = false;
-        f.sidebar->setMenuFiller([&](QMenu *menu, SidebarModel::Kind, const QString &) {
+        f.sidebar->setMenuFiller([&](QMenu *menu, SidebarModel::Kind, const QStringList &) {
             menu->addAction(QStringLiteral("Edit"), [&] { triggered = true; });
         });
         QVERIFY(f.contextMenu(work, true));
@@ -593,7 +596,7 @@ private slots:
         QTest::keyClick(f.tree(), Qt::Key_F2);
         QCOMPARE(remove.count(), 1);
         QCOMPARE(remove.first().at(0).value<SidebarModel::Kind>(), SidebarModel::Kind::Task);
-        QCOMPARE(remove.first().at(1).toString(), fixLogin);
+        QCOMPARE(remove.first().at(1).toStringList(), QStringList{fixLogin});
         QCOMPARE(edit.count(), 1);
         QCOMPARE(edit.first().at(0).value<SidebarModel::Kind>(), SidebarModel::Kind::Task);
         QCOMPARE(edit.first().at(1).toString(), fixLogin);
@@ -610,7 +613,7 @@ private slots:
         QTest::keyClick(f.tree(), platform::backspaceDeletes() ? Qt::Key_Backspace : Qt::Key_Delete);
         QCOMPARE(remove.count(), 3);
         QCOMPARE(remove.at(2).at(0).value<SidebarModel::Kind>(), SidebarModel::Kind::Item);
-        QCOMPARE(remove.at(2).at(1).toString(), pipeline);
+        QCOMPARE(remove.at(2).at(1).toStringList(), QStringList{pipeline});
 
         // Nothing for the Inbox or the Trash.
         f.trash(upgradeGo);
@@ -645,6 +648,180 @@ private slots:
         QTest::keyClick(f.tree(), Qt::Key_Delete);
         QCOMPARE(remove.count(), 1);
         QCOMPARE(triggered.count(), 1);
+    }
+
+    // Ctrl+click adds rows of one kind; a row of another kind starts a new
+    // selection; Shift+click keeps the rows of the clicked one's kind. A
+    // click with Ctrl or Shift opens nothing (decision 0040).
+    void selectSeveralOfOneKind()
+    {
+        Fixture f;
+        QVERIFY(QTest::qWaitForWindowExposed(f.sidebar.get()));
+        f.show(pipeline);
+        f.show(hotel);
+        QCOMPARE(f.tree()->selectionMode(), QAbstractItemView::ExtendedSelection);
+        QSignalSpy open(f.sidebar.get(), &Sidebar::tabGroupOpenRequested);
+
+        f.click(hotel);
+        f.click(mrPage, Qt::ControlModifier);
+        f.click(pipeline, Qt::ControlModifier);
+        QCOMPARE(open.count(), 1);
+        QCOMPARE(f.sidebar->selectedKind(), SidebarModel::Kind::Item);
+        QCOMPARE(f.sidebar->selectedIds(), (QStringList{mrPage, pipeline, hotel}));
+
+        // A task: a new selection.
+        f.click(fixLogin, Qt::ControlModifier);
+        QCOMPARE(f.sidebar->selectedKind(), SidebarModel::Kind::Task);
+        QCOMPARE(f.sidebar->selectedIds(), QStringList{fixLogin});
+
+        // The range from Fix login to Holidays holds tab groups, items, a
+        // project and a group: only the tasks stay.
+        f.click(holidays, Qt::ShiftModifier);
+        QCOMPARE(f.sidebar->selectedIds(), (QStringList{fixLogin, holidays}));
+
+        // The Inbox is selected alone.
+        f.click(kInboxId, Qt::ControlModifier);
+        QCOMPARE(f.sidebar->selectedKind(), SidebarModel::Kind::Inbox);
+        QCOMPARE(f.sidebar->selectedIds(), QStringList{kInboxId});
+        QCOMPARE(open.count(), 1);
+    }
+
+    // The menu of a selected row gets every selected row; the menu of
+    // another row gets that row alone.
+    void contextMenuOnSelection()
+    {
+        Fixture f;
+        QVERIFY(QTest::qWaitForWindowExposed(f.sidebar.get()));
+        f.show(pipeline);
+        f.show(hotel);
+        QList<QStringList> calls;
+        f.sidebar->setMenuFiller([&](QMenu *, SidebarModel::Kind kind, const QStringList &ids) {
+            QCOMPARE(kind, SidebarModel::Kind::Item);
+            calls.append(ids);
+        });
+        f.click(pipeline);
+        f.click(mrPage, Qt::ControlModifier);
+        f.contextMenu(pipeline);
+        f.contextMenu(hotel);
+        QCOMPARE(calls, (QList<QStringList>{{mrPage, pipeline}, {hotel}}));
+        // The row outside the selection became the selection.
+        QCOMPARE(f.sidebar->selectedIds(), QStringList{hotel});
+    }
+
+    // The Menu key, Shift+F10 and a context menu event from the keyboard
+    // open the menu of the current row, wherever the mouse is.
+    void menuKeyOpensMenuOfCurrentRow()
+    {
+        Fixture f;
+        QVERIFY(QTest::qWaitForWindowExposed(f.sidebar.get()));
+        f.show(hotel);
+        QList<std::pair<SidebarModel::Kind, QStringList>> calls;
+        f.sidebar->setMenuFiller(
+            [&](QMenu *, SidebarModel::Kind kind, const QStringList &ids) { calls.append({kind, ids}); });
+        f.tree()->setCurrentIndex(f.at(hotel));
+        QTest::keyClick(f.tree(), Qt::Key_Menu);
+        QTest::keyClick(f.tree(), Qt::Key_F10, Qt::ShiftModifier);
+        QContextMenuEvent keyboard(QContextMenuEvent::Keyboard, QPoint(0, 0), f.tree()->mapToGlobal(QPoint(0, 0)));
+        QApplication::sendEvent(f.tree(), &keyboard);
+        QCOMPARE(calls.size(), 3);
+        for (const auto &call : std::as_const(calls)) {
+            QCOMPARE(call.first, SidebarModel::Kind::Item);
+            QCOMPARE(call.second, QStringList{hotel});
+        }
+        // F10 alone is not the menu.
+        QTest::keyClick(f.tree(), Qt::Key_F10);
+        QCOMPARE(calls.size(), 3);
+    }
+
+    // Delete acts on every selected row; F2 on the current one.
+    void keysOnSelection()
+    {
+        Fixture f;
+        QVERIFY(QTest::qWaitForWindowExposed(f.sidebar.get()));
+        f.show(pipeline);
+        f.show(hotel);
+        QSignalSpy remove(f.sidebar.get(), &Sidebar::removeRequested);
+        QSignalSpy edit(f.sidebar.get(), &Sidebar::editRequested);
+        f.click(hotel);
+        f.click(mrPage, Qt::ControlModifier);
+        QTest::keyClick(f.tree(), Qt::Key_Delete);
+        QTest::keyClick(f.tree(), Qt::Key_F2);
+        QCOMPARE(remove.count(), 1);
+        QCOMPARE(remove.first().at(0).value<SidebarModel::Kind>(), SidebarModel::Kind::Item);
+        QCOMPARE(remove.first().at(1).toStringList(), (QStringList{mrPage, hotel}));
+        QCOMPARE(edit.count(), 1);
+        QCOMPARE(edit.first().at(1).toString(), mrPage);
+
+        // A current row taken out of the selection is not removed.
+        f.click(mrPage, Qt::ControlModifier);
+        f.click(hotel, Qt::ControlModifier);
+        QVERIFY(f.sidebar->selectedIds().isEmpty());
+        QTest::keyClick(f.tree(), Qt::Key_Delete);
+        QCOMPARE(remove.count(), 1);
+    }
+
+    // Collapsing a row takes the rows under it out of the selection.
+    void collapseDeselectsRowsUnder()
+    {
+        Fixture f;
+        QVERIFY(QTest::qWaitForWindowExposed(f.sidebar.get()));
+        f.show(pipeline);
+        f.show(hotel);
+        f.click(hotel);
+        f.click(mrPage, Qt::ControlModifier);
+        f.click(pipeline, Qt::ControlModifier);
+        f.tree()->collapse(f.at(reviewMr));
+        QCOMPARE(f.sidebar->selectedIds(), QStringList{hotel});
+        // A later Shift+click does not bring them back.
+        f.click(hotel, Qt::ShiftModifier);
+        QVERIFY(!f.sidebar->selectedIds().contains(mrPage));
+        QVERIFY(!f.sidebar->selectedIds().contains(pipeline));
+    }
+
+    // A move rebuilds the tree; the selection stays, by id.
+    void selectionSurvivesReset()
+    {
+        Fixture f;
+        QVERIFY(QTest::qWaitForWindowExposed(f.sidebar.get()));
+        f.show(pipeline);
+        f.show(hotel);
+        f.click(mrPage);
+        f.click(hotel, Qt::ControlModifier);
+        QSignalSpy reset(f.sidebar->model(), &QAbstractItemModel::modelReset);
+        f.model.moveTabGroup(flights, fixLogin, 0);
+        QVERIFY(reset.count() > 0);
+        QCOMPARE(f.sidebar->selectedIds(), (QStringList{hotel, mrPage}));
+        QCOMPARE(f.sidebar->currentId(), hotel);
+    }
+
+    // The drop line shows only while the place under the mouse takes the
+    // drop, so a line left from an earlier place does not promise a drop.
+    void dropLineOnlyWhereTaken()
+    {
+        Fixture f;
+        QVERIFY(QTest::qWaitForWindowExposed(f.sidebar.get()));
+        f.show(hotel);
+        f.show(pipeline);
+        const std::unique_ptr<QMimeData> data(f.sidebar->model()->mimeData({f.at(mrPage)}));
+        const auto moveTo = [&](const QString &id) {
+            const QPoint centre = f.tree()->visualRect(f.at(id)).center();
+            QDragMoveEvent move(centre, Qt::MoveAction, data.get(), Qt::LeftButton, Qt::NoModifier);
+            QApplication::sendEvent(f.tree()->viewport(), &move);
+            return move.isAccepted();
+        };
+        const QPoint start = f.tree()->visualRect(f.at(hotel)).center();
+        QDragEnterEvent enter(start, Qt::MoveAction, data.get(), Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(f.tree()->viewport(), &enter);
+        QVERIFY(moveTo(hotel));
+        QVERIFY(f.tree()->showDropIndicator());
+        QVERIFY(!moveTo(holidays));   // an item does not go on a task
+        QVERIFY(!f.tree()->showDropIndicator());
+        QVERIFY(moveTo(flights));
+        QVERIFY(f.tree()->showDropIndicator());
+        QVERIFY(!moveTo(home));
+        QDragLeaveEvent leave;
+        QApplication::sendEvent(f.tree()->viewport(), &leave);
+        QVERIFY(f.tree()->showDropIndicator());
     }
 
     void dragAndDropSettings()

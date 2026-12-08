@@ -11,11 +11,13 @@
 // nothing when one cannot be changed, and the read-only sample takes commands.
 // The commands of open tabs: adding items and pages, a blank page, Duplicate,
 // configs and titles from pages, Open in Browser and Copy All Addresses, and
-// a task file that cannot be changed stops them.
+// a task file that cannot be changed stops them. Several sidebar rows of one
+// kind: their removal, their move, their menus, and the items' page commands.
 #include "bridge/BrowserOpener.h"
 #include "core/DeviceSettings.h"
 #include "core/Model.h"
 #include "core/Store.h"
+#include "kinds/ItemView.h"
 #include "kinds/KindRegistry.h"
 #include "ui/DestinationPicker.h"
 #include "ui/EntityActions.h"
@@ -273,6 +275,20 @@ QMenu *submenuNamed(const QMenu &menu, const QString &text)
     QAction *action = actionNamed(menu, text);
     return action ? action->menu() : nullptr;
 }
+
+// A page view that counts the commands it gets.
+class FakeView : public ItemView {
+public:
+    bool heavy = true;
+    bool away = false;
+    int reloads = 0;
+    int backs = 0;
+
+    bool isHeavy() const override { return heavy; }
+    bool isAwayFromSaved() const override { return away; }
+    void reload() override { ++reloads; }
+    void backToSaved() override { ++backs; }
+};
 
 } // namespace
 
@@ -1038,6 +1054,128 @@ private slots:
         QCOMPARE(itemIds(model.tabGroup(reviewId)), (QStringList{itemD, itemC, itemA}));
         QCOMPARE(itemIds(model.tabGroup(docsId)), QStringList{itemB});
         QCOMPARE(settings->recentDestinations(workspaceDir), QStringList{reviewId});
+
+        // Items of two tab groups can gather in either of them.
+        QStringList shown;
+        expect<DestinationPicker>([&shown](DestinationPicker &picker) {
+            shown = picker.shownIds();
+            picker.choose(docsId);
+            return true;
+        });
+        actions->moveItemsTo({itemB, itemC});
+        QVERIFY(shown.contains(docsId));
+        QVERIFY(shown.contains(reviewId));
+        QCOMPARE(itemIds(model.tabGroup(docsId)), (QStringList{itemB, itemC}));
+        QCOMPARE(itemIds(model.tabGroup(reviewId)), (QStringList{itemD, itemA}));
+    }
+
+    // Several rows of one kind, as selected in the sidebar (decision 0040).
+
+    void removeRowsOfEachKind()
+    {
+        // Projects and tasks go to the trash, without a question.
+        actions->removeRows(SidebarModel::Kind::Task, {loginId, apiId});
+        actions->removeRows(SidebarModel::Kind::Project, {frontendId, gardenId});
+        QVERIFY(questions.isEmpty());
+        QVERIFY(model.task(loginId)->isTrashed());
+        QVERIFY(model.task(apiId)->isTrashed());
+        QVERIFY(model.project(frontendId)->isTrashed());
+        QVERIFY(model.project(gardenId)->isTrashed());
+        model.reset(modelData());
+
+        // With Shift, one question naming the counts, then gone for good.
+        modifiers = Qt::ShiftModifier;
+        answer = false;
+        actions->removeRows(SidebarModel::Kind::Task, {loginId, apiId, buttonId, loginId});
+        QCOMPARE(questions, (QStringList{QStringLiteral("Delete 3 tasks and their 3 tab groups?")}));
+        QVERIFY(model.task(loginId));
+        answer = true;
+        actions->removeRows(SidebarModel::Kind::Task, {loginId, apiId, buttonId});
+        QVERIFY(!model.task(loginId));
+        QVERIFY(!model.task(apiId));
+        QVERIFY(!model.task(buttonId));
+        model.reset(modelData());
+
+        questions.clear();
+        actions->removeRows(SidebarModel::Kind::Project, {backendId, frontendId});
+        QCOMPARE(questions, (QStringList{QStringLiteral("Delete 2 projects and their 5 tasks?")}));
+        QVERIFY(!model.project(backendId));
+        QVERIFY(!model.project(frontendId));
+        model.reset(modelData());
+
+        // Groups always ask.
+        modifiers = Qt::NoModifier;
+        questions.clear();
+        actions->removeRows(SidebarModel::Kind::Group, {workId, homeId});
+        QCOMPARE(questions, (QStringList{QStringLiteral("Delete 2 groups, their 4 projects and 6 tasks?")}));
+        QVERIFY(!model.group(workId));
+        QVERIFY(!model.group(homeId));
+        model.reset(modelData());
+
+        // Items: one question and one Undo, as for the selected tabs.
+        questions.clear();
+        actions->removeRows(SidebarModel::Kind::Item, {itemA, itemD});
+        QCOMPARE(questions, (QStringList{QStringLiteral("Remove 2 items?")}));
+        QVERIFY(!model.item(itemA));
+        QVERIFY(!model.item(itemD));
+
+        // One row asks as its own command does.
+        questions.clear();
+        actions->removeRows(SidebarModel::Kind::Group, {homeId});
+        QCOMPARE(questions, (QStringList{QStringLiteral("Delete group Home and its 1 project?")}));
+    }
+
+    void removeTabGroupsAsksOnceAndUndoes()
+    {
+        answer = false;
+        actions->removeRows(SidebarModel::Kind::TabGroup, {reviewId, docsId, specId});
+        QCOMPARE(questions, (QStringList{QStringLiteral("Remove 3 tab groups and their 5 items?")}));
+        QVERIFY(model.tabGroup(docsId));
+        QVERIFY(undoTexts.isEmpty());
+
+        answer = true;
+        actions->removeRows(SidebarModel::Kind::TabGroup, {reviewId, docsId, specId});
+        QVERIFY(!model.tabGroup(docsId));
+        QVERIFY(!model.tabGroup(reviewId));
+        QVERIFY(!model.tabGroup(specId));
+        QCOMPARE(undoTexts, (QStringList{QStringLiteral("Removed 3 tab groups.")}));
+        actions->undo();
+        QCOMPARE(tabGroupIds(model.task(loginId)), (QStringList{docsId, reviewId}));
+        QCOMPARE(tabGroupIds(model.task(apiId)), QStringList{specId});
+        QCOMPARE(itemIds(model.tabGroup(docsId)), (QStringList{itemA, itemB, itemC}));
+
+        // Shift: no question.
+        questions.clear();
+        modifiers = Qt::ShiftModifier;
+        actions->removeTabGroups({docsId, reviewId});
+        QVERIFY(questions.isEmpty());
+        QVERIFY(tabGroupIds(model.task(loginId)).isEmpty());
+    }
+
+    // One picker for several tab groups, which go to the end of the task
+    // chosen in the order given. Their own task is left out only when they
+    // all are in it.
+    void moveTabGroupsTo()
+    {
+        QStringList shown;
+        expect<DestinationPicker>([&shown](DestinationPicker &picker) {
+            shown = picker.shownIds();
+            picker.choose(buttonId);
+            return true;
+        });
+        actions->moveTabGroupsTo({reviewId, docsId});
+        QCOMPARE(shown, (QStringList{apiId, buttonId}));
+        QCOMPARE(tabGroupIds(model.task(buttonId)), (QStringList{reviewId, docsId}));
+        QVERIFY(tabGroupIds(model.task(loginId)).isEmpty());
+
+        expect<DestinationPicker>([&shown](DestinationPicker &picker) {
+            shown = picker.shownIds();
+            picker.choose(apiId);
+            return true;
+        });
+        actions->moveTabGroupsTo({reviewId, specId});
+        QCOMPARE(shown, (QStringList{loginId, apiId, buttonId}));
+        QCOMPARE(tabGroupIds(model.task(apiId)), (QStringList{reviewId, specId}));
     }
 
     void undoNeedsTheParent()
@@ -1601,7 +1739,10 @@ private slots:
 
         QMenu item;
         actions->fillMenu(&item, SidebarModel::Kind::Item, itemB);
-        QCOMPARE(texts(item), (QStringList{QStringLiteral("Open"), QStringLiteral("-"), QStringLiteral("Edit Item…"),
+        // Without page views, no Reload or Back to Saved; without an opener,
+        // no Open in Browser.
+        QCOMPARE(texts(item), (QStringList{QStringLiteral("Open"), QStringLiteral("-"), QStringLiteral("Copy Address"),
+                                           QStringLiteral("-"), QStringLiteral("Edit Item…"),
                                            QStringLiteral("Move to…"), QStringLiteral("-"),
                                            QStringLiteral("Remove Item…")}));
 
@@ -1657,6 +1798,170 @@ private slots:
         actionNamed(project, QStringLiteral("Delete Project…"))->trigger();
         QVERIFY(!model.project(frontendId));
         QCOMPARE(questions.size(), 1);
+    }
+
+    // The menu of several rows holds the commands they share.
+    void rowsMenus()
+    {
+        QMenu groups;
+        actions->fillRowsMenu(&groups, SidebarModel::Kind::Group, {workId, homeId});
+        QCOMPARE(texts(groups), QStringList{QStringLiteral("Delete 2 Groups…")});
+
+        QMenu projects;
+        actions->fillRowsMenu(&projects, SidebarModel::Kind::Project, {backendId, frontendId});
+        QCOMPARE(texts(projects), (QStringList{QStringLiteral("Move to Group ▸"), QStringLiteral("-"),
+                                               QStringLiteral("Delete 2 Projects…")}));
+        QCOMPARE(texts(*submenuNamed(projects, QStringLiteral("Move to Group"))), QStringList{QStringLiteral("Home")});
+        // Projects of two groups can go to either.
+        QMenu twoGroups;
+        actions->fillRowsMenu(&twoGroups, SidebarModel::Kind::Project, {frontendId, gardenId});
+        QCOMPARE(texts(*submenuNamed(twoGroups, QStringLiteral("Move to Group"))),
+                 (QStringList{QStringLiteral("Work"), QStringLiteral("Home")}));
+
+        // A state is checked only when every task is in it.
+        QMenu tasks;
+        actions->fillRowsMenu(&tasks, SidebarModel::Kind::Task, {loginId, deployId});
+        QCOMPARE(texts(tasks),
+                 (QStringList{QStringLiteral("State ▸"), QStringLiteral("-"), QStringLiteral("Delete 2 Tasks…")}));
+        for (const QAction *action : submenuNamed(tasks, QStringLiteral("State"))->actions())
+            QVERIFY(!action->isChecked());
+        QMenu active;
+        actions->fillRowsMenu(&active, SidebarModel::Kind::Task, {loginId, apiId});
+        for (const QAction *action : submenuNamed(active, QStringLiteral("State"))->actions())
+            QCOMPARE(action->isChecked(), action->text() == QStringLiteral("Active"));
+
+        QMenu tabGroups;
+        actions->fillRowsMenu(&tabGroups, SidebarModel::Kind::TabGroup, {docsId, specId});
+        QCOMPARE(texts(tabGroups),
+                 (QStringList{QStringLiteral("Copy All Addresses"), QStringLiteral("-"), QStringLiteral("Move to Task…"),
+                              QStringLiteral("-"), QStringLiteral("Remove 2 Tab Groups…")}));
+
+        QMenu items;
+        actions->fillRowsMenu(&items, SidebarModel::Kind::Item, {itemA, itemE});
+        QCOMPARE(texts(items),
+                 (QStringList{QStringLiteral("Copy Addresses"), QStringLiteral("-"), QStringLiteral("Move to…"),
+                              QStringLiteral("-"), QStringLiteral("Remove 2 Items…")}));
+
+        BrowserOpener opener;
+        actions->setBrowserOpener(&opener);
+        QMenu tabGroupsWithOpener;
+        actions->fillRowsMenu(&tabGroupsWithOpener, SidebarModel::Kind::TabGroup, {docsId, specId});
+        QCOMPARE(texts(tabGroupsWithOpener).first(), opener.actionText());
+        QMenu itemsWithOpener;
+        actions->fillRowsMenu(&itemsWithOpener, SidebarModel::Kind::Item, {itemA, itemE});
+        QCOMPARE(texts(itemsWithOpener).mid(0, 2), (QStringList{QStringLiteral("Copy Addresses"), opener.actionText()}));
+        actions->setBrowserOpener(nullptr);
+
+        // One row: its own menu.
+        QMenu one;
+        QMenu own;
+        actions->fillRowsMenu(&one, SidebarModel::Kind::Task, {loginId});
+        actions->fillMenu(&own, SidebarModel::Kind::Task, loginId);
+        QCOMPARE(texts(one), texts(own));
+
+        QMenu none;
+        actions->fillRowsMenu(&none, SidebarModel::Kind::Task, {});
+        actions->fillRowsMenu(&none, SidebarModel::Kind::Inbox, {kInboxId, kTrashId});
+        QVERIFY(none.isEmpty());
+        actions->fillRowsMenu(nullptr, SidebarModel::Kind::Task, {loginId, apiId});
+    }
+
+    void rowsMenuCommandsRun()
+    {
+        QMenu tasks;
+        actions->fillRowsMenu(&tasks, SidebarModel::Kind::Task, {loginId, apiId});
+        actionNamed(*submenuNamed(tasks, QStringLiteral("State")), QStringLiteral("Done"))->trigger();
+        QCOMPARE(model.task(loginId)->state, TaskState::Done);
+        QCOMPARE(model.task(apiId)->state, TaskState::Done);
+        actionNamed(tasks, QStringLiteral("Delete 2 Tasks…"))->trigger();
+        QVERIFY(model.task(loginId)->isTrashed());
+        QVERIFY(model.task(apiId)->isTrashed());
+        model.reset(modelData());
+
+        QMenu projects;
+        actions->fillRowsMenu(&projects, SidebarModel::Kind::Project, {backendId, frontendId});
+        actionNamed(*submenuNamed(projects, QStringLiteral("Move to Group")), QStringLiteral("Home"))->trigger();
+        QCOMPARE(model.project(backendId)->groupId, homeId);
+        QCOMPARE(model.project(frontendId)->groupId, homeId);
+
+        QMenu tabGroups;
+        actions->fillRowsMenu(&tabGroups, SidebarModel::Kind::TabGroup, {docsId, specId});
+        actionNamed(tabGroups, QStringLiteral("Copy All Addresses"))->trigger();
+        QCOMPARE(QApplication::clipboard()->text(),
+                 QStringLiteral("https://example.com/A\nhttps://example.com/B\nhttps://example.com/C\n"
+                                "https://example.com/E"));
+
+        QMenu items;
+        actions->fillRowsMenu(&items, SidebarModel::Kind::Item, {itemA, itemE});
+        actionNamed(items, QStringLiteral("Copy Addresses"))->trigger();
+        QCOMPARE(QApplication::clipboard()->text(), QStringLiteral("https://example.com/A\nhttps://example.com/E"));
+
+        BrowserOpener opener;
+        QList<QUrl> opened;
+        opener.setUrlHandler([&opened](const QUrl &url) {
+            opened << url;
+            return true;
+        });
+        actions->setBrowserOpener(&opener);
+        QMenu withOpener;
+        actions->fillRowsMenu(&withOpener, SidebarModel::Kind::Item, {itemA, itemE});
+        actionNamed(withOpener, opener.actionText())->trigger();
+        QCOMPARE(opened, (QList<QUrl>{QUrl(QStringLiteral("https://example.com/A")),
+                                      QUrl(QStringLiteral("https://example.com/E"))}));
+        actions->setBrowserOpener(nullptr);
+
+        actionNamed(items, QStringLiteral("Remove 2 Items…"))->trigger();
+        QCOMPARE(questions, (QStringList{QStringLiteral("Remove 2 items?")}));
+        QVERIFY(!model.item(itemA));
+        QVERIFY(!model.item(itemE));
+    }
+
+    // Reload and Back to Saved reach the page views of open tab groups, as
+    // in the tab's menu.
+    void itemPageCommandsReachOpenViews()
+    {
+        FakeView a;
+        FakeView b;
+        b.away = true;
+        actions->setItemViews([&](const QString &id) -> ItemView * {
+            if (id == itemA)
+                return &a;
+            return id == itemB ? &b : nullptr;
+        });
+
+        // No view: neither command.
+        QMenu closed;
+        actions->fillMenu(&closed, SidebarModel::Kind::Item, itemC);
+        QVERIFY(!actionNamed(closed, QStringLiteral("Reload")));
+        QVERIFY(!actionNamed(closed, QStringLiteral("Back to Saved")));
+
+        QMenu one;
+        actions->fillMenu(&one, SidebarModel::Kind::Item, itemA);
+        QCOMPARE(texts(one), (QStringList{QStringLiteral("Open"), QStringLiteral("-"), QStringLiteral("Reload"),
+                                          QStringLiteral("Back to Saved"), QStringLiteral("-"),
+                                          QStringLiteral("Copy Address"), QStringLiteral("-"),
+                                          QStringLiteral("Edit Item…"), QStringLiteral("Move to…"),
+                                          QStringLiteral("-"), QStringLiteral("Remove Item…")}));
+        // At its saved address: nothing to go back to.
+        QVERIFY(!actionNamed(one, QStringLiteral("Back to Saved"))->isEnabled());
+
+        QMenu several;
+        actions->fillRowsMenu(&several, SidebarModel::Kind::Item, {itemA, itemB, itemC});
+        QVERIFY(actionNamed(several, QStringLiteral("Back to Saved"))->isEnabled());
+        actionNamed(several, QStringLiteral("Reload"))->trigger();
+        actionNamed(several, QStringLiteral("Back to Saved"))->trigger();
+        QCOMPARE(a.reloads, 1);
+        QCOMPARE(b.reloads, 1);
+        QCOMPARE(a.backs, 1);
+        QCOMPARE(b.backs, 1);
+
+        // Light views, such as notes, have neither.
+        a.heavy = false;
+        b.heavy = false;
+        QMenu light;
+        actions->fillRowsMenu(&light, SidebarModel::Kind::Item, {itemA, itemB});
+        QVERIFY(!actionNamed(light, QStringLiteral("Reload")));
+        actions->setItemViews({});
     }
 
     void trashMenus()

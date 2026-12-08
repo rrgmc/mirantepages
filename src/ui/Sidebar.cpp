@@ -12,6 +12,7 @@
 #include <QApplication>
 #include <QEvent>
 #include <QHBoxLayout>
+#include <QItemSelectionModel>
 #include <QKeyEvent>
 #include <QMenu>
 #include <QSet>
@@ -68,13 +69,13 @@ QToolButton *headerButton(QWidget *parent, const QString &objectName, const QStr
     return button;
 }
 
-// The keys on the tree that act on the current row: Delete, and Backspace on
-// macOS, remove it; F2 edits it. When the row takes the key, the filter
+// The keys on the tree that act on its rows: Delete, and Backspace on macOS,
+// remove the selected rows; F2 edits the current row. When the row takes the key, the filter
 // accepts its ShortcutOverride, so a menu shortcut on the same key does not
 // take it while the tree has the focus.
 class KeyFilter : public QObject {
 public:
-    // Whether the current row takes the key; it acts on it only if act is true.
+    // Whether the rows take the key; it acts on them only if act is true.
     using Handler = std::function<bool(int key, bool act)>;
 
     KeyFilter(QObject *parent, Handler handler) : QObject(parent), handler(std::move(handler)) {}
@@ -123,7 +124,7 @@ struct Sidebar::Private {
     QToolButton *filter = nullptr;
     QToolButton *add = nullptr;
     QObject *keyFilter = nullptr;
-    MenuFiller menuFiller;
+    RowsMenuFiller menuFiller;
     MenuFiller addMenuFiller;
 
     // Expansion survives a reset of the model, by id. Groups and projects
@@ -131,7 +132,9 @@ struct Sidebar::Private {
     // groups start collapsed, so the expanded ones are kept.
     QSet<QString> collapsed;
     QSet<QString> expanded;
+    // The current and the selected rows survive a reset of the model too.
     QString currentId;
+    QStringList selectedIds;
 
     explicit Private(const Model &m) : model(m) {}
 
@@ -141,6 +144,64 @@ struct Sidebar::Private {
     }
 
     QString id(const QModelIndex &index) const { return index.data(SidebarModel::IdRole).toString(); }
+
+    QStringList ids(const QModelIndexList &indexes) const
+    {
+        QStringList result;
+        for (const QModelIndex &index : indexes)
+            result << id(index);
+        return result;
+    }
+
+    // The selected rows, in the tree's order.
+    QModelIndexList selectedRows() const
+    {
+        QModelIndexList rows = tree->selectionModel()->selectedRows();
+        SidebarModel::sortInTreeOrder(rows);
+        return rows;
+    }
+
+    // Takes the rows under a collapsed row out of the selection, so commands
+    // never act on rows out of sight.
+    void deselectUnder(const QModelIndex &parent)
+    {
+        QItemSelection under;
+        for (const QModelIndex &index : tree->selectionModel()->selectedIndexes()) {
+            for (QModelIndex up = index.parent(); up.isValid(); up = up.parent()) {
+                if (up == parent) {
+                    under.select(index, index);
+                    break;
+                }
+            }
+        }
+        if (under.isEmpty())
+            return;
+        tree->selectionModel()->select(under, QItemSelectionModel::Deselect);
+        // Commits the deselection, so a later Shift+click, which replaces
+        // the selection model's pending part, does not bring the rows back.
+        tree->selectionModel()->select(QItemSelection(), QItemSelectionModel::Select);
+    }
+
+    // Puts the current row and the selection back after a reset, by id. The
+    // tree's selection model leaves out the rows that are no longer shown.
+    void restoreSelection()
+    {
+        const QModelIndex current = sidebarModel->indexOf(currentId);
+        QItemSelection selection;
+        for (const QString &selectedId : std::as_const(selectedIds)) {
+            const QModelIndex index = sidebarModel->indexOf(selectedId);
+            if (index.isValid())
+                selection.select(index, index);
+        }
+        if (selection.isEmpty()) {
+            if (current.isValid())
+                tree->selectionModel()->setCurrentIndex(current, QItemSelectionModel::ClearAndSelect);
+            return;
+        }
+        if (current.isValid())
+            tree->selectionModel()->setCurrentIndex(current, QItemSelectionModel::NoUpdate);
+        tree->selectionModel()->select(selection, QItemSelectionModel::ClearAndSelect);
+    }
 
     static bool startsCollapsed(SidebarModel::Kind kind)
     {
@@ -259,14 +320,16 @@ Sidebar::Sidebar(const Model &model, const KindRegistry &kinds, QWidget *parent)
     d->tree->setHeaderHidden(true);
     d->tree->setIndentation(treeIndentation);
     d->tree->setFrameShape(QFrame::NoFrame);
-    d->tree->setSelectionMode(QAbstractItemView::SingleSelection);
-    // Rows are dragged among their siblings and onto their parents, and Inbox
-    // entries onto tab groups. The model asks for the move; see SidebarModel.
+    // Several shown rows of one kind can be selected, as in the system's
+    // lists; SidebarTree keeps them to one kind. See decision 0040.
+    d->tree->setSelectionMode(QAbstractItemView::ExtendedSelection);
+    // The selected rows are dragged among their siblings and onto their
+    // parents, and Inbox entries onto tab groups. The model asks for the
+    // move; see SidebarModel.
     d->tree->setDragEnabled(true);
     d->tree->setDragDropMode(QAbstractItemView::DragDrop);
     d->tree->setDefaultDropAction(Qt::MoveAction);
     d->tree->setDropIndicatorShown(true);
-    d->tree->setContextMenuPolicy(Qt::CustomContextMenu);
 
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -276,6 +339,7 @@ Sidebar::Sidebar(const Model &model, const KindRegistry &kinds, QWidget *parent)
 
     // Expansion and the current row across resets.
     connect(d->tree, &QTreeView::collapsed, this, [this](const QModelIndex &index) {
+        d->deselectUnder(index);
         if (Private::startsCollapsed(d->kind(index)))
             d->expanded.remove(d->id(index));
         else
@@ -287,18 +351,18 @@ Sidebar::Sidebar(const Model &model, const KindRegistry &kinds, QWidget *parent)
         else
             d->collapsed.remove(d->id(index));
     });
-    connect(d->sidebarModel, &QAbstractItemModel::modelAboutToBeReset, this,
-            [this] { d->currentId = d->id(d->tree->currentIndex()); });
+    connect(d->sidebarModel, &QAbstractItemModel::modelAboutToBeReset, this, [this] {
+        d->currentId = d->id(d->tree->currentIndex());
+        d->selectedIds = d->ids(d->selectedRows());
+    });
     connect(d->sidebarModel, &QAbstractItemModel::modelReset, this, [this] {
         d->applyExpansion({});
-        const QModelIndex current = d->sidebarModel->indexOf(d->currentId);
-        if (current.isValid())
-            d->tree->setCurrentIndex(current);
+        d->restoreSelection();
     });
     d->applyExpansion({});
 
     // Opening: a click on the Inbox, the Trash, a tab group or an item, or
-    // Enter on it.
+    // Enter on it. A click with Ctrl or Shift only selects.
     // A click on a branch arrow only expands or collapses, and emits no click.
     const auto open = [this](const QModelIndex &index) {
         switch (d->kind(index)) {
@@ -318,36 +382,51 @@ Sidebar::Sidebar(const Model &model, const KindRegistry &kinds, QWidget *parent)
             break;
         }
     };
-    connect(d->tree, &QTreeView::clicked, this, open);
+    connect(d->tree, &QTreeView::clicked, this, [this, open](const QModelIndex &index) {
+        if (!(d->tree->pressModifiers() & (Qt::ControlModifier | Qt::ShiftModifier | Qt::MetaModifier)))
+            open(index);
+    });
     connect(d->tree, &SidebarTree::enterPressed, this, open);
 
-    // The context menu of a row, filled by the menu filler. Nothing shows
-    // when it stays empty.
-    connect(d->tree, &QWidget::customContextMenuRequested, this, [this](const QPoint &pos) {
-        const QModelIndex index = d->tree->indexAt(pos);
+    // The context menu of the selected rows when the row is one of them,
+    // else of the row alone, filled by the menu filler. Nothing shows when it
+    // stays empty.
+    connect(d->tree, &SidebarTree::menuRequested, this, [this](const QModelIndex &index, const QPoint &globalPos) {
         if (!index.isValid() || !d->menuFiller)
             return;
+        // A row outside the selection becomes the selection, even when Qt
+        // left the selection as it was, as for a right click with Shift.
+        // setCurrentIndex() would read the keys held, and Ctrl+click is a
+        // right click on macOS.
+        if (!d->tree->selectionModel()->isSelected(index))
+            d->tree->selectionModel()->setCurrentIndex(index, QItemSelectionModel::ClearAndSelect);
+        const QStringList ids = d->ids(d->selectedRows());
         QMenu menu(this);
-        d->menuFiller(&menu, d->kind(index), d->id(index));
+        d->menuFiller(&menu, d->kind(index), ids);
         if (menu.isEmpty())
             return;
-        menu.exec(d->tree->viewport()->mapToGlobal(pos));
+        menu.exec(globalPos);
     });
 
-    // Delete and F2 act on the current row, unless it is the Inbox or the Trash.
+    // F2 acts on the current row, and Delete on the selected rows, unless
+    // they are the Inbox or the Trash.
     d->keyFilter = new KeyFilter(d->tree, [this](int key, bool act) {
-        const QModelIndex index = d->tree->currentIndex();
-        if (!index.isValid())
+        QModelIndexList rows;
+        if (key != Qt::Key_F2)
+            rows = d->selectedRows();
+        else if (d->tree->currentIndex().isValid())
+            rows = {d->tree->currentIndex()};
+        if (rows.isEmpty())
             return false;
-        const SidebarModel::Kind kind = d->kind(index);
+        const SidebarModel::Kind kind = d->kind(rows.first());
         if (kind == SidebarModel::Kind::Inbox || kind == SidebarModel::Kind::Trash)
             return false;
         if (!act)
             return true;
         if (key == Qt::Key_F2)
-            emit editRequested(kind, d->id(index));
+            emit editRequested(kind, d->id(rows.first()));
         else
-            emit removeRequested(kind, d->id(index));
+            emit removeRequested(kind, d->ids(rows));
         return true;
     });
     d->tree->installEventFilter(d->keyFilter);
@@ -360,6 +439,7 @@ Sidebar::~Sidebar()
     d->filter->disconnect(this);
     d->add->menu()->disconnect(this);
     d->tree->disconnect(this);
+    d->tree->selectionModel()->disconnect(this);
     d->sidebarModel->disconnect(this);
 }
 
@@ -435,7 +515,8 @@ void Sidebar::reveal(const QString &id)
         return;
     for (QModelIndex parent = index.parent(); parent.isValid(); parent = parent.parent())
         d->tree->expand(parent);
-    d->tree->setCurrentIndex(index);
+    // Selected alone, whatever keys are held.
+    d->tree->selectionModel()->setCurrentIndex(index, QItemSelectionModel::ClearAndSelect);
     d->tree->scrollTo(index);
 }
 
@@ -453,7 +534,7 @@ void Sidebar::changeEvent(QEvent *event)
     }
 }
 
-void Sidebar::setMenuFiller(MenuFiller filler) { d->menuFiller = std::move(filler); }
+void Sidebar::setMenuFiller(RowsMenuFiller filler) { d->menuFiller = std::move(filler); }
 
 void Sidebar::setAddMenuFiller(MenuFiller filler) { d->addMenuFiller = std::move(filler); }
 
@@ -468,5 +549,13 @@ QString Sidebar::currentId() const
     const QModelIndex index = d->tree->currentIndex();
     return index.isValid() ? d->id(index) : QString();
 }
+
+SidebarModel::Kind Sidebar::selectedKind() const
+{
+    const QModelIndexList rows = d->selectedRows();
+    return rows.isEmpty() ? SidebarModel::Kind::Inbox : d->kind(rows.first());
+}
+
+QStringList Sidebar::selectedIds() const { return d->ids(d->selectedRows()); }
 
 } // namespace mirantepages

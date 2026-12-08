@@ -21,8 +21,8 @@ inline const QString kTrashId = QStringLiteral("trash");
 // something, then groups, projects, tasks, tab groups and items. See
 // docs/ui.md#sidebar and docs/plans/m2-editing-and-sync.md#sidebar.
 //
-// Rows are dragged one at a time, with DragData. Drops follow the table of
-// the M2 plan. dropMimeData() emits moveRequested() or fileRequested() and
+// The selected rows, all of one kind, are dragged together with DragData,
+// in the tree's order (decision 0040). Drops follow the table of the M2 plan. dropMimeData() emits moveRequested() or fileRequested() and
 // returns false, so the view removes nothing; the model's change then
 // rebuilds the tree. beforeId names the row after the drop point, or is
 // empty for the end, since hidden done tasks and trashed entries are siblings
@@ -47,6 +47,9 @@ public:
     void setShowClosedTasks(bool show);   // resets the model
     bool showClosedTasks() const;
     QModelIndex indexOf(const QString &id) const;   // invalid if not shown
+    // Sorts indexes from the top of the tree down, whether their parents are
+    // expanded or not.
+    static void sortInTreeOrder(QModelIndexList &indexes);
 
     QModelIndex index(int row, int column, const QModelIndex &parent = {}) const override;
     QModelIndex parent(const QModelIndex &child) const override;
@@ -58,7 +61,7 @@ public:
     Qt::DropActions supportedDragActions() const override;   // MoveAction
     Qt::DropActions supportedDropActions() const override;   // MoveAction
     QStringList mimeTypes() const override;
-    QMimeData *mimeData(const QModelIndexList &indexes) const override;   // one row
+    QMimeData *mimeData(const QModelIndexList &indexes) const override;   // the rows of the first one's kind
     bool canDropMimeData(const QMimeData *data, Qt::DropAction action, int row, int column,
                          const QModelIndex &parent) const override;
     bool dropMimeData(const QMimeData *data, Qt::DropAction action, int row, int column,

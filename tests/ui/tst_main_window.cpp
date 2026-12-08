@@ -980,7 +980,7 @@ private slots:
         openSample();
         window->openTabGroup(releaseNotesId);
         answerDialogs(QString());
-        emit window->sidebar()->removeRequested(SidebarModel::Kind::TabGroup, releaseNotesId);
+        emit window->sidebar()->removeRequested(SidebarModel::Kind::TabGroup, {releaseNotesId});
         QCOMPARE(model->tabGroup(releaseNotesId), nullptr);
         QTRY_VERIFY(window->openTabs().isEmpty());
         UndoBar *bar = undoBar();
@@ -991,7 +991,7 @@ private slots:
         QCOMPARE(model->taskOfTabGroup(releaseNotesId)->id, reviewTaskId);
 
         // Opening another workspace hides the bar.
-        emit window->sidebar()->removeRequested(SidebarModel::Kind::TabGroup, releaseNotesId);
+        emit window->sidebar()->removeRequested(SidebarModel::Kind::TabGroup, {releaseNotesId});
         QVERIFY(!bar->isHidden());
         openSample();
         QVERIFY(bar->isHidden());
@@ -1033,7 +1033,7 @@ private slots:
         answerDialogs(QString());
         // Delete on a task row moves it to the trash without a question.
         window->entityActions()->setConfirm([](const QString &) { return false; });
-        emit window->sidebar()->removeRequested(SidebarModel::Kind::Task, redesignTaskId);
+        emit window->sidebar()->removeRequested(SidebarModel::Kind::Task, {redesignTaskId});
         QVERIFY(model->taskInTrash(redesignTaskId));
         QVERIFY(model->tabGroup(mockupsId));
         QCOMPARE(window->openTabs(), (QStringList{reviewId, kTrashId}));
@@ -1358,7 +1358,7 @@ private slots:
         };
         QVERIFY(text() != PendingNoteView::pendingText());
 
-        emit window->sidebar()->removeRequested(SidebarModel::Kind::Item, releaseNotesItemId);
+        emit window->sidebar()->removeRequested(SidebarModel::Kind::Item, {releaseNotesItemId});
         QVERIFY(!model->item(releaseNotesItemId));
         emit undoBar()->undoRequested();
         QCOMPARE(text(), PendingNoteView::pendingText());

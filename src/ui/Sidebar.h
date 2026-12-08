@@ -5,6 +5,7 @@
 #include "ui/SidebarModel.h"
 
 #include <QString>
+#include <QStringList>
 #include <QWidget>
 
 #include <functional>
@@ -27,6 +28,8 @@ class Sidebar : public QWidget {
     Q_OBJECT
 public:
     using MenuFiller = std::function<void(QMenu *menu, SidebarModel::Kind kind, const QString &id)>;
+    // The rows a context menu acts on: all of one kind, in the tree's order.
+    using RowsMenuFiller = std::function<void(QMenu *menu, SidebarModel::Kind kind, const QStringList &ids)>;
 
     Sidebar(const Model &model, const KindRegistry &kinds, QWidget *parent = nullptr);
     ~Sidebar() override;
@@ -41,10 +44,15 @@ public:
     void setState(const SidebarState &state);
     void reveal(const QString &id);   // expands its parents and selects it
 
-    void setMenuFiller(MenuFiller filler);      // the context menu of a row
+    // The context menu of a row: of the selected rows when it is one of
+    // them, else of that row alone. See decision 0040.
+    void setMenuFiller(RowsMenuFiller filler);
     void setAddMenuFiller(MenuFiller filler);   // the + button, with the current row; Inbox and empty id for none
     SidebarModel::Kind currentKind() const;     // Inbox when no row is current
     QString currentId() const;                  // empty when no row is current
+    // The selected rows, all of one kind, in the tree's order.
+    SidebarModel::Kind selectedKind() const;    // Inbox when none is selected
+    QStringList selectedIds() const;
 
 signals:
     void tabGroupOpenRequested(const QString &tabGroupId, const QString &itemId);  // itemId may be empty
@@ -52,8 +60,9 @@ signals:
     void trashOpenRequested();
     void showClosedTasksChanged(bool show);
     void hideRequested();   // the « button in the header
-    void removeRequested(mirantepages::SidebarModel::Kind kind, const QString &id);   // Delete; Backspace on macOS
-    void editRequested(mirantepages::SidebarModel::Kind kind, const QString &id);     // F2
+    // Delete, and Backspace on macOS: the selected rows, else the current one.
+    void removeRequested(mirantepages::SidebarModel::Kind kind, const QStringList &ids);
+    void editRequested(mirantepages::SidebarModel::Kind kind, const QString &id);   // F2: the current row
 
 protected:
     void changeEvent(QEvent *event) override;
