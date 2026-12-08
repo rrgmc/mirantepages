@@ -48,6 +48,7 @@ Each file records one design decision: what was decided, what else was considere
 | [0038](0038-one-shown-tab-group-with-a-breadcrumb.md) | One tab group shown at a time, with a breadcrumb | Proposed |
 | [0039](0039-tabs-do-not-remove-items.md) | Tabs have no close button; items are removed in the sidebar only | Proposed |
 | [0040](0040-select-several-sidebar-rows-of-one-kind.md) | Select several sidebar rows of one kind | Proposed |
+| [0041](0041-mobile-version-of-a-page.md) | A page can show its mobile version | Proposed |
 
 ## Template
 
