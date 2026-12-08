@@ -43,6 +43,7 @@ Each file records one design decision: what was decided, what else was considere
 | [0033](0033-tiered-ci.md) | Tiered CI: Linux on a branch, every system on master | Proposed |
 | [0034](0034-tray-global-hotkey-and-start-at-sign-in.md) | A tray icon, a global hotkey and starting at sign-in, as in Mirante | Proposed |
 | [0035](0035-app-icon-monte-with-a-bookmark.md) | The app icon is Mirante's "Monte" with a bookmark, in teal | Proposed |
+| [0036](0036-macos-bin-folder-signed-ad-hoc.md) | The macOS copy in the bin folder is signed ad hoc | Proposed |
 
 ## Template
 
