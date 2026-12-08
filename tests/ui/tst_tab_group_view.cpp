@@ -116,11 +116,21 @@ public:
     }
     QUrl currentUrl() const override { return url; }
     void focusAddress() override { ++focused; }
+    bool isAwayFromSaved() const override { return away; }
+    void backToSaved() override
+    {
+        away = false;
+        ++backs;
+    }
+    void reload() override { ++reloads; }
     void finish() { emit loadFinished(); }
 
     ItemContext &context;
     QWidget *bar;
     QUrl url;
+    bool away = false;
+    int backs = 0;
+    int reloads = 0;
     bool loaded = false;
     int unloads = 0;
     int focused = 0;
@@ -1432,6 +1442,22 @@ private slots:
         QCOMPARE(tabItems(strip), (QStringList{noteId, webId, pdfId}));
     }
 
+    // The selected tabs move with the one dragged, in their order, before
+    // the item right of where it is let go, in one move each.
+    void selectedTabsDragTogether()
+    {
+        TabGroupView view(*services, tabGroupId);
+        view.resize(800, 400);
+        view.show();
+        TabStrip *strip = view.strip();
+        strip->setSelectedIds({noteId});
+        QCOMPARE(strip->selectedIds(), (QStringList{webId, noteId}));
+        dragTab(strip, 0, 2);
+        QCOMPARE(itemIds(model.tabGroup(tabGroupId)), (QStringList{pdfId, webId, noteId}));
+        QCOMPARE(tabItems(strip), (QStringList{pdfId, webId, noteId}));
+        QCOMPARE(strip->selectedIds(), (QStringList{webId, noteId}));
+    }
+
     void temporaryTabMovesFreely()
     {
         TabGroupView view(*services, tabGroupId);
@@ -1598,6 +1624,7 @@ private slots:
         QGuiApplication::clipboard()->clear();
         QCOMPARE(menuTexts(view, 0),
                  (QStringList{QStringLiteral("Duplicate"), QStringLiteral("Rename…"), QStringLiteral("-"),
+                              QStringLiteral("Reload"), QStringLiteral("(Back to Saved)"), QStringLiteral("-"),
                               QStringLiteral("Copy Address"), QStringLiteral("(Open in Browser)"),
                               QStringLiteral("Move to…"), QStringLiteral("-"), QStringLiteral("Close Tab")}));
         // A note has no address.
@@ -1609,8 +1636,44 @@ private slots:
                                                    QStringLiteral("-"), QStringLiteral("(Paste Address)")}));
         view.openTemporaryTab(QUrl(QStringLiteral("https://example.com/a")));
         QCOMPARE(menuTexts(view, 1),
-                 (QStringList{QStringLiteral("Keep"), QStringLiteral("-"), QStringLiteral("Copy Address"),
+                 (QStringList{QStringLiteral("Keep"), QStringLiteral("-"), QStringLiteral("Reload"),
+                              QStringLiteral("(Back to Saved)"), QStringLiteral("-"), QStringLiteral("Copy Address"),
                               QStringLiteral("(Open in Browser)"), QStringLiteral("-"), QStringLiteral("Close Tab")}));
+    }
+
+    // The menu of a selected tab acts on every selected tab; the menu of a
+    // tab outside the selection on that tab alone. Ctrl+W closes them all.
+    void selectedTabsMenu()
+    {
+        TabGroupView view(*services, tabGroupId);
+        TabStrip *strip = view.strip();
+        strip->setSelectedIds({pdfId});
+        QCOMPARE(strip->selectedIds(), (QStringList{webId, pdfId}));
+        QCOMPARE(menuTexts(view, 2),
+                 (QStringList{QStringLiteral("Reload"), QStringLiteral("(Back to Saved)"), QStringLiteral("-"),
+                              QStringLiteral("Copy Addresses"), QStringLiteral("(Open in Browser)"),
+                              QStringLiteral("Move to…"), QStringLiteral("-"), QStringLiteral("Close 2 Tabs")}));
+        QCOMPARE(menuTexts(view, 1).first(), QStringLiteral("Duplicate"));
+
+        auto *web = heavy(view.viewOf(webId));
+        web->away = true;
+        menuTexts(view, 0, QStringLiteral("Back to Saved"));
+        QCOMPARE(web->backs, 1);
+        menuTexts(view, 0, QStringLiteral("Reload"));
+        QCOMPARE(web->reloads, 1);
+        menuTexts(view, 0, QStringLiteral("Copy Addresses"));
+        QVERIFY(QGuiApplication::clipboard()->text().startsWith(QStringLiteral("https://gitlab.com/mr/13500")));
+
+        menuTexts(view, 2, QStringLiteral("Close 2 Tabs"));
+        QCOMPARE(questions, QStringList{QStringLiteral("Remove 2 items?")});
+        QCOMPARE(itemIds(model.tabGroup(tabGroupId)), QStringList{noteId});
+        actions->undo();
+        QCOMPARE(itemIds(model.tabGroup(tabGroupId)), (QStringList{webId, noteId, pdfId}));
+
+        view.setCurrentItem(noteId);
+        strip->setSelectedIds({webId});
+        view.closeCurrent();
+        QCOMPARE(itemIds(model.tabGroup(tabGroupId)), QStringList{pdfId});
     }
 
     void tabMenuCommands()

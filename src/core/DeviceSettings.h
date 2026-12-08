@@ -51,6 +51,8 @@ public:
     void setWindowGeometry(const QByteArray &geometry);
     QByteArray splitterState() const;
     void setSplitterState(const QByteArray &state);
+    bool sidebarShown() const;   // true until hidden with View > Sidebar
+    void setSidebarShown(bool shown);
 
     // Per workspace, keyed by a hash of its cleaned path, as in Mirante.
     SidebarState sidebarState(const QString &workspaceDir) const;

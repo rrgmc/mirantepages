@@ -64,6 +64,7 @@
 #include <QGroupBox>
 #include <QImage>
 #include <QJsonObject>
+#include <QKeySequence>
 #include <QLabel>
 #include <QLocale>
 #include <QMenu>
@@ -76,6 +77,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTimer>
+#include <QToolButton>
 #include <QTreeWidget>
 #include <QUuid>
 #include <QWebEnginePage>
@@ -759,6 +761,49 @@ private slots:
 
         MainWindow again(*model, *store, *settings, *kinds);
         QCOMPARE(again.size(), QSize(760, 500));
+    }
+
+    // View > Sidebar (Ctrl+B) and the sidebar's « button hide the sidebar; a
+    // » button before the top tabs, or the action again, shows it. Whether it
+    // shows is kept at close, with the width it had.
+    void sidebarHidesAndShows()
+    {
+        window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(window.get()));
+        auto *action = window->findChild<QAction *>(QStringLiteral("showSidebar"));
+        QVERIFY(action);
+        QCOMPARE(action->shortcut(), QKeySequence(Qt::CTRL | Qt::Key_B));
+        auto *showButton = window->findChild<QToolButton *>(QStringLiteral("showSidebarButton"));
+        QVERIFY(showButton);
+        QVERIFY(action->isChecked());
+        QVERIFY(window->sidebar()->isVisible());
+        QVERIFY(!showButton->isVisible());
+        const int width = window->sidebar()->width();
+
+        action->trigger();
+        QVERIFY(!window->sidebar()->isVisible());
+        QVERIFY(showButton->isVisible());
+        showButton->click();
+        QVERIFY(window->sidebar()->isVisible());
+        QVERIFY(action->isChecked());
+        QVERIFY(!showButton->isVisible());
+
+        window->sidebar()->findChild<QToolButton *>(QStringLiteral("hideSidebar"))->click();
+        QVERIFY(!window->sidebar()->isVisible());
+        QVERIFY(!action->isChecked());
+        window->close();
+        QVERIFY(!settings->sidebarShown());
+
+        MainWindow again(*model, *store, *settings, *kinds);
+        again.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&again));
+        QVERIFY(!again.sidebar()->isVisible());
+        QVERIFY(again.findChild<QToolButton *>(QStringLiteral("showSidebarButton"))->isVisible());
+        again.findChild<QAction *>(QStringLiteral("showSidebar"))->trigger();
+        QVERIFY(again.sidebar()->isVisible());
+        QCOMPARE(again.sidebar()->width(), width);
+        again.close();
+        QVERIFY(settings->sidebarShown());
     }
 
     // Needs the Sidebar of task T6.

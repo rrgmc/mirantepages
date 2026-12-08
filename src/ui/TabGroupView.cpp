@@ -791,6 +791,33 @@ struct TabGroupView::Private : TabHost {
         showCurrent();
     }
 
+    // Closes several tabs, as the selected ones: the items with one question,
+    // then the temporary tabs, unless the question was declined.
+    void closeTabs(const QStringList &ids)
+    {
+        if (ids.size() == 1) {
+            closeTab(strip->indexOfItem(ids.first()));
+            return;
+        }
+        QStringList items;
+        QStringList temporary;
+        for (const QString &id : ids)
+            (TabStrip::isTemporaryId(id) ? temporary : items) << id;
+        if (!items.isEmpty()) {
+            for (const QString &id : std::as_const(items)) {
+                if (ItemView *view = tabs.value(id).view)
+                    view->savePending();
+            }
+            services.actions.removeItems(items);
+            for (const QString &id : std::as_const(items)) {
+                if (model.item(id))
+                    return;
+            }
+        }
+        for (const QString &id : std::as_const(temporary))
+            closeTab(strip->indexOfItem(id));
+    }
+
     void keep(int index)
     {
         if (index < 0 || index >= strip->count() || !strip->isTemporary(index))
@@ -844,6 +871,28 @@ struct TabGroupView::Private : TabHost {
             for (const Item &item : tabGroup->items)
                 modelOrder << item.id;
         }
+        // The other selected items go with the dragged one, all in their
+        // order, before the first other item right of where it was let go.
+        QStringList block;
+        const QStringList selected = strip->selectedIds();
+        if (selected.contains(id)) {
+            for (const QString &each : std::as_const(modelOrder)) {
+                if (selected.contains(each))
+                    block << each;
+            }
+        }
+        if (block.size() > 1) {
+            QString before;
+            for (int i = index + 1; i < strip->count() && before.isEmpty(); ++i) {
+                const QString each = strip->itemAt(i);
+                if (!TabStrip::isTemporaryId(each) && !block.contains(each))
+                    before = each;
+            }
+            for (const QString &each : std::as_const(block))
+                services.actions.moveItem(each, tabGroupId, before);
+            sync();
+            return;
+        }
         if (itemTabIds() != modelOrder)
             services.actions.moveItem(id, tabGroupId, itemFrom(index + 1));
         // Puts the strip back in the model's order if the move was refused.
@@ -870,11 +919,60 @@ struct TabGroupView::Private : TabHost {
             QGuiApplication::clipboard()->setText(url.toString());
     }
 
-    void openInBrowser(const QString &id)
+    void openInBrowser(const QString &id) { openInBrowser(QStringList{id}); }
+
+    // The tabs' addresses, in their order, in one call, so the extension
+    // opens them together.
+    void openInBrowser(const QStringList &ids)
     {
-        const QUrl url = addressOf(id);
-        if (services.web.opener && !url.isEmpty())
-            services.web.opener->open({url});
+        QList<QUrl> urls;
+        for (const QString &id : ids) {
+            if (const QUrl url = addressOf(id); !url.isEmpty())
+                urls << url;
+        }
+        if (services.web.opener && !urls.isEmpty())
+            services.web.opener->open(urls);
+    }
+
+    void copyAddresses(const QStringList &ids)
+    {
+        QStringList lines;
+        for (const QString &id : ids) {
+            if (const QUrl url = addressOf(id); !url.isEmpty())
+                lines << url.toString();
+        }
+        if (!lines.isEmpty())
+            QGuiApplication::clipboard()->setText(lines.join(QLatin1Char('\n')));
+    }
+
+    // The tabs a menu acts on: the selected ones when the tab clicked is
+    // one of them, else that tab alone.
+    QStringList menuTargets(int index) const
+    {
+        return strip->isSelected(index) ? strip->selectedIds() : QStringList{strip->itemAt(index)};
+    }
+
+    // The loaded views of tabs, for Reload and Back to Saved.
+    QList<ItemView *> viewsOf(const QStringList &ids) const
+    {
+        QList<ItemView *> views;
+        for (const QString &id : ids) {
+            if (ItemView *view = tabs.value(id).view)
+                views << view;
+        }
+        return views;
+    }
+
+    void reload(const QStringList &ids)
+    {
+        for (ItemView *view : viewsOf(ids))
+            view->reload();
+    }
+
+    void backToSaved(const QStringList &ids)
+    {
+        for (ItemView *view : viewsOf(ids))
+            view->backToSaved();
     }
 
     QString openInBrowserText() const
@@ -894,6 +992,11 @@ struct TabGroupView::Private : TabHost {
                 ->setEnabled(!clipboardAddresses().isEmpty());
             return;
         }
+        const QStringList ids = menuTargets(index);
+        if (ids.size() > 1) {
+            fillSelectionMenu(menu, ids);
+            return;
+        }
         const QString id = strip->itemAt(index);
         const bool hasAddress = !addressOf(id).isEmpty();
         const auto close = [this, id] { closeTab(strip->indexOfItem(id)); };
@@ -905,6 +1008,7 @@ struct TabGroupView::Private : TabHost {
             menu->addAction(TabGroupView::tr("Rename…"), q, [this, id] { services.actions.editItem(id); });
             menu->addSeparator();
         }
+        addPageActions(menu, ids);
         menu->addAction(TabGroupView::tr("Copy Address"), q, [this, id] { copyAddress(id); })->setEnabled(hasAddress);
         menu->addAction(openInBrowserText(), q, [this, id] { openInBrowser(id); })
             ->setEnabled(hasAddress && services.web.opener);
@@ -912,6 +1016,43 @@ struct TabGroupView::Private : TabHost {
             menu->addAction(TabGroupView::tr("Move to…"), q, [this, id] { services.actions.moveItemTo(id); });
         menu->addSeparator();
         menu->addAction(TabGroupView::tr("Close Tab"), q, close);
+    }
+
+    // Reload, and Back to Saved while a page is away from its saved address.
+    void addPageActions(QMenu *menu, const QStringList &ids)
+    {
+        const QList<ItemView *> views = viewsOf(ids);
+        const bool heavy = std::any_of(views.begin(), views.end(), [](ItemView *view) { return view->isHeavy(); });
+        const bool away =
+            std::any_of(views.begin(), views.end(), [](ItemView *view) { return view->isAwayFromSaved(); });
+        if (!heavy)
+            return;
+        menu->addAction(TabGroupView::tr("Reload"), q, [this, ids] { reload(ids); });
+        menu->addAction(TabGroupView::tr("Back to Saved"), q, [this, ids] { backToSaved(ids); })->setEnabled(away);
+        menu->addSeparator();
+    }
+
+    // The menu of several selected tabs. Commands that make sense for one
+    // tab only, such as Rename, are left out; Move to… moves the items, and
+    // leaves the temporary tabs.
+    void fillSelectionMenu(QMenu *menu, const QStringList &ids)
+    {
+        QStringList items;
+        bool hasAddress = false;
+        for (const QString &id : ids) {
+            if (!TabStrip::isTemporaryId(id))
+                items << id;
+            hasAddress = hasAddress || !addressOf(id).isEmpty();
+        }
+        addPageActions(menu, ids);
+        menu->addAction(TabGroupView::tr("Copy Addresses"), q, [this, ids] { copyAddresses(ids); })
+            ->setEnabled(hasAddress);
+        menu->addAction(openInBrowserText(), q, [this, ids] { openInBrowser(ids); })
+            ->setEnabled(hasAddress && services.web.opener);
+        if (!items.isEmpty())
+            menu->addAction(TabGroupView::tr("Move to…"), q, [this, items] { services.actions.moveItemsTo(items); });
+        menu->addSeparator();
+        menu->addAction(TabGroupView::tr("Close %1 Tabs").arg(ids.size()), q, [this, ids] { closeTabs(ids); });
     }
 
     void showMenu(int index, const QPoint &globalPos)
@@ -1091,7 +1232,8 @@ void TabGroupView::addMarkdownNote()
         setCurrentItem(id);
 }
 
-void TabGroupView::closeCurrent() { d->closeTab(d->strip->currentIndex()); }
+// The selected tabs, which hold the current one.
+void TabGroupView::closeCurrent() { d->closeTabs(d->strip->selectedIds()); }
 
 void TabGroupView::keepCurrent() { d->keep(d->strip->currentIndex()); }
 

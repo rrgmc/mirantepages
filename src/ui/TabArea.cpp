@@ -18,6 +18,7 @@
 #include <QEvent>
 #include <QHash>
 #include <QKeySequence>
+#include <QHBoxLayout>
 #include <QLabel>
 #include <QMenu>
 #include <QPointer>
@@ -42,6 +43,7 @@ struct TabArea::Private {
     PageServices &services;
     const bool isMain;
     TopTabBar *tabBar = nullptr;
+    QHBoxLayout *tabRow = nullptr;   // the leading widget, if any, and the tab bar
     QStackedWidget *pages = nullptr;
     QLabel *emptyLabel = nullptr;
     QHash<QString, QWidget *> views;   // by tab id: a TabGroupView, the InboxView or the TrashView
@@ -212,7 +214,11 @@ TabArea::TabArea(PageServices &services, bool isMain, QWidget *parent)
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
-    layout->addWidget(d->tabBar);
+    d->tabRow = new QHBoxLayout;
+    d->tabRow->setContentsMargins(0, 0, 0, 0);
+    d->tabRow->setSpacing(0);
+    d->tabRow->addWidget(d->tabBar, 1);
+    layout->addLayout(d->tabRow);
     layout->addWidget(d->pages, 1);
 
     connect(d->tabBar, &QTabBar::currentChanged, this, [this] {
@@ -245,6 +251,12 @@ TabArea::~TabArea()
 }
 
 TopTabBar *TabArea::tabBar() const { return d->tabBar; }
+
+void TabArea::setLeadingWidget(QWidget *widget)
+{
+    widget->setParent(this);
+    d->tabRow->insertWidget(0, widget, 0, Qt::AlignVCenter);
+}
 
 TabGroupView *TabArea::openTabGroup(const QString &tabGroupId, const QString &itemId)
 {

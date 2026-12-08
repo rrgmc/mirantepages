@@ -161,7 +161,9 @@ void TopTabBar::dropEvent(QDropEvent *event)
     }
     event->setDropAction(Qt::MoveAction);
     event->accept();
-    emit itemDropped(index, row->id);
+    // Several items, the selected tabs of a strip, each go to the end, in order.
+    for (const QString &id : row->ids())
+        emit itemDropped(index, id);
 }
 
 void TopTabBar::paintEvent(QPaintEvent *event)

@@ -18,9 +18,14 @@ namespace dragdata {
 QString rowMimeType();     // "application/x-mirantepages-row"
 QString inboxMimeType();   // "application/x-mirantepages-inbox"
 
+// A row, or several rows of one kind, such as the selected tabs of a tab
+// strip: id is the first, and more holds the others, in order.
 struct Row {
     SidebarModel::Kind kind = SidebarModel::Kind::Group;
     QString id;
+    QStringList more;
+
+    QStringList ids() const { return QStringList{id} + more; }
 };
 
 // The caller owns the result.

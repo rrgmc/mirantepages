@@ -8,7 +8,8 @@
 #include <QSet>
 
 // Both formats are compact JSON: a row is {"kind": "Task", "id": "<id>"},
-// with the kind's enum key, and Inbox entries are an array of ids. The data
+// with the kind's enum key, and "more": ["<id>", ...] when several rows are
+// dragged, and Inbox entries are an array of ids. The data
 // may come from another app instance, so reading checks every field.
 
 namespace mirantepages::dragdata {
@@ -17,6 +18,7 @@ namespace {
 
 const QString kKind = QStringLiteral("kind");
 const QString kId = QStringLiteral("id");
+const QString kMore = QStringLiteral("more");
 
 QMetaEnum kindEnum() { return QMetaEnum::fromType<SidebarModel::Kind>(); }
 
@@ -36,10 +38,12 @@ QString inboxMimeType() { return QStringLiteral("application/x-mirantepages-inbo
 
 QMimeData *makeRow(const Row &row)
 {
-    const QJsonObject json{
+    QJsonObject json{
         {kKind, QString::fromLatin1(kindEnum().valueToKey(static_cast<int>(row.kind)))},
         {kId, row.id},
     };
+    if (!row.more.isEmpty())
+        json.insert(kMore, QJsonArray::fromStringList(row.more));
     auto *data = new QMimeData;
     data->setData(rowMimeType(), QJsonDocument(json).toJson(QJsonDocument::Compact));
     return data;
@@ -66,7 +70,24 @@ std::optional<Row> readRow(const QMimeData *data)
     const int value = kindEnum().keyToValue(kind.toString().toLatin1().constData(), &known);
     if (!known)
         return std::nullopt;
-    return Row{static_cast<SidebarModel::Kind>(value), id.toString()};
+    Row row{static_cast<SidebarModel::Kind>(value), id.toString(), {}};
+    // The other rows, without repeats; any that is not an id makes the whole
+    // drag damaged.
+    const QJsonValue more = object.value(kMore);
+    if (!more.isUndefined()) {
+        if (!more.isArray())
+            return std::nullopt;
+        QSet<QString> seen{row.id};
+        for (const QJsonValue &other : more.toArray()) {
+            if (!other.isString() || other.toString().isEmpty())
+                return std::nullopt;
+            if (!seen.contains(other.toString())) {
+                seen.insert(other.toString());
+                row.more.append(other.toString());
+            }
+        }
+    }
+    return row;
 }
 
 QStringList readInbox(const QMimeData *data)

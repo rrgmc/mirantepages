@@ -85,7 +85,7 @@ Mirante Pages copies code from `mirante-core` and `mirante-modules`, under the s
 | `MiranteDeploy.cmake`, the bin folder of each build | Copies the host too, and runs when either executable changes; on macOS the copy is signed ad hoc ([decision 0036](decisions/0036-macos-bin-folder-signed-ad-hoc.md)) |
 | Line icons in `resources/icons/` | New icons are drawn in the same style |
 | Header tint and group colour palette | The tint goes on the item tab strip instead of cell headers |
-| Sidebar tree and `SidebarDelegate`, with its rounded selection, group pills and project tints; `Ctrl+K` switcher | New levels, no dashboards, priority markers or Focus |
+| Sidebar tree and `SidebarDelegate`, with its rounded selection, group pills, project tints, project and task markers and indentation; hiding the sidebar with `Ctrl+B`; `Ctrl+K` switcher | New levels; the markers in the Normal colour only, since there are no priorities; no dashboards or Focus |
 | Build, CI, packaging and signing (macOS notarisation, Windows setup, `.deb`), changelog fragments, decision record format | Adds the host executable and the extension |
 
 Not copied: the layout tree and dashboards, the module system and manifests, settings screens other than the Window section, accounts, tokens and the keychain, the status cache and attention, the tray's notifications, quick add, translations.
@@ -112,7 +112,7 @@ Not copied: the layout tree and dashboards, the module system and manifests, set
 - **bridge**: `BrowserOpener` with a fake URL handler; from M4, every protocol message against a `Model` with fixture data, including the checks (bad schemes, too many items, unknown ids, protocol version), with a fake socket. `BrowserOpener` with a fake extension connection and a fake URL handler.
 - **host**: framing of the 32-bit length messages and of lines, relaying in both directions, reconnecting, `startApp`, with a fake app server and a fake launcher; the server name and the extension id.
 - **platform** also: host registration in a temporary folder, what the host starts, the packaged extension's folder, the window icon's files, and registering the global hotkey.
-- **ui**: the commands of `EntityActions`, the dialogs, the destination picker, sidebar drops, the Inbox and Trash lists, the conflict and Undo bars, opening and closing tab groups, temporary tabs and Keep, drag reordering, staged loading, detached windows, restoring open tab groups, the Inbox previews, the switcher, freezing the pages of minimised windows and a hidden app, hiding to the tray, the settings' Window section, New Workspace, Install the Extension.
+- **ui**: the commands of `EntityActions`, selecting several tabs and their drags and menu, the dialogs, the destination picker, sidebar drops, the Inbox and Trash lists, the conflict and Undo bars, opening and closing tab groups, temporary tabs and Keep, drag reordering, staged loading, detached windows, restoring open tab groups, the Inbox previews, the switcher, freezing the pages of minimised windows and a hidden app, hiding to the tray, the settings' Window section, New Workspace, Install the Extension.
 - **extension**: choosing what to send, the waiting queue, reconnecting, `openTabs` making a Chrome tab group, the import page.
 
 Tests run on Linux, macOS and Windows in GitHub Actions, on the offscreen platform where they can.

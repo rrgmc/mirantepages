@@ -2,7 +2,8 @@
 // side opposite the close button, the close button and middle click, the
 // context menu signal, links dropped or pasted, with the index they go to,
 // and drags with the mouse: a reorder reported once when the tab is let go,
-// and a drag out of the strip that takes the pressed tab's item.
+// and a drag out of the strip that takes the pressed tab's item, or the
+// selected tabs' items. Ctrl+click and Shift+click select several tabs.
 #include "ui/TabStrip.h"
 
 #include <QApplication>
@@ -88,6 +89,17 @@ void release(QWidget *widget, const QPoint &pos)
     sendMouse(widget, QEvent::MouseButtonRelease, pos, Qt::LeftButton, Qt::NoButton);
 }
 
+// A left click on the tab at index, with modifiers held.
+void click(TabStrip &strip, int index, Qt::KeyboardModifiers modifiers = Qt::NoModifier)
+{
+    const QPoint pos = strip.tabRect(index).center();
+    const QPointF global(strip.mapToGlobal(pos));
+    QMouseEvent down(QEvent::MouseButtonPress, QPointF(pos), global, Qt::LeftButton, Qt::LeftButton, modifiers);
+    QApplication::sendEvent(&strip, &down);
+    QMouseEvent up(QEvent::MouseButtonRelease, QPointF(pos), global, Qt::LeftButton, Qt::NoButton, modifiers);
+    QApplication::sendEvent(&strip, &up);
+}
+
 QStringList order(const TabStrip &strip)
 {
     QStringList ids;
@@ -102,7 +114,7 @@ public:
     QStringList started;
 
 protected:
-    void startItemDrag(const QString &id) override { started << id; }
+    void startItemDrag(const QStringList &ids) override { started << ids.join(QLatin1Char(',')); }
 };
 
 } // namespace
@@ -208,6 +220,64 @@ private slots:
         release(strip.get(), below);
         QCOMPARE(strip->started.size(), 1);
         QCOMPARE(order(*strip), (QStringList{first, second, temporary}));
+    }
+
+    // Ctrl+click adds a tab and makes it current, or takes it out again;
+    // Shift+click selects from the last tab clicked. Any other change of the
+    // current tab selects it alone.
+    void selection()
+    {
+        strip->show();
+        QSignalSpy changed(strip.get(), &TabStrip::selectionChanged);
+        QCOMPARE(strip->selectedIds(), QStringList{first});
+        click(*strip, 2, Qt::ControlModifier);
+        QCOMPARE(strip->currentIndex(), 2);
+        QCOMPARE(strip->selectedIds(), (QStringList{first, temporary}));
+        QVERIFY(strip->isSelected(0));
+        QVERIFY(!strip->isSelected(1));
+        QVERIFY(changed.count() > 0);
+
+        // Out again: the current tab passes to the nearest selected one.
+        click(*strip, 2, Qt::ControlModifier);
+        QCOMPARE(strip->selectedIds(), QStringList{first});
+        QCOMPARE(strip->currentIndex(), 0);
+        // The last selected tab stays.
+        click(*strip, 0, Qt::ControlModifier);
+        QCOMPARE(strip->selectedIds(), QStringList{first});
+
+        // Shift selects from the anchor, the first tab, to the one clicked.
+        click(*strip, 2, Qt::ShiftModifier);
+        QCOMPARE(strip->selectedIds(), (QStringList{first, second, temporary}));
+        QCOMPARE(strip->currentIndex(), 2);
+        click(*strip, 1, Qt::ShiftModifier);
+        QCOMPARE(strip->selectedIds(), (QStringList{first, second}));
+
+        // A plain click on a selected tab selects it alone once let go.
+        click(*strip, 0);
+        QCOMPARE(strip->selectedIds(), QStringList{first});
+        QCOMPARE(strip->currentIndex(), 0);
+
+        strip->setSelectedIds({second, QStringLiteral("nope")});
+        QCOMPARE(strip->selectedIds(), (QStringList{first, second}));
+        strip->setCurrentIndex(2);
+        QCOMPARE(strip->selectedIds(), QStringList{temporary});
+    }
+
+    // The selected items leave the strip together, in tab order, whichever
+    // of them is pressed; temporary tabs stay. The selection stays too.
+    void dragOutTakesTheSelectedItems()
+    {
+        strip->show();
+        strip->setSelectedIds({second, temporary});
+        QCOMPARE(strip->selectedIds(), (QStringList{first, second, temporary}));
+        const QPoint at = strip->tabRect(1).center();
+        const QPoint out(at.x(), strip->height() + 60);
+        press(strip.get(), at);
+        QCOMPARE(strip->selectedIds(), (QStringList{first, second, temporary}));
+        moveTo(strip.get(), at, out);
+        release(strip.get(), out);
+        QCOMPARE(strip->started, QStringList{first + QLatin1Char(',') + second});
+        QCOMPARE(strip->selectedIds(), (QStringList{first, second, temporary}));
     }
 
     void keepButton()

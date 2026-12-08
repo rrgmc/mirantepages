@@ -16,7 +16,7 @@
 └───────────────┴──────────────────────────────────────────────────────────┘
 ```
 
-- **Sidebar**, on the left: the workspace name, the Inbox, the [Trash](#trash) while it holds something, then groups, projects, tasks and tab groups as a tree. A tab group shows its colour dot and its number of items.
+- **Sidebar**, on the left: a row of buttons, the Inbox, the [Trash](#trash) while it holds something, then groups, projects, tasks and tab groups as a tree. A tab group shows its colour dot and its number of items. The workspace's name is in the window title.
 - **Top tab bar**: one tab per [open tab group](#open-tab-groups), with a dot in the tab group's colour. The Inbox can also be open here.
 - **Item tab strip**: the items of the current tab group, as tabs, in their order. See [tabs](#tabs).
 
@@ -35,6 +35,7 @@ The File menu opens and makes workspaces.
 
 ## Sidebar
 
+- **Hide and show** the sidebar with View > Sidebar (`Ctrl+B`), as in Mirante, or with the `«` button at the right of its header. While it is hidden, a `»` button before the top tabs brings it back, with the width it had. Whether it shows is kept on this computer.
 - Each level can be collapsed. The state is kept on this computer.
 - Done and archived tasks are hidden. A filter button shows them, dimmed.
 - **Open a tab group**: click it, or select it and press `Enter`. If it is already open, its top tab becomes current.
@@ -75,12 +76,14 @@ Several tab groups can be open at once, as tabs of the top tab bar. See [decisio
 Each item of the open tab group is one tab, in the tab group's order.
 
 - The tab shows the page's icon and the item's title. A Markdown tab shows a note icon.
-- **Reorder** by dragging. The new order is saved.
-- **Move** a tab to another open tab group by dragging it onto that top tab, or to any tab group with "Move to…".
+- **Select several tabs** as in Chrome: `Ctrl+click` adds a tab to the selection or takes it out, `Shift+click` selects the tabs from the last one clicked, and `Ctrl+Shift+click` adds that range. The selected tabs other than the current one have a light fill of the highlight colour. Any other change of the current tab selects it alone. See [decision 0037](decisions/0037-select-several-tabs-as-in-chrome.md).
+- **Reorder** by dragging. The new order is saved. Dragging a selected tab takes the other selected tabs with it: when it is let go, they go next to it, in their order.
+- **Move** a tab to another open tab group by dragging it onto that top tab, or to any tab group by dragging it onto the sidebar or with "Move to…". Selected tabs move together.
 - **Add** with the `+` button or `Ctrl+T`: a new web page item, "New Page", with its address field focused. The first address loaded in it becomes its saved address ([decision 0026](decisions/0026-a-new-tab-is-a-page-without-an-address.md)). The `+` button's menu holds New Web Page and New Markdown Note.
 - **Paste** an address onto the tab strip, or drop a link from another program, to add a web page item.
-- **Close** with `×`, middle click or `Ctrl+W`. This removes the item from the tab group. A dialog asks first: "Remove 'title' from 'tab group'?", with Remove and Cancel. Holding Shift, with a click on `×`, a middle click or `Ctrl+Shift+W`, removes without asking. After a removal, a bar shows "Removed 'title'. Undo" for ten seconds. A temporary tab closes without asking, since it is not saved. See [decision 0016](decisions/0016-closing-a-tab-removes-the-item-after-confirmation.md).
-- **Duplicate**, **Rename…**, **Copy Address**, **Open in Browser**, **Move to…** and **Close Tab** are in the tab's context menu. A temporary tab's menu has Keep instead of Duplicate, Rename and Move.
+- **Close** with `×`, middle click or `Ctrl+W`. `Ctrl+W` closes all the selected tabs. This removes the item from the tab group. A dialog asks first: "Remove 'title' from 'tab group'?", with Remove and Cancel. Holding Shift, with a click on `×`, a middle click or `Ctrl+Shift+W`, removes without asking. After a removal, a bar shows "Removed 'title'. Undo" for ten seconds. A temporary tab closes without asking, since it is not saved. See [decision 0016](decisions/0016-closing-a-tab-removes-the-item-after-confirmation.md).
+- **Duplicate**, **Rename…**, **Reload**, **Back to Saved**, **Copy Address**, **Open in Browser**, **Move to…** and **Close Tab** are in the tab's context menu. Reload and Back to Saved are for web pages; Back to Saved is enabled while the page is away from its saved address, and on a page not loaded yet it only makes the page load its saved address when shown. A temporary tab's menu has Keep instead of Duplicate, Rename and Move.
+- **The menu of a selected tab** acts on all the selected tabs: Reload, Back to Saved, Copy Addresses (one per line), Open in Browser, Move to… (one destination for all the items) and Close N Tabs (one question and one Undo for all). The menu of a tab outside the selection acts on that tab alone.
 - `Ctrl+Tab` and `Ctrl+Shift+Tab` move between tabs, as do `Ctrl+PageDown` and `Ctrl+PageUp`; on macOS, Control+Tab and Control+Shift+Tab, or Command+Option+Right and Command+Option+Left. `Ctrl+1` to `Ctrl+8` select a tab, and `Ctrl+9` the last one.
 - On macOS, `Ctrl` in this document means Command.
 
@@ -164,8 +167,10 @@ Mirante Pages looks like Mirante. Standard controls, such as buttons, menus, lis
 - **The item tab strip** and the page toolbar sit on a light tint of the tab group's group colour, 12% mixed into the window colour, as Mirante's item cell headers do. The tab group's place in the hierarchy shows without reading.
 - **The sidebar** has a light grey background, a little darker than the window, with rounded row shapes, as in macOS sidebars:
   - The selected row is a rounded shape in the highlight colour, inset from the sidebar's edges. It keeps its full colour when the sidebar loses the focus.
+  - It is as compact as Mirante's: each level is indented 20 pixels, the indentation Mirante has with Qt 6.8, where Qt 6.10's Windows 11 style would indent 30.
   - Groups are headings: bold, a little larger, with the name in a pill of the group's colour, a light tint with a thin edge in a stronger tint.
   - Project rows have a light tint of their group's colour, in the same rounded shape.
+  - Projects and tasks have Mirante's markers in place of an icon: a small rounded square for a project and a small dot for a task, in Mirante's faint blue of a Normal priority.
   - Tab group rows have a dot in their colour and their number of items, dimmed, on the right.
   - Done and archived tasks, when shown, are dimmed.
 - **Icons** are single-colour line drawings, 16 by 16, with a 1.2 pixel stroke in grey (`#4b5563`), as Mirante's. The style redraws them in the highlighted text colour on the current tab. Mirante's icons are copied where they fit, such as back, reload, open in browser, filter, expand and collapse. New ones, such as tab group, Inbox, Markdown, keep and save page, are drawn in the same way. A page's own icon (favicon) is shown in its colours.

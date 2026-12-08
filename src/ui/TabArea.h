@@ -37,6 +37,9 @@ public:
     ~TabArea() override;
 
     TopTabBar *tabBar() const;
+    // Puts widget before the top tab bar, such as the main window's button
+    // that shows a hidden sidebar. The area takes it.
+    void setLeadingWidget(QWidget *widget);
 
     // Opens the tab group in a new top tab after the current one, or makes
     // its open tab current, and selects itemId if given. nullptr for an

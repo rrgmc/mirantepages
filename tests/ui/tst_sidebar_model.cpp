@@ -269,6 +269,7 @@ private slots:
     void dropInClosedParts();
     void dropMovesWithBeforeId();
     void dropOnRowGoesBefore();
+    void dropSeveralItems();
     void dropBeforeIdWithHiddenSiblings();
     void dropFilesWithBeforeId();
     void refusedDropEmitsNothing();
@@ -909,6 +910,30 @@ void TestSidebarModel::dropOnRowGoesBefore()
     // On the row itself, or on the next one, which would leave it in place.
     QVERIFY(!f.sidebar->dropMimeData(rowData(Kind::Task, fixLogin).get(), Qt::MoveAction, -1, 0, f.at(fixLogin)));
     QVERIFY(!f.sidebar->dropMimeData(rowData(Kind::Task, fixLogin).get(), Qt::MoveAction, -1, 0, f.at(addCache)));
+    QCOMPARE(moves.count(), 0);
+}
+
+// Several items, the selected tabs of a strip, each go before the same row,
+// in their order. Only items move several at a time.
+void TestSidebarModel::dropSeveralItems()
+{
+    Fixture f;
+    QSignalSpy moves(f.sidebar.get(), &SidebarModel::moveRequested);
+    const std::unique_ptr<QMimeData> data(dragdata::makeRow({Kind::Item, mrPage, {pipeline}}));
+    QVERIFY(!f.sidebar->dropMimeData(data.get(), Qt::MoveAction, -1, 0, f.at(hotel)));
+    QCOMPARE(moves.count(), 2);
+    for (int i = 0; i < 2; ++i) {
+        QCOMPARE(moves.at(i).at(0).value<Kind>(), Kind::Item);
+        QCOMPARE(moves.at(i).at(1).toString(), i == 0 ? mrPage : pipeline);
+        QCOMPARE(moves.at(i).at(2).toString(), flights);
+        QCOMPARE(moves.at(i).at(3).toString(), hotel);
+    }
+    moves.clear();
+    QVERIFY(f.sidebar->canDropMimeData(data.get(), Qt::MoveAction, -1, 0, f.at(flights)));
+
+    const std::unique_ptr<QMimeData> tasks(dragdata::makeRow({Kind::Task, holidays, {addCache}}));
+    QVERIFY(!f.sidebar->canDropMimeData(tasks.get(), Qt::MoveAction, -1, 0, f.at(backend)));
+    QVERIFY(!f.sidebar->dropMimeData(tasks.get(), Qt::MoveAction, -1, 0, f.at(backend)));
     QCOMPARE(moves.count(), 0);
 }
 

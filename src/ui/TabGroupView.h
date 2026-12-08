@@ -44,7 +44,7 @@ public:
     // The commands of the tab strip and the window's shortcuts.
     void addBlankPage();          // + and Ctrl+T: a web item without address, its address field focused
     void addMarkdownNote();       // the + menu
-    void closeCurrent();          // Ctrl+W and Ctrl+Shift+W
+    void closeCurrent();          // Ctrl+W and Ctrl+Shift+W: the selected tabs
     void keepCurrent();           // Ctrl+S: a temporary tab becomes an item
     void selectNext();            // Ctrl+Tab, wrapping
     void selectPrevious();        // Ctrl+Shift+Tab, wrapping

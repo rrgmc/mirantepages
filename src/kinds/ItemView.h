@@ -54,6 +54,16 @@ public:
     // Puts the focus in the address field, for a new web page.
     virtual void focusAddress() {}
 
+    // The commands of the tab menu, for one tab or several selected ones.
+    // Whether the view shows an address other than its item's saved one,
+    // as when its toolbar shows Back to saved.
+    virtual bool isAwayFromSaved() const { return false; }
+    // Goes back to the saved address: loads it now if the page is loaded,
+    // else the next load starts there.
+    virtual void backToSaved() {}
+    // Reloads a loaded page. An unloaded one loads afresh when shown.
+    virtual void reload() {}
+
     // Writes edits not saved yet, such as a note's last typing, through
     // ItemContext::updateConfig() now. The window calls it before it saves
     // or leaves the workspace, and the tab group view before an item's tab

@@ -3,7 +3,6 @@
 
 #include "core/Model.h"
 #include "platform/Shortcuts.h"
-#include "ui/DisplayNames.h"
 #include "ui/LineIcons.h"
 #include "ui/SidebarDelegate.h"
 #include "ui/SidebarModel.h"
@@ -14,12 +13,9 @@
 #include <QEvent>
 #include <QHBoxLayout>
 #include <QKeyEvent>
-#include <QLabel>
 #include <QMenu>
-#include <QPainter>
 #include <QSet>
 #include <QSignalBlocker>
-#include <QStyle>
 #include <QToolButton>
 #include <QVBoxLayout>
 
@@ -34,24 +30,9 @@ namespace {
 // How much of the window text colour darkens the sidebar's background.
 constexpr qreal backgroundStrength = 0.04;
 
-// A label that elides its text at the right when it is narrower than the
-// text, so a long workspace name does not widen the sidebar. text() stays
-// the whole text.
-class ElidedLabel : public QLabel {
-public:
-    using QLabel::QLabel;
-
-    QSize minimumSizeHint() const override { return {0, QLabel::minimumSizeHint().height()}; }
-
-protected:
-    void paintEvent(QPaintEvent *) override
-    {
-        QPainter painter(this);
-        const QRect rect = contentsRect();
-        const QString elided = fontMetrics().elidedText(text(), Qt::ElideRight, rect.width());
-        style()->drawItemText(&painter, rect, int(alignment()), palette(), isEnabled(), elided, foregroundRole());
-    }
-};
+// The tree's indentation per level: Mirante's, from Qt 6.8. Qt 6.10's
+// Windows 11 style indents 30 pixels, which makes a deep tree wide.
+constexpr int treeIndentation = 20;
 
 // A light grey behind the whole sidebar, a little darker than the window, as
 // in macOS sidebars. It is mixed from the application's palette, so calling
@@ -138,7 +119,6 @@ struct Sidebar::Private {
     const Model &model;
     SidebarModel *sidebarModel = nullptr;
     SidebarTree *tree = nullptr;
-    ElidedLabel *name = nullptr;
     QToolButton *filter = nullptr;
     QToolButton *add = nullptr;
     QObject *keyFilter = nullptr;
@@ -215,13 +195,6 @@ struct Sidebar::Private {
         });
         return found;
     }
-
-    void updateName()
-    {
-        const QString text = displaynames::workspaceName(model.workspace());
-        name->setText(text);
-        name->setToolTip(text);
-    }
 };
 
 Sidebar::Sidebar(const Model &model, const KindRegistry &kinds, QWidget *parent)
@@ -233,17 +206,14 @@ Sidebar::Sidebar(const Model &model, const KindRegistry &kinds, QWidget *parent)
 
     d->sidebarModel = new SidebarModel(model, kinds, this);
 
-    // Header: the workspace's name, then the buttons.
-    d->name = new ElidedLabel(this);
-    d->name->setObjectName(QStringLiteral("workspaceName"));
-    QFont bold = d->name->font();
-    bold.setBold(true);
-    d->name->setFont(bold);
-    d->name->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
-    d->name->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-    d->updateName();
-    connect(&model, &Model::workspaceChanged, this, [this] { d->updateName(); });
-    connect(&model, &Model::modelReset, this, [this] { d->updateName(); });
+    // Header, as in Mirante: the buttons, and the hide button at the right.
+    // The workspace's name is in the window title.
+    auto *hide = new QToolButton(this);
+    hide->setObjectName(QStringLiteral("hideSidebar"));
+    hide->setText(QStringLiteral("«"));
+    hide->setToolTip(tr("Hide sidebar"));
+    hide->setAutoRaise(true);
+    connect(hide, &QToolButton::clicked, this, &Sidebar::hideRequested);
 
     d->filter = headerButton(this, QStringLiteral("showClosedTasks"), QStringLiteral("filter"),
                              tr("Show done and archived tasks"));
@@ -273,18 +243,20 @@ Sidebar::Sidebar(const Model &model, const KindRegistry &kinds, QWidget *parent)
     });
 
     auto *header = new QHBoxLayout;
-    header->setContentsMargins(12, 4, 4, 4);
-    header->addWidget(d->name, 1);
+    header->setContentsMargins(8, 4, 4, 4);
     header->addWidget(d->add);
     header->addWidget(d->filter);
     header->addWidget(expand);
     header->addWidget(collapse);
+    header->addStretch(1);
+    header->addWidget(hide);
 
     // The tree.
     d->tree = new SidebarTree(this);
     d->tree->setModel(d->sidebarModel);
     d->tree->setItemDelegate(new SidebarDelegate(d->tree));
     d->tree->setHeaderHidden(true);
+    d->tree->setIndentation(treeIndentation);
     d->tree->setFrameShape(QFrame::NoFrame);
     d->tree->setSelectionMode(QAbstractItemView::SingleSelection);
     // Rows are dragged among their siblings and onto their parents, and Inbox

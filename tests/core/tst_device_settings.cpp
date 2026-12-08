@@ -39,6 +39,7 @@ private slots:
         QVERIFY(device.recentWorkspaces().isEmpty());
         QVERIFY(device.windowGeometry().isEmpty());
         QVERIFY(device.splitterState().isEmpty());
+        QVERIFY(device.sidebarShown());
         const SidebarState state = device.sidebarState(QStringLiteral("/work"));
         QVERIFY(state.collapsed.isEmpty());
         QVERIFY(state.expanded.isEmpty());
@@ -114,10 +115,12 @@ private slots:
             DeviceSettings device(iniPath());
             device.setWindowGeometry(geometry);
             device.setSplitterState(splitter);
+            device.setSidebarShown(false);
         }
         const DeviceSettings device(iniPath());
         QCOMPARE(device.windowGeometry(), geometry);
         QCOMPARE(device.splitterState(), splitter);
+        QVERIFY(!device.sidebarShown());
     }
 
     void sidebarStatePerWorkspace()

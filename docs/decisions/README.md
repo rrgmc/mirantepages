@@ -44,6 +44,7 @@ Each file records one design decision: what was decided, what else was considere
 | [0034](0034-tray-global-hotkey-and-start-at-sign-in.md) | A tray icon, a global hotkey and starting at sign-in, as in Mirante | Proposed |
 | [0035](0035-app-icon-monte-with-a-bookmark.md) | The app icon is Mirante's "Monte" with a bookmark, in teal | Proposed |
 | [0036](0036-macos-bin-folder-signed-ad-hoc.md) | The macOS copy in the bin folder is signed ad hoc | Proposed |
+| [0037](0037-select-several-tabs-as-in-chrome.md) | Select several tabs, as in Chrome | Proposed |
 
 ## Template
 

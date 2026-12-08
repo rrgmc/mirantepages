@@ -17,6 +17,7 @@ const QString lastWorkspaceKey = QStringLiteral("workspace/last");
 const QString recentWorkspacesKey = QStringLiteral("workspace/recent");
 const QString windowGeometryKey = QStringLiteral("window/geometry");
 const QString windowSplitterKey = QStringLiteral("window/splitter");
+const QString sidebarShownKey = QStringLiteral("window/sidebarShown");
 
 const QString collapsedKey = QStringLiteral("collapsed");
 const QString expandedKey = QStringLiteral("expanded");
@@ -171,6 +172,16 @@ QByteArray DeviceSettings::splitterState() const
 void DeviceSettings::setSplitterState(const QByteArray &state)
 {
     d->settings->setValue(windowSplitterKey, state);
+}
+
+bool DeviceSettings::sidebarShown() const
+{
+    return d->settings->value(sidebarShownKey, true).toBool();
+}
+
+void DeviceSettings::setSidebarShown(bool shown)
+{
+    d->settings->setValue(sidebarShownKey, shown);
 }
 
 SidebarState DeviceSettings::sidebarState(const QString &workspaceDir) const
