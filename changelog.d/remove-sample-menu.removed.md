@@ -1,0 +1,1 @@
+- The File > Open Sample Workspace menu item is gone. The app still shows the sample when no workspace is open.

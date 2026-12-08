@@ -31,7 +31,7 @@ The File menu opens and makes workspaces.
 - When a folder cannot be made a workspace, the warning bar says why, and the open workspace stays.
 - **Open Workspace…** (`Ctrl+O`) opens a folder's `workspace.mirantepages`.
 - **Open Recent** lists the workspaces opened on this computer, the most recent first.
-- **Open Sample Workspace** opens the sample that is built into the app. The sample is read-only: changes to it are not saved.
+- Until a workspace is made or opened, the app shows the sample workspace that is built into it. The sample is read-only: changes to it are not saved.
 
 ## Sidebar
 

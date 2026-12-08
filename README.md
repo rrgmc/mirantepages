@@ -28,7 +28,7 @@ The app registers the helper that Chrome uses to reach it when it starts. Settin
 
 ## First steps
 
-1. **Make a workspace.** Choose File > New Workspace…, pick an empty folder, for example one inside your Dropbox or iCloud Drive, and give it a name. The app starts with the read-only sample workspace until you do; File > Open Sample Workspace opens it again.
+1. **Make a workspace.** Choose File > New Workspace…, pick an empty folder, for example one inside your Dropbox or iCloud Drive, and give it a name. The app starts with the read-only sample workspace until you do.
 2. **Organise.** The sidebar holds groups, such as "Work", projects inside them, tasks inside projects, and tab groups inside tasks. Use the `+` button above the sidebar, or the context menus, to make them.
 3. **Add pages.** Open a tab group by clicking it. Each of its pages is a tab. Press `Ctrl+T` (`Cmd+T` on macOS) for a new page, or paste or drop an address on the tab strip. A tab group can also hold Markdown notes.
 4. **Send pages from Chrome.** Click the extension's button to send the current tab, the selected tabs or a whole Chrome tab group to a tab group, or to the Inbox to file later.

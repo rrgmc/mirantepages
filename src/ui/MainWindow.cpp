@@ -617,8 +617,6 @@ struct MainWindow::Private {
             clear->setEnabled(!folders.isEmpty());
             QObject::connect(clear, &QAction::triggered, q, [this] { settings.clearRecentWorkspaces(); });
         });
-        QAction *sample = file->addAction(MainWindow::tr("Open &Sample Workspace"));
-        QObject::connect(sample, &QAction::triggered, q, &MainWindow::openSampleWorkspace);
         file->addSeparator();
         newGroupAction = file->addAction(MainWindow::tr("New &Group…"));
         newGroupAction->setObjectName(QStringLiteral("newGroup"));
