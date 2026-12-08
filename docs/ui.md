@@ -35,7 +35,7 @@ The File menu opens and makes workspaces.
 
 ## Sidebar
 
-- **Hide and show** the sidebar with View > Sidebar (`Ctrl+B`), as in Mirante, or with the `«` button at the right of its header. While it is hidden, a `»` button before the breadcrumb brings it back, with the width it had. Whether it shows is kept on this computer.
+- **Hide and show** the sidebar with View > Sidebar (`F4`), or with the `«` button at the right of its header. While it is hidden, a `»` button before the breadcrumb brings it back, with the width it had. Whether it shows is kept on this computer.
 - Each level can be collapsed. The state is kept on this computer.
 - Done and archived tasks are hidden. A filter button shows them, dimmed.
 - **Open a tab group**: click it, or select it and press `Enter`. It shows in the main window, in place of what was shown.

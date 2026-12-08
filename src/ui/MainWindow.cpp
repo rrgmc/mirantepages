@@ -618,8 +618,8 @@ struct MainWindow::Private {
         showSidebarAction->setObjectName(QStringLiteral("showSidebar"));
         showSidebarAction->setCheckable(true);
         showSidebarAction->setChecked(sidebar->isVisibleTo(q));
-        // Ctrl+B, as in Mirante, VS Code, Sublime Text and Firefox.
-        showSidebarAction->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_B));
+        // F4, at the user's request, instead of Mirante's Ctrl+B.
+        showSidebarAction->setShortcut(QKeySequence(Qt::Key_F4));
         QObject::connect(showSidebarAction, &QAction::triggered, q, [this](bool on) { showSidebar(on); });
         // In every window, also while a page has the focus.
         goToAction = view->addAction(MainWindow::tr("&Go To…"));

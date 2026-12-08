@@ -737,7 +737,7 @@ private slots:
         QCOMPARE(again.size(), QSize(760, 500));
     }
 
-    // View > Sidebar (Ctrl+B) and the sidebar's « button hide the sidebar; a
+    // View > Sidebar (F4) and the sidebar's « button hide the sidebar; a
     // » button before the top tabs, or the action again, shows it. Whether it
     // shows is kept at close, with the width it had.
     void sidebarHidesAndShows()
@@ -746,7 +746,7 @@ private slots:
         QVERIFY(QTest::qWaitForWindowExposed(window.get()));
         auto *action = window->findChild<QAction *>(QStringLiteral("showSidebar"));
         QVERIFY(action);
-        QCOMPARE(action->shortcut(), QKeySequence(Qt::CTRL | Qt::Key_B));
+        QCOMPARE(action->shortcut(), QKeySequence(Qt::Key_F4));
         auto *showButton = window->findChild<QToolButton *>(QStringLiteral("showSidebarButton"));
         QVERIFY(showButton);
         QVERIFY(action->isChecked());
@@ -778,6 +778,47 @@ private slots:
         QCOMPARE(again.sidebar()->width(), width);
         again.close();
         QVERIFY(settings->sidebarShown());
+    }
+
+    // F4 reaches the app while a page has the focus, as app shortcuts do
+    // (docs/web-views.md#page-behaviour), and the page does not see it.
+    void sidebarKeyWhileAPageHasTheFocus()
+    {
+        window->show();
+        window->activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(window.get()));
+        QWebEnginePage *page = addLoadedPage(window.get());
+        QVERIFY(page);
+        bool done = false;
+        page->runJavaScript(QStringLiteral("window.keys = [];"
+                                           "document.addEventListener('keydown', e => window.keys.push(e.key)); 0"),
+                            [&done](const QVariant &) { done = true; });
+        QTRY_VERIFY_WITH_TIMEOUT(done, 10000);
+        QWidget *focus = QWebEngineView::forPage(page)->focusProxy();
+        QVERIFY(focus);
+        focus->setFocus(Qt::OtherFocusReason);
+        QTRY_VERIFY(focus->hasFocus());
+        QVERIFY(window->sidebar()->isVisible());
+
+        QTest::keyClick(window->windowHandle(), Qt::Key_F4);
+        QTRY_VERIFY(!window->sidebar()->isVisible());
+        // A key the app does not take reaches the page, so the page listens.
+        QTest::keyClick(window->windowHandle(), Qt::Key_X);
+        QString keys;
+        QTRY_VERIFY_WITH_TIMEOUT(([&] {
+                                     done = false;
+                                     page->runJavaScript(QStringLiteral("window.keys.join(',')"),
+                                                         [&](const QVariant &value) {
+                                                             keys = value.toString();
+                                                             done = true;
+                                                         });
+                                     return QTest::qWaitFor([&] { return done; }, 5000) && keys.contains(QLatin1Char('x'));
+                                 }()),
+                                 10000);
+        QVERIFY2(!keys.contains(QLatin1String("F4")), qPrintable(keys));
+
+        QTest::keyClick(window->windowHandle(), Qt::Key_F4);
+        QTRY_VERIFY(window->sidebar()->isVisible());
     }
 
     // Needs the Sidebar of task T6.
