@@ -65,13 +65,13 @@ QIcon IconCache::icon(const QString &host) const
     const auto it = m_icons.constFind(name);
     if (it != m_icons.constEnd())
         return it.value();
+    // A miss is kept too, as a null icon, so a host without an icon is not
+    // looked for on disk at every paint. store() replaces it.
+    QIcon icon;
     const QString path = QDir(m_folder).filePath(name);
-    if (!QFileInfo::exists(path))
-        return {};
     QPixmap pixmap;
-    if (!pixmap.load(path, "PNG"))
-        return {};
-    QIcon icon(pixmap);
+    if (QFileInfo::exists(path) && pixmap.load(path, "PNG"))
+        icon = QIcon(pixmap);
     m_icons.insert(name, icon);
     return icon;
 }

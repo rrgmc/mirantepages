@@ -189,9 +189,11 @@ The item dialog has an **Icon** row: a button that shows the chosen icon and its
 - **Logo…** opens a picker of brand logos, such as Jira and GitLab: a search field over a list of logos with their names. Typing filters by name; Up and Down move the selection; Return or a double click chooses.
 - **Image File…** opens a file dialog for an image. The image is copied into the workspace, so it syncs. A file that cannot be read, or is larger than 1 MB, is refused with a message. The sample workspace disables it.
 
-For a web page with an address, a check box under it reads **Use for every page of** and the address's host, such as "Use for every page of jira.mycompany.com". It follows the address as it is typed.
+For a web page with an address, a check box under it reads **Use for every page of** and the address's host, such as "Use for every page of jira.mycompany.com". Its text follows the address as it is typed.
 
 - The dialog opens with the item's own icon and the box off. An item without one, whose host has an icon, opens with the host's icon and the box on.
+- Until the Icon row is changed, it follows the typed address the same way: correcting the address to another host shows that host's icon, if it has one, and never gives one host's icon to another.
+- With Default Icon, the button shows what the item will show: its host's icon, else its page's or its kind's icon.
 - On OK with the box on, the chosen icon becomes the host's, and the item keeps no icon of its own. Choosing Default Icon with the box on removes the host's icon.
 - On OK with the box off, the chosen icon becomes the item's own. If the dialog opened with the box on, the host's icon is removed.
 

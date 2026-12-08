@@ -35,7 +35,7 @@ class BrandIconEngine : public PaintedIconEngine
 public:
     BrandIconEngine(const QString &path, const QColor &colour) : m_path(path), m_colour(colour) {}
 
-    void paint(QPainter *painter, const QRect &rect, QIcon::Mode, QIcon::State) override
+    void paint(QPainter *painter, const QRect &rect, QIcon::Mode mode, QIcon::State) override
     {
         if (!m_renderer) {
             const QString svg = QStringLiteral(R"(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">)"
@@ -48,6 +48,9 @@ public:
                             side);
         painter->save();
         painter->setRenderHint(QPainter::Antialiasing);
+        // Dimmed as other icons are, such as the tab of an unloaded page.
+        if (mode == QIcon::Disabled)
+            painter->setOpacity(painter->opacity() * 0.4);
         m_renderer->render(painter, square);
         painter->restore();
     }

@@ -253,15 +253,16 @@ struct EntityActions::Private
 
     // Writes the item dialog's change to the workspace's host icons: the
     // entries that differ between before and after, over the workspace as
-    // it is now.
-    void applyHostIcons(const QJsonObject &before, const QJsonObject &after)
+    // it is now. When the workspace file cannot be changed, informs the user
+    // and says false, so the caller keeps the chosen icon on the item.
+    bool applyHostIcons(const QJsonObject &before, const QJsonObject &after)
     {
         if (before == after)
-            return;
+            return true;
         if (store && !store->canChange(store::workspaceFileName())) {
-            inform(EntityActions::tr("The workspace file cannot be changed now, so the icon for the host was not "
-                                     "saved."));
-            return;
+            inform(EntityActions::tr("The workspace file cannot be changed now, so the icon was kept for this item "
+                                     "only."));
+            return false;
         }
         WorkspaceInfo workspace = model.workspace();
         for (auto it = before.begin(); it != before.end(); ++it) {
@@ -273,6 +274,7 @@ struct EntityActions::Private
                 workspace.hostIcons.insert(it.key(), it.value());
         }
         model.setWorkspace(workspace);
+        return true;
     }
 
     // Whether the store would write a change to each task and Inbox entry.
@@ -500,7 +502,8 @@ QString EntityActions::newItem(const QString &tabGroupId, const QString &kindId)
         if (!d->exec(dialog))
             return {};
         item = dialog.value();
-        d->applyHostIcons(hostIcons, dialog.hostIcons());
+        if (!d->applyHostIcons(hostIcons, dialog.hostIcons()))
+            item.icon = dialog.iconChoice();
     }
     const Task *task = d->model.taskOfTabGroup(tabGroupId);
     if (!task)
@@ -620,6 +623,11 @@ void EntityActions::editItem(const QString &id)
         dialog.setItemIcons(d->itemIcons, hostIcons);
     if (!d->exec(dialog))
         return;
+    // The host's icon stands on its own, so it is kept even if the item
+    // went while the dialog was open.
+    Item value = dialog.value();
+    if (!d->applyHostIcons(hostIcons, dialog.hostIcons()))
+        value.icon = dialog.iconChoice();
     item = d->model.item(id);
     const TabGroup *tabGroup = d->model.tabGroupOfItem(id);
     if (!item || !tabGroup)
@@ -627,7 +635,6 @@ void EntityActions::editItem(const QString &id)
     // The fields edited in the dialog over the item as it is now, which a
     // reload may have changed while the dialog was open: the title, and the
     // configuration keys the typed address changed.
-    const Item value = dialog.value();
     Item changed = *item;
     if (value.title != before.title || value.titleFromPage != before.titleFromPage) {
         changed.title = value.title;
@@ -642,7 +649,6 @@ void EntityActions::editItem(const QString &id)
     if (value.icon != before.icon)
         changed.icon = value.icon;
     d->model.setItem(tabGroup->id, changed);
-    d->applyHostIcons(hostIcons, dialog.hostIcons());
 }
 
 void EntityActions::setState(const QString &taskId, TaskState state)

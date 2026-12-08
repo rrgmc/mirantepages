@@ -23,6 +23,7 @@
 #include "ui/EntityActions.h"
 #include "ui/GroupDialog.h"
 #include "ui/ItemDialog.h"
+#include "ui/ItemIcons.h"
 #include "ui/ProjectDialog.h"
 #include "ui/TabGroupDialog.h"
 #include "ui/TaskDialog.h"
@@ -1423,6 +1424,71 @@ private slots:
         QCOMPARE(model.item(itemC)->config.value(url).toString(), QStringLiteral("https://example.org/typed"));
         QCOMPARE(model.tabGroupOfItem(itemC)->id, reviewId);
         QCOMPARE(itemIds(model.tabGroup(docsId)), (QStringList{itemA, itemB}));
+    }
+
+    // The item dialog's host icon goes to the workspace as it is after the
+    // dialog; the item keeps no icon of its own.
+    void editItemSetsAHostIcon()
+    {
+        ItemIcons icons(model, kinds, nullptr);
+        actions->setItemIcons(&icons);
+        expect<ItemDialog>([this](ItemDialog &dialog) {
+            dialog.setIconForHost(true);
+            dialog.setChooseLogo([](const QString &) { return QStringLiteral("jira"); });
+            dialog.chooseLogo();
+            WorkspaceInfo renamed = model.workspace();
+            renamed.name = QStringLiteral("Renamed meanwhile");
+            model.setWorkspace(renamed);
+            return true;
+        });
+        actions->editItem(itemB);
+        QCOMPARE(model.workspace().name, QStringLiteral("Renamed meanwhile"));
+        QCOMPARE(model.workspace().hostIcon(QStringLiteral("example.com")), QStringLiteral("logo:jira"));
+        QVERIFY(model.item(itemB)->icon.isEmpty());
+
+        // Its own icon, with the box off, removes the host's.
+        expect<ItemDialog>([](ItemDialog &dialog) {
+            dialog.setIconForHost(false);
+            return true;
+        });
+        actions->editItem(itemB);
+        QVERIFY(model.workspace().hostIcons.isEmpty());
+        QCOMPARE(model.item(itemB)->icon, QStringLiteral("logo:jira"));
+    }
+
+    // When the workspace file cannot be changed, the chosen icon stays on
+    // the item, and the user is told.
+    void refusedWorkspaceFileKeepsTheIconOnTheItem()
+    {
+        QTemporaryDir folder;
+        QVERIFY(folder.isValid());
+        QVERIFY(writeWorkspace(folder.path(), model));
+        Store store(model);
+        store.setWriteDelay(0);
+        store.setReloadDelay(0);
+        QVERIFY(store.open(folder.path()).opened);
+        actions->setStore(&store);
+        ItemIcons icons(model, kinds, nullptr);
+        actions->setItemIcons(&icons);
+        const QString workspaceFile = store::workspaceFileName();
+        QVERIFY(writeFile(folder.filePath(workspaceFile),
+                          QStringLiteral(R"({"schemaVersion":99,"id":"%1","name":"Newer"})")
+                              .arg(model.workspace().id)
+                              .toUtf8()));
+        QTRY_VERIFY_WITH_TIMEOUT(hasProblem(store, workspaceFile), kTimeout);
+
+        expect<ItemDialog>([](ItemDialog &dialog) {
+            dialog.setIconForHost(true);
+            dialog.setChooseLogo([](const QString &) { return QStringLiteral("gitlab"); });
+            dialog.chooseLogo();
+            return true;
+        });
+        actions->editItem(itemB);
+        QCOMPARE(model.item(itemB)->icon, QStringLiteral("logo:gitlab"));
+        QVERIFY(model.workspace().hostIcons.isEmpty());
+        QCOMPARE(informs, (QStringList{QStringLiteral(
+                              "The workspace file cannot be changed now, so the icon was kept for this item only.")}));
+        actions->setStore(nullptr);
     }
 
     // Destinations checked again after the picker.

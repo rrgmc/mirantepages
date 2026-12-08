@@ -43,7 +43,7 @@ struct WorkspaceInfo {
     // when not empty. Values are kept as stored. See docs/data-model.md#icons.
     QJsonObject hostIcons;
     QJsonObject extra;
-    // The icon of host, matched in lower case; empty when none or not a string.
+    // The icon of host, matched ignoring case; empty when none or not a string.
     QString hostIcon(const QString &host) const;
     static std::optional<WorkspaceInfo> fromJson(const QJsonObject &json, QString *error = nullptr);
     QJsonObject toJson() const;

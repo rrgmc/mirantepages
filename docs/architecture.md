@@ -7,6 +7,7 @@ CMakeLists.txt, CMakePresets.json, Taskfile.yml, VERSION
 cmake/         target helpers, the precompiled header, Version.h.in
 resources/
   icons/       line icons, compiled into the app
+  brands/      the brand logos of Simple Icons, as one JSON file, compiled into the app
   app/         the app icon: .icns, .ico, PNG files, and the Windows resource file
   linux/       the desktop file, the AppArmor profile and the .deb scripts
   macos/       the entitlements of Qt WebEngine's helper
@@ -18,13 +19,13 @@ src/
     web/       the Web page kind
     markdown/  the Markdown kind
   web/         ProfileManager, WebPage, PageArea, MobileMode, LoginDialog, ViewPool, SingleInstance, IconCache, PageFreezer
-  ui/          AppStyle, SidebarDelegate, MainWindow, Sidebar, TabArea, Breadcrumb, TabGroupView, TabStrip, InboxView, dialogs, Switcher, InstallExtensionDialog, OpenedAddresses
+  ui/          AppStyle, SidebarDelegate, MainWindow, Sidebar, TabArea, Breadcrumb, TabGroupView, TabStrip, InboxView, dialogs, Switcher, InstallExtensionDialog, OpenedAddresses, ItemIcons, ImageIcons, BrandIcons, LogoPicker
   bridge/      BrowserOpener, ExtensionServer (QLocalServer) and ProtocolHandler
   host/        the native messaging host's code, as a library: framing, HostRelay, StdioChannel
   platform/    code that differs per system: attached dialogs, dialog screens, the window icon, the tray, the global hotkey, starting at sign-in
     base/      the part that needs Qt Core only: host registration, starting the app, binary standard input and output, the packaged extension's folder
 host/          main.cpp of mirantepages-host (Qt Core and Qt Network only)
-tools/         the icon tool, the macOS signing and packaging scripts, the package check
+tools/         the icon tool, the brand logo tool, the macOS signing and packaging scripts, the package check
 extension/     the Chrome extension (TypeScript, built with esbuild)
 tests/         Qt Test, one executable per test file, in a folder per area
 docs/
@@ -55,6 +56,9 @@ docs/
 | `OpenedAddresses` | ui | Links opened from outside the app, from the command line, a later start or macOS's open events, kept until the window and no dialog wait. |
 | `ConflictBar` | ui | Lists conflict copies with Keep current, Use other and Compare. |
 | `TrashView` | ui | The trash as a list, shown like the Inbox. |
+| `ItemIcons` | ui | The icon each item shows: its own, its host's, its page's or its kind's line icon. Tells the views when icons change. |
+| `ImageIcons` | ui | The image files chosen as icons, in the workspace's `icons/` folder: copies them in and watches the folder. |
+| `BrandIcons`, `LogoPicker` | ui | The Simple Icons brand logos, drawn in their colours, and the dialog that picks one. |
 | `TabGroupView` | ui | One open tab group: its `TabStrip`, the current view's toolbar, and a stack of the item views, including temporary tabs. |
 | `ExtensionServer` | bridge | The `QLocalServer` and its connections. Passes requests to `ProtocolHandler`, sends `openTabs` and `workspaceChanged`. |
 | `ProtocolHandler` | bridge | Answers the extension's requests: checks them and calls `Model`. |
@@ -105,6 +109,7 @@ Not copied: the layout tree and dashboards, the module system and manifests, set
 - Each build makes `<build>/bin`, a copy of the app and the host that starts without Qt on `PATH`: `windeployqt` on Windows, the bundle with `macdeployqt` on macOS, a plain copy on Linux. Chrome needs it on Windows to start the host. See `cmake/MpDeploy.cmake` and [decision 0028](decisions/0028-bin-folder-as-in-mirante.md).
 - The extension builds with `npm run build` in `extension/`, with esbuild and TypeScript. CI builds it, and the app's packages carry the built extension in an `extension` folder. Its tests use Vitest with a fake `chrome` object.
 - Packages come from `cmake --install` and CPack, as in Mirante: a signed and notarised `.dmg` on macOS, an NSIS setup on Windows and a `.deb` on Ubuntu, each with the host and the built extension. `tools/check-package.py` checks the install. Each package offers the app as a browser for `http` and `https` links ([decision 0042](decisions/0042-open-links-as-a-browser.md)): the bundle's `resources/macos/Info.plist.in`, the setup's registry keys and the desktop file. `.github/workflows/release.yml` builds them on a version tag and makes a draft release. See decisions [0030](decisions/0030-packages-from-cmake-install-and-cpack.md) and [0031](decisions/0031-releases-from-a-version-tag.md).
+- The brand logos in `resources/brands/simple-icons.json` are built from the `simple-icons` npm package by `tools/make-brand-icons.mjs` (`task brand-icons SIMPLE_ICONS_DIR=<extracted package>`). Its output is committed. See [decision 0047](decisions/0047-custom-item-icons.md).
 - The app icon and the extension's are drawn from `resources/app/mirantepages.svg` by `tools/make-icons.mjs` (`task icons`), which needs `rsvg-convert`. Its output is committed. See [decision 0035](decisions/0035-app-icon-monte-with-a-bookmark.md).
 
 ## Tests
@@ -116,7 +121,7 @@ Not copied: the layout tree and dashboards, the module system and manifests, set
 - **bridge**: `BrowserOpener` with a fake URL handler; from M4, every protocol message against a `Model` with fixture data, including the checks (bad schemes, too many items, unknown ids, protocol version), with a fake socket. `BrowserOpener` with a fake extension connection and a fake URL handler.
 - **host**: framing of the 32-bit length messages and of lines, relaying in both directions, reconnecting, `startApp`, with a fake app server and a fake launcher; the server name and the extension id.
 - **platform** also: host registration in a temporary folder, what the host starts, the packaged extension's folder, the window icon's files, and registering the global hotkey.
-- **ui**: the commands of `EntityActions`, selecting several tabs and their drags and menu, the dialogs, the destination picker, sidebar drops, the Inbox and Trash lists, the conflict and Undo bars, opening and closing tab groups, temporary tabs and Keep, drag reordering, staged loading, the breadcrumb, restoring the shown tab group, the Inbox previews, the switcher, freezing the pages of minimised windows and a hidden app, hiding to the tray, the settings' Window section, New Workspace, Install the Extension, links opened from outside (`tst_opened_addresses`).
+- **ui**: the commands of `EntityActions`, selecting several tabs and their drags and menu, the dialogs, the destination picker, sidebar drops, the Inbox and Trash lists, the conflict and Undo bars, opening and closing tab groups, temporary tabs and Keep, drag reordering, staged loading, the breadcrumb, restoring the shown tab group, the Inbox previews, the switcher, freezing the pages of minimised windows and a hidden app, hiding to the tray, the settings' Window section, New Workspace, Install the Extension, links opened from outside (`tst_opened_addresses`), the brand logos and their picker (`tst_brand_icons`), item icons, image files and host icons (`tst_item_icons`).
 - **extension**: choosing what to send, the waiting queue, reconnecting, `openTabs` making a Chrome tab group, the import page.
 
 Tests run on Linux, macOS and Windows in GitHub Actions, on the offscreen platform where they can.

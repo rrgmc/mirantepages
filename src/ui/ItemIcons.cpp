@@ -10,6 +10,7 @@
 
 #include <QApplication>
 #include <QEvent>
+#include <QTimer>
 
 namespace mirantepages {
 
@@ -23,21 +24,25 @@ const QString kImage = QStringLiteral("image:");
 ItemIcons::ItemIcons(const Model &model, const KindRegistry &kinds, IconCache *pageIcons, QObject *parent)
     : QObject(parent), m_model(model), m_kinds(kinds), m_pageIcons(pageIcons), m_images(new ImageIcons(this))
 {
-    connect(m_images, &ImageIcons::changed, this, &ItemIcons::changed);
+    connect(m_images, &ImageIcons::changed, this, &ItemIcons::scheduleChanged);
     if (m_pageIcons) {
         connect(m_pageIcons, &IconCache::iconChanged, this, [this] {
             if (m_pageIconsShown)
-                emit changed();
+                scheduleChanged();
         });
     }
-    connect(&m_model, &Model::modelReset, this, &ItemIcons::changed);
+    m_hostIcons = m_model.workspace().hostIcons;
+    connect(&m_model, &Model::modelReset, this, [this] {
+        m_hostIcons = m_model.workspace().hostIcons;
+        scheduleChanged();
+    });
     // Only a change of the host icons changes icons; the workspace file
     // also holds the name and the profiles.
-    connect(&m_model, &Model::workspaceChanged, this, [this, hostIcons = m_model.workspace().hostIcons]() mutable {
-        if (m_model.workspace().hostIcons == hostIcons)
+    connect(&m_model, &Model::workspaceChanged, this, [this] {
+        if (m_model.workspace().hostIcons == m_hostIcons)
             return;
-        hostIcons = m_model.workspace().hostIcons;
-        emit changed();
+        m_hostIcons = m_model.workspace().hostIcons;
+        scheduleChanged();
     });
     // Logos are drawn for the palette, which changes with light and dark mode.
     if (qApp)
@@ -55,7 +60,20 @@ void ItemIcons::setPageIconsShown(bool shown)
     if (m_pageIconsShown == shown)
         return;
     m_pageIconsShown = shown;
-    emit changed();
+    scheduleChanged();
+}
+
+// Many changes come together, such as the icons of a tab group's pages as
+// they load: the views are refreshed once for them all.
+void ItemIcons::scheduleChanged()
+{
+    if (m_changePending)
+        return;
+    m_changePending = true;
+    QTimer::singleShot(0, this, [this] {
+        m_changePending = false;
+        emit changed();
+    });
 }
 
 QIcon ItemIcons::icon(const Item &item, const QUrl &address, const QIcon &loaded) const
@@ -123,7 +141,7 @@ bool ItemIcons::eventFilter(QObject *watched, QEvent *event)
 {
     if (watched == qApp && event->type() == QEvent::ApplicationPaletteChange && !m_logos.isEmpty()) {
         m_logos.clear();
-        emit changed();
+        scheduleChanged();
     }
     return QObject::eventFilter(watched, event);
 }

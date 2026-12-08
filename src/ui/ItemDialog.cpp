@@ -13,6 +13,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
+#include <QSignalBlocker>
 #include <QToolButton>
 #include <QUrl>
 #include <QVBoxLayout>
@@ -55,7 +56,8 @@ struct ItemDialog::Private
     QCheckBox *forHost = nullptr;
     QJsonObject hostIcons;          // as given
     QString icon;                   // the choice, as stored; empty for Default Icon
-    QString startHost;              // the host whose icon the dialog opened with
+    QString startHost;              // the host whose icon the choice came from
+    bool iconTouched = false;       // the Icon row was changed by hand
     std::function<QString(const QString &)> chooseLogo;
     std::function<QString()> chooseImage;
 
@@ -107,6 +109,26 @@ struct ItemDialog::Private
         return kind ? QUrl(kind->address(item.config)).host().toLower() : QString();
     }
 
+    // The choice the dialog opens with, for the host typed: the item's own
+    // icon; else its host's, with the box on.
+    void startIcon()
+    {
+        icon = item.icon;
+        startHost.clear();
+        bool hostIcon = false;
+        if (icon.isEmpty()) {
+            const QString h = host();
+            const QString value = h.isEmpty() ? QString() : hostIcons.value(h).toString();
+            if (!value.isEmpty()) {
+                icon = value;
+                startHost = h;
+                hostIcon = true;
+            }
+        }
+        const QSignalBlocker blocker(forHost);
+        forHost->setChecked(hostIcon);
+    }
+
     void updateIcon()
     {
         if (!icons)
@@ -114,7 +136,14 @@ struct ItemDialog::Private
         QIcon shown = icons->customIcon(icon);
         QString text = icons->customIconName(icon);
         if (shown.isNull()) {
-            shown = icons->pageIcon(item.kind, QUrl(address ? typedUrl() : QUrl()));
+            // What the item shows without an icon of its own: its host's
+            // icon, unless OK removes it, else its page's or kind's.
+            const QString h = host();
+            const bool removed = !forHost->isChecked() && h == startHost;
+            if (!h.isEmpty() && !removed)
+                shown = icons->customIcon(hostIcons.value(h).toString());
+            if (shown.isNull())
+                shown = icons->pageIcon(item.kind, QUrl(address ? typedUrl() : QUrl()));
             text = ItemDialog::tr("Default Icon");
         }
         iconButton->setIcon(shown);
@@ -243,22 +272,23 @@ void ItemDialog::setItemIcons(ItemIcons *icons, const QJsonObject &hostIcons)
     d->forHost = new QCheckBox(this);
     d->forHost->setObjectName(QStringLiteral("iconForHost"));
 
-    // The item's own icon first; else its host's, with the box on.
-    d->icon = d->item.icon;
-    if (d->icon.isEmpty()) {
-        const QString host = d->host();
-        const QString hostIcon = host.isEmpty() ? QString() : hostIcons.value(host).toString();
-        if (!hostIcon.isEmpty()) {
-            d->icon = hostIcon;
-            d->startHost = host;
-            d->forHost->setChecked(true);
-        }
-    }
+    d->startIcon();
 
     d->form->insertRow(d->iconRow, tr("Icon:"), d->iconButton);
     d->form->insertRow(d->iconRow + 1, QString(), d->forHost);
-    if (d->address)
-        connect(d->address, &QLineEdit::textChanged, this, [this] { d->updateIcon(); });
+    // Until the Icon row is changed by hand, it follows the typed host, so
+    // correcting an address never moves one host's icon to another.
+    if (d->address) {
+        connect(d->address, &QLineEdit::textChanged, this, [this] {
+            if (!d->iconTouched)
+                d->startIcon();
+            d->updateIcon();
+        });
+    }
+    connect(d->forHost, &QCheckBox::toggled, this, [this] {
+        d->iconTouched = true;
+        d->updateIcon();
+    });
     d->updateIcon();
 }
 
@@ -288,6 +318,7 @@ QString ItemDialog::iconText() const { return d->iconButton ? d->iconButton->tex
 
 void ItemDialog::chooseDefaultIcon()
 {
+    d->iconTouched = true;
     d->icon.clear();
     d->updateIcon();
 }
@@ -301,6 +332,7 @@ void ItemDialog::chooseLogo()
     const QString slug = d->chooseLogo(current);
     if (slug.isEmpty())
         return;
+    d->iconTouched = true;
     d->icon = ItemIcons::logoValue(slug);
     d->updateIcon();
 }
@@ -320,6 +352,7 @@ void ItemDialog::chooseImage()
         return;
     }
     d->message->hide();
+    d->iconTouched = true;
     d->icon = ItemIcons::imageValue(name);
     d->updateIcon();
 }

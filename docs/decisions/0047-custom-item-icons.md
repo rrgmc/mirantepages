@@ -40,7 +40,7 @@ An icon that cannot be drawn, such as an unknown slug or an image file that has 
 - **Only the page's icon in the sidebar.** Covers Jira and GitLab when their pages load, but not pages without a useful favicon, and cannot tell pages of one host apart.
 - **More line icons drawn for the app.** Each new tool would need a new drawing and a release.
 - **Font Awesome's brand icons.** About 500 logos, and its licence (CC BY 4.0) asks for attribution. Simple Icons has seven times as many, with no conditions.
-- **Downloading logos when chosen.** Smaller app, but the picker would need the network, and logos chosen on one computer would need fetching on the next. The logos add about 2 to 4 MB, small next to Qt WebEngine.
+- **Downloading logos when chosen.** Smaller app, but the picker would need the network, and logos chosen on one computer would need fetching on the next. The logos add about 4.7 MB of JSON, less once compressed into the app, small next to Qt WebEngine.
 - **Image files kept on this computer only.** Simpler, but a custom icon would show on one computer and not the next.
 - **Host icons in a list in Settings.** Settings holds this computer's options, and host icons belong to the workspace. The item dialog already shows the host, so setting it there needs no new window.
 - **Host patterns, such as `*.atlassian.net`.** More powerful, but each Jira site is usually one host, and exact hosts are easy to explain.
@@ -50,5 +50,5 @@ An icon that cannot be drawn, such as an unknown slug or an image file that has 
 - An older app keeps `icon` and `hostIcons` as unknown fields and shows the icons it knew. No schema version changes.
 - Image files are never deleted by the app, even when no item uses them any more. They are small.
 - Changing host icons on two computers at the same time makes a conflict copy of `workspace.mirantepages`, as other workspace changes do.
-- A logo whose brand is removed from a later Simple Icons release falls back to the page's icon.
+- A logo whose brand is removed from a later Simple Icons release is skipped: the item shows its host's icon, else its page's icon.
 - Brand logos are trademarks of their owners. They are shown only to the person who chose them.

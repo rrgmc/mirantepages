@@ -3,6 +3,7 @@
 #include "core/Entities.h"
 
 #include <QHash>
+#include <QJsonObject>
 #include <QIcon>
 #include <QObject>
 #include <QString>
@@ -54,18 +55,23 @@ public:
 
 signals:
     // Any icon may have changed: host icons, the setting, a page's cached
-    // icon, an image file that arrived, or the palette.
+    // icon, an image file that arrived, or the palette. Emitted once after
+    // the changes of one pass of the event loop.
     void changed();
 
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
+    void scheduleChanged();
+
     const Model &m_model;
     const KindRegistry &m_kinds;
     IconCache *m_pageIcons;
     ImageIcons *m_images;
     bool m_pageIconsShown = true;
+    QJsonObject m_hostIcons;                 // as last seen, to tell a change
+    bool m_changePending = false;
     mutable QHash<QString, QIcon> m_logos;   // by slug, in the current palette
 };
 

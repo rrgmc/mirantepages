@@ -271,7 +271,16 @@ QString WorkspaceInfo::hostIcon(const QString &host) const
 {
     if (host.isEmpty())
         return {};
-    return hostIcons.value(host.toLower()).toString();
+    const QString key = host.toLower();
+    const auto exact = hostIcons.constFind(key);
+    if (exact != hostIcons.constEnd())
+        return exact->toString();
+    // A key written by hand or by another tool may not be in lower case.
+    for (auto it = hostIcons.constBegin(); it != hostIcons.constEnd(); ++it) {
+        if (it.key().toLower() == key)
+            return it->toString();
+    }
+    return {};
 }
 
 std::optional<Group> Group::fromJson(const QJsonObject &json, QString *error)

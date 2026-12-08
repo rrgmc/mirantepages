@@ -9,6 +9,7 @@
 #include <QImageReader>
 #include <QRegularExpression>
 #include <QSaveFile>
+#include <QTimer>
 
 namespace mirantepages {
 
@@ -18,42 +19,67 @@ const QString kFolder = QStringLiteral("icons");
 
 } // namespace
 
-ImageIcons::ImageIcons(QObject *parent) : QObject(parent) {}
+ImageIcons::ImageIcons(QObject *parent) : QObject(parent), m_retry(new QTimer(this))
+{
+    // A sync tool may make a file and write it in a second step, so a file
+    // still unreadable at the folder's change is tried again a little later.
+    m_retry->setSingleShot(true);
+    m_retry->setInterval(1000);
+    connect(m_retry, &QTimer::timeout, this, &ImageIcons::retryMissing);
+}
 
 ImageIcons::~ImageIcons() = default;
 
 void ImageIcons::setWorkspace(const QString &dir)
 {
-    m_dir = dir.startsWith(QLatin1Char(':')) ? QString() : dir;
+    const QString folder = dir.startsWith(QLatin1Char(':')) ? QString() : dir;
+    const bool changedFolder = folder != m_dir;
+    m_dir = folder;
     m_icons.clear();
+    m_retry->stop();
     delete m_watcher;
     m_watcher = nullptr;
-    if (m_dir.isEmpty())
-        return;
-    m_watcher = new QFileSystemWatcher(this);
-    connect(m_watcher, &QFileSystemWatcher::directoryChanged, this, &ImageIcons::onFolderChanged);
-    watch();
+    if (!m_dir.isEmpty()) {
+        m_watcher = new QFileSystemWatcher(this);
+        connect(m_watcher, &QFileSystemWatcher::directoryChanged, this, &ImageIcons::onFolderChanged);
+        watch();
+    }
+    if (changedFolder)
+        emit changed();
 }
 
 bool ImageIcons::canImport() const { return !m_dir.isEmpty(); }
 
-// Watches the workspace folder until icons/ exists, so its making is seen,
-// and then icons/ too.
+// Watches icons/ once it exists, else the workspace folder, to see it made.
 void ImageIcons::watch()
 {
     if (!m_watcher)
         return;
-    if (!m_watcher->directories().contains(m_dir))
-        m_watcher->addPath(m_dir);
     const QString folder = QDir(m_dir).filePath(kFolder);
-    if (QFileInfo(folder).isDir() && !m_watcher->directories().contains(folder))
-        m_watcher->addPath(folder);
+    const QStringList watched = m_watcher->directories();
+    if (QFileInfo(folder).isDir()) {
+        if (!watched.contains(folder))
+            m_watcher->addPath(folder);
+        if (watched.contains(m_dir))
+            m_watcher->removePath(m_dir);
+    } else {
+        if (watched.contains(folder))
+            m_watcher->removePath(folder);
+        if (!watched.contains(m_dir))
+            m_watcher->addPath(m_dir);
+    }
 }
 
 void ImageIcons::onFolderChanged()
 {
     watch();
-    // Files are never changed, so only those that were missing may change.
+    retryMissing();
+    m_retry->start();
+}
+
+// Files are never changed, so only those that were missing may change.
+void ImageIcons::retryMissing()
+{
     bool missing = false;
     for (auto it = m_icons.begin(); it != m_icons.end();) {
         if (it.value().isNull()) {
@@ -75,9 +101,10 @@ QIcon ImageIcons::icon(const QString &fileName) const
     if (it != m_icons.constEnd())
         return it.value();
     const QString path = QDir(m_dir).filePath(kFolder + QLatin1Char('/') + fileName);
+    // Read once whole, so a broken file, an SVG included, counts as missing.
     QIcon icon;
-    QImageReader reader(path);
-    if (QFileInfo(path).isFile() && reader.canRead())
+    const QFileInfo info(path);
+    if (info.isFile() && info.size() <= maxFileSize && !QImageReader(path).read().isNull())
         icon = QIcon(path);
     m_icons.insert(fileName, icon);
     return icon;

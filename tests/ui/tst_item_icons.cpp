@@ -21,6 +21,9 @@
 #include <QImage>
 #include <QLineEdit>
 #include <QPixmap>
+#include <QApplication>
+#include <QPalette>
+#include <QToolButton>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
@@ -183,9 +186,16 @@ private slots:
         ImageIcons images;
         images.setWorkspace(workspace.path());
         const QString name = ImageIcons::nameFor(png(Qt::blue), QStringLiteral("png"));
+        // A broken file counts as missing.
+        const QString broken = ImageIcons::nameFor("broken", QStringLiteral("svg"));
+        QVERIFY(QDir(workspace.path()).mkpath(QStringLiteral("icons")));
+        QFile brokenFile(workspace.filePath(QStringLiteral("icons/") + broken));
+        QVERIFY(brokenFile.open(QIODevice::WriteOnly));
+        brokenFile.write("<svg");
+        brokenFile.close();
+        QVERIFY(images.icon(broken).isNull());
         QVERIFY(images.icon(name).isNull());
         QSignalSpy spy(&images, &ImageIcons::changed);
-        QVERIFY(QDir(workspace.path()).mkpath(QStringLiteral("icons")));
         QFile file(workspace.filePath(QStringLiteral("icons/") + name));
         QVERIFY(file.open(QIODevice::WriteOnly));
         file.write(png(Qt::blue));
@@ -238,7 +248,7 @@ private slots:
         // Without page icons, the line icon.
         QSignalSpy spy(&icons, &ItemIcons::changed);
         icons.setPageIconsShown(false);
-        QCOMPARE(spy.size(), 1);
+        QTRY_COMPARE(spy.size(), 1);
         QCOMPARE(image(icons.icon(plain, {}, filled(Qt::green))), line);
         QCOMPARE(image(icons.icon(hosted)), jira);
         QCOMPARE(image(icons.pageIcon(webKind, QUrl(QStringLiteral("https://other.example.com/")))), line);
@@ -255,30 +265,73 @@ private slots:
     }
 
     // changed() follows host icons, but not other workspace changes, and
-    // the page icon cache.
+    // the page icon cache; changes that come together are told once.
     void changes()
     {
         QTemporaryDir cacheDir;
         IconCache cache(cacheDir.path());
         Model model;
-        model.reset(data({}));
+        // Made before the workspace loads, as the main window does.
         ItemIcons icons(model, kinds, &cache);
+        model.reset(data({}, QJsonObject{{jiraHost, QStringLiteral("logo:jira")}}));
         QSignalSpy spy(&icons, &ItemIcons::changed);
+        QTRY_COMPARE(spy.size(), 1);
 
         WorkspaceInfo workspace = model.workspace();
         workspace.name = QStringLiteral("Renamed");
         model.setWorkspace(workspace);
-        QCOMPARE(spy.size(), 0);
-        workspace.hostIcons.insert(jiraHost, ItemIcons::logoValue(QStringLiteral("jira")));
-        model.setWorkspace(workspace);
+        QTest::qWait(20);
         QCOMPARE(spy.size(), 1);
+        // Removing the last host icon is a change.
+        workspace.hostIcons = {};
+        model.setWorkspace(workspace);
+        QTRY_COMPARE(spy.size(), 2);
 
         cache.store(jiraHost, filled(Qt::red));
-        QCOMPARE(spy.size(), 2);
+        cache.store(QStringLiteral("other.example.com"), filled(Qt::red));
+        QTRY_COMPARE(spy.size(), 3);
+        QTest::qWait(20);
+        QCOMPARE(spy.size(), 3);
         icons.setPageIconsShown(false);
-        QCOMPARE(spy.size(), 3);
+        QTRY_COMPARE(spy.size(), 4);
         cache.store(jiraHost, filled(Qt::blue));
-        QCOMPARE(spy.size(), 3);
+        QTest::qWait(20);
+        QCOMPARE(spy.size(), 4);
+
+        // Light and dark mode draw logos again.
+        QPalette dark = QApplication::palette();
+        dark.setColor(QPalette::Window, Qt::black);
+        dark.setColor(QPalette::WindowText, Qt::white);
+        icons.customIcon(QStringLiteral("logo:jira"));
+        const QPalette before = QApplication::palette();
+        QApplication::setPalette(dark);
+        QTRY_COMPARE(spy.size(), 5);
+        QApplication::setPalette(before);
+
+        // So does another workspace's folder of images.
+        QTemporaryDir workspaceDir;
+        icons.images().setWorkspace(workspaceDir.path());
+        QTRY_VERIFY(spy.size() >= 6);
+    }
+
+    // An unloaded tab dims its icon through QIcon::Disabled; logos too.
+    void logosDim()
+    {
+        Model model;
+        ItemIcons icons(model, kinds, nullptr);
+        const QIcon jira = icons.customIcon(QStringLiteral("logo:jira"));
+        const QImage normal = jira.pixmap(QSize(16, 16), 1.0, QIcon::Normal).toImage();
+        const QImage disabled = jira.pixmap(QSize(16, 16), 1.0, QIcon::Disabled).toImage();
+        int normalAlpha = 0;
+        int disabledAlpha = 0;
+        for (int y = 0; y < 16; ++y) {
+            for (int x = 0; x < 16; ++x) {
+                normalAlpha += normal.pixelColor(x, y).alpha();
+                disabledAlpha += disabled.pixelColor(x, y).alpha();
+            }
+        }
+        QVERIFY(normalAlpha > 0);
+        QVERIFY(disabledAlpha < normalAlpha * 3 / 5);
     }
 
     // The item dialog
@@ -375,7 +428,34 @@ private slots:
             expected.insert(jiraHost, QStringLiteral("logo:gitlab"));
             QCOMPARE(dialog.hostIcons(), expected);
         }
-        // The box follows the typed address, and hides without a host.
+        // Untouched, the row follows the typed host: correcting the address
+        // shows the new host's icon, and moves no icon between hosts.
+        {
+            ItemDialog dialog(item, kinds, false);
+            dialog.setItemIcons(&icons, before);
+            dialog.setAddress(QStringLiteral("https://gitlab.example.com/mr/1"));
+            QCOMPARE(dialog.iconChoice(), QStringLiteral("logo:gitlab"));
+            QVERIFY(dialog.iconForHost());
+            QCOMPARE(dialog.hostIcons(), before);
+            dialog.setAddress(QStringLiteral("https://docs.example.com/"));
+            QVERIFY(dialog.iconChoice().isEmpty());
+            QVERIFY(!dialog.iconForHost());
+            QCOMPARE(dialog.hostIcons(), before);
+            QVERIFY(dialog.value().icon.isEmpty());
+        }
+        // Default Icon shows the host's icon the item will show.
+        {
+            Item own = item;
+            own.icon = QStringLiteral("logo:gitlab");
+            ItemDialog dialog(own, kinds, false);
+            dialog.setItemIcons(&icons, before);
+            dialog.chooseDefaultIcon();
+            const auto *button = dialog.findChild<QToolButton *>(QStringLiteral("icon"));
+            QCOMPARE(image(button->icon()), image(icons.customIcon(QStringLiteral("logo:jira"))));
+            QCOMPARE(dialog.iconText(), QStringLiteral("Default Icon"));
+        }
+        // Once the row is changed by hand, the box follows the typed
+        // address, and hides without a host.
         {
             ItemDialog dialog(item, kinds, false);
             dialog.setItemIcons(&icons, {});
@@ -456,7 +536,7 @@ private slots:
         WorkspaceInfo workspace = model.workspace();
         workspace.hostIcons.insert(jiraHost, QStringLiteral("logo:jira"));
         model.setWorkspace(workspace);
-        QVERIFY(!spy.isEmpty());
+        QTRY_VERIFY(!spy.isEmpty());
         QCOMPARE(image(sidebar.indexOf(jira.id).data(Qt::DecorationRole).value<QIcon>()),
                  image(icons.customIcon(QStringLiteral("logo:jira"))));
     }

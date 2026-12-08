@@ -93,6 +93,8 @@ struct InboxView::Private : TabHost {
         QWidget *page = nullptr;
         QString entryId;     // empty for a page opened by another preview
         QString profileId;   // the profile its pages open in
+        QUrl url;            // the address it opened with
+        QIcon loaded;        // the icon its page reported
     };
 
     Private(InboxView *q, const Model &model, const KindRegistry &kinds) : q(q), model(model), kinds(kinds) {}
@@ -182,8 +184,33 @@ struct InboxView::Private : TabHost {
     void setTabIcon(ItemView *view, const QIcon &icon) override
     {
         const int index = tabOf(view);
-        if (index > 0)
-            tabs->setTabIcon(index, icon);
+        if (index <= 0)
+            return;
+        previews[std::size_t(index - 1)].loaded = icon;
+        refreshPreviewIcon(index);
+    }
+
+    // A preview of an entry shows the entry's icon (ItemIcons); a page that
+    // a preview opened shows its own.
+    void refreshPreviewIcon(int index)
+    {
+        const Preview &preview = previews[std::size_t(index - 1)];
+        ItemIcons *icons = services ? services->itemIcons : nullptr;
+        if (!icons) {
+            tabs->setTabIcon(index, preview.loaded);
+            return;
+        }
+        const QUrl url = preview.view && !preview.view->currentUrl().isEmpty() ? preview.view->currentUrl()
+                                                                              : preview.url;
+        const InboxEntry *entry = preview.entryId.isEmpty() ? nullptr : model.inboxEntry(preview.entryId);
+        tabs->setTabIcon(index, entry ? icons->icon(entry->item, url, preview.loaded)
+                                      : icons->pageIcon(QStringLiteral("web"), url, preview.loaded));
+    }
+
+    void refreshPreviewIcons()
+    {
+        for (int index = 1; index <= int(previews.size()); ++index)
+            refreshPreviewIcon(index);
     }
 
     void openTemporaryTab(ItemView *opener, const QUrl &url) override
@@ -240,12 +267,13 @@ struct InboxView::Private : TabHost {
             layout->addWidget(toolbar);
         layout->addWidget(view, 1);
         index = std::clamp(index, 1, tabs->count());
-        previews.insert(previews.begin() + (index - 1), Preview{view, page, entryId, profileId});
+        previews.insert(previews.begin() + (index - 1), Preview{view, page, entryId, profileId, url, {}});
         stack->addWidget(page);
         const QSignalBlocker blocker(tabs);
         const QString title = url.host().isEmpty() ? url.toString() : url.host();
         tabs->insertTab(index, title);
         tabs->setTabToolTip(index, url.toString());
+        refreshPreviewIcon(index);
         return view;
     }
 
@@ -468,7 +496,10 @@ void InboxView::setPageServices(PageServices *services)
         disconnect(d->services->itemIcons, nullptr, this, nullptr);
     d->services = services;
     if (ItemIcons *icons = services ? services->itemIcons : nullptr)
-        connect(icons, &ItemIcons::changed, this, [this] { d->fill(); });
+        connect(icons, &ItemIcons::changed, this, [this] {
+            d->fill();
+            d->refreshPreviewIcons();
+        });
     d->fill();
     if (ProfileManager *profiles = services ? services->web.profiles : nullptr) {
         connect(profiles, &ProfileManager::profileClearing, this,

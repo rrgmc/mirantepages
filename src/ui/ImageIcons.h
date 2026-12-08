@@ -6,6 +6,7 @@
 #include <QString>
 
 class QFileSystemWatcher;
+class QTimer;
 
 namespace mirantepages {
 
@@ -22,14 +23,14 @@ public:
     ~ImageIcons() override;
 
     // The workspace folder; empty, or the sample (":…"), for none. Forgets
-    // the icons read before.
+    // the icons read before, and emits changed() when the folder changes.
     void setWorkspace(const QString &dir);
     // Whether import() may write: a workspace that is not the sample.
     bool canImport() const;
 
     // The icon of a file of icons/, such as "3f2a….png". A null icon when
-    // the name is not one import() makes, or the file is missing or cannot
-    // be read.
+    // the name is not one import() makes, or the file is missing, larger
+    // than maxFileSize, or not an image Qt can read.
     QIcon icon(const QString &fileName) const;
 
     // Copies the image at path into icons/, unless a file of that name is
@@ -46,15 +47,17 @@ public:
     static bool isValidName(const QString &name);
 
 signals:
-    // A file that was missing may have arrived.
+    // The workspace changed, or a file that was missing may have arrived.
     void changed();
 
 private:
     void watch();
     void onFolderChanged();
+    void retryMissing();
 
     QString m_dir;
     QFileSystemWatcher *m_watcher = nullptr;
+    QTimer *m_retry = nullptr;
     // By name; a null icon for a file that was missing or unreadable.
     mutable QHash<QString, QIcon> m_icons;
 };

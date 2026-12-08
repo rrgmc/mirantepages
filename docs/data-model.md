@@ -86,7 +86,7 @@ An item whose kind is not known to this build of the app is shown as a placehold
 An item shows the first of these that it has. See [decision 0047](decisions/0047-custom-item-icons.md).
 
 1. Its own `icon`.
-2. Its host's icon: `hostIcons` in `workspace.mirantepages` is an object from a host name, in lower case, such as `"jira.mycompany.com"`, to an icon. Only web pages have a host. The host must match exactly.
+2. Its host's icon: `hostIcons` in `workspace.mirantepages` is an object from a host name, in lower case, such as `"jira.mycompany.com"`, to an icon. Only web pages have a host. The host must match exactly, ignoring case. A tab uses the address its page shows now; the sidebar, the switcher and the Inbox use the saved address.
 3. Its page's icon, when "Show the pages' own icons" is on in [Settings](ui.md#settings): the icon of its loaded page, else the one [cached for its host](item-kinds.md#title-and-icon).
 4. Its kind's line icon.
 
@@ -99,7 +99,7 @@ An icon is a string:
 
 An icon that cannot be drawn, such as an unknown slug, another kind of value, or an image file not synced yet, is skipped and kept as it is.
 
-**Image files.** Choosing an image copies it into `icons/`. Its name is the first 32 hexadecimal digits of the SHA-256 hash of its content, then its extension in lower case, so the same image chosen twice, or on two computers, makes one file. The app reads any format Qt reads, SVG included, up to 1 MB. Files are never changed or deleted by the app, even when no item uses them any more. The app watches the folder, so an image that arrives through the sync tool shows when it arrives. The sample workspace takes no image files.
+**Image files.** Choosing an image copies it into `icons/`. Its name is the first 32 hexadecimal digits of the SHA-256 hash of its content, then Qt's name for its format, such as `.png`, `.jpeg` or `.svg`, so the same image chosen twice, or on two computers, makes one file. The app reads any format Qt reads, SVG included, up to 1 MB, both when it copies a file in and when it shows one; a larger or broken file is skipped. Files are never changed or deleted by the app, even when no item uses them any more. The app watches the folder, so an image that arrives through the sync tool shows when it arrives. The sample workspace takes no image files.
 
 ## Inbox
 
