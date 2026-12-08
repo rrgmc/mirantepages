@@ -114,6 +114,14 @@ public:
             host.openNewWindow(view, request);
     }
 
+    bool canAddLink() const override { return host.canAddLink(); }
+
+    void addLink(const QUrl &address) override
+    {
+        if (view)
+            host.addLink(view, address);
+    }
+
 private:
     PageServices &services;
     TabHost &host;

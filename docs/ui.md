@@ -116,6 +116,7 @@ A page can open a new tab, for example with a link that has `target="_blank"`, o
 - The new page opens as a **temporary tab**, right of the tab that opened it. Its title is in italics.
 - A temporary tab is not an item, and is not saved. Closing it, or closing its tab group, drops it.
 - **Keep** (the pin button on the tab, or `Ctrl+S`) makes it an item at its current position.
+- **Add Link to Tab Group**, in the page's menu on a link, makes the item at once, without a temporary tab. See [the page's menu](web-views.md#page-behaviour).
 - A window that a page opens with a size, such as an OAuth sign-in window, opens in a dialog instead, as in Mirante.
 
 ## The page toolbar

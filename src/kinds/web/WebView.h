@@ -4,10 +4,13 @@
 
 #include <QUrl>
 
+#include <functional>
 #include <memory>
 
 class QAbstractButton;
+class QAction;
 class QLineEdit;
+class QMenu;
 
 namespace mirantepages {
 
@@ -30,6 +33,10 @@ class PageArea;
 //
 // An item without a saved address, as a new page made with + is, takes the
 // first address loaded in it as its saved address.
+//
+// The page's own menu is Chromium's, with Open Link in New Window named
+// Open Link in Browser, and Add Link to Tab Group after it while the context
+// can add links. See decision 0047.
 class WebView : public ItemView {
     Q_OBJECT
 public:
@@ -69,5 +76,12 @@ bool sameAddress(const QUrl &a, const QUrl &b);
 // scheme is used as it is if http or https; a text like "example.com/a"
 // gets "https://". Empty for text that is no address. Pure, for tests.
 QUrl typedAddress(const QString &text);
+// Changes Chromium's menu for a page, whose Open Link in New Window action
+// is newWindow: that action reads "Open Link in Browser", and, when addLink
+// is set and link is an http or https address, an "Add Link to Tab Group"
+// action that calls addLink follows it. A menu without newWindow, one not
+// shown on a link, gets nothing. Returns the added action, or nullptr. For
+// tests, apart from Chromium's menu.
+QAction *adaptPageMenu(QMenu *menu, QAction *newWindow, const QUrl &link, const std::function<void()> &addLink);
 
 } // namespace mirantepages

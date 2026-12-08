@@ -99,9 +99,21 @@ WebPage::WebPage(QWebEngineProfile *profile, QObject *parent)
     settings()->setAttribute(QWebEngineSettings::ErrorPageEnabled, false);
 
     connect(this, &QWebEnginePage::newWindowRequested, this, [this](QWebEngineNewWindowRequest &request) {
-        if (classifyNewWindow(request.destination()) == NewWindow::TemporaryTab) {
+        switch (classifyNewWindow(request.destination())) {
+        case NewWindow::Browser:
+            // A window without an address yet, which a script fills in,
+            // cannot go to the browser: it opens as a temporary tab.
+            if (!request.requestedUrl().isEmpty()) {
+                emit browserRequested(request.requestedUrl());
+                return;
+            }
             emit newTabRequested(request);
             return;
+        case NewWindow::TemporaryTab:
+            emit newTabRequested(request);
+            return;
+        case NewWindow::LoginPopup:
+            break;
         }
         // The dialog belongs to the window that shows this page, so it stays
         // on top of it and closes with it.
@@ -167,6 +179,7 @@ NewWindow classifyNewWindow(QWebEngineNewWindowRequest::DestinationType destinat
     case QWebEngineNewWindowRequest::InNewDialog:
         return NewWindow::LoginPopup;
     case QWebEngineNewWindowRequest::InNewWindow:
+        return NewWindow::Browser;
     case QWebEngineNewWindowRequest::InNewTab:
     case QWebEngineNewWindowRequest::InNewBackgroundTab:
         break;

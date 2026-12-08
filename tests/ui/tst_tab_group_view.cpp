@@ -1426,6 +1426,64 @@ private slots:
         QCOMPARE(view.viewOf(inherited), page);
     }
 
+    // Add Link to Tab Group: a new item right of the page's tab, without a
+    // temporary tab, and the page's tab stays current.
+    void addLinkAddsAnItem()
+    {
+        TabGroupView view(*services, tabGroupId);
+        TabStrip *strip = view.strip();
+        HeavyView *page = heavy(view.viewOf(webId));
+        QVERIFY(page->context.canAddLink());
+        page->context.addLink(QUrl(QStringLiteral("https://example.com/linked")));
+
+        const QStringList ids = itemIds(model.tabGroup(tabGroupId));
+        QCOMPARE(ids.size(), 4);
+        const QString added = ids.at(1);
+        QCOMPARE(ids, (QStringList{webId, added, noteId, pdfId}));
+        const Item *item = model.item(added);
+        QCOMPARE(item->kind, QStringLiteral("web"));
+        QCOMPARE(item->config, urlConfig(QStringLiteral("https://example.com/linked")));
+        QVERIFY(item->titleFromPage);
+        QCOMPARE(item->profile, QString());
+        QCOMPARE(tabItems(strip), ids);
+        QCOMPARE(view.temporaryCount(), 0);
+        QCOMPARE(view.currentItemId(), webId);
+
+        // From a temporary tab, the item goes right of it, before the next
+        // item.
+        page->context.openTemporaryTab(QUrl(QStringLiteral("https://example.com/temporary")));
+        HeavyView *temporary = heavy(view.currentView());
+        QVERIFY(temporary && temporary->context.isTemporary());
+        temporary->context.addLink(QUrl(QStringLiteral("https://example.com/second")));
+        const QStringList after = itemIds(model.tabGroup(tabGroupId));
+        QCOMPARE(after.size(), 5);
+        QCOMPARE(model.item(after.at(1))->config, urlConfig(QStringLiteral("https://example.com/second")));
+        QCOMPARE(after.mid(2), (QStringList{added, noteId, pdfId}));
+        QCOMPARE(view.temporaryCount(), 1);
+        QCOMPARE(view.currentView(), temporary);
+    }
+
+    void addedLinkKeepsItsProfile()
+    {
+        model.reset(profilesData());
+        TabGroupView view(*services, tabGroupId);
+        heavy(view.viewOf(webId))->context.addLink(QUrl(QStringLiteral("https://example.com/a")));
+        const QString added = itemIds(model.tabGroup(tabGroupId)).at(1);
+        QCOMPARE(model.item(added)->profile, QStringLiteral("home"));
+
+        // From a page in the tab group's profile, the new item names none.
+        view.setCurrentItem(noteId);
+        view.openTemporaryTab(QUrl(QStringLiteral("https://example.com/temporary")));
+        HeavyView *temporary = heavy(view.currentView());
+        QVERIFY(temporary && temporary->context.isTemporary());
+        temporary->context.addLink(QUrl(QStringLiteral("https://example.com/b")));
+        const QStringList ids = itemIds(model.tabGroup(tabGroupId));
+        const QString inherited = ids.at(ids.indexOf(noteId) + 1);
+        QCOMPARE(model.item(inherited)->config, urlConfig(QStringLiteral("https://example.com/b")));
+        QCOMPARE(model.item(inherited)->profile, QString());
+        QCOMPARE(profiles::ofItem(model, inherited), QStringLiteral("work"));
+    }
+
     // Reorder, close, drops and paste.
 
     void reorderMovesItems()

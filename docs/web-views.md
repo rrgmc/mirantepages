@@ -36,7 +36,8 @@ A heavy page uses a few hundred MB, and a tab group can hold many pages.
 
 ## Page behaviour
 
-- **New tabs and windows.** A link that opens a new tab or window opens a [temporary tab](ui.md#temporary-tabs). A window requested with a size, as OAuth sign-in does, opens in a dialog in the same profile.
+- **New tabs and windows.** A link that opens a new tab opens a [temporary tab](ui.md#temporary-tabs). A link opened in a new window, with "Open Link in Browser" in the page's menu or with Shift+click, opens in the browser, as [Open in Browser](#opening-pages-in-the-browser) does; a new window without an address still opens as a temporary tab. A window requested with a size, as OAuth sign-in does, opens in a dialog in the same profile. See [decision 0047](decisions/0047-new-windows-open-in-the-browser-and-links-can-be-added.md).
+- **The page's menu** is Chromium's, with two changes on a link: "Open link in new window" reads "Open Link in Browser", and in a tab group "Add Link to Tab Group" follows it. That adds a web page item for an `http` or `https` link right of the page's tab, in the page's profile, without showing it.
 - **Permissions.** Clipboard access and notifications are asked once per site and profile, in a bar above the page. Camera, microphone, screen capture and location are denied without asking.
 - **PDF files** open in the tab, in Chromium's PDF viewer. Every profile turns on plugins for this, since the viewer is a plugin.
 - **Downloads** ask where to save, starting in the system's download folder.

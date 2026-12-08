@@ -1,5 +1,6 @@
 // Tests WebPage: which permissions are asked, how new windows are handled, a
-// target="_blank" link that reaches newTabRequested, a sign-in popup in a
+// target="_blank" link that reaches newTabRequested, a Shift+click that
+// reaches browserRequested, a sign-in popup in a
 // LoginDialog, the size of that dialog, and the count of pages per profile. Pages load files in a temporary
 // folder, in a profile that keeps nothing.
 #include "web/LoginDialog.h"
@@ -95,7 +96,7 @@ private slots:
     void newWindows()
     {
         QCOMPARE(classifyNewWindow(QWebEngineNewWindowRequest::InNewDialog), NewWindow::LoginPopup);
-        QCOMPARE(classifyNewWindow(QWebEngineNewWindowRequest::InNewWindow), NewWindow::TemporaryTab);
+        QCOMPARE(classifyNewWindow(QWebEngineNewWindowRequest::InNewWindow), NewWindow::Browser);
         QCOMPARE(classifyNewWindow(QWebEngineNewWindowRequest::InNewTab), NewWindow::TemporaryTab);
         QCOMPARE(classifyNewWindow(QWebEngineNewWindowRequest::InNewBackgroundTab), NewWindow::TemporaryTab);
     }
@@ -143,6 +144,31 @@ private slots:
         QCOMPARE(requested, QUrl::fromLocalFile(target));
         QCOMPARE(classifyNewWindow(destination), NewWindow::TemporaryTab);
         QTRY_COMPARE_WITH_TIMEOUT(opened->title(), QStringLiteral("Target"), 10000);
+        QVERIFY(!openLoginDialog());
+    }
+
+    // Shift+click asks for a new window, as Open Link in New Window does: the
+    // page hands its address over for the browser and opens no tab.
+    void shiftClickRequestsTheBrowser()
+    {
+        const QString target = dir.filePath(QStringLiteral("window.html"));
+        const QString opener = dir.filePath(QStringLiteral("shift.html"));
+        QVERIFY(writeFile(target, "<html><body>window</body></html>"));
+        QVERIFY(writeFile(opener, "<html><body><a id=\"link\" href=\"window.html\">open</a></body></html>"));
+
+        WebPage page(profile.get());
+        QVERIFY(load(&page, QUrl::fromLocalFile(opener)));
+        int newTab = 0;
+        connect(&page, &WebPage::newTabRequested, this, [&newTab](QWebEngineNewWindowRequest &) { ++newTab; });
+        QSignalSpy browser(&page, &WebPage::browserRequested);
+
+        page.runJavaScript(QStringLiteral(
+            "document.getElementById('link').dispatchEvent("
+            "new MouseEvent('click', {bubbles: true, cancelable: true, shiftKey: true}));"));
+        QTRY_COMPARE_WITH_TIMEOUT(browser.size(), 1, 10000);
+        QCOMPARE(browser.at(0).at(0).toUrl(), QUrl::fromLocalFile(target));
+        QCOMPARE(newTab, 0);
+        QCOMPARE(page.url(), QUrl::fromLocalFile(opener));
         QVERIFY(!openLoginDialog());
     }
 

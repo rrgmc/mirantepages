@@ -172,6 +172,19 @@ struct TabGroupView::Private : TabHost {
             select(id);
     }
 
+    bool canAddLink() const override { return true; }
+
+    // A new item right of the opener's tab, as Keep places a temporary tab
+    // the opener opened. The current tab stays.
+    void addLink(ItemView *opener, const QUrl &url) override
+    {
+        const QString openerId = idOf(opener);
+        const int index = strip->indexOfItem(openerId);
+        if (index < 0)
+            return;
+        addPageItem(url, {}, tabs.value(openerId).profile, itemFrom(index + 1), edits::newId());
+    }
+
     // Lookups.
 
     QString idOf(const ItemView *view) const
@@ -804,20 +817,27 @@ struct TabGroupView::Private : TabHost {
         const QUrl url = addressOf(temporary);
         const QString itemId = edits::newId();
         kept.insert(itemId, temporary);
-        // A page opened from an item with its own profile is in that
-        // profile: the new item names it, unless it would inherit it.
-        if (tab.profile.isEmpty() || tab.profile == profiles::ofTabGroup(model, tabGroupId)) {
-            services.actions.addPage(tabGroupId, url, tab.title, itemFrom(index + 1), itemId);
-        } else if (const ItemKind *kind = kindFor(url)) {
-            const QJsonObject config = kind->configFromUrl(url);
-            Item item = edits::newItem(kind->id(), tab.title.isEmpty() ? kind->defaultTitle(config) : tab.title, config);
-            item.id = itemId;
-            item.titleFromPage = true;
-            item.profile = tab.profile;
-            services.actions.addItem(tabGroupId, item, itemFrom(index + 1));
-        }
+        addPageItem(url, tab.title, tab.profile, itemFrom(index + 1), itemId);
         // Found by the sync that the new item caused, or refused.
         kept.remove(itemId);
+    }
+
+    // A web page item for url, before beforeId, as Keep and Add Link to Tab
+    // Group make it. A page opened from an item with its own profile is in
+    // that profile: the new item names it, unless it would inherit it.
+    void addPageItem(const QUrl &url, const QString &title, const QString &profile, const QString &beforeId,
+                     const QString &itemId)
+    {
+        if (profile.isEmpty() || profile == profiles::ofTabGroup(model, tabGroupId)) {
+            services.actions.addPage(tabGroupId, url, title, beforeId, itemId);
+        } else if (const ItemKind *kind = kindFor(url)) {
+            const QJsonObject config = kind->configFromUrl(url);
+            Item item = edits::newItem(kind->id(), title.isEmpty() ? kind->defaultTitle(config) : title, config);
+            item.id = itemId;
+            item.titleFromPage = true;
+            item.profile = profile;
+            services.actions.addItem(tabGroupId, item, beforeId);
+        }
     }
 
     // The first kind that accepts the address, as EntityActions::addPage() finds it.

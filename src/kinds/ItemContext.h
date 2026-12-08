@@ -57,6 +57,13 @@ public:
     // Opens a temporary tab right of this tab for a page's request, in this
     // tab's profile, and calls request.openIn() with its page.
     virtual void openNewWindow(QWebEngineNewWindowRequest &request) = 0;
+
+    // Whether addLink() adds items: true in a tab group, false in the
+    // Inbox's previews. The page's menu offers Add Link to Tab Group then.
+    virtual bool canAddLink() const = 0;
+    // Adds a web page item for url right of this tab, in this tab's
+    // profile, without showing it, as Keep would after a temporary tab.
+    virtual void addLink(const QUrl &url) = 0;
 };
 
 } // namespace mirantepages

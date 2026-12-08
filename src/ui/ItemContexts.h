@@ -23,6 +23,10 @@ public:
     // See ItemContext::openTemporaryTab() and openNewWindow().
     virtual void openTemporaryTab(ItemView *opener, const QUrl &url) = 0;
     virtual void openNewWindow(ItemView *opener, QWebEngineNewWindowRequest &request) = 0;
+    // See ItemContext::canAddLink() and addLink(). By default links are not
+    // added, as in the Inbox's previews.
+    virtual bool canAddLink() const { return false; }
+    virtual void addLink(ItemView * /*opener*/, const QUrl & /*url*/) {}
 };
 
 // Makes the view of an item of a tab group, through its kind, with an
