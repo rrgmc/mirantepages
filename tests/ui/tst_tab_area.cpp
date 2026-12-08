@@ -560,8 +560,8 @@ private slots:
         TopTabBar *bar = area.tabBar();
         QVERIFY(bar->acceptDrops());
         QSignalSpy dropped(bar, &TopTabBar::itemDropped);
-        const std::unique_ptr<QMimeData> item(dragdata::makeRow({SidebarModel::Kind::Item, pageId(2)}));
-        const std::unique_ptr<QMimeData> tabGroup(dragdata::makeRow({SidebarModel::Kind::TabGroup, secondId}));
+        const std::unique_ptr<QMimeData> item(dragdata::makeRow({SidebarModel::Kind::Item, pageId(2), {}}));
+        const std::unique_ptr<QMimeData> tabGroup(dragdata::makeRow({SidebarModel::Kind::TabGroup, secondId, {}}));
         const QPointF onThird = bar->tabRect(bar->indexOfTab(thirdId)).center();
         const QPointF onInbox = bar->tabRect(bar->indexOfTab(kInboxId)).center();
 

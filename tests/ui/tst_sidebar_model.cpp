@@ -214,7 +214,7 @@ struct Fixture {
 
 std::unique_ptr<QMimeData> rowData(SidebarModel::Kind kind, const QString &id)
 {
-    return std::unique_ptr<QMimeData>(dragdata::makeRow({kind, id}));
+    return std::unique_ptr<QMimeData>(dragdata::makeRow({kind, id, {}}));
 }
 
 std::unique_ptr<QMimeData> inboxData(const QStringList &entryIds)

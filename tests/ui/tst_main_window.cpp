@@ -895,7 +895,7 @@ private slots:
         window->openTabGroup(reviewId, pipelineItemId);
         TabGroupView *view = window->tabGroupView(reviewId);
         SidebarModel *sidebarModel = window->sidebar()->model();
-        const std::unique_ptr<QMimeData> mime(dragdata::makeRow({SidebarModel::Kind::TabGroup, reviewId}));
+        const std::unique_ptr<QMimeData> mime(dragdata::makeRow({SidebarModel::Kind::TabGroup, reviewId, {}}));
         const QModelIndex redesign = sidebarModel->indexOf(redesignTaskId);
         QVERIFY(redesign.isValid());
         QVERIFY(sidebarModel->canDropMimeData(mime.get(), Qt::MoveAction, -1, 0, redesign));
