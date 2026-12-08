@@ -15,4 +15,6 @@ void followActiveSpace(QWidget *window)
     Q_UNUSED(window);
 }
 
+void showColourPanelOnActiveSpace() {}
+
 } // namespace mirantepages::platform

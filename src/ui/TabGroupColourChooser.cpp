@@ -1,6 +1,7 @@
 #include "ui/TabGroupColourChooser.h"
 
 #include "core/GroupColours.h"
+#include "platform/ActiveSpace.h"
 #include "ui/ColourDot.h"
 #include "ui/Tints.h"
 
@@ -155,6 +156,7 @@ TabGroupColourChooser::TabGroupColourChooser(QWidget *parent)
     // The dialog starts from the chosen colour as it shows now.
     connect(other, &QToolButton::clicked, this, [this] {
         const QColor initial = tints::tabGroupColour(d->colour, palette());
+        platform::showColourPanelOnActiveSpace();
         const QColor chosen = QColorDialog::getColor(initial, this, tr("Tab group colour"));
         if (chosen.isValid())
             d->choose(chosen.name());

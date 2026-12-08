@@ -118,4 +118,15 @@ void followActiveSpace(QWidget *widget)
         setFollowing(true);
 }
 
+void showColourPanelOnActiveSpace()
+{
+    // The colour picker is shown only while QColorDialog::getColor runs, so
+    // the flag can stay on it: it never stays open for the user to move.
+    if (QGuiApplication::platformName() != QLatin1String("cocoa"))
+        return;
+    NSColorPanel *panel = NSColorPanel.sharedColorPanel;
+    if (!(panel.collectionBehavior & NSWindowCollectionBehaviorCanJoinAllSpaces))
+        panel.collectionBehavior |= NSWindowCollectionBehaviorMoveToActiveSpace;
+}
+
 } // namespace mirantepages::platform

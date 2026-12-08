@@ -24,4 +24,11 @@ void showOnActiveSpace(const QList<QWidget *> &windows);
 // Adapted from favdir src/ui/MacApp.mm moveToActiveSpace.
 void followActiveSpace(QWidget *window);
 
+// On macOS, makes the system's colour picker, which QColorDialog shows, open
+// on the current desktop (Space). macOS keeps one colour picker for the app
+// and shows it again on the desktop it was last on, which takes the user
+// there while the picker blocks the app's other windows. Call it before
+// QColorDialog::getColor. On Windows and Linux it does nothing.
+void showColourPanelOnActiveSpace();
+
 } // namespace mirantepages::platform

@@ -2,6 +2,7 @@
 #include "ui/ColourChooser.h"
 
 #include "core/GroupColours.h"
+#include "platform/ActiveSpace.h"
 #include "ui/ColourDot.h"
 
 #include <QAbstractButton>
@@ -109,6 +110,7 @@ ColourChooser::ColourChooser(bool allowNone, const QString &dialogTitle, QWidget
     });
     connect(other, &QToolButton::clicked, this, [this, dialogTitle] {
         const QColor initial(d->colour.isEmpty() ? groupcolours::palette().front() : d->colour);
+        platform::showColourPanelOnActiveSpace();
         const QColor chosen = QColorDialog::getColor(initial, this, dialogTitle);
         if (chosen.isValid())
             d->choose(chosen.name());
