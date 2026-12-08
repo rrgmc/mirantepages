@@ -400,6 +400,36 @@ private slots:
         }
         QVERIFY(!DeviceSettings(iniPath()).hostRegistrationOff());
     }
+
+    // The default hotkey until one is saved; a cleared hotkey stays empty
+    // instead of falling back to the default.
+    void globalHotkey()
+    {
+        {
+            DeviceSettings device(iniPath());
+            QCOMPARE(device.globalHotkey(QStringLiteral("Alt+Shift+S")), QStringLiteral("Alt+Shift+S"));
+            device.setGlobalHotkey(QStringLiteral("Ctrl+Alt+P"));
+        }
+        QCOMPARE(DeviceSettings(iniPath()).globalHotkey(QStringLiteral("Alt+Shift+S")), QStringLiteral("Ctrl+Alt+P"));
+        {
+            DeviceSettings device(iniPath());
+            device.setGlobalHotkey(QString());
+        }
+        QCOMPARE(DeviceSettings(iniPath()).globalHotkey(QStringLiteral("Alt+Shift+S")), QString());
+    }
+
+    // Closing quits until the user chooses the tray.
+    void closeToTray()
+    {
+        {
+            DeviceSettings device(iniPath());
+            QVERIFY(!device.closeToTray());
+            device.setCloseToTray(true);
+        }
+        QVERIFY(DeviceSettings(iniPath()).closeToTray());
+        const QSettings file(iniPath(), QSettings::IniFormat);
+        QVERIFY(file.value(QStringLiteral("window/closeToTray")).toBool());
+    }
 };
 
 QTEST_GUILESS_MAIN(TestDeviceSettings)

@@ -21,7 +21,7 @@ src/
   ui/          AppStyle, SidebarDelegate, MainWindow, Sidebar, TabArea, TabGroupView, TabStrip, DetachedWindow, InboxView, dialogs, Switcher, InstallExtensionDialog
   bridge/      BrowserOpener, ExtensionServer (QLocalServer) and ProtocolHandler
   host/        the native messaging host's code, as a library: framing, HostRelay, StdioChannel
-  platform/    code that differs per system: attached dialogs, dialog screens, the window icon
+  platform/    code that differs per system: attached dialogs, dialog screens, the window icon, the tray, the global hotkey, starting at sign-in
     base/      the part that needs Qt Core only: host registration, starting the app, binary standard input and output, the packaged extension's folder
 host/          main.cpp of mirantepages-host (Qt Core and Qt Network only)
 tools/         the icon tool, the macOS signing and packaging scripts, the package check
@@ -81,13 +81,14 @@ Mirante Pages copies code from `mirante-core` and `mirante-modules`, under the s
 | `AppStyle`, with its drawing of tabs, tab close buttons and tool buttons, push buttons without a focus ring, and forms that fill their dialog | None to the drawing. The tab strip adds icons, colour dots and drag on top of it. See [look](ui.md#look). |
 | `AttachedDialogs` for macOS | Split into a file per system, as the next line of [Build](#build) says |
 | `DialogScreens`, a Windows fix that opens a dialog on its window's screen | Split into a file per system, as the next line of [Build](#build) says |
+| `Tray` with its native macOS status item, `GlobalHotkey`, `LoginItem`, `ActiveSpace`, `appIsInFront()`, hiding to the tray and the settings' Window section | Split into a file per system; no attention count or notifications; no sign-in checkbox in the Windows setup. See [decision 0034](decisions/0034-tray-global-hotkey-and-start-at-sign-in.md). |
 | `MiranteDeploy.cmake`, the bin folder of each build | Copies the host too, and runs when either executable changes; no signing yet |
 | Line icons in `resources/icons/` | New icons are drawn in the same style |
 | Header tint and group colour palette | The tint goes on the item tab strip instead of cell headers |
 | Sidebar tree and `SidebarDelegate`, with its rounded selection, group pills and project tints; `Ctrl+K` switcher | New levels, no dashboards, priority markers or Focus |
 | Build, CI, packaging and signing (macOS notarisation, Windows setup, `.deb`), changelog fragments, decision record format | Adds the host executable and the extension |
 
-Not copied: the layout tree and dashboards, the module system and manifests, settings screens, accounts, tokens and the keychain, the status cache and attention, quick add, translations.
+Not copied: the layout tree and dashboards, the module system and manifests, settings screens other than the Window section, accounts, tokens and the keychain, the status cache and attention, the tray's notifications, quick add, translations.
 
 ## Build
 
@@ -95,6 +96,7 @@ Not copied: the layout tree and dashboards, the module system and manifests, set
 - Code that only some systems compile is in files of its own in `src/platform/`, named for those systems: `AppLauncher_windows.cpp`, `AppLauncher_macos.cpp`, `AppLauncher_linux.cpp`, or `BinaryStdio_macos_linux.cpp` for two. Shared code asks it, as `platform::backspaceDeletes()` or `platform::fileNamesIgnoreCase()`, instead of testing the system. Tests follow the same names (`tests/platform/tst_app_launcher_windows.cpp`, `tests/support/TestRegistry_windows.cpp`), and so does CMake: the compiler's options, the install and the bin folder (`cmake/MpTargets_<system>.cmake`, `cmake/MpInstall_<system>.cmake`, `cmake/MpDeploy_<system>.cmake`), the app's icon and bundle (`src/App_<system>.cmake`), the host's folder (`host/Host_<system>.cmake`) and the Objective-C++ code (`src/platform/Platform_macos.cmake`). `MP_SYSTEM` in `cmake/MpTargets.cmake` is the build's only test of the system: `mp_select_system_files` keeps only the source files of the system it builds for, `mp_include_system_files` includes only its CMake files, and CI's `platforms` rules run a system's build when its files change. See [decision 0033](decisions/0033-tiered-ci.md).
 - Qt 6.10 (6.10.3 to start). See [decision 0023](decisions/0023-qt-6-10.md). The presets find Qt through the environment variable `QT_ROOT_DIR`. CI installs the same version and sets that variable. See [decision 0024](decisions/0024-qt-from-qt-root-dir-and-modules-when-used.md).
 - A Qt module is added in the milestone that first uses it. M1 uses Core, Gui, Widgets, Svg and Test. WebEngineWidgets comes in M3, and Network with it, for the single instance's local server. No qtkeychain, since nothing is a secret yet.
+- QHotkey 1.5.0, for the global hotkey, is fetched at configure time and built static, as in Mirante. See `cmake/MpDependencies.cmake`. On Linux it needs the X11 headers, `libx11-dev`.
 - `mirantepages-host` is a second executable target, linked to the `mp_host` library only, so it uses Qt Core and Qt Network. The libraries are `ui -> bridge -> host -> platform_base`, `ui -> platform -> platform_base` and `web -> platform_base`. It is placed next to the app: inside `Contents/MacOS/` of the macOS bundle, so it is signed and notarised with the app; next to the `.exe` on Windows; in `/opt/mirantepages/bin` on Linux. In a build it is next to the app's executable too: in the bundle on macOS, in `build/<preset>/src` on Linux and in `build/<preset>` on Windows, where Qt builds every executable in the top build folder. The install layout of each package is in [decision 0030](decisions/0030-packages-from-cmake-install-and-cpack.md).
 - Each build makes `<build>/bin`, a copy of the app and the host that starts without Qt on `PATH`: `windeployqt` on Windows, the bundle with `macdeployqt` on macOS, a plain copy on Linux. Chrome needs it on Windows to start the host. See `cmake/MpDeploy.cmake` and [decision 0028](decisions/0028-bin-folder-as-in-mirante.md).
 - The extension builds with `npm run build` in `extension/`, with esbuild and TypeScript. CI builds it, and the app's packages carry the built extension in an `extension` folder. Its tests use Vitest with a fake `chrome` object.
@@ -109,8 +111,8 @@ Not copied: the layout tree and dashboards, the module system and manifests, set
 - **kinds**: each kind's `acceptsUrl`, `configFromUrl`, default title, the web view's saved address, zoom and loading, and the Markdown save rules.
 - **bridge**: `BrowserOpener` with a fake URL handler; from M4, every protocol message against a `Model` with fixture data, including the checks (bad schemes, too many items, unknown ids, protocol version), with a fake socket. `BrowserOpener` with a fake extension connection and a fake URL handler.
 - **host**: framing of the 32-bit length messages and of lines, relaying in both directions, reconnecting, `startApp`, with a fake app server and a fake launcher; the server name and the extension id.
-- **platform** also: host registration in a temporary folder, what the host starts, the packaged extension's folder, and the window icon's files.
-- **ui**: the commands of `EntityActions`, the dialogs, the destination picker, sidebar drops, the Inbox and Trash lists, the conflict and Undo bars, opening and closing tab groups, temporary tabs and Keep, drag reordering, staged loading, detached windows, restoring open tab groups, the Inbox previews, the switcher, freezing the pages of minimised windows and a hidden app, New Workspace, Install the Extension.
+- **platform** also: host registration in a temporary folder, what the host starts, the packaged extension's folder, the window icon's files, and registering the global hotkey.
+- **ui**: the commands of `EntityActions`, the dialogs, the destination picker, sidebar drops, the Inbox and Trash lists, the conflict and Undo bars, opening and closing tab groups, temporary tabs and Keep, drag reordering, staged loading, detached windows, restoring open tab groups, the Inbox previews, the switcher, freezing the pages of minimised windows and a hidden app, hiding to the tray, the settings' Window section, New Workspace, Install the Extension.
 - **extension**: choosing what to send, the waiting queue, reconnecting, `openTabs` making a Chrome tab group, the import page.
 
 Tests run on Linux, macOS and Windows in GitHub Actions, on the offscreen platform where they can.

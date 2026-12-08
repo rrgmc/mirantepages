@@ -80,6 +80,18 @@ public:
     bool hostRegistrationOff() const;
     void setHostRegistrationOff(bool off);
 
+    // The global hotkey that shows or hides the app, in
+    // QKeySequence::PortableText; standard when none is saved, and an empty
+    // string when the user cleared it. The standard one is
+    // platform::defaultGlobalHotkey(), which the core cannot call. See
+    // docs/decisions/0034-tray-global-hotkey-and-start-at-sign-in.md.
+    QString globalHotkey(const QString &standard) const;
+    void setGlobalHotkey(const QString &sequence);
+    // Whether closing the main window hides the app to the tray instead of
+    // quitting: false by default.
+    bool closeToTray() const;
+    void setCloseToTray(bool on);
+
 private:
     struct Private;
     std::unique_ptr<Private> d;

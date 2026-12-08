@@ -49,6 +49,19 @@ Open a tab group with a page that changes on its own, such as `https://time.is`,
 - [ ] A page that plays sound, such as a video, keeps playing while the window is minimised.
 - [ ] After showing the window again, pages respond, scroll and load as before. Text typed into a form before hiding is still there.
 
+## Tray and global hotkey
+
+See [decision 0034](../decisions/0034-tray-global-hotkey-and-start-at-sign-in.md). On each system:
+
+- [ ] The tray icon shows: a black or white bookmark in the macOS menu bar, matching its light or dark mode; the app icon elsewhere. A click hides the app, a second click shows it.
+- [ ] The tray's menu has Show Mirante Pages, Settings… and Quit, and each works. On macOS a right click or a Control-click opens it.
+- [ ] Control+Shift+S on macOS, Alt+Shift+S elsewhere, hides the app while it is in front, and brings it back from another app. On macOS the Dock icon goes while hidden and comes back.
+- [ ] A detached window hides and comes back with the main window. With `https://time.is` open, as in [freezing pages](#freezing-pages), its clock jumps after a minute in the tray, rather than having run while hidden.
+- [ ] Settings > Window: Clear empties the hotkey, and after OK the hotkey does nothing. A new hotkey works after OK. A hotkey another app holds shows a message after OK, and an error under the field when Settings… opens again.
+- [ ] With "Closing the window keeps Mirante Pages running in the tray" off, closing the window quits. With it on, closing hides the app, and File > Quit, `Cmd+Q` and the tray's Quit quit.
+- [ ] "Start Mirante Pages when I sign in", from the installed app: after signing out and in, the app runs hidden in the tray. On macOS, System Settings > General > Login Items lists it; on Windows the Run key holds `"…\mirantepages.exe" --hidden`; on Linux `~/.config/autostart/mirantepages.desktop` exists. Turning it off removes the entry.
+- [ ] While hidden, starting the app again, or Open in App from the extension, brings the window back.
+
 ## Install the Extension…
 
 - [ ] Settings > Install the Extension… names `extension/dist` in a build from the source tree, and the package's folder in an installed app. Show Folder opens it. Copy Address puts `chrome://extensions` on the clipboard.

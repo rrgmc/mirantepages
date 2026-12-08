@@ -41,6 +41,7 @@ Each file records one design decision: what was decided, what else was considere
 | [0031](0031-releases-from-a-version-tag.md) | Releases from a version tag, built and signed on GitHub Actions | Proposed |
 | [0032](0032-changelog-fragments.md) | Changelog fragments in `changelog.d` | Proposed |
 | [0033](0033-tiered-ci.md) | Tiered CI: Linux on a branch, every system on master | Proposed |
+| [0034](0034-tray-global-hotkey-and-start-at-sign-in.md) | A tray icon, a global hotkey and starting at sign-in, as in Mirante | Proposed |
 
 ## Template
 

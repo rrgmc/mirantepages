@@ -15,4 +15,10 @@ bool backspaceDeletes();
 QList<QKeySequence> nextTabKeys();
 QList<QKeySequence> previousTabKeys();
 
+// The global hotkey until the user changes it: Control+Shift+S on macOS, where
+// Qt calls the Control key Meta and macOS 15 refuses hotkeys of only Option
+// and Shift; Alt+Shift+S elsewhere. See
+// docs/decisions/0034-tray-global-hotkey-and-start-at-sign-in.md.
+QKeySequence defaultGlobalHotkey();
+
 } // namespace mirantepages::platform

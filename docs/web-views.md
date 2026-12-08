@@ -32,7 +32,7 @@ A heavy page uses a few hundred MB, and a tab group can hold many pages.
 - An unloaded page remembers its current address, so it reloads where the user was, not at the saved address.
 - A tab group that loads its tabs in stages stops before it would pass the limit, so it never unloads pages it has just loaded. See [decision 0021](decisions/0021-load-all-tabs-a-few-at-a-time.md).
 - Markdown views are cheap and are never unloaded.
-- While a window is minimised, or the app is hidden (`Cmd+H` on macOS), the pages of that window that Chromium allows to freeze are frozen, as in Mirante's `PageFreezer`. They become active when the window shows again. See [decision 0029](decisions/0029-freeze-pages-of-minimised-windows-and-a-hidden-app.md).
+- While a window is minimised, the app is hidden (`Cmd+H` on macOS), or the app is hidden to the tray, the pages of that window that Chromium allows to freeze are frozen, as in Mirante's `PageFreezer`. They become active when the window shows again. See decisions [0029](decisions/0029-freeze-pages-of-minimised-windows-and-a-hidden-app.md) and [0034](decisions/0034-tray-global-hotkey-and-start-at-sign-in.md).
 
 ## Page behaviour
 

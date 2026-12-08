@@ -181,10 +181,23 @@ Settings… (Mirante Pages > Settings… on macOS) holds this computer's options
 
 - how many pages load at once when a tab group opens;
 - the hidden page limit;
+- **Window**: the global hotkey, with Clear; "Closing the window keeps Mirante Pages running in the tray"; and "Start Mirante Pages when I sign in". See [tray and global hotkey](#tray-and-global-hotkey);
 - the browser extension: whether the native messaging host is registered, with Register and Unregister buttons, whether the extension is connected, and **Install the Extension…**, which shows the steps. See [browser extension](browser-extension.md#installing-the-extension).
+
+## Tray and global hotkey
+
+Adapted from Mirante. See [decision 0034](decisions/0034-tray-global-hotkey-and-start-at-sign-in.md).
+
+- **Tray icon.** The app shows an icon in the Windows notification area, the macOS menu bar or the Linux system tray. A click shows or hides the app; on macOS a right click or a Control-click opens the menu instead. The menu has Show Mirante Pages, Settings… and Quit. Under an open modal dialog, Quit brings the dialog to the front instead.
+- **Closing the main window** quits, unless "Closing the window keeps Mirante Pages running in the tray" is on in Settings…. Then it hides the app to the tray. File > Quit always quits. Without a tray, the option is off and cannot be changed.
+- **Hidden to the tray**, the main window and the other open windows, such as detached windows, are hidden together and come back together. Their pages are frozen, as for a minimised window. On macOS the app leaves the Dock while hidden. Before hiding, the app saves the edits, the window's place and the open tabs.
+- **The global hotkey** shows or hides the app from any application: Control+Shift+S on macOS, Alt+Shift+S elsewhere, until changed or cleared in Settings…. If a window of the app is in front, it hides the app; otherwise it brings the app to the front, with an open modal dialog. If another application holds the keys, Settings… says so. Wayland has no global hotkeys; there, bind a desktop shortcut to the app.
+- **Start at sign-in.** "Start Mirante Pages when I sign in" in Settings… adds the app to the system's sign-in items. The system keeps this choice, so a change in System Settings or the autostart folder shows there. Started at sign-in, the app stays hidden in the tray until the tray, the hotkey, a second start or the extension calls it. On macOS, the system may ask the user to allow it in System Settings > General > Login Items; the app offers to open that page.
+- **A second start**, the extension's open in app, and on macOS opening the app from the Finder bring a hidden app back.
 
 ## Command line
 
 - `--workspace <folder>` opens that workspace instead of the last one.
 - `--settings <file>` keeps this computer's settings in that INI file instead, as Mirante does. With it, two instances on one computer keep separate settings.
+- `--hidden` starts the app hidden in the tray, as at sign-in.
 - `--web-data <folder>` keeps the web logins in that folder instead. Only one instance runs per web data folder: a second start hands its `--workspace` to the running one and exits. With both options, two instances on one computer can open the same workspace to check sync.

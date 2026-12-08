@@ -1,15 +1,20 @@
 // Tests SettingsDialog: it shows the two page counts of DeviceSettings,
-// keeps them within their limits, and writes them only on OK. The
-// extension's section has Install the Extension…; tst_dialogs tests the rest
-// of that section.
+// keeps them within their limits, and writes them only on OK. The Window
+// section shows the global hotkey and the tray choice, writes them on OK,
+// and shows starting at sign-in only when offered. The extension's section
+// has Install the Extension…; tst_dialogs tests the rest of that section.
 #include "../support/TestRegistry.h"
 #include "bridge/ExtensionServer.h"
 #include "core/DeviceSettings.h"
 #include "core/Model.h"
 #include "platform/base/HostRegistration.h"
+#include "platform/Shortcuts.h"
 #include "ui/SettingsDialog.h"
 
+#include <QCheckBox>
 #include <QGroupBox>
+#include <QKeySequenceEdit>
+#include <QLabel>
 #include <QPushButton>
 #include <QSpinBox>
 #include <QTemporaryDir>
@@ -98,6 +103,100 @@ private slots:
         dialog.reject();
         QCOMPARE(settings.loadAtOnce(), 3);
         QCOMPARE(settings.hiddenPageLimit(), 12);
+    }
+
+    void windowSectionShowsTheSettings()
+    {
+        DeviceSettings settings(iniPath());
+        settings.setGlobalHotkey(QStringLiteral("Ctrl+Alt+P"));
+        settings.setCloseToTray(true);
+        SettingsDialog dialog(settings);
+        auto *section = dialog.findChild<QGroupBox *>(QStringLiteral("windowSection"));
+        QVERIFY(section);
+        QCOMPARE(section->title(), QStringLiteral("Window"));
+        QCOMPARE(dialog.globalHotkey(), QKeySequence(QStringLiteral("Ctrl+Alt+P")));
+        QVERIFY(dialog.closeToTray());
+        auto *startAtSignIn = section->findChild<QCheckBox *>(QStringLiteral("startAtSignIn"));
+        QVERIFY(startAtSignIn);
+        QVERIFY(startAtSignIn->isHidden());
+        QVERIFY(!dialog.offersStartAtSignIn());
+
+        dialog.setStartAtSignIn(true);
+        QVERIFY(!startAtSignIn->isHidden());
+        QVERIFY(dialog.startAtSignIn());
+        QVERIFY(dialog.offersStartAtSignIn());
+    }
+
+    void windowSectionDefaults()
+    {
+        DeviceSettings settings(iniPath());
+        SettingsDialog dialog(settings);
+        QCOMPARE(dialog.globalHotkey(), platform::defaultGlobalHotkey());
+        QVERIFY(!dialog.closeToTray());
+    }
+
+    void clearEmptiesTheHotkeyAndOkWritesIt()
+    {
+        DeviceSettings settings(iniPath());
+        SettingsDialog dialog(settings);
+        auto *clear = dialog.findChild<QPushButton *>(QStringLiteral("clearGlobalHotkey"));
+        QVERIFY(clear);
+        clear->click();
+        QVERIFY(dialog.globalHotkey().isEmpty());
+        dialog.setCloseToTray(true);
+        dialog.accept();
+        QCOMPARE(settings.globalHotkey(QStringLiteral("standard")), QString());
+        QVERIFY(settings.closeToTray());
+    }
+
+    void okWritesTheHotkey()
+    {
+        DeviceSettings settings(iniPath());
+        SettingsDialog dialog(settings);
+        dialog.setGlobalHotkey(QKeySequence(QStringLiteral("Ctrl+Alt+P")));
+        dialog.accept();
+        QCOMPARE(settings.globalHotkey(QStringLiteral("standard")), QStringLiteral("Ctrl+Alt+P"));
+    }
+
+    void cancelKeepsTheWindowSettings()
+    {
+        DeviceSettings settings(iniPath());
+        SettingsDialog dialog(settings);
+        dialog.setGlobalHotkey(QKeySequence(QStringLiteral("Ctrl+Alt+P")));
+        dialog.setCloseToTray(true);
+        dialog.reject();
+        QCOMPARE(settings.globalHotkey(QStringLiteral("standard")), QStringLiteral("standard"));
+        QVERIFY(!settings.closeToTray());
+    }
+
+    // Without a tray the box is off and disabled, and OK keeps the stored
+    // choice for when a tray appears.
+    void withoutTrayTheChoiceStays()
+    {
+        DeviceSettings settings(iniPath());
+        settings.setCloseToTray(true);
+        SettingsDialog dialog(settings);
+        dialog.setTrayAvailable(false);
+        auto *box = dialog.findChild<QCheckBox *>(QStringLiteral("closeToTray"));
+        QVERIFY(box);
+        QVERIFY(!box->isEnabled());
+        QVERIFY(!dialog.closeToTray());
+        dialog.accept();
+        QVERIFY(settings.closeToTray());
+    }
+
+    void hotkeyError()
+    {
+        DeviceSettings settings(iniPath());
+        SettingsDialog dialog(settings);
+        auto *error = dialog.findChild<QLabel *>(QStringLiteral("globalHotkeyError"));
+        QVERIFY(error);
+        QVERIFY(error->isHidden());
+        dialog.setHotkeyError(QStringLiteral("Taken"));
+        QVERIFY(!error->isHidden());
+        QCOMPARE(error->text(), QStringLiteral("Taken"));
+        dialog.setHotkeyError(QString());
+        QVERIFY(error->isHidden());
     }
 
     void installExtensionButton()

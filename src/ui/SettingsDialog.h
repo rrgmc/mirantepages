@@ -2,6 +2,7 @@
 
 #include <QDialog>
 
+class QKeySequence;
 class QResizeEvent;
 
 #include <memory>
@@ -16,9 +17,9 @@ class HostRegistration;
 
 // Settings… (Mirante Pages > Settings… on macOS): this computer's options:
 // how many pages load at once when a tab group opens, the hidden page limit,
-// and, when given the registration and the server, the browser extension.
-// See docs/ui.md#settings and
-// docs/plans/m4-browser-extension.md#settings.
+// the global hotkey, the tray and starting at sign-in, and, when given the
+// registration and the server, the browser extension. See docs/ui.md#settings
+// and docs/plans/m4-browser-extension.md#settings.
 class SettingsDialog : public QDialog {
     Q_OBJECT
 public:
@@ -32,7 +33,24 @@ public:
     int hiddenPageLimit() const;
     void setLoadAtOnce(int pages);         // for tests
     void setHiddenPageLimit(int pages);    // for tests
-    void accept() override;                // writes both to the settings
+    // The Window section. OK writes the hotkey and the tray choice; the
+    // caller applies starting at sign-in, which the system keeps.
+    QKeySequence globalHotkey() const;
+    void setGlobalHotkey(const QKeySequence &sequence);   // for tests
+    bool closeToTray() const;
+    void setCloseToTray(bool on);                        // for tests
+    // Shows why the global hotkey could not be registered, or nothing if empty.
+    void setHotkeyError(const QString &error);
+    // Without a tray, "keep running in the tray" is off and cannot be changed.
+    // The stored choice stays, for when a tray appears.
+    void setTrayAvailable(bool available);
+    // Shows "Start Mirante Pages when I sign in" with the system's state.
+    // Without a call it stays hidden, as in tests and where it is not offered.
+    void setStartAtSignIn(bool on);
+    bool startAtSignIn() const;
+    bool offersStartAtSignIn() const;
+
+    void accept() override;                // writes the counts and the Window section
 
     // The extension's section, for tests. Empty without it.
     QString hostStateText() const;

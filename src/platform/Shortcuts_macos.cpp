@@ -16,4 +16,6 @@ QList<QKeySequence> previousTabKeys()
             QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_Left)};
 }
 
+QKeySequence defaultGlobalHotkey() { return QKeySequence(Qt::META | Qt::SHIFT | Qt::Key_S); }
+
 } // namespace mirantepages::platform

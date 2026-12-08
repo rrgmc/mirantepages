@@ -1,6 +1,9 @@
 # macOS code in Objective-C++, which mp_add_library's *.cpp glob leaves out,
-# and the framework it calls. See src/platform/CMakeLists.txt.
-target_sources(mp_platform PRIVATE AttachedDialogsMac.mm)
+# and the frameworks it calls. See src/platform/CMakeLists.txt.
+set(mac_sources ActiveSpace_macos.mm AttachedDialogsMac.mm LoginItem_macos.mm Tray_macos.mm)
+target_sources(mp_platform PRIVATE ${mac_sources})
+# The files copied from Mirante's tray, sign-in and desktop code use ARC.
+set_source_files_properties(ActiveSpace_macos.mm LoginItem_macos.mm Tray_macos.mm PROPERTIES COMPILE_OPTIONS -fobjc-arc)
 # The precompiled header is C++, which Objective-C++ cannot use.
-set_source_files_properties(AttachedDialogsMac.mm PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
-target_link_libraries(mp_platform PRIVATE "-framework AppKit")
+set_source_files_properties(${mac_sources} PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+target_link_libraries(mp_platform PRIVATE "-framework AppKit" "-framework ServiceManagement")

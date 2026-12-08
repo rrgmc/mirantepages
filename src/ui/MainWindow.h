@@ -79,7 +79,31 @@ public:
     // the window. See docs/plans/m4-browser-extension.md#mainwindow.
     void setExtension(ExtensionServer *server, platform::HostRegistration *registration);
     // Shows the window, restoring it if minimised, raises and activates it.
+    // A hidden app comes back from the tray with the windows hidden with it.
+    // An open modal dialog comes to the front too.
     void bringToFront();
+
+    // The tray icon and the global hotkey. main() calls this once; tests do
+    // not, so they touch neither. It waits for a tray that is not there yet,
+    // as at sign-in. See docs/ui.md#tray-and-global-hotkey.
+    void startTrayAndHotkey();
+    // Started at sign-in: main() leaves the window hidden in the tray until
+    // it is called. With no tray after the wait for one, the window shows
+    // minimised.
+    void startHidden();
+    // Whether a tray exists to hide into. With one, the app no longer quits
+    // with its last window, so it quits through QApplication::quit(). Tests
+    // set it without a tray icon.
+    void setTrayPresent(bool present);
+    // Hides this window and the other open windows to the tray, freezing
+    // their pages, or minimises it if there is no tray. The edits, the
+    // window's place and the open tabs are saved first.
+    void hideToTray();
+    // The global hotkey and a click on the tray icon: hides the app if it is
+    // in front, else brings it back.
+    void toggleVisible();
+    bool isInTray() const;
+    QString hotkeyError() const;   // empty when the hotkey registered, or has not started
 
     // Asks the user to confirm, as before quitting with changes that could
     // not be saved. The default shows a message box; tests answer instead.

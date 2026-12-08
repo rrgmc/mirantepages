@@ -9,6 +9,12 @@
 #include "core/Model.h"
 #include "core/Store.h"
 #include "kinds/KindRegistry.h"
+#include "platform/ActiveSpace.h"
+#include "platform/Foreground.h"
+#include "platform/GlobalHotkey.h"
+#include "platform/LoginItem.h"
+#include "platform/Shortcuts.h"
+#include "platform/Tray.h"
 #include "web/PageFreezer.h"
 #include "web/ProfileManager.h"
 #include "web/ViewPool.h"
@@ -42,6 +48,7 @@
 #include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QHash>
+#include <QIcon>
 #include <QInputDialog>
 #include <QKeySequence>
 #include <QLabel>
@@ -177,6 +184,25 @@ struct MainWindow::Private {
     DetachedWatcher *detachedWatcher = nullptr;
     bool appHidden = false;
 
+    // The tray and the global hotkey, which main() starts and tests do not.
+    // See docs/ui.md#tray-and-global-hotkey.
+    platform::GlobalHotkey *hotkey = nullptr;
+    platform::Tray *tray = nullptr;
+    // Why the hotkey could not be registered, for Settings…; empty if it was.
+    QString hotkeyError;
+    // A tray exists, so the app does not quit with its last window.
+    bool trayPresent = false;
+    // The app is hidden to the tray: its pages are frozen.
+    bool inTray = false;
+    // Started at sign-in, hidden until called.
+    bool startedHidden = false;
+    bool offersStartAtSignIn = false;
+    int trayAttempts = 0;
+    // The other windows hidden with the main window, shown again with it.
+    QList<QPointer<QWidget>> hiddenWithWindow;
+    // The main window closed for good: the quit that follows saves nothing.
+    bool closed = false;
+
     QWidget *buildWarningBar()
     {
         warningBar = new QFrame;
@@ -287,10 +313,17 @@ struct MainWindow::Private {
     // shows again.
     void updateFreezing(QWidget *window)
     {
-        if (appHidden || window->isMinimized())
+        if (appHidden || inTray || window->isMinimized())
             freezer->freeze(window);
         else
             freezer->thaw(window);
+    }
+
+    void updateFreezingAll()
+    {
+        updateFreezing(q);
+        for (DetachedWindow *window : std::as_const(detached))
+            updateFreezing(window);
     }
 
     void setAppHidden(bool hidden)
@@ -298,9 +331,102 @@ struct MainWindow::Private {
         if (hidden == appHidden)
             return;
         appHidden = hidden;
-        updateFreezing(q);
-        for (DetachedWindow *window : std::as_const(detached))
-            updateFreezing(window);
+        updateFreezingAll();
+    }
+
+    // Hidden to the tray, or back. Coming back shows the Dock icon on macOS,
+    // thaws the pages and shows the windows hidden with the main window.
+    void setInTray(bool on)
+    {
+        if (on == inTray)
+            return;
+        inTray = on;
+        if (!on && tray)
+            tray->setDockIconVisible(true);
+        updateFreezingAll();
+        if (!on) {
+            const QList<QPointer<QWidget>> others = std::exchange(hiddenWithWindow, {});
+            for (const QPointer<QWidget> &other : others) {
+                if (other)
+                    other->show();
+            }
+        }
+    }
+
+    // Adapted from mirante-core src/ui/MainWindow.cpp, as the functions below.
+    // Registers the global hotkey from the device settings, if it has
+    // started. A problem shows in Settings….
+    void registerHotkey()
+    {
+        if (!hotkey)
+            return;
+        hotkeyError.clear();
+        const QString standard = platform::defaultGlobalHotkey().toString(QKeySequence::PortableText);
+        hotkey->setShortcut(QKeySequence::fromString(settings.globalHotkey(standard), QKeySequence::PortableText),
+                            &hotkeyError);
+        if (!hotkeyError.isEmpty())
+            qWarning("%s", qPrintable(hotkeyError));
+    }
+
+    // Makes the tray icon and its menu. At sign-in the app can start before
+    // the taskbar, so a missing tray is tried again for a minute.
+    void createTray()
+    {
+        if (!platform::Tray::isAvailable()) {
+            if (++trayAttempts < 30)
+                QTimer::singleShot(2000, q, [this] { createTray(); });
+            else if (startedHidden && !q->isVisible())
+                q->showMinimized();   // no tray to wait in, so the taskbar holds it
+            return;
+        }
+        auto *menu = new QMenu(q);
+        menu->addAction(MainWindow::tr("Show %1").arg(QStringLiteral(MP_APP_NAME)), q, &MainWindow::bringToFront);
+        menu->addAction(MainWindow::tr("Settings…"), q, [this] {
+            q->bringToFront();
+            if (!QApplication::activeModalWidget())
+                showSettings();
+        });
+        menu->addSeparator();
+        // Under a modal dialog, which may hold unsaved input, the dialog comes
+        // to the front instead.
+        menu->addAction(MainWindow::tr("Quit"), q, [this] {
+            if (QApplication::activeModalWidget())
+                q->bringToFront();
+            else
+                QApplication::quit();
+        });
+        tray = new platform::Tray(QApplication::windowIcon(), QIcon(QStringLiteral(":/app/mirantepages-tray.svg")),
+                                  QStringLiteral(MP_APP_NAME), menu, q);
+        QObject::connect(tray, &platform::Tray::triggered, q, &MainWindow::toggleVisible);
+        QObject::connect(tray, &platform::Tray::reopened, q, [this] {
+            if (!q->isVisible())
+                q->bringToFront();
+        });
+        q->setTrayPresent(true);
+        // A hidden start shows no Dock icon on macOS.
+        if (startedHidden && !q->isVisible())
+            tray->setDockIconVisible(false);
+    }
+
+    // Turns starting at sign-in on or off after Settings…, and tells the user
+    // when the system refused, or on macOS still needs their approval.
+    void setStartAtSignIn(bool on)
+    {
+        QString error;
+        if (!platform::loginitem::setEnabled(on, &error)) {
+            QMessageBox::warning(q, MainWindow::tr("Settings"),
+                                 MainWindow::tr("%1 could not change whether it starts at sign-in. %2")
+                                     .arg(QStringLiteral(MP_APP_NAME), error));
+        } else if (on && platform::loginitem::needsApproval()) {
+            const auto answer = QMessageBox::information(
+                q, MainWindow::tr("Settings"),
+                MainWindow::tr("macOS starts %1 at sign-in only after you allow it in System Settings > General > "
+                               "Login Items. Open System Settings now?")
+                    .arg(QStringLiteral(MP_APP_NAME)),
+                QMessageBox::Open | QMessageBox::Cancel, QMessageBox::Open);
+            if (answer == QMessageBox::Open)
+                platform::loginitem::openSystemSettings();
+        }
     }
 
     // A detached window about to close: its pages are no longer followed,
@@ -385,18 +511,22 @@ struct MainWindow::Private {
     // of the session. Qt then closes the windows in no fixed order, so the
     // open tabs are saved first, with every detached window, and nothing is
     // saved while the windows close. False when the user keeps the app open.
-    // Quit from the menu closes the main window first, which saves there.
+    // Without a tray, Quit from the menu closes the main window first, which
+    // saves there; with one, it quits through here.
     bool prepareToQuit()
     {
-        if (quitting || !q->isVisible())
+        // A window hidden to the tray, or not shown yet after a hidden
+        // start, still saves; one that closed already saved.
+        if (quitting || closed)
             return true;
         if (!saveBeforeClosing())
             return false;
         quitting = true;
         holdSaving = true;
-        // Saving resumes if the quit was cancelled and the window stays.
+        // Saving resumes if the quit was cancelled and the window stays,
+        // shown or hidden to the tray.
         QTimer::singleShot(0, q, [this] {
-            if (q->isVisible()) {
+            if (!closed) {
                 quitting = false;
                 holdSaving = false;
             }
@@ -536,16 +666,29 @@ struct MainWindow::Private {
         }
     }
 
-    // Settings…: the two page counts, and the browser extension when the
-    // window has its server and registration. The pool takes its limit at
-    // once; tab groups read the other count when they start loading.
+    // Settings…: the two page counts, the Window section, and the browser
+    // extension when the window has its server and registration. The pool
+    // takes its limit at once; tab groups read the other count when they
+    // start loading. The hotkey is registered again, and starting at
+    // sign-in changes in the system only when it was changed.
     void showSettings()
     {
         SettingsDialog dialog(settings, q, hostRegistration, extensionServer);
+        dialog.setHotkeyError(hotkeyError);
+        dialog.setTrayAvailable(trayPresent);
+        if (offersStartAtSignIn)
+            dialog.setStartAtSignIn(platform::loginitem::isEnabled());
         if (dialog.exec() != QDialog::Accepted)
             return;
         if (web.pool)
             web.pool->setLimit(settings.hiddenPageLimit());
+        // The dialog has closed, so a hotkey that could not be registered is
+        // told here.
+        registerHotkey();
+        if (!hotkeyError.isEmpty())
+            QMessageBox::warning(q, MainWindow::tr("Settings"), hotkeyError);
+        if (dialog.offersStartAtSignIn() && dialog.startAtSignIn() != platform::loginitem::isEnabled())
+            setStartAtSignIn(dialog.startAtSignIn());
     }
 
     // Before the main window goes: its detached windows, closed or not, then
@@ -614,7 +757,13 @@ struct MainWindow::Private {
         QAction *quit = file->addAction(MainWindow::tr("&Quit"));
         quit->setShortcut(QKeySequence::Quit);
         quit->setMenuRole(QAction::QuitRole);
-        QObject::connect(quit, &QAction::triggered, q, &QWidget::close);
+        // With a tray, closing may only hide the window, so Quit quits.
+        QObject::connect(quit, &QAction::triggered, q, [this] {
+            if (trayPresent)
+                QApplication::quit();
+            else
+                q->close();
+        });
 
         QMenu *view = bar->addMenu(MainWindow::tr("&View"));
         // In every window, also while a page has the focus.
@@ -871,7 +1020,8 @@ MainWindow::MainWindow(Model &model, Store &store, DeviceSettings &settings, con
     qApp->installEventFilter(new QuitWatcher([this] { return d->prepareToQuit(); }, this));
 #ifndef QT_NO_SESSIONMANAGER
     connect(qApp, &QGuiApplication::commitDataRequest, this, [this](QSessionManager &) {
-        if (!isVisible() || d->quitting)
+        // Also while hidden to the tray; a closed window saved already.
+        if (d->closed || d->quitting)
             return;
         d->savePendingEdits();
         d->store.flush();
@@ -986,6 +1136,9 @@ void MainWindow::openTabGroup(const QString &tabGroupId, const QString &itemId)
     // A tab group is open in one window at a time (decision 0027).
     if (TabArea *area = d->areaOf(tabGroupId); area && area != d->area) {
         area->openTabGroup(tabGroupId, itemId);
+        // A detached window hidden to the tray comes back with the app.
+        if (d->inTray)
+            bringToFront();
         Private::raiseWindow(area->window());
         return;
     }
@@ -1100,10 +1253,101 @@ void MainWindow::setExtension(ExtensionServer *server, platform::HostRegistratio
     });
 }
 
-void MainWindow::bringToFront() { Private::raiseWindow(this); }
+void MainWindow::bringToFront()
+{
+    // Windows hidden to the tray come back on the current desktop.
+    QList<QWidget *> hidden;
+    if (!isVisible())
+        hidden << this;
+    for (const QPointer<QWidget> &other : std::as_const(d->hiddenWithWindow)) {
+        if (other)
+            hidden << other.data();
+    }
+    platform::showOnActiveSpace(hidden);
+    d->setInTray(false);
+    Private::raiseWindow(this);
+    if (QWidget *modal = QApplication::activeModalWidget()) {
+        modal->raise();
+        modal->activateWindow();
+    }
+}
+
+void MainWindow::startTrayAndHotkey()
+{
+    d->offersStartAtSignIn = platform::loginitem::isSupported();
+    d->hotkey = new platform::GlobalHotkey(this);
+    connect(d->hotkey, &platform::GlobalHotkey::activated, this, &MainWindow::toggleVisible);
+    d->registerHotkey();
+    d->createTray();
+}
+
+void MainWindow::startHidden()
+{
+    d->startedHidden = true;
+    d->setInTray(true);
+    if (d->tray)
+        d->tray->setDockIconVisible(false);
+}
+
+void MainWindow::setTrayPresent(bool present)
+{
+    d->trayPresent = present;
+    QApplication::setQuitOnLastWindowClosed(!present);
+}
+
+bool MainWindow::isInTray() const { return d->inTray; }
+
+QString MainWindow::hotkeyError() const { return d->hotkeyError; }
+
+void MainWindow::hideToTray()
+{
+    if (!d->trayPresent) {
+        showMinimized();
+        return;
+    }
+    // What a quit would save, in case the app ends while hidden.
+    d->savePendingEdits();
+    d->store.flush();
+    d->settings.setWindowGeometry(saveGeometry());
+    d->settings.setSplitterState(d->splitter->saveState());
+    d->saveSidebarState();
+    d->saveOpenTabs();
+    const QWidgetList windows = QApplication::topLevelWidgets();
+    for (QWidget *window : windows) {
+        const Qt::WindowType type = window->windowType();
+        if (window != this && window->isVisible() && (type == Qt::Window || type == Qt::Dialog)) {
+            d->hiddenWithWindow << window;
+            window->hide();
+        }
+    }
+    hide();
+    if (d->tray)
+        d->tray->setDockIconVisible(false);
+    d->setInTray(true);
+}
+
+void MainWindow::toggleVisible()
+{
+    // A modal dialog stays with its window, so it only comes to the front.
+    if (isVisible() && !isMinimized() && platform::appIsInFront() && !QApplication::activeModalWidget())
+        hideToTray();
+    else
+        bringToFront();
+}
 
 void MainWindow::closeEvent(QCloseEvent *event)
 {
+    // With a tray the app does not quit with its last window. A close hides
+    // it to the tray when the user chose so, and quits it otherwise; the quit
+    // saves, then closes this window again.
+    if (d->trayPresent && !d->quitting) {
+        event->ignore();
+        if (d->settings.closeToTray())
+            hideToTray();
+        else
+            QMetaObject::invokeMethod(qApp, &QCoreApplication::quit, Qt::QueuedConnection);
+        return;
+    }
     // Changes still waiting for the write delay are written now. The open
     // tabs are saved before the detached windows close, so they come back at
     // the next start. A quit saved all this before any window closed.
@@ -1114,14 +1358,17 @@ void MainWindow::closeEvent(QCloseEvent *event)
     d->holdSaving = true;
     d->closeDetachedWindows();
     d->holdSaving = d->quitting;
+    d->closed = true;
     QMainWindow::closeEvent(event);
 }
 
 // Detached windows restored while the main window was hidden, as at start,
-// show with it.
+// show with it. A window shown while hidden to the tray, as by the
+// extension, brings the app back from the tray.
 void MainWindow::showEvent(QShowEvent *event)
 {
     QMainWindow::showEvent(event);
+    d->setInTray(false);
     for (DetachedWindow *window : std::as_const(d->detached)) {
         if (window->isHidden())
             window->show();

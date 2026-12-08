@@ -328,6 +328,8 @@ private slots:
         dir.reset();
         // Restored here, so a failed test does not leave its palette behind.
         QApplication::setPalette(originalPalette);
+        // setTrayPresent(true) turns this off.
+        QApplication::setQuitOnLastWindowClosed(true);
     }
 
     void startsEmpty()
@@ -1096,6 +1098,71 @@ private slots:
         QVERIFY(bar);
         QVERIFY(bar->isHidden());
         QCOMPARE(bar->lineCount(), 0);
+    }
+
+    // With a tray and the choice on, closing hides the app with its detached
+    // window and keeps them; bringing it to the front shows both again.
+    void closeHidesToTray()
+    {
+        openSample();
+        window->openTabGroup(reviewId);
+        window->openTabGroup(releaseNotesId);
+        window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(window.get()));
+        QPointer<DetachedWindow> detached = window->detachTab(releaseNotesId);
+        QVERIFY(detached);
+        QVERIFY(detached->isVisible());
+        settings->setCloseToTray(true);
+        window->setTrayPresent(true);
+        QVERIFY(!QApplication::quitOnLastWindowClosed());
+
+        window->close();
+        QVERIFY(!window->isVisible());
+        QVERIFY(window->isInTray());
+        QVERIFY(detached);
+        QVERIFY(!detached->isVisible());
+        QCOMPARE(window->detachedWindows(), QList<DetachedWindow *>{detached.data()});
+        // Saved on hiding, in case the app ends while hidden.
+        QVERIFY(!settings->windowGeometry().isEmpty());
+        QCOMPARE(settings->openTabs(sampleDir).detached.size(), size_t(1));
+
+        window->bringToFront();
+        QVERIFY(window->isVisible());
+        QVERIFY(!window->isInTray());
+        QVERIFY(detached->isVisible());
+        QCOMPARE(window->openTabs(), QStringList{reviewId});
+    }
+
+    // Opening a tab group of a detached window, as the extension's Open in
+    // App does, brings the app back from the tray.
+    void openingDetachedTabGroupLeavesTray()
+    {
+        openSample();
+        window->openTabGroup(reviewId);
+        window->openTabGroup(releaseNotesId);
+        window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(window.get()));
+        QPointer<DetachedWindow> detached = window->detachTab(releaseNotesId);
+        QVERIFY(detached);
+        window->setTrayPresent(true);
+        window->hideToTray();
+        QVERIFY(window->isInTray());
+        QVERIFY(!detached->isVisible());
+
+        window->openTabGroup(releaseNotesId);
+        QVERIFY(!window->isInTray());
+        QVERIFY(window->isVisible());
+        QVERIFY(detached->isVisible());
+    }
+
+    // Without a tray there is nowhere to hide, so the window is minimised.
+    void hideWithoutTrayMinimises()
+    {
+        window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(window.get()));
+        window->hideToTray();
+        QVERIFY(window->isMinimized());
+        QVERIFY(!window->isInTray());
     }
 
     void detachAndMoveBack()

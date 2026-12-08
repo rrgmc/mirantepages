@@ -1,0 +1,1 @@
+- A tray icon and a global hotkey (Control+Shift+S on macOS, Alt+Shift+S elsewhere) show or hide the app. Settings > Window can change the hotkey, keep the app running in the tray when its window closes, and start it at sign-in.

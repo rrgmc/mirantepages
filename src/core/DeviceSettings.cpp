@@ -36,6 +36,9 @@ constexpr int maxHiddenPageLimit = 100;
 
 const QString hostRegistrationOffKey = QStringLiteral("extension/hostRegistrationOff");
 
+const QString globalHotkeyKey = QStringLiteral("window/globalHotkey");
+const QString closeToTrayKey = QStringLiteral("window/closeToTray");
+
 const QString tabsKey = QStringLiteral("tabs");
 const QString currentKey = QStringLiteral("current");
 const QString geometryKey = QStringLiteral("geometry");
@@ -319,6 +322,26 @@ void DeviceSettings::setHostRegistrationOff(bool off)
         d->settings->setValue(hostRegistrationOffKey, true);
     else
         d->settings->remove(hostRegistrationOffKey);
+}
+
+QString DeviceSettings::globalHotkey(const QString &standard) const
+{
+    return d->settings->value(globalHotkeyKey, standard).toString();
+}
+
+void DeviceSettings::setGlobalHotkey(const QString &sequence)
+{
+    d->settings->setValue(globalHotkeyKey, sequence);
+}
+
+bool DeviceSettings::closeToTray() const
+{
+    return d->settings->value(closeToTrayKey, false).toBool();
+}
+
+void DeviceSettings::setCloseToTray(bool on)
+{
+    d->settings->setValue(closeToTrayKey, on);
 }
 
 } // namespace mirantepages

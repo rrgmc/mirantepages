@@ -57,6 +57,7 @@ The base of the app, reading a fixed workspace. Nothing is written and there are
 - [x] `Ctrl+K` switcher and the keyboard shortcuts in [ui](ui.md).
 - [x] Freezing pages while their window is minimised or the app is hidden ([decision 0029](decisions/0029-freeze-pages-of-minimised-windows-and-a-hidden-app.md)).
 - [x] The app icon, matching the extension's: `.icns` for macOS, `.ico` for Windows, PNG files for Linux, set in the build as Mirante does.
+- [ ] The tray icon, the global hotkey, hiding to the tray on close and starting at sign-in, as in Mirante ([decision 0034](decisions/0034-tray-global-hotkey-and-start-at-sign-in.md)). Built and tested; the hotkey, hiding on close and quitting on close were checked on macOS. The rest of [the checks](plans/m5-checks.md#tray-and-global-hotkey) wait.
 - [x] Packages: signed and notarised macOS `.dmg`, Windows setup, Ubuntu `.deb`, each with the host. A release workflow on version tags. The workflow made the three packages for `v0.8.0`, the first published release, and CI checks their layout on each system. Its macOS `.dmg` is signed with the Developer ID, notarised and stapled.
 - [x] The packages carry the built extension, and Settings > Install the Extension… shows the steps.
 - [x] README with installation and first steps.

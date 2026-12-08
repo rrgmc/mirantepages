@@ -4,16 +4,19 @@
 #include "bridge/ExtensionServer.h"
 #include "core/DeviceSettings.h"
 #include "platform/base/AppFolders.h"
+#include "platform/Shortcuts.h"
 #include "platform/base/HostRegistration.h"
 #include "ui/InstallExtensionDialog.h"
 
 #include <QCoreApplication>
 
+#include <QCheckBox>
 #include <QDialogButtonBox>
 #include <QDir>
 #include <QFormLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
+#include <QKeySequenceEdit>
 #include <QLabel>
 #include <QPushButton>
 #include <QResizeEvent>
@@ -61,6 +64,13 @@ struct SettingsDialog::Private {
     QSpinBox *loadAtOnce = nullptr;
     QSpinBox *hiddenPageLimit = nullptr;
 
+    // The Window section.
+    QKeySequenceEdit *hotkey = nullptr;
+    QLabel *hotkeyError = nullptr;
+    QCheckBox *closeToTray = nullptr;
+    QCheckBox *startAtSignIn = nullptr;
+    bool offersStartAtSignIn = false;
+
     // The extension's section; all null without it.
     QLabel *hostState = nullptr;
     QPushButton *registerButton = nullptr;
@@ -91,6 +101,48 @@ struct SettingsDialog::Private {
         const int needed = layout->totalHeightForWidth(qMax(q->width(), width));
         if (needed > 0 && q->minimumHeight() != needed)
             q->setMinimumHeight(needed);
+    }
+
+    // Adapted from mirante-core src/ui/SettingsDialog.cpp, its Window section.
+    QGroupBox *buildWindow()
+    {
+        auto *box = new QGroupBox(SettingsDialog::tr("Window"), q);
+        box->setObjectName(QStringLiteral("windowSection"));
+
+        hotkey = new QKeySequenceEdit(box);
+        hotkey->setObjectName(QStringLiteral("globalHotkey"));
+        hotkey->setMaximumSequenceLength(1);
+        hotkey->setKeySequence(QKeySequence::fromString(
+            settings->globalHotkey(platform::defaultGlobalHotkey().toString(QKeySequence::PortableText)),
+            QKeySequence::PortableText));
+        auto *clear = new QPushButton(SettingsDialog::tr("Clear"), box);
+        clear->setObjectName(QStringLiteral("clearGlobalHotkey"));
+        clear->setAutoDefault(false);
+        QObject::connect(clear, &QPushButton::clicked, hotkey, &QKeySequenceEdit::clear);
+        auto *hotkeyRow = new QHBoxLayout;
+        hotkeyRow->addWidget(hotkey, 1);
+        hotkeyRow->addWidget(clear);
+
+        hotkeyError = stateLabel(QStringLiteral("globalHotkeyError"), box);
+        hotkeyError->hide();
+
+        closeToTray = new QCheckBox(SettingsDialog::tr("Closing the window keeps Mirante Pages running in the tray"),
+                                    box);
+        closeToTray->setObjectName(QStringLiteral("closeToTray"));
+        closeToTray->setChecked(settings->closeToTray());
+
+        startAtSignIn = new QCheckBox(SettingsDialog::tr("Start Mirante Pages when I sign in"), box);
+        startAtSignIn->setObjectName(QStringLiteral("startAtSignIn"));
+        startAtSignIn->setToolTip(SettingsDialog::tr("Mirante Pages starts hidden in the tray."));
+        startAtSignIn->hide();
+
+        auto *form = new QFormLayout(box);
+        form->addRow(SettingsDialog::tr("Global hotkey:"), hotkeyRow);
+        form->addRow(QString(), help(SettingsDialog::tr("Shows or hides Mirante Pages from any application."), box));
+        form->addRow(QString(), hotkeyError);
+        form->addRow(closeToTray);
+        form->addRow(startAtSignIn);
+        return box;
     }
 
     QGroupBox *buildExtension()
@@ -243,6 +295,7 @@ SettingsDialog::SettingsDialog(DeviceSettings &settings, QWidget *parent, platfo
     // changes (Private::fitSize()).
     layout->setSizeConstraint(QLayout::SetNoConstraint);
     layout->addLayout(form);
+    layout->addWidget(d->buildWindow());
     if (d->hasExtension())
         layout->addWidget(d->buildExtension());
     layout->addStretch(1);
@@ -268,10 +321,47 @@ void SettingsDialog::setLoadAtOnce(int pages) { d->loadAtOnce->setValue(pages); 
 
 void SettingsDialog::setHiddenPageLimit(int pages) { d->hiddenPageLimit->setValue(pages); }
 
+QKeySequence SettingsDialog::globalHotkey() const { return d->hotkey->keySequence(); }
+
+void SettingsDialog::setGlobalHotkey(const QKeySequence &sequence) { d->hotkey->setKeySequence(sequence); }
+
+bool SettingsDialog::closeToTray() const { return d->closeToTray->isChecked(); }
+
+void SettingsDialog::setCloseToTray(bool on) { d->closeToTray->setChecked(on); }
+
+void SettingsDialog::setHotkeyError(const QString &error)
+{
+    d->hotkeyError->setText(error);
+    d->hotkeyError->setVisible(!error.isEmpty());
+    d->fitSize();
+}
+
+void SettingsDialog::setTrayAvailable(bool available)
+{
+    d->closeToTray->setChecked(available && d->settings->closeToTray());
+    d->closeToTray->setEnabled(available);
+}
+
+void SettingsDialog::setStartAtSignIn(bool on)
+{
+    d->offersStartAtSignIn = true;
+    d->startAtSignIn->setChecked(on);
+    d->startAtSignIn->show();
+    d->fitSize();
+}
+
+bool SettingsDialog::startAtSignIn() const { return d->startAtSignIn->isChecked(); }
+
+bool SettingsDialog::offersStartAtSignIn() const { return d->offersStartAtSignIn; }
+
 void SettingsDialog::accept()
 {
     d->settings->setLoadAtOnce(loadAtOnce());
     d->settings->setHiddenPageLimit(hiddenPageLimit());
+    d->settings->setGlobalHotkey(globalHotkey().toString(QKeySequence::PortableText));
+    // Without a tray the box is off and disabled; the stored choice stays.
+    if (d->closeToTray->isEnabled())
+        d->settings->setCloseToTray(closeToTray());
     QDialog::accept();
 }
 

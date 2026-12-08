@@ -10,6 +10,7 @@
 #include "platform/AppIcon.h"
 #include "platform/AttachedDialogs.h"
 #include "platform/DialogScreens.h"
+#include "platform/LoginItem.h"
 #include "platform/base/HostRegistration.h"
 #include "ui/AppStyle.h"
 #include "ui/MainWindow.h"
@@ -80,6 +81,11 @@ int main(int argc, char *argv[])
                                 "can run at once."),
         QStringLiteral("folder"));
     parser.addOption(webDataOption);
+    const QCommandLineOption hiddenOption(
+        QStringLiteral("hidden"),
+        QApplication::translate("main", "Starts hidden in the tray, as at sign-in. Starting Mirante Pages again "
+                                        "shows the window."));
+    parser.addOption(hiddenOption);
     parser.process(app);
 
     // --- One instance per web data folder -------------------------------
@@ -168,7 +174,18 @@ int main(int argc, char *argv[])
     // The folder given with --workspace, else the last workspace used on this
     // computer if it is still a workspace, else the sample.
     window.openStartWorkspace(requested);
-    window.show();
+    // Started at sign-in, the window waits in the tray until it is called.
+    // Windows and Linux pass --hidden; a macOS login item gets no arguments,
+    // so the launch event tells. See
+    // docs/decisions/0034-tray-global-hotkey-and-start-at-sign-in.md.
+    const bool hidden = parser.isSet(hiddenOption);
+    mirantepages::platform::loginitem::whenLaunched([&window, hidden](bool atSignIn) {
+        if (hidden || atSignIn)
+            window.startHidden();
+        else
+            window.show();
+    });
+    window.startTrayAndHotkey();
 
     // A later start handed over: open its workspace, if it gave one, and come
     // to the front. A dialog may hold entities of the open workspace, so the
