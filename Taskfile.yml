@@ -86,6 +86,13 @@ tasks:
     cmds:
       - node tools/make-icons.mjs
 
+  brand-icons:
+    desc: Build resources/brands/simple-icons.json from an extracted simple-icons npm package (SIMPLE_ICONS_DIR=<folder>/package); it is committed
+    requires:
+      vars: [SIMPLE_ICONS_DIR]
+    cmds:
+      - node tools/make-brand-icons.mjs "{{.SIMPLE_ICONS_DIR}}"
+
   clean:
     desc: Remove the build folder of a preset (PRESET=dev)
     cmds:
