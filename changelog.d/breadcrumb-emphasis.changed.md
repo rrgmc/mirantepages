@@ -1,1 +1,0 @@
-- The breadcrumb is larger. The group, project and task are muted, and the tab group's name is bold, so it stands out.

@@ -1,1 +1,0 @@
-- On macOS the app icon no longer shows as coloured noise at small sizes, such as in Finder lists and on screens that are not Retina.
