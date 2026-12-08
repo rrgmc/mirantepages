@@ -15,8 +15,20 @@ add_subdirectory(bridge)
 add_subdirectory(ui)
 
 qt_add_executable(mirantepages WIN32 MACOSX_BUNDLE main.cpp)
-if(APPLE)
+# The executable's icon and version on Windows, and the bundle's icon,
+# identifier and version on macOS. While the app runs on Windows and Linux, the
+# window icon comes from resources/app/icons, through platform::setAppIcon().
+# tools/make-icons.mjs draws every icon.
+if(WIN32)
+    configure_file("${PROJECT_SOURCE_DIR}/resources/app/mirantepages.rc.in"
+        "${CMAKE_CURRENT_BINARY_DIR}/generated/mirantepages.rc" @ONLY)
+    target_sources(mirantepages PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated/mirantepages.rc")
+elseif(APPLE)
+    set(bundle_icon "${PROJECT_SOURCE_DIR}/resources/app/mirantepages.icns")
+    set_source_files_properties("${bundle_icon}" PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+    target_sources(mirantepages PRIVATE "${bundle_icon}")
     set_target_properties(mirantepages PROPERTIES
+        MACOSX_BUNDLE_ICON_FILE mirantepages.icns
         MACOSX_BUNDLE_GUI_IDENTIFIER com.rrgmc.mirantepages
         MACOSX_BUNDLE_BUNDLE_NAME "Mirante Pages"
         MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"

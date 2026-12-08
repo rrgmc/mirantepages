@@ -7,6 +7,7 @@
 #include "core/Store.h"
 #include "host/ExtensionNames.h"
 #include "kinds/KindRegistry.h"
+#include "platform/AppIcon.h"
 #include "platform/AttachedDialogs.h"
 #include "platform/DialogScreens.h"
 #include "platform/base/HostRegistration.h"
@@ -49,6 +50,13 @@ int main(int argc, char *argv[])
     QApplication::setApplicationName(QStringLiteral(MP_APP_NAME));
     QApplication::setOrganizationName(QStringLiteral(MP_ORGANISATION));
     QApplication::setApplicationVersion(QStringLiteral(MP_VERSION));
+#if defined(Q_OS_LINUX)
+    // Linux desktops match the windows to mirantepages.desktop, which the .deb
+    // package installs, for the icon and the name in the dock.
+    QGuiApplication::setDesktopFileName(QStringLiteral("mirantepages"));
+#endif
+    // The window icon on Windows and Linux; macOS uses the bundle's.
+    mirantepages::platform::setAppIcon();
     QApplication::setStyle(new mirantepages::AppStyle);
     // On macOS, dialogs stay attached to their window.
     mirantepages::platform::installAttachedDialogs();

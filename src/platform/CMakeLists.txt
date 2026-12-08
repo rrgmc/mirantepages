@@ -13,3 +13,15 @@ if(APPLE)
     set_source_files_properties(AttachedDialogsMac.mm PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
     target_link_libraries(mp_platform PRIVATE "-framework AppKit")
 endif()
+
+# The window icon's PNG files, as :/app/mirantepages-<size>.png. Every system
+# compiles them in, so the tests can find them; setAppIcon() leaves them unused
+# on macOS. tools/make-icons.mjs draws them.
+set(app_icon_files)
+foreach(size 16 24 32 48 64 128 256 512)
+    list(APPEND app_icon_files "${PROJECT_SOURCE_DIR}/resources/app/icons/mirantepages-${size}.png")
+endforeach()
+qt_add_resources(mp_platform app_icons
+    PREFIX "/app"
+    BASE "${PROJECT_SOURCE_DIR}/resources/app/icons"
+    FILES ${app_icon_files})
