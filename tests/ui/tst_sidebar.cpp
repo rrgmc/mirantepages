@@ -449,12 +449,12 @@ private slots:
     }
 
     // The header holds the buttons, as in Mirante, without the workspace's
-    // name, which the window title shows. The tree indents as Mirante's does.
+    // name, which the window title shows. The tree indents 16 pixels a level.
     void headerAndIndentation()
     {
         Fixture f;
         QVERIFY(!f.sidebar->findChild<QLabel *>());
-        QCOMPARE(f.tree()->indentation(), 20);
+        QCOMPARE(f.tree()->indentation(), 16);
         QToolButton *hide = f.button(QStringLiteral("hideSidebar"));
         QVERIFY(hide);
         QSignalSpy spy(f.sidebar.get(), &Sidebar::hideRequested);

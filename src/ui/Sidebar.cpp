@@ -30,9 +30,10 @@ namespace {
 // How much of the window text colour darkens the sidebar's background.
 constexpr qreal backgroundStrength = 0.04;
 
-// The tree's indentation per level: Mirante's, from Qt 6.8. Qt 6.10's
-// Windows 11 style indents 30 pixels, which makes a deep tree wide.
-constexpr int treeIndentation = 20;
+// The tree's indentation per level, tighter than Mirante's 20 pixels: the
+// tree is two levels deeper than Mirante's, with tab groups and their pages.
+// Qt 6.10's Windows 11 style indents 30 pixels, which makes a deep tree wide.
+constexpr int treeIndentation = 16;
 
 // A light grey behind the whole sidebar, a little darker than the window, as
 // in macOS sidebars. It is mixed from the application's palette, so calling

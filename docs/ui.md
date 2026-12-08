@@ -168,7 +168,7 @@ Mirante Pages looks like Mirante. Standard controls, such as buttons, menus, lis
 - **The item tab strip** and the page toolbar sit on a light tint of the tab group's group colour, 12% mixed into the window colour, as Mirante's item cell headers do. The tab group's place in the hierarchy shows without reading.
 - **The sidebar** has a light grey background, a little darker than the window, with rounded row shapes, as in macOS sidebars:
   - The selected row is a rounded shape in the highlight colour, inset from the sidebar's edges. It keeps its full colour when the sidebar loses the focus.
-  - It is as compact as Mirante's: each level is indented 20 pixels, the indentation Mirante has with Qt 6.8, where Qt 6.10's Windows 11 style would indent 30.
+  - It is compact: each level is indented 16 pixels, where Qt 6.10's Windows 11 style would indent 30. Mirante indents 20, but its tree stops at tasks, and this one has two levels more, tab groups and their pages.
   - Groups are headings: bold, a little larger, with the name in a pill of the group's colour, a light tint with a thin edge in a stronger tint.
   - Project rows have a light tint of their group's colour, in the same rounded shape.
   - Projects and tasks have Mirante's markers in place of an icon: a small rounded square for a project and a small dot for a task, in Mirante's faint blue of a Normal priority.
