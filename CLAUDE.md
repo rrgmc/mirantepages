@@ -15,6 +15,7 @@ A personal desktop app that keeps web pages in groups, projects, tasks and tab g
 ## Git workflow
 
 - Never work on `master`. Each piece of work gets its own branch, named after the work, such as `m1-app-skeleton`.
+- Every session makes its changes in its own Git worktree under `.claude/worktrees/`, never in the main checkout. Create the worktree and its branch before the first change. The main checkout stays on `master`, and is used only to merge finished branches into `master` and push it.
 - Commit as work progresses, one focused commit per finished piece.
 - There are no pull requests for now. When the user asks, merge the finished branch into `master` (fast-forward when possible), push `master`, and delete the branch. The user will say when pull requests start.
 - Ask before any push.
