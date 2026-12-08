@@ -87,7 +87,8 @@ struct TabGroupView::Private : TabHost {
         QString kind;          // an item's kind when its view was made
         QString profile;       // the effective profile when the view was made
         QJsonObject config;    // the item's config that the view knows
-        QString anchor;        // a temporary tab's: the tab it stays right of; empty for the start
+        QString opener;        // a temporary tab's: the tab whose page opened it, an item's or a
+                               // temporary one's; empty for none. See openerItem().
         QUrl url;              // a temporary tab's first address
         QString title;         // a temporary tab's page title
         QIcon pageIcon;        // the page's own icon, once reported
@@ -174,15 +175,14 @@ struct TabGroupView::Private : TabHost {
 
     bool canAddLink() const override { return true; }
 
-    // A new item right of the opener's tab, as Keep places a temporary tab
+    // A new item right of the opener's item, as Keep places a temporary tab
     // the opener opened. The current tab stays.
     void addLink(ItemView *opener, const QUrl &url) override
     {
         const QString openerId = idOf(opener);
-        const int index = strip->indexOfItem(openerId);
-        if (index < 0)
+        if (strip->indexOfItem(openerId) < 0)
             return;
-        addPageItem(url, {}, tabs.value(openerId).profile, itemFrom(index + 1), edits::newId());
+        addPageItem(url, {}, tabs.value(openerId).profile, rightOf(openerItem(openerId)), edits::newId());
     }
 
     // Lookups.
@@ -332,56 +332,59 @@ struct TabGroupView::Private : TabHost {
         delete view;
     }
 
-    // The temporary tabs whose anchor goes stay where they are: each takes
-    // the tab left of its anchor that stays, or the start.
-    void reanchor(const QSet<QString> &gone)
+    // The temporary tabs whose opening item goes take the item left of it
+    // that stays, or none, so Keep still puts them near where they came from.
+    void reopen(const QSet<QString> &gone)
     {
-        const QStringList order = tabIds();
+        const QStringList order = itemTabIds();
         for (auto it = tabs.begin(); it != tabs.end(); ++it) {
-            if (!TabStrip::isTemporaryId(it.key()) || !gone.contains(it->anchor))
+            if (!TabStrip::isTemporaryId(it.key()) || !gone.contains(it->opener))
                 continue;
-            QString anchor;
-            for (int i = int(order.indexOf(it->anchor)) - 1; i >= 0; --i) {
+            QString opener;
+            for (int i = int(order.indexOf(it->opener)) - 1; i >= 0; --i) {
                 if (!gone.contains(order.at(i))) {
-                    anchor = order.at(i);
+                    opener = order.at(i);
                     break;
                 }
             }
-            it->anchor = anchor;
+            it->opener = opener;
         }
     }
 
-    // After the user moves a temporary tab, every temporary tab stays right
-    // of the tab now left of it, so the strip keeps the order made.
-    void anchorToLeft()
+    // The item a tab stands for as an opener: an item's tab its own item, a
+    // temporary tab the item that opened it, through the temporary tabs
+    // between them; empty for none. Keep puts a temporary tab's item right of
+    // it.
+    QString openerItem(const QString &tabId) const
     {
-        for (int i = 0; i < strip->count(); ++i) {
-            if (strip->isTemporary(i))
-                tabs[strip->itemAt(i)].anchor = i > 0 ? strip->itemAt(i - 1) : QString();
-        }
+        QString id = tabId;
+        // A chain is never longer than the tabs; the bound guards a loop.
+        for (qsizetype steps = 0; TabStrip::isTemporaryId(id) && steps <= tabs.size(); ++steps)
+            id = tabs.value(id).opener;
+        return TabStrip::isTemporaryId(id) ? QString() : id;
     }
 
-    // Puts the tabs in order: the items in the order given, and each
-    // temporary tab right of its anchor, after the anchor's earlier temporary
-    // tabs and theirs.
+    // What a new item right of itemId goes before: the item after it. Empty,
+    // the end of the items, for the last item or for none.
+    QString rightOf(const QString &itemId) const
+    {
+        if (itemId.isEmpty())
+            return {};
+        const QStringList items = itemTabIds();
+        const qsizetype index = items.indexOf(itemId);
+        return index >= 0 && index + 1 < items.size() ? items.at(index + 1) : QString();
+    }
+
+    // Puts the tabs in order: the items in the order given, then the
+    // temporary tabs, in the order the strip shows them, after the strip's
+    // separator. See decision 0048.
     void arrange(const QStringList &items)
     {
-        QHash<QString, QStringList> children;
-        for (const QString &id : tabIds()) {
-            if (TabStrip::isTemporaryId(id))
-                children[tabs.value(id).anchor] << id;
-        }
         QStringList order;
-        std::function<void(const QString &)> place = [&](const QString &id) {
-            order << id;
-            for (const QString &child : children.value(id))
-                place(child);
-        };
-        for (const QString &child : children.value(QString()))
-            place(child);
-        for (const QString &id : items)
-            place(id);
-        // A temporary tab whose anchor is not in the strip goes last.
+        for (const QString &id : items) {
+            if (tabs.contains(id))
+                order << id;
+        }
         for (const QString &id : tabIds()) {
             if (!order.contains(id))
                 order << id;
@@ -391,6 +394,7 @@ struct TabGroupView::Private : TabHost {
             if (at >= 0 && at != i)
                 strip->moveTab(at, i);
         }
+        strip->updateSeparator();
     }
 
     // Views.
@@ -468,26 +472,19 @@ struct TabGroupView::Private : TabHost {
     }
 
     // Keep: the temporary tab becomes the item's tab, with its view. The
-    // temporary tabs it opened, and those of its opener right of it, stay
-    // right of the item, so the kept tab does not move.
+    // sync's arrange() then moves it among the items.
     void adopt(const QString &temporary, const Item &item)
     {
         const int index = strip->indexOfItem(temporary);
         if (index < 0 || !tabs.contains(temporary))
             return;
         Tab tab = tabs.take(temporary);
-        for (int i = index + 1; i < strip->count(); ++i) {
-            if (!strip->isTemporary(i))
-                continue;
-            Tab &other = tabs[strip->itemAt(i)];
-            if (other.anchor == tab.anchor)
-                other.anchor = item.id;
-        }
+        tab.opener.clear();
+        // The tabs it opened now come from the item.
         for (auto it = tabs.begin(); it != tabs.end(); ++it) {
-            if (it->anchor == temporary)
-                it->anchor = item.id;
+            if (it->opener == temporary)
+                it->opener = item.id;
         }
-        tab.anchor.clear();
         tab.url.clear();
         tab.title.clear();
         tab.kind = item.kind;
@@ -501,14 +498,16 @@ struct TabGroupView::Private : TabHost {
             currentTab = item.id;
     }
 
-    QString addTemporary(const QString &anchor, const QUrl &url, const QString &profileId)
+    // A temporary tab at the end of the strip, opened from the tab
+    // openerTab: an item's, a temporary one's, or none.
+    QString addTemporary(const QString &openerTab, const QUrl &url, const QString &profileId)
     {
         const QString profile = profileId.isEmpty() ? profiles::defaultProfile(model) : profileId;
         Tab tab;
         tab.view = createTemporaryView(services, url, profile, *this);
         if (!tab.view)
             return {};
-        tab.anchor = anchor;
+        tab.opener = openerTab;
         tab.url = url;
         tab.profile = profile;
         const QString id = TabStrip::temporaryId();
@@ -532,8 +531,8 @@ struct TabGroupView::Private : TabHost {
     // Matches the tabs and views to the tab group's items by id: tabs of
     // items that are gone are removed with their views, the others are moved
     // into the items' order, and new items get a tab and a view. The views of
-    // items that remain are kept. Temporary tabs stay right of the tabs that
-    // opened them. See docs/architecture.md#data-flow.
+    // items that remain are kept. Temporary tabs stay after the items. See
+    // docs/architecture.md#data-flow.
     void sync()
     {
         if (removed)
@@ -598,7 +597,7 @@ struct TabGroupView::Private : TabHost {
                 if (!TabStrip::isTemporaryId(id) && !wanted.contains(id))
                     gone.insert(id);
             }
-            reanchor(gone);
+            reopen(gone);
             for (const QString &id : std::as_const(gone)) {
                 strip->removeTab(strip->indexOfItem(id));
                 dropView(tabs.take(id).view, false);
@@ -787,16 +786,38 @@ struct TabGroupView::Private : TabHost {
         const QString id = strip->itemAt(index);
         if (!TabStrip::isTemporaryId(id))
             return;
+        // The current tab closing: the next temporary tab takes its place, or
+        // else the one before it, or else the item that opened it.
+        QString next;
+        if (id == currentTab) {
+            for (int i = index + 1; i < strip->count() && next.isEmpty(); ++i) {
+                if (strip->isTemporary(i))
+                    next = strip->itemAt(i);
+            }
+            for (int i = index - 1; i >= 0 && next.isEmpty(); --i) {
+                if (strip->isTemporary(i))
+                    next = strip->itemAt(i);
+            }
+            if (next.isEmpty())
+                next = openerItem(id);
+        }
         {
             const QSignalBlocker blocker(strip);
             const QStringList before = tabIds();
-            reanchor({id});
+            const Tab closed = tabs.take(id);
+            // The tabs it opened now come from its own opener.
+            for (auto it = tabs.begin(); it != tabs.end(); ++it) {
+                if (it->opener == id)
+                    it->opener = closed.opener;
+            }
             strip->removeTab(index);
-            dropView(tabs.take(id).view, false);
+            dropView(closed.view, false);
             QSet<QString> remaining;
             for (const QString &other : tabIds())
                 remaining.insert(other);
             keepCurrent(before, remaining);
+            if (const int at = strip->indexOfItem(next); at >= 0)
+                strip->setCurrentIndex(at);
         }
         showCurrent();
     }
@@ -817,7 +838,7 @@ struct TabGroupView::Private : TabHost {
         const QUrl url = addressOf(temporary);
         const QString itemId = edits::newId();
         kept.insert(itemId, temporary);
-        addPageItem(url, tab.title, tab.profile, itemFrom(index + 1), itemId);
+        addPageItem(url, tab.title, tab.profile, rightOf(openerItem(temporary)), itemId);
         // Found by the sync that the new item caused, or refused.
         kept.remove(itemId);
     }
@@ -853,16 +874,21 @@ struct TabGroupView::Private : TabHost {
     }
 
     // The user dragged a tab and let it go: the strip shows the order made.
-    // Every temporary tab stays where it is now. A dragged item goes before
-    // the next item tab right of it, when the items' order changed.
+    // A temporary tab keeps its place among the temporary tabs, and goes
+    // back after the items if it was let go among them. A dragged item goes
+    // before the next item tab right of it, or last among the items, when
+    // the items' order changed.
     void tabDragged(const QString &id)
     {
         const int index = strip->indexOfItem(id);
         if (index < 0)
             return;
-        anchorToLeft();
-        if (TabStrip::isTemporaryId(id))
+        // A temporary tab stays among the temporary tabs, in the order made.
+        if (TabStrip::isTemporaryId(id)) {
+            const QSignalBlocker blocker(strip);
+            arrange(itemTabIds());
             return;
+        }
         QStringList modelOrder;
         if (const TabGroup *tabGroup = model.tabGroup(tabGroupId)) {
             for (const Item &item : tabGroup->items)
@@ -1344,8 +1370,8 @@ void TabGroupView::pasteAddress()
 
 void TabGroupView::openTemporaryTab(const QUrl &url)
 {
-    const QString anchor = d->currentTab;
-    const QString id = d->addTemporary(anchor, url, d->tabs.value(anchor).profile);
+    const QString opener = d->currentTab;
+    const QString id = d->addTemporary(opener, url, d->tabs.value(opener).profile);
     if (id.isEmpty())
         return;
     d->tabs[id].view->load();

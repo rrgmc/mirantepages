@@ -19,8 +19,9 @@ struct PageServices;
 // tabs. See docs/ui.md#tabs and docs/plans/m3-tabs-and-pages.md#tabgroupview.
 //
 // Tabs are matched to the tab group's items by id on every change, so loaded
-// pages survive reloads and reorders. Temporary tabs stay right of the tab
-// that opened them. A view is made again when its item's kind, effective
+// pages survive reloads and reorders. Temporary tabs stay after the items,
+// behind the strip's separator; Keep puts the item right of the item that
+// opened the tab (decision 0048). A view is made again when its item's kind, effective
 // profile, or config keys other than its kind's viewKeys() change.
 //
 // The first time the view is shown, its current tab loads, then the others
@@ -50,7 +51,7 @@ public:
     void selectPrevious();        // Ctrl+Shift+Tab, wrapping
     void selectIndex(int index);  // Ctrl+1 to Ctrl+8; a negative index is the last tab (Ctrl+9)
     void pasteAddress();          // Ctrl+V on the strip: adds a web item after the current tab
-    void openTemporaryTab(const QUrl &url);   // right of the current tab, made current
+    void openTemporaryTab(const QUrl &url);   // at the end, from the current tab, made current
 
     // Calls ItemView::savePending() on every view.
     void savePending();

@@ -113,9 +113,10 @@ Each item of the open tab group is one tab, in the tab group's order.
 
 A page can open a new tab, for example with a link that has `target="_blank"`, or when the user middle-clicks a link.
 
-- The new page opens as a **temporary tab**, right of the tab that opened it. Its title is in italics.
-- A temporary tab is not an item, and is not saved. Closing it, or closing its tab group, drops it.
-- **Keep** (the pin button on the tab, or `Ctrl+S`) makes it an item at its current position.
+- The new page opens as a **temporary tab**, at the end of the tab strip. Its title is in italics.
+- Temporary tabs always come after the items' tabs, behind a thin vertical separator. They can be dragged among themselves; one let go among the items goes back after them. See [decision 0048](decisions/0048-temporary-tabs-after-the-items-with-a-separator.md).
+- A temporary tab is not an item, and is not saved. Closing it, or closing its tab group, drops it. Closing the current one selects the next temporary tab, else the one before it, else the item whose page opened it.
+- **Keep** (the pin button on the tab, or `Ctrl+S`) makes it an item right of the item whose page opened it, directly or through other temporary tabs. If that item was removed, it goes right of the item that was left of it, or at the end.
 - **Add Link to Tab Group**, in the page's menu on a link, makes the item at once, without a temporary tab. See [the page's menu](web-views.md#page-behaviour).
 - A window that a page opens with a size, such as an OAuth sign-in window, opens in a dialog instead, as in Mirante.
 

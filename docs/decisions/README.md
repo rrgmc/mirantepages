@@ -55,6 +55,7 @@ Each file records one design decision: what was decided, what else was considere
 | [0045](0045-task-colours-and-any-colour-for-tab-groups.md) | Tasks have an optional colour, and tab groups may have any colour | Proposed |
 | [0046](0046-imported-titles-stay-as-chrome-showed-them.md) | Imported titles stay as Chrome showed them | Proposed |
 | [0047](0047-new-windows-open-in-the-browser-and-links-can-be-added.md) | New windows open in the browser, and the page's menu can add a link to the tab group | Proposed |
+| [0048](0048-temporary-tabs-after-the-items-with-a-separator.md) | Temporary tabs go after the items, behind a separator | Proposed |
 
 ## Template
 

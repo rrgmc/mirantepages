@@ -3,7 +3,8 @@
 // context menu signal, a double-click that asks for an edit, links dropped or pasted, with the index they go to,
 // and drags with the mouse: a reorder reported once when the tab is let go,
 // and a drag out of the strip that takes the pressed tab's item, or the
-// selected tabs' items. Ctrl+click and Shift+click select several tabs.
+// selected tabs' items. Ctrl+click and Shift+click select several tabs. The
+// separator's gap before the first temporary tab after an item.
 #include "ui/TabStrip.h"
 
 #include <QApplication>
@@ -112,6 +113,7 @@ QStringList order(const TabStrip &strip)
 class RecordingStrip : public TabStrip {
 public:
     QStringList started;
+    using TabStrip::tabSizeHint;
 
 protected:
     void startItemDrag(const QStringList &ids) override { started << ids.join(QLatin1Char(',')); }
@@ -318,6 +320,41 @@ private slots:
         QCOMPARE(strip->tabButton(0, keepSide(*strip)), nullptr);
         // Out of range: nothing.
         strip->setKeepButton(9, true);
+    }
+
+    // The first temporary tab after an item is wider by the separator's gap,
+    // and the tabs are measured again as the separator moves.
+    void separator()
+    {
+        const QString other = TabStrip::temporaryId();
+        strip->addTab(QStringLiteral("Temporary"));
+        strip->setTabData(3, other);
+        strip->setKeepButton(2, true);
+        strip->setKeepButton(3, true);
+        QVERIFY(!strip->startsTemporaryTabs(0));
+        QVERIFY(!strip->startsTemporaryTabs(1));
+        QVERIFY(strip->startsTemporaryTabs(2));
+        QVERIFY(!strip->startsTemporaryTabs(3));
+        QVERIFY(!strip->startsTemporaryTabs(9));
+        QCOMPARE(strip->tabRect(2).width(), strip->tabSizeHint(2).width());
+        QCOMPARE(strip->tabRect(2).width() - strip->tabRect(3).width(), TabStrip::separatorGap);
+
+        // Kept: the tab becomes an item's, and the next one has the gap.
+        const int width = strip->tabRect(3).width();
+        const QString kept = QStringLiteral("e0000000-0000-4000-8000-000000000003");
+        strip->setTabData(2, kept);
+        strip->setKeepButton(2, false);
+        QVERIFY(strip->startsTemporaryTabs(3));
+        QCOMPARE(strip->tabRect(3).width(), width + TabStrip::separatorGap);
+        QCOMPARE(strip->tabRect(2).width(), strip->tabSizeHint(2).width());
+
+        // A temporary tab first, before any item, has no separator.
+        strip->moveTab(3, 0);
+        strip->updateSeparator();
+        for (int i = 0; i < strip->count(); ++i) {
+            QVERIFY(!strip->startsTemporaryTabs(i));
+            QCOMPARE(strip->tabRect(i).width(), strip->tabSizeHint(i).width());
+        }
     }
 
     void noCloseButtonAndMiddleClick()

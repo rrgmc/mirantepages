@@ -16,12 +16,17 @@ class QKeyEvent;
 class QMimeData;
 class QMouseEvent;
 class QPaintEvent;
+class QStyleOptionTab;
 
 namespace mirantepages {
 
 // The tabs of one tab group: its items in order, each with its icon and
 // title, and its temporary tabs in italics. Each tab's data is its item id,
 // or an id made by temporaryId() for a temporary tab. See docs/ui.md#tabs.
+//
+// TabGroupView puts the temporary tabs after the items. The first temporary
+// tab after an item's tab is wider by separatorGap on its left, where the
+// strip draws a thin vertical separator line. See decision 0048.
 //
 // Tabs can be dragged to reorder them. QTabBar moves the tabs while the drag
 // goes on, and its tabMoved() reports each tab passed over, so the strip
@@ -56,8 +61,18 @@ public:
     static QString temporaryId();                // a new "temporary:<n>"
     static bool isTemporaryId(const QString &id);
     // Shows or hides the Keep button of a temporary tab. TabGroupView calls it
-    // when it adds one.
+    // when it adds one, and when Keep makes it an item's tab.
     void setKeepButton(int index, bool shown);
+    // Whether the separator goes left of this tab: the first temporary tab
+    // after an item's tab.
+    bool startsTemporaryTabs(int index) const;
+    // The room left of that tab for the separator, in pixels.
+    static constexpr int separatorGap = 11;
+    // Measures the tabs again when the separator now goes left of another
+    // tab. QTabBar keeps each tab's width when tabs move, so TabGroupView
+    // calls this after it moves tabs. The strip calls it itself after a drag,
+    // when a tab comes or goes, and when a Keep button comes or goes.
+    void updateSeparator();
     // The addresses of dropped or pasted data: its URLs that are not local
     // files, else each line of its text that has a scheme and a host.
     static QList<QUrl> addressesOf(const QMimeData *data);
@@ -86,6 +101,10 @@ protected:
     // tab order, and returns when it ends. Virtual for tests.
     virtual void startItemDrag(const QStringList &ids);
 
+    QSize tabSizeHint(int index) const override;
+    void initStyleOption(QStyleOptionTab *option, int tabIndex) const override;
+    void tabInserted(int index) override;
+    void tabRemoved(int index) override;
     void paintEvent(QPaintEvent *event) override;
     void mousePressEvent(QMouseEvent *event) override;
     void mouseMoveEvent(QMouseEvent *event) override;

@@ -51,18 +51,19 @@ public:
     // Opens the addresses in the browser. See BrowserOpener.
     virtual void openInBrowser(const QList<QUrl> &urls) = 0;
 
-    // Opens a temporary tab right of this tab and loads url in it, as for a
-    // link in a Markdown preview.
+    // Opens a temporary tab, opened from this tab, and loads url in it, as
+    // for a link in a Markdown preview.
     virtual void openTemporaryTab(const QUrl &url) = 0;
-    // Opens a temporary tab right of this tab for a page's request, in this
-    // tab's profile, and calls request.openIn() with its page.
+    // Opens a temporary tab, opened from this tab, for a page's request, in
+    // this tab's profile, and calls request.openIn() with its page.
     virtual void openNewWindow(QWebEngineNewWindowRequest &request) = 0;
 
     // Whether addLink() adds items: true in a tab group, false in the
     // Inbox's previews. The page's menu offers Add Link to Tab Group then.
     virtual bool canAddLink() const = 0;
-    // Adds a web page item for url right of this tab, in this tab's
-    // profile, without showing it, as Keep would after a temporary tab.
+    // Adds a web page item for url right of this tab's item, in this tab's
+    // profile, without showing it, where Keep would put a temporary tab that
+    // this tab opened.
     virtual void addLink(const QUrl &url) = 0;
 };
 
