@@ -2,6 +2,7 @@
 
 #include <QList>
 #include <QString>
+#include <QStringList>
 #include <QTabBar>
 #include <QUrl>
 
@@ -32,6 +33,16 @@ namespace mirantepages {
 // a Keep button. Links dropped on the strip, or pasted with Ctrl+V while it
 // has focus, are reported with the index they go to. A click on a tab gives
 // the strip focus.
+//
+// Several tabs can be selected, as in Chrome: Ctrl+click (Command+click on
+// macOS) adds or removes a tab, Shift+click selects the tabs from the last
+// one clicked. The current tab is always selected; any other change of the
+// current tab selects it alone. A press on a selected tab keeps the
+// selection, so the selected tabs can be dragged together: along the strip
+// tabDragged() reports the pressed tab, and out of it they leave as one drag
+// of their items. A click without a drag then selects that tab alone. The
+// selected tabs other than the current one have a light fill of the
+// highlight colour.
 class TabStrip : public QTabBar {
     Q_OBJECT
 public:
@@ -50,19 +61,28 @@ public:
     // files, else each line of its text that has a scheme and a host.
     static QList<QUrl> addressesOf(const QMimeData *data);
 
+    // The ids of the selected tabs, in tab order; the current tab's alone
+    // when nothing else is selected, and empty without tabs.
+    QStringList selectedIds() const;
+    bool isSelected(int index) const;
+    // Selects these tabs and the current one; ids not in the strip are left out.
+    void setSelectedIds(const QStringList &ids);
+
 signals:
     void closeRequested(int index);
     void keepRequested(int index);
     void urlsDropped(int index, const QList<QUrl> &urls);   // also pasted, at the current tab + 1
     void menuRequested(int index, const QPoint &globalPos); // index -1 on the empty part of the strip
     // A tab dragged along the strip was let go, and the order changed. id
-    // is the dragged tab's. The strip shows the order the user made.
+    // is the dragged tab's. The strip shows the order the user made; other
+    // selected tabs, which move with it, have not moved yet.
     void tabDragged(const QString &id);
+    void selectionChanged();
 
 protected:
-    // Starts the drag of an item's tab out of the strip, and returns when
-    // it ends. Virtual for tests.
-    virtual void startItemDrag(const QString &id);
+    // Starts the drag of items' tabs out of the strip, the selected ones in
+    // tab order, and returns when it ends. Virtual for tests.
+    virtual void startItemDrag(const QStringList &ids);
 
     void paintEvent(QPaintEvent *event) override;
     void mousePressEvent(QMouseEvent *event) override;

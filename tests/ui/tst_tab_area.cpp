@@ -598,6 +598,12 @@ private slots:
         QCOMPARE(dropped.count(), 1);
         QCOMPARE(dropped.at(0).at(1).toString(), pageId(2));
         QCOMPARE(itemIds(model, thirdId), QStringList{pageId(2)});
+
+        // Several selected tabs each go to the end, in their order.
+        const std::unique_ptr<QMimeData> several(dragdata::makeRow({SidebarModel::Kind::Item, pageId(3), {pageId(1)}}));
+        QVERIFY(dropAt(several.get(), onThird));
+        QCOMPARE(dropped.count(), 3);
+        QCOMPARE(itemIds(model, thirdId), (QStringList{pageId(2), pageId(3), pageId(1)}));
     }
 
     void tabDraggedOutAsksForWindow()

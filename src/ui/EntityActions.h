@@ -97,6 +97,9 @@ public:
     void moveRow(SidebarModel::Kind kind, const QString &id, const QString &parentId, const QString &beforeId);
     void moveTabGroupTo(const QString &id);   // "Move to Task…": the picker in Task mode
     void moveItemTo(const QString &id);       // "Move to…": the picker; recorded as a recent destination
+    // "Move to…" on several tabs: one picker, then each item goes to the end
+    // of the tab group chosen, in the order given.
+    void moveItemsTo(const QStringList &ids);
 
     // The trash. Trashing sets trashedAt without asking; restoring clears it.
     // Restoring a task whose project is in the trash restores the project too.
@@ -116,6 +119,9 @@ public:
     // Asks first unless Shift is held, then offers Undo (decision 0016).
     void removeTabGroup(const QString &id);
     void removeItem(const QString &id);
+    // Several items, as the selected tabs of a strip: one question naming
+    // the count, unless Shift is held, and one Undo for all of them.
+    void removeItems(const QStringList &ids);
     // What Delete on a sidebar row does: trash a project or task, or delete
     // it for good with Shift; remove the others as above.
     void removeRow(SidebarModel::Kind kind, const QString &id);
@@ -163,7 +169,7 @@ public:
     // clipboard.
     void copyAllAddresses(const QString &tabGroupId);
 
-    // Undoes the last removal still offered: puts the tab group, the item or
+    // Undoes the last removal still offered: puts the tab group, the items or
     // the Inbox entries back where they were, if their task or tab group is
     // still there. Each new removal replaces the one offered.
     void undo();

@@ -1,0 +1,2 @@
+- Several tabs can be selected with Ctrl+click and Shift+click, as in Chrome, then dragged together, closed, moved, reloaded or sent back to their saved addresses at once.
+- The tab menu of a web page has Reload and Back to Saved.

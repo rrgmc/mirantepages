@@ -157,6 +157,7 @@ bool isDraggable(SidebarModel::Kind kind)
 struct Drop {
     SidebarModel::Kind kind = SidebarModel::Kind::Group;
     QString id;                 // the moved row; empty when filing
+    QStringList more;           // the other rows moved with it, in order, as the selected tabs of a strip
     QStringList entryIds;       // the filed entries; empty when moving
     QString parentId;           // empty for a group
     QString beforeId;           // empty for the end
@@ -248,6 +249,10 @@ std::optional<Drop> SidebarModel::Private::drop(const QMimeData *data, int row, 
         moved = *it;
         result.kind = dragged->kind;
         result.id = dragged->id;
+        // Several rows move only as items, the selected tabs of a strip.
+        if (!dragged->more.isEmpty() && dragged->kind != Kind::Item)
+            return std::nullopt;
+        result.more = dragged->more;
     } else {
         result.entryIds = dragdata::readInbox(data);
         if (result.entryIds.isEmpty())
@@ -300,8 +305,13 @@ std::optional<Drop> SidebarModel::Private::drop(const QMimeData *data, int row, 
             if (next == at || next == at + 1)
                 return std::nullopt;
         }
-        if (next < children.size()) {
-            const Node &before = tree.nodes[std::size_t(children[next])];
+        // The rows moved with the first one go before the next row that is
+        // not one of them.
+        std::size_t after = next;
+        while (after < children.size() && result.more.contains(tree.nodes[std::size_t(children[after])].id))
+            ++after;
+        if (after < children.size()) {
+            const Node &before = tree.nodes[std::size_t(children[after])];
             if (before.kind != result.kind)
                 return std::nullopt;
             result.beforeId = before.id;
@@ -624,10 +634,13 @@ bool SidebarModel::dropMimeData(const QMimeData *data, Qt::DropAction action, in
     const std::optional<Drop> drop = d->drop(data, row, parent);
     if (!drop)
         return false;
-    if (drop->id.isEmpty())
+    if (drop->id.isEmpty()) {
         emit fileRequested(drop->entryIds, drop->parentId, drop->beforeId);
-    else
-        emit moveRequested(drop->kind, drop->id, drop->parentId, drop->beforeId);
+    } else {
+        // Several rows each go before the same row, so they keep their order.
+        for (const QString &id : QStringList{drop->id} + drop->more)
+            emit moveRequested(drop->kind, id, drop->parentId, drop->beforeId);
+    }
     return false;
 }
 

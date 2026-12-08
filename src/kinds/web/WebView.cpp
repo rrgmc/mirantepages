@@ -408,15 +408,21 @@ struct WebView::Private {
         updateButtons();
     }
 
+    // Whether an item's page is away from its saved address.
+    bool isAway() const
+    {
+        const QUrl current = currentUrl();
+        const QUrl saved = savedUrl();
+        return !context.isTemporary() && !saved.isEmpty() && !current.isEmpty() && !sameAddress(current, saved);
+    }
+
     // Save this page and Back to saved show for an item whose page is away
     // from its saved address. A page that cannot be saved, such as a local
     // file, can still go back.
     void updateButtons()
     {
         const QUrl current = currentUrl();
-        const QUrl saved = savedUrl();
-        const bool away =
-            !context.isTemporary() && !saved.isEmpty() && !current.isEmpty() && !sameAddress(current, saved);
+        const bool away = isAway();
         backToSaved->setVisible(away);
         savePage->setVisible(away && isPageAddress(current));
     }
@@ -528,6 +534,28 @@ void WebView::unload()
 }
 
 QUrl WebView::currentUrl() const { return d->currentUrl(); }
+
+bool WebView::isAwayFromSaved() const { return d->isAway(); }
+
+// An unloaded page forgets the address it was unloaded at, so it loads the
+// saved one when shown, without loading now.
+void WebView::backToSaved()
+{
+    if (!d->isAway())
+        return;
+    if (!d->area) {
+        d->lastUrl.clear();
+        d->updateToolbar();
+        return;
+    }
+    d->loadSaved();
+}
+
+void WebView::reload()
+{
+    if (d->area && !d->loading)
+        d->area->reload();
+}
 
 bool WebView::openRequest(QWebEngineNewWindowRequest &request)
 {

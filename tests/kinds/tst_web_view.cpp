@@ -402,6 +402,35 @@ private slots:
         QVERIFY(context.updates.isEmpty());
     }
 
+    // The tab menu's Back to Saved, on one tab or several: a loaded page
+    // loads its saved address; an unloaded one loads it when shown, not now.
+    void backToSavedFromTheMenu()
+    {
+        const QUrl a = server.url(QStringLiteral("/a"));
+        const QUrl b = server.url(QStringLiteral("/b"));
+        FakeItemContext context(QJsonObject{{QStringLiteral("url"), a.toString()}});
+        context.webProfile = profile.get();
+        WebView view(context);
+        QVERIFY(!view.isAwayFromSaved());
+        QVERIFY(loadView(view));
+        QVERIFY(navigate(view, b));
+        QVERIFY(view.isAwayFromSaved());
+        QSignalSpy pageLoaded(view.pageArea()->page(), &QWebEnginePage::loadFinished);
+        view.backToSaved();
+        QVERIFY(pageLoaded.wait(10000));
+        QCOMPARE(view.currentUrl(), a);
+        QVERIFY(!view.isAwayFromSaved());
+        QVERIFY(context.updates.isEmpty());
+
+        QVERIFY(navigate(view, b));
+        view.unload();
+        QVERIFY(view.isAwayFromSaved());
+        view.backToSaved();
+        QVERIFY(!view.isLoaded());
+        QVERIFY(!view.isAwayFromSaved());
+        QCOMPARE(view.currentUrl(), a);
+    }
+
     void savedAddressButtons()
     {
         const QUrl a = server.url(QStringLiteral("/a"));

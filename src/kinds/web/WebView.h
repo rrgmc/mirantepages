@@ -44,6 +44,9 @@ public:
     QUrl currentUrl() const override;
     bool openRequest(QWebEngineNewWindowRequest &request) override;
     void focusAddress() override;
+    bool isAwayFromSaved() const override;
+    void backToSaved() override;
+    void reload() override;
 
     // For tests.
     PageArea *pageArea() const;   // nullptr while unloaded

@@ -968,6 +968,37 @@ private slots:
         QCOMPARE(itemIds(model.tabGroup(docsId)), (QStringList{itemA, itemB, itemC}));
     }
 
+    // Several items, as selected tabs: one question naming the count, one
+    // Undo that puts them all back in their places.
+    void removeItemsAsksOnce()
+    {
+        actions->removeItems({itemA, itemC, itemA, QStringLiteral("nope")});
+        QCOMPARE(questions, (QStringList{QStringLiteral("Remove 2 items?")}));
+        QCOMPARE(itemIds(model.tabGroup(docsId)), QStringList{itemB});
+        QCOMPARE(undoTexts, (QStringList{QStringLiteral("Removed 2 items.")}));
+        actions->undo();
+        QCOMPARE(itemIds(model.tabGroup(docsId)), (QStringList{itemA, itemB, itemC}));
+
+        answer = false;
+        actions->removeItems({itemA, itemB});
+        QVERIFY(model.item(itemA));
+        QVERIFY(model.item(itemB));
+    }
+
+    // One picker for several items, which go to the end of the tab group
+    // chosen in the order given.
+    void moveItemsTo()
+    {
+        expect<DestinationPicker>([](DestinationPicker &picker) {
+            picker.choose(reviewId);
+            return true;
+        });
+        actions->moveItemsTo({itemC, itemA});
+        QCOMPARE(itemIds(model.tabGroup(reviewId)), (QStringList{itemD, itemC, itemA}));
+        QCOMPARE(itemIds(model.tabGroup(docsId)), QStringList{itemB});
+        QCOMPARE(settings->recentDestinations(workspaceDir), QStringList{reviewId});
+    }
+
     void undoNeedsTheParent()
     {
         modifiers = Qt::ShiftModifier;

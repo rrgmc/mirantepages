@@ -129,12 +129,18 @@ struct EntityActions::Private
 {
     // The removal that Undo can still put back.
     struct Removal {
-        enum class What { None, TabGroup, Item, Entries };
+        enum class What { None, TabGroup, Items, Entries };
+        // An item removed, with the tab group it was in and its index there.
+        struct RemovedItem {
+            QString tabGroupId;
+            int index = -1;
+            Item item;
+        };
         What what = What::None;
-        QString parentId;   // the task of a tab group, the tab group of an item
-        int index = -1;
+        QString parentId;   // the task of a tab group
+        int index = -1;     // a tab group's index in its task
         TabGroup tabGroup;
-        Item item;
+        std::vector<RemovedItem> items;   // in the order removed
         std::vector<InboxEntry> entries;
     };
 
@@ -720,8 +726,11 @@ void EntityActions::moveTabGroupTo(const QString &id)
         moveTabGroup(id, taskId, QString());
 }
 
-void EntityActions::moveItemTo(const QString &id)
+void EntityActions::moveItemTo(const QString &id) { moveItemsTo({id}); }
+
+void EntityActions::moveItemsTo(const QStringList &ids)
 {
+    const QString id = ids.value(0);
     const TabGroup *tabGroup = d->model.tabGroupOfItem(id);
     if (!tabGroup)
         return;
@@ -739,11 +748,17 @@ void EntityActions::moveItemTo(const QString &id)
     if (!d->isDestination(task) || !from || !d->canChange({d->model.taskOfTabGroup(from->id), task}))
         return;
     const QString destination = newTabGroup ? this->newTabGroup(chosenId) : chosenId;
-    if (destination.isEmpty() || !d->model.tabGroup(destination) || !d->model.item(id))
+    if (destination.isEmpty() || !d->model.tabGroup(destination))
         return;
-    moveItem(id, destination, QString());
-    // moveItem() may have refused it.
-    if (d->model.tabGroupOfItem(id) == d->model.tabGroup(destination))
+    bool moved = false;
+    for (const QString &each : ids) {
+        if (!d->model.item(each))
+            continue;
+        moveItem(each, destination, QString());
+        // moveItem() may have refused it.
+        moved = moved || d->model.tabGroupOfItem(each) == d->model.tabGroup(destination);
+    }
+    if (moved)
         d->addRecent(destination);
 }
 
@@ -928,30 +943,49 @@ void EntityActions::removeTabGroup(const QString &id)
     d->offerUndo(std::move(removal), tr("Removed '%1'.").arg(name));
 }
 
-void EntityActions::removeItem(const QString &id)
+void EntityActions::removeItem(const QString &id) { removeItems({id}); }
+
+void EntityActions::removeItems(const QStringList &ids)
 {
-    const Item *item = d->model.item(id);
-    if (!item || !d->model.tabGroupOfItem(id))
-        return;
-    const QString title = d->itemTitle(*item);
-    if (!d->shiftHeld() && !d->confirm(tr("Remove %1?").arg(title)))
-        return;
-    item = d->model.item(id);
-    const TabGroup *tabGroup = d->model.tabGroupOfItem(id);
-    if (!item || !tabGroup)
-        return;
-    Private::Removal removal;
-    removal.what = Private::Removal::What::Item;
-    removal.parentId = tabGroup->id;
-    removal.item = *item;
-    for (std::size_t i = 0; i < tabGroup->items.size(); ++i) {
-        if (tabGroup->items[i].id == id) {
-            removal.index = static_cast<int>(i);
-            break;
-        }
+    // The items that exist, each once.
+    QStringList existing;
+    for (const QString &id : ids) {
+        if (!existing.contains(id) && d->model.item(id) && d->model.tabGroupOfItem(id))
+            existing << id;
     }
-    d->model.removeItem(id);
-    d->offerUndo(std::move(removal), tr("Removed '%1'.").arg(title));
+    if (existing.isEmpty())
+        return;
+    const QString title = d->itemTitle(*d->model.item(existing.first()));
+    const int count = static_cast<int>(existing.size());
+    const QString question = count == 1 ? tr("Remove %1?").arg(title)
+                                        : tr("Remove %1?").arg(countText(count, tr("1 item"), tr("%1 items")));
+    if (!d->shiftHeld() && !d->confirm(question))
+        return;
+    // Looked up again: the question let the model change.
+    Private::Removal removal;
+    removal.what = Private::Removal::What::Items;
+    for (const QString &id : std::as_const(existing)) {
+        const Item *item = d->model.item(id);
+        const TabGroup *tabGroup = d->model.tabGroupOfItem(id);
+        if (!item || !tabGroup)
+            continue;
+        Private::Removal::RemovedItem removed{tabGroup->id, -1, *item};
+        for (std::size_t i = 0; i < tabGroup->items.size(); ++i) {
+            if (tabGroup->items[i].id == id) {
+                removed.index = static_cast<int>(i);
+                break;
+            }
+        }
+        removal.items.push_back(std::move(removed));
+    }
+    if (removal.items.empty())
+        return;
+    for (const auto &removed : removal.items)
+        d->model.removeItem(removed.item.id);
+    const QString text = removal.items.size() == 1
+        ? tr("Removed '%1'.").arg(d->itemTitle(removal.items.front().item))
+        : tr("Removed %1.").arg(countText(static_cast<int>(removal.items.size()), tr("1 item"), tr("%1 items")));
+    d->offerUndo(std::move(removal), text);
 }
 
 void EntityActions::removeRow(SidebarModel::Kind kind, const QString &id)
@@ -1091,10 +1125,17 @@ void EntityActions::undo()
         if (const Task *task = d->model.task(removal.parentId); task && !d->model.tabGroup(removal.tabGroup.id))
             d->model.setTask(edits::insertTabGroup(*task, removal.tabGroup, removal.index));
         break;
-    case What::Item: {
-        const Task *task = d->model.taskOfTabGroup(removal.parentId);
-        if (task && !d->model.item(removal.item.id))
-            d->model.setTask(edits::insertItem(*task, removal.parentId, removal.item, removal.index));
+    case What::Items: {
+        // Each index was taken before any of the items went, so they go
+        // back in the order of their indices, the lowest first.
+        std::vector<Private::Removal::RemovedItem> items = removal.items;
+        std::stable_sort(items.begin(), items.end(),
+                         [](const auto &a, const auto &b) { return a.index < b.index; });
+        for (const auto &removed : items) {
+            const Task *task = d->model.taskOfTabGroup(removed.tabGroupId);
+            if (task && !d->model.item(removed.item.id))
+                d->model.setTask(edits::insertItem(*task, removed.tabGroupId, removed.item, removed.index));
+        }
         break;
     }
     case What::Entries:

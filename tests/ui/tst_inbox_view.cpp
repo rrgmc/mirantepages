@@ -671,7 +671,15 @@ private slots:
         QVERIFY(row);
         QCOMPARE(row->kind, kind);
         QCOMPARE(row->id, firstId);
+        QVERIFY(row->more.isEmpty());
         QVERIFY(dragdata::readInbox(data.get()).isEmpty());
+
+        // Several rows, as the selected tabs of a strip, without repeats.
+        const QString second = QStringLiteral("e0000000-0000-4000-8000-0000000000a2");
+        std::unique_ptr<QMimeData> several(dragdata::makeRow({kind, firstId, {second, firstId, second}}));
+        const std::optional<dragdata::Row> rows = dragdata::readRow(several.get());
+        QVERIFY(rows);
+        QCOMPARE(rows->ids(), (QStringList{firstId, second}));
     }
 
     void damagedRows_data()
@@ -686,6 +694,8 @@ private slots:
         QTest::newRow("id not text") << QByteArray(R"({"kind":"Task","id":7})");
         QTest::newRow("unknown kind") << QByteArray(R"({"kind":"Planet","id":"x"})");
         QTest::newRow("kind as number") << QByteArray(R"({"kind":4,"id":"x"})");
+        QTest::newRow("more not a list") << QByteArray(R"({"kind":"Item","id":"x","more":"y"})");
+        QTest::newRow("more with an empty id") << QByteArray(R"({"kind":"Item","id":"x","more":["y",""]})");
     }
 
     void damagedRows()

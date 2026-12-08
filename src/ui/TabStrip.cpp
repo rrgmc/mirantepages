@@ -3,6 +3,7 @@
 #include "ui/DragData.h"
 #include "ui/LineIcons.h"
 #include "ui/TabBars.h"
+#include "ui/Tints.h"
 
 #include <QApplication>
 #include <QAtomicInt>
@@ -18,7 +19,9 @@
 #include <QMimeData>
 #include <QMouseEvent>
 #include <QPaintEvent>
+#include <QPainter>
 #include <QPointer>
+#include <QSet>
 #include <QStyle>
 #include <QToolButton>
 #include <QVariant>
@@ -31,6 +34,11 @@ const QString temporaryPrefix = QStringLiteral("temporary:");
 
 // How far above or below the strip a tab is dragged before it leaves it.
 constexpr int leaveDistance = 30;
+
+// The fill of a selected tab that is not the current one: the highlight,
+// mixed into the window colour, in AppStyle's rounded tab shape.
+constexpr qreal selectionStrength = 0.3;
+constexpr qreal tabRadius = 5.0;
 
 // A line of text that is an address: it has a scheme and a host, such as
 // "https://example.com/a".
@@ -51,12 +59,21 @@ struct TabStrip::Private {
     QStringList pressOrder;
     QPoint pressPos;
     bool dragging = false;   // the press moved: QTabBar is moving the tab
+    // A plain press on a tab of a selection of several keeps them, for a
+    // drag; let go without a drag, it selects that tab alone.
+    bool selectOnRelease = false;
+
+    // The selected tabs' ids besides the current one, which is always
+    // selected, and the tab a Shift+click selects from.
+    QSet<QString> selected;
+    QString anchor;
 
     void clearPress()
     {
         pressId.clear();
         pressOrder.clear();
         dragging = false;
+        selectOnRelease = false;
     }
 
     static QStringList order(const TabStrip *strip)
@@ -90,6 +107,19 @@ struct TabStrip::Private {
 TabStrip::TabStrip(QWidget *parent)
     : QTabBar(parent), d(std::make_unique<Private>())
 {
+    // Another tab that becomes current, by a click, a key or the tab group
+    // view, is selected alone, unless a Ctrl or Shift click selected it first.
+    connect(this, &QTabBar::currentChanged, this, [this](int index) {
+        const QString id = itemAt(index);
+        if (d->selected.contains(id) || id.isEmpty())
+            return;
+        const bool had = !d->selected.isEmpty();
+        d->selected = {id};
+        d->anchor = id;
+        if (had)
+            update();
+        emit selectionChanged();
+    });
     setDrawBase(false);
     setExpanding(false);
     setUsesScrollButtons(true);
@@ -117,6 +147,39 @@ int TabStrip::indexOfItem(const QString &id) const
 }
 
 QString TabStrip::itemAt(int index) const { return tabData(index).toString(); }
+
+QStringList TabStrip::selectedIds() const
+{
+    QStringList ids;
+    for (int i = 0; i < count(); ++i) {
+        if (isSelected(i))
+            ids << itemAt(i);
+    }
+    return ids;
+}
+
+bool TabStrip::isSelected(int index) const
+{
+    if (index < 0 || index >= count())
+        return false;
+    return index == currentIndex() || d->selected.contains(itemAt(index));
+}
+
+void TabStrip::setSelectedIds(const QStringList &ids)
+{
+    QSet<QString> selected;
+    for (const QString &id : ids) {
+        if (indexOfItem(id) >= 0)
+            selected.insert(id);
+    }
+    selected.insert(itemAt(currentIndex()));
+    selected.remove(QString());
+    if (selected == d->selected)
+        return;
+    d->selected = selected;
+    update();
+    emit selectionChanged();
+}
 
 bool TabStrip::isTemporary(int index) const { return isTemporaryId(itemAt(index)); }
 
@@ -196,6 +259,19 @@ void TabStrip::setKeepButton(int index, bool shown)
 // being dragged, which its moving copy draws instead.
 void TabStrip::paintEvent(QPaintEvent *event)
 {
+    // The selected tabs other than the current one, under their labels.
+    const QStringList selected = selectedIds();
+    if (selected.size() > 1 && tabbar::selectionShown(this)) {
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(tints::mix(palette().color(QPalette::Window),
+                                    palette().color(QPalette::Active, QPalette::Highlight), selectionStrength));
+        for (int i = 0; i < count(); ++i) {
+            if (i != currentIndex() && isTabVisible(i) && isSelected(i))
+                painter.drawRoundedRect(QRectF(tabRect(i)).adjusted(1.5, 2.5, -1.5, -2.5), tabRadius, tabRadius);
+        }
+    }
     if (d->dragging) {
         QTabBar::paintEvent(event);
         return;
@@ -203,14 +279,70 @@ void TabStrip::paintEvent(QPaintEvent *event)
     tabbar::paintTabs(this, [this](int index) { return isTemporary(index); });
 }
 
+// Ctrl+click adds a tab to the selection, or takes it out; Shift+click
+// selects the tabs from the anchor to it. Either way the tab clicked into the
+// selection becomes current. A plain press on a selected tab keeps the
+// selection until the button is let go, so the tabs can be dragged.
 void TabStrip::mousePressEvent(QMouseEvent *event)
 {
     d->clearPress();
-    if (event->button() == Qt::LeftButton) {
-        d->pressId = itemAt(tabAt(event->position().toPoint()));
+    const int index = tabAt(event->position().toPoint());
+    const QString id = itemAt(index);
+    const Qt::KeyboardModifiers modifiers = event->modifiers();
+    if (event->button() == Qt::LeftButton && index >= 0) {
+        const bool toggle = modifiers & Qt::ControlModifier;
+        const bool range = modifiers & Qt::ShiftModifier;
+        if (toggle && !range && isSelected(index) && selectedIds().size() > 1) {
+            // Out of the selection. The current tab passes to the nearest
+            // selected tab, which keeps the selection.
+            d->selected.remove(id);
+            if (index == currentIndex()) {
+                int next = -1;
+                for (int distance = 1; next < 0 && distance < count(); ++distance) {
+                    if (isSelected(index + distance))
+                        next = index + distance;
+                    else if (isSelected(index - distance))
+                        next = index - distance;
+                }
+                d->selected.insert(itemAt(next));
+                setCurrentIndex(next);
+            }
+            update();
+            emit selectionChanged();
+            event->accept();
+            return;
+        }
+        if (toggle || range) {
+            // Ctrl+Shift adds the range to the selection; Shift alone
+            // replaces it.
+            QSet<QString> selected;
+            if (toggle) {
+                selected = d->selected;
+                selected.insert(itemAt(currentIndex()));
+            }
+            if (range) {
+                int from = indexOfItem(d->anchor);
+                if (from < 0)
+                    from = currentIndex();
+                for (int i = qMin(from, index); i <= qMax(from, index); ++i)
+                    selected.insert(itemAt(i));
+            } else {
+                selected.insert(id);
+                d->anchor = id;
+            }
+            selected.remove(QString());
+            d->selected = selected;
+            update();
+            emit selectionChanged();
+        } else if (isSelected(index) && selectedIds().size() > 1) {
+            d->selectOnRelease = true;
+        }
+        d->pressId = id;
         d->pressOrder = Private::order(this);
         d->pressPos = event->position().toPoint();
     }
+    // The tab becomes current; it is in the selection made above, so the
+    // selection stays.
     QTabBar::mousePressEvent(event);
 }
 
@@ -228,6 +360,16 @@ void TabStrip::mouseMoveEvent(QMouseEvent *event)
         if (out && !isTemporaryId(d->pressId)) {
             const QString id = d->pressId;
             const QStringList order = d->pressOrder;
+            // The pressed tab with the other selected items, in tab order.
+            QStringList ids;
+            if (isSelected(indexOfItem(id))) {
+                for (const QString &each : order) {
+                    if (!isTemporaryId(each) && isSelected(indexOfItem(each)))
+                        ids << each;
+                }
+            }
+            if (ids.isEmpty())
+                ids << id;
             d->clearPress();
             // Ends QTabBar's own move first, so the tab settles in the strip.
             QMouseEvent release(QEvent::MouseButtonRelease, event->position(), event->globalPosition(),
@@ -240,7 +382,7 @@ void TabStrip::mouseMoveEvent(QMouseEvent *event)
             }
             update();
             QPointer<TabStrip> self(this);
-            startItemDrag(id);
+            startItemDrag(ids);
             if (self)
                 update();
             return;
@@ -251,10 +393,12 @@ void TabStrip::mouseMoveEvent(QMouseEvent *event)
     QTabBar::mouseMoveEvent(event);
 }
 
-void TabStrip::startItemDrag(const QString &id)
+void TabStrip::startItemDrag(const QStringList &ids)
 {
+    if (ids.isEmpty())
+        return;
     auto *drag = new QDrag(this);
-    drag->setMimeData(dragdata::makeRow({SidebarModel::Kind::Item, id}));
+    drag->setMimeData(dragdata::makeRow({SidebarModel::Kind::Item, ids.first(), ids.mid(1)}));
     drag->exec(Qt::MoveAction);
 }
 
@@ -274,6 +418,9 @@ void TabStrip::mouseReleaseEvent(QMouseEvent *event)
     if (event->button() == Qt::LeftButton) {
         if (!d->pressId.isEmpty() && Private::order(this) != d->pressOrder)
             dragged = d->pressId;
+        // A click on a tab of the selection, without a drag, selects it alone.
+        if (d->selectOnRelease && !d->dragging && indexOfItem(d->pressId) >= 0)
+            setSelectedIds({d->pressId});
         d->clearPress();
     }
     QTabBar::mouseReleaseEvent(event);
