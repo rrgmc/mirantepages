@@ -101,7 +101,7 @@ Not copied: the layout tree and dashboards, the module system and manifests, set
 - Each build makes `<build>/bin`, a copy of the app and the host that starts without Qt on `PATH`: `windeployqt` on Windows, the bundle with `macdeployqt` on macOS, a plain copy on Linux. Chrome needs it on Windows to start the host. See `cmake/MpDeploy.cmake` and [decision 0028](decisions/0028-bin-folder-as-in-mirante.md).
 - The extension builds with `npm run build` in `extension/`, with esbuild and TypeScript. CI builds it, and the app's packages carry the built extension in an `extension` folder. Its tests use Vitest with a fake `chrome` object.
 - Packages come from `cmake --install` and CPack, as in Mirante: a signed and notarised `.dmg` on macOS, an NSIS setup on Windows and a `.deb` on Ubuntu, each with the host and the built extension. `tools/check-package.py` checks the install. `.github/workflows/release.yml` builds them on a version tag and makes a draft release. See decisions [0030](decisions/0030-packages-from-cmake-install-and-cpack.md) and [0031](decisions/0031-releases-from-a-version-tag.md).
-- The app icon is drawn by `tools/make-icons.mjs`, as the extension's. Its output is committed.
+- The app icon and the extension's are drawn from `resources/app/mirantepages.svg` by `tools/make-icons.mjs` (`task icons`), which needs `rsvg-convert`. Its output is committed. See [decision 0035](decisions/0035-app-icon-monte-with-a-bookmark.md).
 
 ## Tests
 

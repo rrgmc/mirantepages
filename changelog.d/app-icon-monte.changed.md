@@ -1,0 +1,1 @@
+- A new app and extension icon: the letter M drawn as two peaks under an amber bookmark, in teal, close to Mirante's icon.
