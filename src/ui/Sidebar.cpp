@@ -2,6 +2,7 @@
 #include "ui/Sidebar.h"
 
 #include "core/Model.h"
+#include "platform/Shortcuts.h"
 #include "ui/DisplayNames.h"
 #include "ui/LineIcons.h"
 #include "ui/SidebarDelegate.h"
@@ -104,10 +105,8 @@ public:
         case Qt::Key_Delete:
         case Qt::Key_F2:
             return true;
-#ifdef Q_OS_MACOS
         case Qt::Key_Backspace:
-            return true;
-#endif
+            return platform::backspaceDeletes();
         default:
             return false;
         }

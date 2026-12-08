@@ -1,6 +1,8 @@
 // Adapted from mirante-core src/web/SingleInstance.cpp.
 #include "web/SingleInstance.h"
 
+#include "platform/base/FileNames.h"
+
 #include <QCryptographicHash>
 #include <QDeadlineTimer>
 #include <QDir>
@@ -36,10 +38,8 @@ QString normalisedFolder(const QString &folder)
     QString path = QFileInfo(absolute).canonicalFilePath();
     if (path.isEmpty())
         path = absolute;
-#if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
-    // The usual file systems there ignore case.
-    path = path.toLower();
-#endif
+    if (platform::fileNamesIgnoreCase())
+        path = path.toLower();
     return path;
 }
 

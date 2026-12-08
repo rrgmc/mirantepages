@@ -4,6 +4,7 @@
 #include "core/Profiles.h"
 #include "kinds/ItemView.h"
 #include "kinds/KindRegistry.h"
+#include "platform/Shortcuts.h"
 #include "ui/DisplayNames.h"
 #include "ui/DragData.h"
 #include "ui/ItemContexts.h"
@@ -387,9 +388,8 @@ InboxView::InboxView(const Model &model, const KindRegistry &kinds, QWidget *par
         return action;
     };
     QList<QKeySequence> removeKeys{QKeySequence(Qt::Key_Delete)};
-#ifdef Q_OS_MACOS
-    removeKeys.append(QKeySequence(Qt::Key_Backspace));
-#endif
+    if (platform::backspaceDeletes())
+        removeKeys.append(QKeySequence(Qt::Key_Backspace));
     d->moveAction = addCommand(QStringLiteral("inboxMove"), tr("Move to…"), {QKeySequence(Qt::Key_M)},
                                &InboxView::moveRequested);
     d->newTabGroupAction = addCommand(QStringLiteral("inboxNewTabGroup"), tr("New Tab Group from Selection…"), {},

@@ -3,6 +3,7 @@
 
 #include "bridge/BrowserOpener.h"
 #include "core/Model.h"
+#include "platform/Shortcuts.h"
 #include "ui/ColourDot.h"
 #include "ui/DisplayNames.h"
 #include "ui/EntityActions.h"
@@ -167,20 +168,8 @@ struct TabArea::Private {
             });
             q->addAction(action);
         };
-#ifdef Q_OS_MACOS
-        const QList<QKeySequence> nextKeys{QKeySequence(Qt::META | Qt::Key_Tab),
-                                           QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_Right)};
-        const QList<QKeySequence> previousKeys{QKeySequence(Qt::META | Qt::SHIFT | Qt::Key_Tab),
-                                               QKeySequence(Qt::META | Qt::SHIFT | Qt::Key_Backtab),
-                                               QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_Left)};
-#else
-        const QList<QKeySequence> nextKeys{QKeySequence(Qt::CTRL | Qt::Key_Tab),
-                                           QKeySequence(Qt::CTRL | Qt::Key_PageDown)};
-        // Shift+Tab arrives as Backtab on some systems.
-        const QList<QKeySequence> previousKeys{QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_Tab),
-                                               QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_Backtab),
-                                               QKeySequence(Qt::CTRL | Qt::Key_PageUp)};
-#endif
+        const QList<QKeySequence> nextKeys = platform::nextTabKeys();
+        const QList<QKeySequence> previousKeys = platform::previousTabKeys();
         add(QStringLiteral("newPageAction"), TabArea::tr("New Web Page"), {QKeySequence(Qt::CTRL | Qt::Key_T)},
             [](TabGroupView *view) { view->addBlankPage(); });
         // Without asking when Shift is held: EntityActions reads the keys.

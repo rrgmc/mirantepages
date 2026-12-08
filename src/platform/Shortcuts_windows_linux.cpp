@@ -1,0 +1,19 @@
+#include "platform/Shortcuts.h"
+
+namespace mirantepages::platform {
+
+bool backspaceDeletes() { return false; }
+
+QList<QKeySequence> nextTabKeys()
+{
+    return {QKeySequence(Qt::CTRL | Qt::Key_Tab), QKeySequence(Qt::CTRL | Qt::Key_PageDown)};
+}
+
+QList<QKeySequence> previousTabKeys()
+{
+    // Shift+Tab arrives as Backtab on some systems.
+    return {QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_Tab), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_Backtab),
+            QKeySequence(Qt::CTRL | Qt::Key_PageUp)};
+}
+
+} // namespace mirantepages::platform
