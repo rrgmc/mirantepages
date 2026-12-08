@@ -31,7 +31,7 @@ Tick each box, or note what is wrong next to it. On macOS, `Ctrl` below means Co
 - [ ] `Ctrl+F` finds in the page. `Ctrl++`, `Ctrl+-` and `Ctrl+0` zoom. `Ctrl+Shift+O` opens the page in the browser.
 - [ ] `Ctrl+E` switches a note between Edit and Preview.
 - [ ] In the sidebar, `Enter` opens the selected tab group, `F2` edits the selected row, and `Delete` (and `Backspace` on macOS) deletes it.
-- [ ] In the Inbox list, `M` opens Move to… and `Delete` deletes the selected entries. In a preview tab, neither key does.
+- [ ] In the Inbox list, `M` opens Move to… and `Delete` (and `Backspace` on macOS) deletes the selected entries. In a preview tab, neither key does.
 - [ ] Each shortcut above works while a page has the focus, except editing keys in a text field of the page.
 
 ## Freezing pages
