@@ -14,8 +14,9 @@ class QMouseEvent;
 
 namespace mirantepages {
 
-// The sidebar's tree view: the rounded selection, the tinted project rows and
-// the soft tint of the open row, the row of what the page area shows.
+// The sidebar's tree view: the rounded selection, the tinted project rows, the
+// soft tint of the open row, the row of what the page area shows, and the rail
+// in a tab group's colour that runs from its dot along its items.
 // AppStyle knows it by its class name, "mirantepages::SidebarTree".
 //
 // Its selection holds rows of one kind, all shown: a selection model drops
@@ -58,6 +59,8 @@ protected:
     void changeEvent(QEvent *event) override;
 private:
     void requestMenuOfCurrent();
+    void drawTabGroupRail(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const;
+    QRectF dotRect(const QModelIndex &tabGroup) const;
 
     Qt::KeyboardModifiers lastPressModifiers;
     mutable QPersistentModelIndex target;

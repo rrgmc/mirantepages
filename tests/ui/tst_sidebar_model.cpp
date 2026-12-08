@@ -315,6 +315,10 @@ void TestSidebarModel::structure()
     QCOMPARE(f.at(reviewMr).data().toString(), QStringLiteral("Review MR"));
     QCOMPARE(f.at(mrPage).data().toString(), QStringLiteral("MR 13500"));
     QVERIFY(f.at(work).data(Qt::FontRole).value<QFont>().bold());
+    // Tasks are in a medium weight; tab groups and items keep the view's font.
+    QCOMPARE(f.at(fixLogin).data(Qt::FontRole).value<QFont>().weight(), QFont::Medium);
+    QVERIFY(!f.at(reviewMr).data(Qt::FontRole).isValid());
+    QVERIFY(!f.at(mrPage).data(Qt::FontRole).isValid());
 }
 
 void TestSidebarModel::hidesTrashedAndClosed()
@@ -345,6 +349,7 @@ void TestSidebarModel::showsClosedTasks()
         QVERIFY2(!f.at(id).data(SidebarModel::ClosedRole).toBool(), qPrintable(id));
     QVERIFY(f.at(upgradeGo).data(Qt::FontRole).value<QFont>().strikeOut());
     QVERIFY(f.at(oldMigration).data(Qt::FontRole).value<QFont>().italic());
+    QCOMPARE(f.at(upgradeGo).data(Qt::FontRole).value<QFont>().weight(), QFont::Medium);
 
     f.sidebar->setShowClosedTasks(false);
     QCOMPARE(reset.count(), 2);
@@ -387,6 +392,11 @@ void TestSidebarModel::tabGroupDot()
     QCOMPARE(centre(flights), tints::tabGroupColour(QStringLiteral("red"), palette).rgb());
     // An unknown colour name shows grey.
     QCOMPARE(centre(figma), tints::tabGroupColour(QStringLiteral("grey"), palette).rgb());
+    // The same colour for the rail, on tab group rows only.
+    QCOMPARE(f.at(reviewMr).data(SidebarModel::TabGroupColourRole).value<QColor>(),
+             tints::tabGroupColour(QStringLiteral("blue"), palette));
+    for (const QString &id : {fixLogin, mrPage})
+        QVERIFY2(!f.at(id).data(SidebarModel::TabGroupColourRole).isValid(), qPrintable(id));
 }
 
 // A task with a colour shows a square in it; one without has no icon, and

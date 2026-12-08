@@ -2,8 +2,8 @@
 //
 // Tests SidebarDelegate on rows of a QStandardItemModel: closed rows at half
 // opacity, the count at the right with the text kept clear of it, the group
-// pill's fill, taller group rows, the selected row's text colour, and the
-// markers of projects and tasks.
+// pill's fill, taller group rows, the selected row's text colour, the muted
+// tab group names, and the markers of projects and tasks.
 #include "ui/SidebarDelegate.h"
 #include "ui/SidebarModel.h"
 #include "ui/SidebarTree.h"
@@ -203,6 +203,29 @@ private slots:
             QCOMPARE(option.palette.color(group, QPalette::Text), QColor(0x12, 0x34, 0x56));
             QCOMPARE(option.palette.color(group, QPalette::WindowText), QColor(0x12, 0x34, 0x56));
         }
+    }
+
+    // A tab group's name is in a muted colour, mixed from the text and base
+    // colours, unless its row is selected. A task's keeps the text colour.
+    void tabGroupTextMuted()
+    {
+        QStandardItemModel model;
+        model.appendRow(row(SidebarModel::Kind::TabGroup, QStringLiteral("Tab group")));
+        model.appendRow(row(SidebarModel::Kind::Task, QStringLiteral("Task")));
+        Delegate delegate;
+        const QColor muted = tints::mix(Qt::white, Qt::black, SidebarDelegate::tabGroupTextStrength);
+        QStyleOptionViewItem option = rowOption();
+        delegate.initStyleOption(&option, model.index(0, 0));
+        for (const auto group : {QPalette::Active, QPalette::Inactive})
+            QVERIFY(near(option.palette.color(group, QPalette::Text), muted));
+        option = rowOption();
+        delegate.initStyleOption(&option, model.index(1, 0));
+        QCOMPARE(option.palette.color(QPalette::Active, QPalette::Text), QColor(Qt::black));
+        option = rowOption();
+        option.palette.setColor(QPalette::Active, QPalette::HighlightedText, QColor(0x12, 0x34, 0x56));
+        option.state |= QStyle::State_Selected;
+        delegate.initStyleOption(&option, model.index(0, 0));
+        QCOMPARE(option.palette.color(QPalette::Active, QPalette::Text), QColor(0x12, 0x34, 0x56));
     }
 
     // Projects and tasks show Mirante's marker in place of an icon: a faint

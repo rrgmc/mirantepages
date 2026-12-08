@@ -528,8 +528,11 @@ QVariant SidebarModel::data(const QModelIndex &index, int role) const
             return {};
         if (role == Qt::DisplayRole)
             return task->title;
-        if (role == Qt::FontRole && task->isClosed()) {
+        // Tasks are in a medium weight, a step above their tab groups. A done
+        // task is struck out and an archived one in italics.
+        if (role == Qt::FontRole) {
             QFont font;
+            font.setWeight(QFont::Medium);
             font.setStrikeOut(task->state == TaskState::Done);
             font.setItalic(task->state == TaskState::Archived);
             return font;
@@ -549,8 +552,13 @@ QVariant SidebarModel::data(const QModelIndex &index, int role) const
         if (role == Qt::DisplayRole)
             return displaynames::tabGroupName(*tabGroup);
         // Chrome's colour, in its dark variant when the window is dark.
-        if (role == Qt::DecorationRole)
-            return colourDot(tints::tabGroupColour(tabGroup->colour, QApplication::palette()));
+        // SidebarTree draws the rail along the items in it too.
+        if (role == Qt::DecorationRole || role == TabGroupColourRole) {
+            const QColor colour = tints::tabGroupColour(tabGroup->colour, QApplication::palette());
+            if (role == TabGroupColourRole)
+                return colour;
+            return colourDot(colour);
+        }
         if (role == CountRole)
             return int(tabGroup->items.size());
         if (role == Qt::ToolTipRole)

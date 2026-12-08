@@ -210,9 +210,19 @@ void SidebarDelegate::initStyleOption(QStyleOptionViewItem *option, const QModel
             option->palette.setColor(group, QPalette::WindowText, text);
         }
     }
+    const SidebarModel::Kind kind = kindOf(index);
+    // A tab group's name is in a muted colour, a step below its task's. The
+    // selected row keeps the highlighted text colour.
+    if (kind == SidebarModel::Kind::TabGroup && !(option->state & QStyle::State_Selected)) {
+        for (const auto group : {QPalette::Active, QPalette::Inactive}) {
+            const QColor text = tints::mix(option->palette.color(group, QPalette::Base),
+                                           option->palette.color(group, QPalette::Text), tabGroupTextStrength);
+            option->palette.setColor(group, QPalette::Text, text);
+            option->palette.setColor(group, QPalette::WindowText, text);
+        }
+    }
     // The marker takes the place of the icon, which projects and tasks do not
     // have. A task with a colour has its square instead.
-    const SidebarModel::Kind kind = kindOf(index);
     const bool taskSquare = kind == SidebarModel::Kind::Task && !option->icon.isNull();
     if (kind == SidebarModel::Kind::Project || (kind == SidebarModel::Kind::Task && !taskSquare)) {
         option->icon = kind == SidebarModel::Kind::Project ? m_projectMarker : m_taskMarker;
