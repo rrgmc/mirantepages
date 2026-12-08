@@ -1,1 +1,0 @@
-- Pages added from Chrome with the extension keep the title Chrome showed, instead of taking the page's title when they load.
