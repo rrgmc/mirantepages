@@ -664,7 +664,7 @@ private slots:
     void rowRoundTrip()
     {
         QFETCH(SidebarModel::Kind, kind);
-        std::unique_ptr<QMimeData> data(dragdata::makeRow({kind, firstId}));
+        std::unique_ptr<QMimeData> data(dragdata::makeRow({kind, firstId, {}}));
         QVERIFY(data);
         QVERIFY(data->hasFormat(dragdata::rowMimeType()));
         const std::optional<dragdata::Row> row = dragdata::readRow(data.get());

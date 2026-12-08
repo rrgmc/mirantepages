@@ -613,7 +613,7 @@ QMimeData *SidebarModel::mimeData(const QModelIndexList &indexes) const
     for (const QModelIndex &index : indexes) {
         const Node *node = d->node(index);
         if (node && isDraggable(node->kind))
-            return dragdata::makeRow({node->kind, node->id});
+            return dragdata::makeRow({node->kind, node->id, {}});
     }
     return nullptr;
 }
