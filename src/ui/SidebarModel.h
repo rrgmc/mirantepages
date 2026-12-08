@@ -41,6 +41,7 @@ public:
         GroupColourRole,              // groups, projects: QColor
         CountRole,                    // Inbox: entries; Trash: projects and tasks; tab groups: items; else no value
         ClosedRole,                   // true for a done or archived task and every row under it
+        TabGroupColourRole,           // tab groups: QColor, the colour of their dot
     };
     SidebarModel(const Model &model, const KindRegistry &kinds, QObject *parent = nullptr);
     ~SidebarModel() override;

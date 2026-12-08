@@ -1,4 +1,4 @@
-# 0047. Items may have a custom icon: a brand logo or an image file, per item or per host
+# 0049. Items may have a custom icon: a brand logo or an image file, per item or per host
 
 - Status: Proposed
 - Date: 2026-12-08

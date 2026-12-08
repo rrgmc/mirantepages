@@ -13,7 +13,7 @@ namespace mirantepages {
 // The brand logos of Simple Icons (https://simpleicons.org, CC0), compiled
 // into the app from resources/brands/simple-icons.json, which
 // tools/make-brand-icons.mjs builds (task brand-icons). Each logo is one SVG
-// path in a 24 by 24 box, drawn in the brand's colour. See decision 0047.
+// path in a 24 by 24 box, drawn in the brand's colour. See decision 0049.
 struct Brand {
     QString slug;    // Simple Icons' id, such as "jira" or "gitlab"
     QString title;   // the brand's name, such as "Jira"

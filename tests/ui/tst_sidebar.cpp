@@ -600,6 +600,49 @@ private slots:
         QVERIFY2(near(colourAt(pipeline), highlight), qPrintable(colourAt(pipeline).name()));
     }
 
+    // An expanded tab group draws a rail in its colour, in the indentation of
+    // its items, from under its dot to its last item. A task row has none,
+    // and the rail stops before the bottom of the last item.
+    void tabGroupRail()
+    {
+        Fixture f;
+        QVERIFY(QTest::qWaitForWindowExposed(f.sidebar.get()));
+        f.show(pipeline);
+        f.tree()->clearSelection();
+        f.tree()->setCurrentIndex(QModelIndex());
+        const QColor colour = f.at(reviewMr).data(SidebarModel::TabGroupColourRole).value<QColor>();
+        QVERIFY(colour.isValid());
+        const QImage image = f.tree()->viewport()->grab().toImage();
+        const qreal ratio = image.devicePixelRatio();
+        const auto near = [](const QColor &a, const QColor &b) {
+            return qAbs(a.red() - b.red()) <= 2 && qAbs(a.green() - b.green()) <= 2 && qAbs(a.blue() - b.blue()) <= 2;
+        };
+        // Whether the rail's colour is in the row at y, left of the items' rows.
+        const int itemsLeft = f.tree()->visualRect(f.at(mrPage)).left();
+        const auto railAt = [&](int y) {
+            for (int x = 0; x < itemsLeft; ++x) {
+                if (near(QColor(image.pixel(QPoint(qRound(x * ratio), qRound(y * ratio)))), colour))
+                    return true;
+            }
+            return false;
+        };
+        const QRect first = f.tree()->visualRect(f.at(mrPage));
+        const QRect last = f.tree()->visualRect(f.at(pipeline));
+        const QRect group = f.tree()->visualRect(f.at(reviewMr));
+        QVERIFY(railAt(first.top()));
+        QVERIFY(railAt(first.bottom()));
+        QVERIFY(railAt(last.top()));
+        QVERIFY(!railAt(last.bottom()));
+        QVERIFY(railAt(group.bottom()));
+        QVERIFY(!railAt(group.top()));
+        QVERIFY(!railAt(f.tree()->visualRect(f.at(fixLogin)).bottom()));
+
+        f.tree()->collapse(f.at(reviewMr));
+        const QImage collapsed = f.tree()->viewport()->grab().toImage();
+        for (int x = 0; x < itemsLeft; ++x)
+            QVERIFY(!near(QColor(collapsed.pixel(QPoint(qRound(x * ratio), qRound(group.bottom() * ratio)))), colour));
+    }
+
     // The header holds the buttons, as in Mirante, without the workspace's
     // name, which the window title shows. The tree indents 16 pixels a level.
     void headerAndIndentation()

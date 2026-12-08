@@ -19,7 +19,7 @@ class Model;
 // The icon each item shows, in the sidebar, on its tab, in the switcher and
 // in the Inbox: its own icon, else its host's, else its page's icon when
 // page icons are shown, else its kind's line icon. See
-// docs/data-model.md#icons and decision 0047.
+// docs/data-model.md#icons and decision 0049.
 class ItemIcons : public QObject {
     Q_OBJECT
 public:

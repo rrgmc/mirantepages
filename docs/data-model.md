@@ -83,7 +83,7 @@ An item whose kind is not known to this build of the app is shown as a placehold
 
 ## Icons
 
-An item shows the first of these that it has. See [decision 0047](decisions/0047-custom-item-icons.md).
+An item shows the first of these that it has. See [decision 0049](decisions/0049-custom-item-icons.md).
 
 1. Its own `icon`.
 2. Its host's icon: `hostIcons` in `workspace.mirantepages` is an object from a host name, in lower case, such as `"jira.mycompany.com"`, to an icon. Only web pages have a host. The host must match exactly, ignoring case. A tab uses the address its page shows now; the sidebar, the switcher and the Inbox use the saved address.

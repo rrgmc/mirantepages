@@ -23,6 +23,7 @@
 #include <QPointer>
 #include <QSet>
 #include <QStyle>
+#include <QStyleOptionTab>
 #include <QToolButton>
 #include <QVariant>
 
@@ -39,6 +40,11 @@ constexpr int leaveDistance = 30;
 // mixed into the window colour, in AppStyle's rounded tab shape.
 constexpr qreal selectionStrength = 0.3;
 constexpr qreal tabRadius = 5.0;
+
+// The separator before the temporary tabs: a line of the window text's
+// colour, fainter than text, a little shorter than the tabs.
+constexpr int separatorAlpha = 90;
+constexpr int separatorInset = 7;
 
 // A line of text that is an address: it has a scheme and a host, such as
 // "https://example.com/a".
@@ -70,6 +76,9 @@ struct TabStrip::Private {
     // selected, and the tab a Shift+click selects from.
     QSet<QString> selected;
     QString anchor;
+
+    // The tab the separator went left of at the last layout; -1 for none.
+    int separatorAt = -1;
 
     void clearPress()
     {
@@ -224,13 +233,15 @@ void TabStrip::setKeepButton(int index, bool shown)
         return;
     const ButtonPosition side = Private::keepSide(this);
     QWidget *old = tabButton(index, side);
-    if (shown && old && old->objectName() == QLatin1String("keepButton"))
+    // The button comes or goes as a tab becomes temporary or an item's.
+    if ((shown && old && old->objectName() == QLatin1String("keepButton")) || (!shown && !old)) {
+        updateSeparator();
         return;
-    if (!shown && !old)
-        return;
+    }
     if (!shown) {
         setTabButton(index, side, nullptr);
         old->deleteLater();
+        updateSeparator();
         return;
     }
     auto *button = new QToolButton(this);
@@ -254,11 +265,60 @@ void TabStrip::setKeepButton(int index, bool shown)
     setTabButton(index, side, button);
     if (old)
         old->deleteLater();
+    updateSeparator();
 }
 
 // Drawn as rounded fills by AppStyle, with the current tab in the highlight colour.
 // Temporary tabs are in italics. Only QTabBar's own painting leaves out a tab
 // being dragged, which its moving copy draws instead.
+bool TabStrip::startsTemporaryTabs(int index) const
+{
+    return index > 0 && index < count() && isTemporary(index) && !isTemporary(index - 1);
+}
+
+QSize TabStrip::tabSizeHint(int index) const
+{
+    QSize size = QTabBar::tabSizeHint(index);
+    if (startsTemporaryTabs(index))
+        size.rwidth() += separatorGap;
+    return size;
+}
+
+// The tab after the separator is drawn, and its buttons and title placed,
+// right of the gap, which stays part of the tab for clicks.
+void TabStrip::initStyleOption(QStyleOptionTab *option, int tabIndex) const
+{
+    QTabBar::initStyleOption(option, tabIndex);
+    if (startsTemporaryTabs(tabIndex))
+        option->rect.setLeft(option->rect.left() + separatorGap);
+}
+
+void TabStrip::updateSeparator()
+{
+    int at = -1;
+    for (int i = 0; i < count() && at < 0; ++i) {
+        if (startsTemporaryTabs(i))
+            at = i;
+    }
+    if (at == d->separatorAt)
+        return;
+    d->separatorAt = at;
+    // Setting the elide mode lays the tabs out again, with their size hints.
+    setElideMode(elideMode());
+}
+
+void TabStrip::tabInserted(int index)
+{
+    QTabBar::tabInserted(index);
+    updateSeparator();
+}
+
+void TabStrip::tabRemoved(int index)
+{
+    QTabBar::tabRemoved(index);
+    updateSeparator();
+}
+
 void TabStrip::paintEvent(QPaintEvent *event)
 {
     // The selected tabs other than the current one, under their labels.
@@ -270,9 +330,23 @@ void TabStrip::paintEvent(QPaintEvent *event)
         painter.setBrush(tints::mix(palette().color(QPalette::Window),
                                     palette().color(QPalette::Active, QPalette::Highlight), selectionStrength));
         for (int i = 0; i < count(); ++i) {
-            if (i != currentIndex() && isTabVisible(i) && isSelected(i))
-                painter.drawRoundedRect(QRectF(tabRect(i)).adjusted(1.5, 2.5, -1.5, -2.5), tabRadius, tabRadius);
+            if (i != currentIndex() && isTabVisible(i) && isSelected(i)) {
+                const int gap = startsTemporaryTabs(i) ? separatorGap : 0;
+                painter.drawRoundedRect(QRectF(tabRect(i)).adjusted(1.5 + gap, 2.5, -1.5, -2.5), tabRadius,
+                                        tabRadius);
+            }
         }
+    }
+    for (int i = 0; i < count(); ++i) {
+        if (!startsTemporaryTabs(i) || !isTabVisible(i))
+            continue;
+        const QRect tab = tabRect(i);
+        QColor line = palette().color(QPalette::WindowText);
+        line.setAlpha(separatorAlpha);
+        QPainter painter(this);
+        painter.setPen(line);
+        const int x = tab.left() + separatorGap / 2;
+        painter.drawLine(x, tab.top() + separatorInset, x, tab.bottom() - separatorInset);
     }
     if (d->dragging) {
         QTabBar::paintEvent(event);
@@ -431,6 +505,8 @@ void TabStrip::mouseReleaseEvent(QMouseEvent *event)
     }
     QTabBar::mouseReleaseEvent(event);
     update();
+    if (!dragged.isEmpty())
+        updateSeparator();
     if (!dragged.isEmpty() && indexOfItem(dragged) >= 0)
         emit tabDragged(dragged);
     else if (!edit.isEmpty() && indexOfItem(edit) >= 0)

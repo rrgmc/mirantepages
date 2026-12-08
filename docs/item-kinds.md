@@ -24,7 +24,7 @@ A kind with fields of its own for the item dialog, as Mirante's `createEditor()`
 
 An `ItemView` (in `src/kinds/ItemView.h`) is the tab's widget. It may give a toolbar, which the tab group view shows under the tab strip on the tab group's tint. It hears `configChanged()` when its view keys change. A view that holds a web page is heavy: it starts unloaded, and has `load()` and `unload()` for [staged loading](ui.md#open-tab-groups) and the [memory policy](web-views.md#memory-policy).
 
-`ItemContext` (in `src/kinds/ItemContext.h`) gives the view what it may use: the item's configuration, `updateConfig()`, the effective profile, `setPageTitle()`, `setPageIcon()`, the line icons, `openInBrowser(urls)`, and `openTemporaryTab()` and `openNewWindow()` for links and pages that open new tabs. A temporary tab's view has a context too, without an item.
+`ItemContext` (in `src/kinds/ItemContext.h`) gives the view what it may use: the item's configuration, `updateConfig()`, the effective profile, `setPageTitle()`, `setPageIcon()`, the line icons, `openInBrowser(urls)`, `openTemporaryTab()` and `openNewWindow()` for links and pages that open new tabs, and `canAddLink()` and `addLink()` for Add Link to Tab Group. A temporary tab's view has a context too, without an item.
 
 `KindRegistry` holds the kinds. `src/kinds/registerKinds.cpp` adds each kind to it at start. Adding a kind means writing its class, adding one line there, and adding its tests.
 

@@ -28,6 +28,7 @@
 #include <QImage>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMenu>
 #include <QSignalSpy>
 #include <QTcpServer>
 #include <QTcpSocket>
@@ -39,6 +40,7 @@
 #include <QWebEngineProfile>
 #include <QWebEngineView>
 
+#include <functional>
 #include <memory>
 
 using namespace mirantepages;
@@ -814,6 +816,68 @@ private slots:
         QCOMPARE(temporaryLoaded.size(), 1);
         QTRY_COMPARE_WITH_TIMEOUT(temporary.currentUrl(), target, 10000);
         QTRY_COMPARE_WITH_TIMEOUT(temporaryContext.titles.value(0), QStringLiteral("Target"), 10000);
+    }
+
+    // A link opened in a new window, here by Shift+click, goes to the
+    // browser, not to a temporary tab.
+    void newWindowOpensInTheBrowser()
+    {
+        const QUrl opener = file(QStringLiteral("shift.html"),
+                                 "<html><body><a id=\"link\" href=\"target.html\">open</a></body></html>");
+        const QUrl target = opener.resolved(QUrl(QStringLiteral("target.html")));
+        FakeItemContext context(QJsonObject{{QStringLiteral("url"), opener.toString()}});
+        context.webProfile = profile.get();
+        WebView view(context);
+        QVERIFY(loadView(view));
+
+        view.pageArea()->page()->runJavaScript(QStringLiteral(
+            "document.getElementById('link').dispatchEvent("
+            "new MouseEvent('click', {bubbles: true, cancelable: true, shiftKey: true}));"));
+        QTRY_COMPARE_WITH_TIMEOUT(context.browserOpens.size(), 1, 10000);
+        QCOMPARE(context.browserOpens.at(0), QList<QUrl>{target});
+        QCOMPARE(context.newWindows, 0);
+    }
+
+    // Chromium's menu, as adaptPageMenu() changes it.
+    void pageMenu()
+    {
+        QMenu menu;
+        QAction *newTab = menu.addAction(QStringLiteral("Open link in new tab"));
+        QAction newWindow(QStringLiteral("Open link in new window"));
+        menu.addAction(&newWindow);
+        QAction *copy = menu.addAction(QStringLiteral("Copy link address"));
+        const QUrl link(QStringLiteral("https://example.com/a"));
+        int added = 0;
+        const std::function<void()> addLink = [&added] { ++added; };
+
+        // On a link: renamed, and Add Link to Tab Group right after it.
+        QAction *add = adaptPageMenu(&menu, &newWindow, link, addLink);
+        QVERIFY(add);
+        QCOMPARE(newWindow.text(), QStringLiteral("Open Link in Browser"));
+        QCOMPARE(add->text(), QStringLiteral("Add Link to Tab Group"));
+        QCOMPARE(menu.actions(), (QList<QAction *>{newTab, &newWindow, add, copy}));
+        add->trigger();
+        QCOMPARE(added, 1);
+
+        // As the last action, it goes at the end.
+        QMenu last;
+        last.addAction(&newWindow);
+        QAction *atEnd = adaptPageMenu(&last, &newWindow, link, addLink);
+        QCOMPARE(last.actions(), (QList<QAction *>{&newWindow, atEnd}));
+
+        // Not where links are not added, not for an address that is no web
+        // page, and not in a menu without the link's actions.
+        QMenu other;
+        other.addAction(&newWindow);
+        QVERIFY(!adaptPageMenu(&other, &newWindow, link, {}));
+        QVERIFY(!adaptPageMenu(&other, &newWindow, QUrl(QStringLiteral("mailto:a@example.com")), addLink));
+        QVERIFY(!adaptPageMenu(&other, &newWindow, QUrl(), addLink));
+        QCOMPARE(other.actions().size(), 1);
+        QMenu noLink;
+        noLink.addAction(QStringLiteral("Back"));
+        QVERIFY(!adaptPageMenu(&noLink, &newWindow, link, addLink));
+        QCOMPARE(noLink.actions().size(), 1);
+        QVERIFY(!adaptPageMenu(&noLink, nullptr, link, addLink));
     }
 
     void openInBrowser()

@@ -1194,24 +1194,24 @@ private slots:
 
     // Temporary tabs.
 
-    void temporaryTabsOpenRightOfTheirOpener()
+    void temporaryTabsOpenAtTheEnd()
     {
         TabGroupView view(*services, tabGroupId);
         TabStrip *strip = view.strip();
         QSignalSpy current(&view, &TabGroupView::currentItemChanged);
         view.openTemporaryTab(QUrl(QStringLiteral("https://example.com/a")));
         QCOMPARE(view.temporaryCount(), 1);
-        const QString a = strip->itemAt(1);
+        const QString a = strip->itemAt(3);
         QVERIFY(TabStrip::isTemporaryId(a));
-        QVERIFY(strip->isTemporary(1));
-        QCOMPARE(tabItems(strip), (QStringList{webId, a, noteId, pdfId}));
-        QCOMPARE(strip->currentIndex(), 1);
+        QVERIFY(strip->isTemporary(3));
+        QCOMPARE(tabItems(strip), (QStringList{webId, noteId, pdfId, a}));
+        QCOMPARE(strip->currentIndex(), 3);
         QCOMPARE(view.currentItemId(), QString());
         QCOMPARE(current.count(), 1);
         QCOMPARE(current.at(0).at(0).toString(), QString());
-        QVERIFY(keepButton(strip, 1));
+        QVERIFY(keepButton(strip, 3));
         QVERIFY(!keepButton(strip, 0));
-        QCOMPARE(strip->tabText(1), QStringLiteral("https://example.com/a"));
+        QCOMPARE(strip->tabText(3), QStringLiteral("https://example.com/a"));
         HeavyView *page = heavy(view.currentView());
         QVERIFY(page);
         QVERIFY(page->loaded);
@@ -1220,8 +1220,8 @@ private slots:
         QCOMPARE(view.viewOf(a), page);
 
         // The page's title is the tab's.
-        page->context.setPageTitle(QStringLiteral("Page A"));
-        QCOMPARE(strip->tabText(1), QStringLiteral("Page A"));
+        page->context.setPageTitle(QStringLiteral("Page"));
+        QCOMPARE(strip->tabText(3), QStringLiteral("Page"));
         // It changes no item.
         page->context.updateConfig(urlConfig(QStringLiteral("https://example.com/changed")));
         QCOMPARE(itemIds(model.tabGroup(tabGroupId)), (QStringList{webId, noteId, pdfId}));
@@ -1230,46 +1230,60 @@ private slots:
         view.setCurrentItem(webId);
         view.openTemporaryTab(QUrl(QStringLiteral("https://example.com/b")));
         const QString b = strip->itemAt(strip->currentIndex());
-        QCOMPARE(tabItems(strip), (QStringList{webId, a, b, noteId, pdfId}));
+        QCOMPARE(tabItems(strip), (QStringList{webId, noteId, pdfId, a, b}));
 
-        // One from a temporary tab: right of it.
-        view.setCurrentItem(webId);
-        strip->setCurrentIndex(1);
+        // One from a temporary tab, and one from a link in an item's view
+        // that is not current: at the end too.
+        strip->setCurrentIndex(3);
         view.openTemporaryTab(QUrl(QStringLiteral("https://example.com/c")));
         const QString c = strip->itemAt(strip->currentIndex());
-        QCOMPARE(tabItems(strip), (QStringList{webId, a, c, b, noteId, pdfId}));
-
-        // A link in an item's view: right of that tab, not of the current one.
         auto *note = qobject_cast<LightView *>(view.viewOf(noteId));
         note->context.openTemporaryTab(QUrl(QStringLiteral("https://example.com/d")));
         const QString d = strip->itemAt(strip->currentIndex());
-        QCOMPARE(tabItems(strip), (QStringList{webId, a, c, b, noteId, d, pdfId}));
+        QCOMPARE(tabItems(strip), (QStringList{webId, noteId, pdfId, a, b, c, d}));
         QCOMPARE(view.temporaryCount(), 4);
+
+        // The separator goes before the first temporary tab, which is wider
+        // by its gap.
+        for (int i = 0; i < strip->count(); ++i)
+            QCOMPARE(strip->startsTemporaryTabs(i), i == 3);
+        heavy(view.viewOf(b))->context.setPageTitle(QStringLiteral("Page"));
+        QCOMPARE(strip->tabRect(3).width() - strip->tabRect(4).width(), TabStrip::separatorGap);
     }
 
-    void temporaryTabsFollowTheirOpener()
+    void temporaryTabsStayAfterTheItems()
     {
         TabGroupView view(*services, tabGroupId);
         TabStrip *strip = view.strip();
         view.setCurrentItem(noteId);
         view.openTemporaryTab(QUrl(QStringLiteral("https://example.com/a")));
-        const QString a = strip->itemAt(2);
-        QCOMPARE(tabItems(strip), (QStringList{webId, noteId, a, pdfId}));
+        const QString a = strip->itemAt(3);
+        QCOMPARE(tabItems(strip), (QStringList{webId, noteId, pdfId, a}));
 
-        // The items reordered elsewhere: it stays right of its opener.
+        // The items reordered elsewhere: it stays last.
         TabGroup changed = tabGroup();
         std::reverse(changed.items.begin(), changed.items.end());
         model.setTabGroup(taskId, changed);
-        QCOMPARE(tabItems(strip), (QStringList{pdfId, noteId, a, webId}));
+        QCOMPARE(tabItems(strip), (QStringList{pdfId, noteId, webId, a}));
         QCOMPARE(strip->itemAt(strip->currentIndex()), a);
 
-        // The opener goes: it stays where it is.
+        // Its opener goes, and a new item comes: it stays last.
         model.removeItem(noteId);
-        QCOMPARE(tabItems(strip), (QStringList{pdfId, a, webId}));
+        QCOMPARE(tabItems(strip), (QStringList{pdfId, webId, a}));
         model.setItem(tabGroupId, makeItem(newId, QStringLiteral("web"), QStringLiteral("New"),
                                            urlConfig(QStringLiteral("https://example.com/new"))));
-        QCOMPARE(tabItems(strip), (QStringList{pdfId, a, webId, newId}));
+        QCOMPARE(tabItems(strip), (QStringList{pdfId, webId, newId, a}));
         QCOMPARE(view.temporaryCount(), 1);
+        QVERIFY(strip->startsTemporaryTabs(3));
+
+        // Kept, it goes right of the item that was left of its opener.
+        strip->setCurrentIndex(3);
+        view.keepCurrent();
+        const QString kept = view.currentItemId();
+        QCOMPARE(itemIds(model.tabGroup(tabGroupId)), (QStringList{pdfId, kept, webId, newId}));
+        QCOMPARE(tabItems(strip), (QStringList{pdfId, kept, webId, newId}));
+        for (int i = 0; i < strip->count(); ++i)
+            QVERIFY(!strip->startsTemporaryTabs(i));
     }
 
     void temporaryTabClosesWithoutAsking()
@@ -1278,14 +1292,31 @@ private slots:
         TabStrip *strip = view.strip();
         view.openTemporaryTab(QUrl(QStringLiteral("https://example.com/a")));
         QPointer<ItemView> page = view.currentView();
-        emit strip->closeRequested(1);
+        emit strip->closeRequested(3);
         QVERIFY(questions.isEmpty());
         QCOMPARE(view.temporaryCount(), 0);
         QVERIFY(page.isNull());
         QCOMPARE(tabItems(strip), (QStringList{webId, noteId, pdfId}));
         QCOMPARE(itemIds(model.tabGroup(tabGroupId)), (QStringList{webId, noteId, pdfId}));
-        // The tab after it is current.
+        // The item that opened it is current again.
+        QCOMPARE(view.currentItemId(), webId);
+
+        // With other temporary tabs, the next one is current, else the one
+        // before it.
+        view.setCurrentItem(noteId);
+        view.openTemporaryTab(QUrl(QStringLiteral("https://example.com/c")));
+        view.openTemporaryTab(QUrl(QStringLiteral("https://example.com/d")));
+        view.openTemporaryTab(QUrl(QStringLiteral("https://example.com/e")));
+        const QString d = strip->itemAt(4);
+        strip->setCurrentIndex(3);
+        view.closeCurrent();
+        QCOMPARE(strip->itemAt(strip->currentIndex()), d);
+        strip->setCurrentIndex(4);
+        view.closeCurrent();
+        QCOMPARE(strip->itemAt(strip->currentIndex()), d);
+        view.closeCurrent();
         QCOMPARE(view.currentItemId(), noteId);
+        QCOMPARE(view.temporaryCount(), 0);
 
         // closeCurrent() too.
         view.openTemporaryTab(QUrl(QStringLiteral("https://example.com/b")));
@@ -1348,7 +1379,7 @@ private slots:
         view.openTemporaryTab(QUrl(QStringLiteral("https://example.com/kept")));
         // Not current: the button keeps its own tab.
         view.setCurrentItem(pdfId);
-        auto *button = qobject_cast<QToolButton *>(keepButton(strip, 1));
+        auto *button = qobject_cast<QToolButton *>(keepButton(strip, 3));
         QVERIFY(button);
         button->click();
         QCOMPARE(view.temporaryCount(), 0);
@@ -1357,46 +1388,59 @@ private slots:
         QCOMPARE(view.currentItemId(), pdfId);
     }
 
+    // The tabs that a kept tab opened come from its item from then on.
     void keptTabKeepsItsTemporaryTabs()
     {
         TabGroupView view(*services, tabGroupId);
         TabStrip *strip = view.strip();
         view.openTemporaryTab(QUrl(QStringLiteral("https://example.com/a")));
         view.openTemporaryTab(QUrl(QStringLiteral("https://example.com/b")));
-        const QString b = strip->itemAt(2);
-        strip->setCurrentIndex(1);
+        const QString b = strip->itemAt(4);
+        strip->setCurrentIndex(3);
         view.keepCurrent();
         const QString kept = strip->itemAt(1);
         QVERIFY(!TabStrip::isTemporaryId(kept));
-        QCOMPARE(tabItems(strip), (QStringList{webId, kept, b, noteId, pdfId}));
-        // b stays right of the kept tab through a reorder.
+        QCOMPARE(tabItems(strip), (QStringList{webId, kept, noteId, pdfId, b}));
         model.moveItem(kept, tabGroupId, -1);
         QCOMPARE(tabItems(strip), (QStringList{webId, noteId, pdfId, kept, b}));
+        strip->setCurrentIndex(4);
+        view.keepCurrent();
+        const QString keptB = view.currentItemId();
+        QCOMPARE(itemIds(model.tabGroup(tabGroupId)), (QStringList{webId, noteId, pdfId, kept, keptB}));
     }
 
-    // Keep leaves the kept tab where it is: the other temporary tabs of its
-    // opener right of it stay right of it.
-    void keepStaysInPlace()
+    // Keep puts the item right of the item whose page opened the tab, also
+    // through other temporary tabs, and through one that closed.
+    void keepGoesRightOfItsOpener()
     {
         TabGroupView view(*services, tabGroupId);
         TabStrip *strip = view.strip();
+        view.setCurrentItem(noteId);
         view.openTemporaryTab(QUrl(QStringLiteral("https://example.com/a")));
+        const QString a = view.strip()->itemAt(3);
+        view.openTemporaryTab(QUrl(QStringLiteral("https://example.com/c")));
+        const QString c = view.strip()->itemAt(4);
         view.setCurrentItem(webId);
         view.openTemporaryTab(QUrl(QStringLiteral("https://example.com/b")));
-        const QString b = strip->itemAt(2);
-        QCOMPARE(tabItems(strip).mid(3), (QStringList{noteId, pdfId}));
-        strip->setCurrentIndex(1);
+        QCOMPARE(tabItems(strip).mid(3), (QStringList{a, c, strip->itemAt(5)}));
+
         view.keepCurrent();
-        const QString kept = strip->itemAt(1);
-        QVERIFY(!TabStrip::isTemporaryId(kept));
-        QCOMPARE(itemIds(model.tabGroup(tabGroupId)), (QStringList{webId, kept, noteId, pdfId}));
-        QCOMPARE(tabItems(strip), (QStringList{webId, kept, b, noteId, pdfId}));
-        QCOMPARE(view.currentItemId(), kept);
+        const QString keptB = view.currentItemId();
+        QCOMPARE(itemIds(model.tabGroup(tabGroupId)), (QStringList{webId, keptB, noteId, pdfId}));
+        QCOMPARE(tabItems(strip), (QStringList{webId, keptB, noteId, pdfId, a, c}));
         // Through a later sync too.
         Item item = *model.item(webId);
         item.title = QStringLiteral("Renamed");
         model.setItem(tabGroupId, item);
-        QCOMPARE(tabItems(strip), (QStringList{webId, kept, b, noteId, pdfId}));
+        QCOMPARE(tabItems(strip), (QStringList{webId, keptB, noteId, pdfId, a, c}));
+
+        // c was opened from a, which closes: c still comes from the note.
+        emit strip->closeRequested(strip->indexOfItem(a));
+        strip->setCurrentIndex(strip->indexOfItem(c));
+        view.keepCurrent();
+        const QString keptC = view.currentItemId();
+        QCOMPARE(itemIds(model.tabGroup(tabGroupId)), (QStringList{webId, keptB, noteId, keptC, pdfId}));
+        QCOMPARE(view.temporaryCount(), 0);
     }
 
     // A page opened from an item with its own profile is kept in it.
@@ -1424,6 +1468,64 @@ private slots:
         QCOMPARE(model.item(inherited)->profile, QString());
         QCOMPARE(profiles::ofItem(model, inherited), QStringLiteral("work"));
         QCOMPARE(view.viewOf(inherited), page);
+    }
+
+    // Add Link to Tab Group: a new item right of the page's tab, without a
+    // temporary tab, and the page's tab stays current.
+    void addLinkAddsAnItem()
+    {
+        TabGroupView view(*services, tabGroupId);
+        TabStrip *strip = view.strip();
+        HeavyView *page = heavy(view.viewOf(webId));
+        QVERIFY(page->context.canAddLink());
+        page->context.addLink(QUrl(QStringLiteral("https://example.com/linked")));
+
+        const QStringList ids = itemIds(model.tabGroup(tabGroupId));
+        QCOMPARE(ids.size(), 4);
+        const QString added = ids.at(1);
+        QCOMPARE(ids, (QStringList{webId, added, noteId, pdfId}));
+        const Item *item = model.item(added);
+        QCOMPARE(item->kind, QStringLiteral("web"));
+        QCOMPARE(item->config, urlConfig(QStringLiteral("https://example.com/linked")));
+        QVERIFY(item->titleFromPage);
+        QCOMPARE(item->profile, QString());
+        QCOMPARE(tabItems(strip), ids);
+        QCOMPARE(view.temporaryCount(), 0);
+        QCOMPARE(view.currentItemId(), webId);
+
+        // From a temporary tab, the item goes right of it, before the next
+        // item.
+        page->context.openTemporaryTab(QUrl(QStringLiteral("https://example.com/temporary")));
+        HeavyView *temporary = heavy(view.currentView());
+        QVERIFY(temporary && temporary->context.isTemporary());
+        temporary->context.addLink(QUrl(QStringLiteral("https://example.com/second")));
+        const QStringList after = itemIds(model.tabGroup(tabGroupId));
+        QCOMPARE(after.size(), 5);
+        QCOMPARE(model.item(after.at(1))->config, urlConfig(QStringLiteral("https://example.com/second")));
+        QCOMPARE(after.mid(2), (QStringList{added, noteId, pdfId}));
+        QCOMPARE(view.temporaryCount(), 1);
+        QCOMPARE(view.currentView(), temporary);
+    }
+
+    void addedLinkKeepsItsProfile()
+    {
+        model.reset(profilesData());
+        TabGroupView view(*services, tabGroupId);
+        heavy(view.viewOf(webId))->context.addLink(QUrl(QStringLiteral("https://example.com/a")));
+        const QString added = itemIds(model.tabGroup(tabGroupId)).at(1);
+        QCOMPARE(model.item(added)->profile, QStringLiteral("home"));
+
+        // From a page in the tab group's profile, the new item names none.
+        view.setCurrentItem(noteId);
+        view.openTemporaryTab(QUrl(QStringLiteral("https://example.com/temporary")));
+        HeavyView *temporary = heavy(view.currentView());
+        QVERIFY(temporary && temporary->context.isTemporary());
+        temporary->context.addLink(QUrl(QStringLiteral("https://example.com/b")));
+        const QStringList ids = itemIds(model.tabGroup(tabGroupId));
+        const QString inherited = ids.at(ids.indexOf(noteId) + 1);
+        QCOMPARE(model.item(inherited)->config, urlConfig(QStringLiteral("https://example.com/b")));
+        QCOMPARE(model.item(inherited)->profile, QString());
+        QCOMPARE(profiles::ofItem(model, inherited), QStringLiteral("work"));
     }
 
     // Reorder, close, drops and paste.
@@ -1464,56 +1566,46 @@ private slots:
         QCOMPARE(strip->selectedIds(), (QStringList{webId, noteId}));
     }
 
-    void temporaryTabMovesFreely()
+    // Temporary tabs move among themselves; one let go among the items goes
+    // back after them. An item let go among the temporary tabs goes last of
+    // the items. Neither writes the items' order unless it changed.
+    void draggedTabsKeepTheTemporaryTabsLast()
     {
         TabGroupView view(*services, tabGroupId);
         view.resize(800, 400);
         view.show();
         TabStrip *strip = view.strip();
         view.openTemporaryTab(QUrl(QStringLiteral("https://example.com/a")));
-        const QString a = strip->itemAt(1);
+        view.openTemporaryTab(QUrl(QStringLiteral("https://example.com/b")));
+        const QString a = strip->itemAt(3);
+        const QString b = strip->itemAt(4);
         QSignalSpy written(&model, &Model::taskChanged);
-        dragTab(strip, 1, 3);
-        QCOMPARE(tabItems(strip), (QStringList{webId, noteId, pdfId, a}));
-        QCOMPARE(itemIds(model.tabGroup(tabGroupId)), (QStringList{webId, noteId, pdfId}));
-        QCOMPARE(written.count(), 0);
-        // A later change keeps it there.
-        Item item = *model.item(webId);
-        item.title = QStringLiteral("Renamed");
-        model.setItem(tabGroupId, item);
-        QCOMPARE(tabItems(strip), (QStringList{webId, noteId, pdfId, a}));
-        // An item moved past it still moves in the model.
-        written.clear();
-        dragTab(strip, 0, 3);
-        QCOMPARE(written.count(), 1);
-        QCOMPARE(itemIds(model.tabGroup(tabGroupId)), (QStringList{noteId, pdfId, webId}));
-        QCOMPARE(tabItems(strip), (QStringList{noteId, pdfId, a, webId}));
-    }
 
-    // A temporary tab dragged past an item, or an item past a temporary tab,
-    // stays where it was let go, and the items' order is not written.
-    void dragPastTemporaryTabStays()
-    {
-        TabGroupView view(*services, tabGroupId);
-        view.resize(800, 400);
-        view.show();
-        TabStrip *strip = view.strip();
-        view.openTemporaryTab(QUrl(QStringLiteral("https://example.com/a")));
-        const QString a = strip->itemAt(1);
-        QCOMPARE(tabItems(strip), (QStringList{webId, a, noteId, pdfId}));
-        QSignalSpy written(&model, &Model::taskChanged);
-        dragTab(strip, 1, 2);
-        QCOMPARE(tabItems(strip), (QStringList{webId, noteId, a, pdfId}));
+        dragTab(strip, 3, 1);
+        QCOMPARE(tabItems(strip), (QStringList{webId, noteId, pdfId, a, b}));
+        dragTab(strip, 3, 4);
+        QCOMPARE(tabItems(strip), (QStringList{webId, noteId, pdfId, b, a}));
         QCOMPARE(written.count(), 0);
-        dragTab(strip, 3, 2);
-        QCOMPARE(tabItems(strip), (QStringList{webId, noteId, pdfId, a}));
-        QCOMPARE(written.count(), 0);
+        QVERIFY(strip->startsTemporaryTabs(3));
+        // The tabs are measured again: the first one has the separator's gap.
+        heavy(view.viewOf(a))->context.setPageTitle(QStringLiteral("Page"));
+        heavy(view.viewOf(b))->context.setPageTitle(QStringLiteral("Page"));
+        QCOMPARE(strip->tabRect(3).width() - strip->tabRect(4).width(), TabStrip::separatorGap);
         // A sync keeps the order made.
         Item item = *model.item(webId);
         item.title = QStringLiteral("Renamed");
         model.setItem(tabGroupId, item);
-        QCOMPARE(tabItems(strip), (QStringList{webId, noteId, pdfId, a}));
-        QCOMPARE(itemIds(model.tabGroup(tabGroupId)), (QStringList{webId, noteId, pdfId}));
+        QCOMPARE(tabItems(strip), (QStringList{webId, noteId, pdfId, b, a}));
+
+        written.clear();
+        dragTab(strip, 0, 4);
+        QCOMPARE(written.count(), 1);
+        QCOMPARE(itemIds(model.tabGroup(tabGroupId)), (QStringList{noteId, pdfId, webId}));
+        QCOMPARE(tabItems(strip), (QStringList{noteId, pdfId, webId, b, a}));
+        // The last item let go among them: nothing to write.
+        dragTab(strip, 2, 3);
+        QCOMPARE(written.count(), 1);
+        QCOMPARE(tabItems(strip), (QStringList{noteId, pdfId, webId, b, a}));
     }
 
     // The order is written once, from the dragged tab, though QTabBar
@@ -1630,7 +1722,7 @@ private slots:
         QCOMPARE(menuTexts(view, -1), (QStringList{QStringLiteral("New Web Page"), QStringLiteral("New Markdown Note"),
                                                    QStringLiteral("-"), QStringLiteral("(Paste Address)")}));
         view.openTemporaryTab(QUrl(QStringLiteral("https://example.com/a")));
-        QCOMPARE(menuTexts(view, 1),
+        QCOMPARE(menuTexts(view, 3),
                  (QStringList{QStringLiteral("Keep"), QStringLiteral("-"), QStringLiteral("Reload"),
                               QStringLiteral("(Back to Saved)"), QStringLiteral("-"), QStringLiteral("Copy Address"),
                               QStringLiteral("(Open in Browser)"), QStringLiteral("-"), QStringLiteral("Close Tab")}));
@@ -1665,7 +1757,7 @@ private slots:
         view.openTemporaryTab(QUrl(QStringLiteral("https://example.com/a")));
         view.openTemporaryTab(QUrl(QStringLiteral("https://example.com/b")));
         QCOMPARE(view.temporaryCount(), 2);
-        strip->setSelectedIds({webId, strip->itemAt(1), strip->itemAt(2)});
+        strip->setSelectedIds({webId, strip->itemAt(3), strip->itemAt(4)});
         QCOMPARE(strip->selectedIds().size(), 3);
         QCOMPARE(menuTexts(view, 0).constLast(), QStringLiteral("Close 2 Temporary Tabs"));
         menuTexts(view, 0, QStringLiteral("Close 2 Temporary Tabs"));
@@ -1980,7 +2072,7 @@ private slots:
         QCOMPARE(view.temporaryCount(), 1);
         QVERIFY(inHome.isNull());
         QVERIFY(!inWork.isNull());
-        QCOMPARE(view.viewOf(strip->itemAt(2)), inWork.data());
+        QCOMPARE(view.viewOf(strip->itemAt(3)), inWork.data());
         QCOMPARE(itemIds(model.tabGroup(tabGroupId)), (QStringList{webId, noteId, pdfId}));
         QVERIFY(view.viewOf(webId));
     }

@@ -1,6 +1,7 @@
 // Adapted from mirante-core src/ui/SidebarTree.cpp.
 #include "ui/SidebarTree.h"
 
+#include "ui/SidebarDelegate.h"
 #include "ui/SidebarModel.h"
 #include "ui/Tints.h"
 
@@ -13,12 +14,22 @@
 #include <QPainter>
 
 #include <algorithm>
+#include <cmath>
 
 namespace mirantepages {
 
 namespace {
 
 constexpr qreal radius = 5.0;
+
+// The width of a tab group's rail, the gap between its dot and the rail, and
+// the space the rail leaves under the text of the tab group's last item.
+constexpr qreal railWidth = 2.0;
+constexpr qreal railGap = 2.0;
+constexpr qreal railEnd = 4.0;
+
+// The share of a colour dot's icon that the dot fills, from ColourDot.
+constexpr qreal dotShare = 1.0 - 2 * 0.22;
 
 // The window colour behind the rows, which Sidebar sets to its own grey, and
 // the selection in its full colour when the tree loses the focus: the tree
@@ -131,12 +142,69 @@ void SidebarTree::drawRow(QPainter *painter, const QStyleOptionViewItem &option,
         painter->restore();
     }
 
+    drawTabGroupRail(painter, option, index);
+
     // The view and the delegate draw the selection with a transparent
     // highlight, so only the text changes colour.
     QStyleOptionViewItem rowOption = option;
     for (const auto group : {QPalette::Active, QPalette::Inactive})
         rowOption.palette.setColor(group, QPalette::Highlight, Qt::transparent);
     QTreeView::drawRow(painter, rowOption, index);
+}
+
+// A line in a tab group's colour from under its dot, down the indentation of
+// its items, to just above the bottom of its last item's text, so a tab group
+// and its items read as one block, as Chrome underlines the tabs of a group.
+// Dimmed under a closed task, as the rows are.
+void SidebarTree::drawTabGroupRail(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const
+{
+    const auto kind = SidebarModel::Kind(index.data(SidebarModel::KindRole).toInt());
+    QModelIndex tabGroup;
+    if (kind == SidebarModel::Kind::TabGroup && isExpanded(index) && model()->rowCount(index) > 0)
+        tabGroup = index;
+    else if (kind == SidebarModel::Kind::Item)
+        tabGroup = index.parent();
+    if (!tabGroup.isValid())
+        return;
+    const QColor colour = tabGroup.data(SidebarModel::TabGroupColourRole).value<QColor>();
+    const QRectF dot = dotRect(tabGroup);
+    if (!colour.isValid() || dot.isEmpty())
+        return;
+
+    const QRect &row = option.rect;
+    qreal top = row.top();
+    qreal bottom = row.bottom() + 1;
+    if (kind == SidebarModel::Kind::TabGroup)
+        top = dot.bottom() + railGap;
+    else if (index.row() == model()->rowCount(tabGroup) - 1)
+        bottom = row.center().y() + 1 + option.fontMetrics.height() / 2.0 - railEnd;
+    if (bottom <= top)
+        return;
+
+    painter->save();
+    if (index.data(SidebarModel::ClosedRole).toBool())
+        painter->setOpacity(painter->opacity() * SidebarDelegate::dimmedOpacity);
+    const qreal left = std::round(dot.center().x() - railWidth / 2);
+    painter->fillRect(QRectF(left, top, railWidth, bottom - top), colour);
+    painter->restore();
+}
+
+// Where a tab group's dot is drawn, in the viewport, as the style lays out the
+// row's icon.
+QRectF SidebarTree::dotRect(const QModelIndex &tabGroup) const
+{
+    QStyleOptionViewItem opt;
+    initViewItemOption(&opt);
+    opt.rect = visualRect(tabGroup);
+    if (opt.rect.isEmpty())
+        return {};
+    opt.features |= QStyleOptionViewItem::HasDecoration | QStyleOptionViewItem::HasDisplay;
+    opt.text = tabGroup.data(Qt::DisplayRole).toString();
+    opt.icon = tabGroup.data(Qt::DecorationRole).value<QIcon>();
+    const QRect icon = style()->subElementRect(QStyle::SE_ItemViewItemDecoration, &opt, this);
+    const qreal side = qMin(icon.width(), icon.height()) * dotShare;
+    const QPointF centre = QRectF(icon).center();
+    return QRectF(centre.x() - side / 2, centre.y() - side / 2, side, side);
 }
 
 void SidebarTree::setOpenRow(const QModelIndex &index)

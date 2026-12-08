@@ -1,4 +1,4 @@
-// Tests the icons items show (decision 0047): ImageIcons, which copies image
+// Tests the icons items show (decision 0049): ImageIcons, which copies image
 // files into the workspace's icons/ folder; ItemIcons, which picks an item's
 // own icon, its host's, its page's or its kind's line icon; the item dialog's
 // Icon row and the host icons it changes; the sidebar's item rows; and the

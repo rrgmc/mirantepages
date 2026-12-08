@@ -4,6 +4,7 @@
 #include <QWebEngineNewWindowRequest>
 #include <QWebEnginePage>
 #include <QWebEnginePermission>
+#include <QUrl>
 
 #include <functional>
 
@@ -13,8 +14,8 @@ class QWebEngineUrlRequestInterceptor;
 namespace mirantepages {
 
 // The page of a web tab or of a sign-in dialog. It opens sign-in popups in
-// a LoginDialog, hands other new tabs and windows to its view as temporary
-// tabs, and denies the permissions that are never asked. See
+// a LoginDialog, hands new windows to its view for the browser and new tabs
+// as temporary tabs, and denies the permissions that are never asked. See
 // docs/web-views.md#page-behaviour.
 class WebPage : public QWebEnginePage {
     Q_OBJECT
@@ -33,10 +34,14 @@ signals:
     // A permission that the user decides on: the clipboard or
     // notifications. The PageArea showing the page asks in its bar.
     void permissionToAsk(QWebEnginePermission permission);
-    // A link or script asked for a new tab or window that is not a sign-in
-    // popup. A receiver opens a temporary tab and calls request.openIn()
+    // A link or script asked for a new tab or background tab, or for a new
+    // window without an address. A receiver opens a temporary tab and calls request.openIn()
     // with its page before returning. Without one, the request is dropped.
     void newTabRequested(QWebEngineNewWindowRequest &request);
+    // A link asked for a new window, as Open Link in Browser in the page's
+    // menu and Shift+click do. A receiver opens url in the browser. The
+    // request itself is dropped, so the page opens no window.
+    void browserRequested(const QUrl &url);
 
 private:
     // Set while in mobile version; a child of the page.
@@ -56,10 +61,10 @@ enum class PermissionHandling { Ask, Deny };
 PermissionHandling permissionHandling(QWebEnginePermission::PermissionType type);
 
 // How a request for a new window is handled: a window with features, such
-// as an OAuth sign-in window (InNewDialog), opens in a LoginDialog; new
-// tabs, background tabs and plain windows open as temporary tabs. Pure, for
-// tests.
-enum class NewWindow { LoginPopup, TemporaryTab };
+// as an OAuth sign-in window (InNewDialog), opens in a LoginDialog; a plain
+// window (InNewWindow) opens in the browser; new tabs and background tabs
+// open as temporary tabs. Pure, for tests. See decision 0047.
+enum class NewWindow { LoginPopup, Browser, TemporaryTab };
 NewWindow classifyNewWindow(QWebEngineNewWindowRequest::DestinationType destination);
 
 } // namespace mirantepages

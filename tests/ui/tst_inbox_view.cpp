@@ -234,6 +234,8 @@ private slots:
         QVERIFY(currentPage(view)->isAncestorOf(page->bar));
         // A temporary tab: nothing is saved.
         QCOMPARE(page->context.itemId(), QString());
+        // Its page's menu does not add links: the Inbox has no tab group.
+        QVERIFY(!page->context.canAddLink());
 
         // The list's tab shows the list again.
         tabs->setCurrentIndex(0);

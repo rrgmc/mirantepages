@@ -113,9 +113,11 @@ Each item of the open tab group is one tab, in the tab group's order.
 
 A page can open a new tab, for example with a link that has `target="_blank"`, or when the user middle-clicks a link.
 
-- The new page opens as a **temporary tab**, right of the tab that opened it. Its title is in italics.
-- A temporary tab is not an item, and is not saved. Closing it, or closing its tab group, drops it.
-- **Keep** (the pin button on the tab, or `Ctrl+S`) makes it an item at its current position.
+- The new page opens as a **temporary tab**, at the end of the tab strip. Its title is in italics.
+- Temporary tabs always come after the items' tabs, behind a thin vertical separator. They can be dragged among themselves; one let go among the items goes back after them. See [decision 0048](decisions/0048-temporary-tabs-after-the-items-with-a-separator.md).
+- A temporary tab is not an item, and is not saved. Closing it, or closing its tab group, drops it. Closing the current one selects the next temporary tab, else the one before it, else the item whose page opened it.
+- **Keep** (the pin button on the tab, or `Ctrl+S`) makes it an item right of the item whose page opened it, directly or through other temporary tabs. If that item was removed, it goes right of the item that was left of it, or at the end.
+- **Add Link to Tab Group**, in the page's menu on a link, makes the item at once, without a temporary tab. See [the page's menu](web-views.md#page-behaviour).
 - A window that a page opens with a size, such as an OAuth sign-in window, opens in a dialog instead, as in Mirante.
 
 ## The page toolbar
@@ -181,7 +183,7 @@ Projects and tasks deleted from the sidebar go to the trash first. See [decision
 
 ## Item icons
 
-Each item shows one icon, in the sidebar, on its tab, in the switcher and in the Inbox list: its own icon, else its host's, else its page's icon (favicon), else its kind's line icon. A Markdown note's line icon is a note; a web page's is a page. See [icons](data-model.md#icons) and [decision 0047](decisions/0047-custom-item-icons.md).
+Each item shows one icon, in the sidebar, on its tab, in the switcher and in the Inbox list: its own icon, else its host's, else its page's icon (favicon), else its kind's line icon. A Markdown note's line icon is a note; a web page's is a page. See [icons](data-model.md#icons) and [decision 0049](decisions/0049-custom-item-icons.md).
 
 The item dialog has an **Icon** row: a button that shows the chosen icon and its name, with a menu:
 
@@ -226,7 +228,9 @@ Mirante Pages looks like Mirante. Standard controls, such as buttons, menus, lis
   - Project rows have a light tint of their group's colour, in the same rounded shape.
   - The [open row](#sidebar) has the same shape, filled with 22 % of the highlight colour over the row's own background.
   - Projects and tasks have Mirante's markers in place of an icon: a small rounded square for a project and a small dot for a task, in Mirante's faint blue of a Normal priority. A task with a colour shows a rounded square in its colour instead of its dot.
-  - Tab group rows have a dot in their colour and their number of items, dimmed, on the right.
+  - Task names are in a medium weight, so a task stands out from the tab groups under it.
+  - Tab group rows have a dot in their colour and their number of items, dimmed, on the right. The name is in a muted colour, 70% of the text colour over the row's background, except on the selected row.
+  - An expanded tab group has a rail: a 2 pixel line in its colour, from under its dot down the indentation of its items to its last item, as Chrome underlines the tabs of a group. It binds the tab group and its items into one block without another background.
   - Item rows show the item's [icon](#item-icons), and its whole title in a tooltip, since the sidebar may cut it short.
   - Done and archived tasks, when shown, are dimmed.
 - **Icons** are single-colour line drawings, 16 by 16, with a 1.2 pixel stroke in grey (`#4b5563`), as Mirante's. The style redraws them in the highlighted text colour on the current tab. Mirante's icons are copied where they fit, such as back, reload, open in browser, filter, expand and collapse. New ones, such as tab group, Inbox, Markdown, keep and save page, are drawn in the same way. A page's own icon (favicon), a brand logo and an image file are shown in their colours.

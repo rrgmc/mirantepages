@@ -31,6 +31,8 @@ public:
     QList<QList<QUrl>> browserOpens;
     QList<QUrl> temporaryTabs;
     int newWindows = 0;
+    bool addsLinks = true;
+    QList<QUrl> addedLinks;
     std::function<void(QWebEngineNewWindowRequest &)> onNewWindow;
 
     QString itemId() const override { return id; }
@@ -58,6 +60,9 @@ public:
         if (onNewWindow)
             onNewWindow(request);
     }
+
+    bool canAddLink() const override { return addsLinks; }
+    void addLink(const QUrl &url) override { addedLinks << url; }
 };
 
 } // namespace mirantepages

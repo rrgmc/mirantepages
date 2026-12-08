@@ -14,12 +14,14 @@
 #include <QHBoxLayout>
 #include <QJsonObject>
 #include <QKeySequence>
+#include <QMenu>
 #include <QPointer>
 #include <QRegularExpression>
 #include <QStackedLayout>
 #include <QToolButton>
 #include <QVBoxLayout>
 #include <QWebEngineHistory>
+#include <QWebEngineContextMenuRequest>
 #include <QWebEngineLoadingInfo>
 #include <QWebEngineNewWindowRequest>
 #include <QWebEngineView>
@@ -263,6 +265,11 @@ struct WebView::Private {
         applyMobile();
         QObject::connect(page, &WebPage::newTabRequested, q,
                          [this](QWebEngineNewWindowRequest &request) { context.openNewWindow(request); });
+        QObject::connect(page, &WebPage::browserRequested, q,
+                         [this](const QUrl &url) { context.openInBrowser({url}); });
+        area->view()->setContextMenuPolicy(Qt::CustomContextMenu);
+        QObject::connect(area->view(), &QWidget::customContextMenuRequested, q,
+                         [this](const QPoint &pos) { showPageMenu(pos); });
         QObject::connect(page, &QWebEnginePage::urlChanged, q, [this] { updateToolbar(); });
         QObject::connect(page, &QWebEnginePage::loadingChanged, q,
                          [this](const QWebEngineLoadingInfo &info) { loadingChanged(info); });
@@ -369,6 +376,26 @@ struct WebView::Private {
         config.insert(kUrl, current.toString());
         context.updateConfig(config);
         updateButtons();
+    }
+
+    // Chromium's menu for the page, adapted. See adaptPageMenu().
+    void showPageMenu(const QPoint &pos)
+    {
+        if (!area)
+            return;
+        QWebEngineView *view = area->view();
+        const QWebEngineContextMenuRequest *request = view->lastContextMenuRequest();
+        if (!request)
+            return;
+        QMenu *menu = view->createStandardContextMenu();
+        menu->setAttribute(Qt::WA_DeleteOnClose);
+        std::function<void()> addLink;
+        if (context.canAddLink()) {
+            const QUrl link = request->linkUrl();
+            addLink = [this, link] { context.addLink(link); };
+        }
+        adaptPageMenu(menu, area->page()->action(QWebEnginePage::OpenLinkInNewWindow), request->linkUrl(), addLink);
+        menu->popup(view->mapToGlobal(pos));
     }
 
     void openInBrowser()
@@ -626,6 +653,21 @@ double WebView::zoom() const { return d->zoom; }
 bool WebView::isMobile() const { return d->mobile; }
 
 bool sameAddress(const QUrl &a, const QUrl &b) { return comparable(a) == comparable(b); }
+
+QAction *adaptPageMenu(QMenu *menu, QAction *newWindow, const QUrl &link, const std::function<void()> &addLink)
+{
+    if (!menu || !newWindow)
+        return nullptr;
+    newWindow->setText(WebView::tr("Open Link in Browser"));
+    const QList<QAction *> actions = menu->actions();
+    const qsizetype index = actions.indexOf(newWindow);
+    if (index < 0 || !addLink || !isPageAddress(link))
+        return nullptr;
+    auto *add = new QAction(WebView::tr("Add Link to Tab Group"), menu);
+    QObject::connect(add, &QAction::triggered, menu, [addLink] { addLink(); });
+    menu->insertAction(index + 1 < actions.size() ? actions[index + 1] : nullptr, add);
+    return add;
+}
 
 QUrl typedAddress(const QString &text)
 {
