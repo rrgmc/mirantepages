@@ -160,10 +160,11 @@ private slots:
         QVERIFY(next.startsWith(QStringLiteral("temporary:")));
     }
 
-    void movableAndClosable()
+    // No close button: an item is removed from the sidebar only.
+    void movableAndNotClosable()
     {
         QVERIFY(strip->isMovable());
-        QVERIFY(strip->tabsClosable());
+        QVERIFY(!strip->tabsClosable());
         QVERIFY(strip->acceptDrops());
         // A click gives it focus, for Ctrl+V.
         QVERIFY(strip->focusPolicy() & Qt::ClickFocus);
@@ -289,8 +290,8 @@ private slots:
         QCOMPARE(button->objectName(), QStringLiteral("keepButton"));
         QVERIFY(!button->icon().isNull());
         QCOMPARE(button->toolTip(), QStringLiteral("Keep"));
-        // The close button stays.
-        QVERIFY(strip->tabButton(2, closeSide(*strip)));
+        // No close button on the other side.
+        QCOMPARE(strip->tabButton(2, closeSide(*strip)), nullptr);
         // Shown twice: the same button.
         strip->setKeepButton(2, true);
         QCOMPARE(strip->tabButton(2, keepSide(*strip)), button);
@@ -305,24 +306,20 @@ private slots:
 
         strip->setKeepButton(0, false);
         QCOMPARE(strip->tabButton(0, keepSide(*strip)), nullptr);
-        QVERIFY(strip->tabButton(0, closeSide(*strip)));
         // Out of range: nothing.
         strip->setKeepButton(9, true);
     }
 
-    void closeButtonAndMiddleClick()
+    void noCloseButtonAndMiddleClick()
     {
         QSignalSpy close(strip.get(), &TabStrip::closeRequested);
         strip->show();
-        auto *button = qobject_cast<QAbstractButton *>(strip->tabButton(1, closeSide(*strip)));
-        QVERIFY(button);
-        button->click();
-        QCOMPARE(close.count(), 1);
-        QCOMPARE(close.at(0).at(0).toInt(), 1);
+        for (int i = 0; i < strip->count(); ++i)
+            QCOMPARE(strip->tabButton(i, closeSide(*strip)), nullptr);
 
         QTest::mouseClick(strip.get(), Qt::MiddleButton, Qt::NoModifier, strip->tabRect(2).center());
-        QCOMPARE(close.count(), 2);
-        QCOMPARE(close.at(1).at(0).toInt(), 2);
+        QCOMPARE(close.count(), 1);
+        QCOMPARE(close.at(0).at(0).toInt(), 2);
         // Nothing closes by itself.
         QCOMPARE(strip->count(), 3);
     }

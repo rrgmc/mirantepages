@@ -546,16 +546,14 @@ private slots:
             return action ? action->shortcuts() : QList<QKeySequence>();
         };
         for (const QString &name :
-             {QStringLiteral("newPageAction"), QStringLiteral("closeTabAction"), QStringLiteral("closeTabNowAction"),
-              QStringLiteral("keepAction"), QStringLiteral("nextTabAction"), QStringLiteral("previousTabAction")}) {
+             {QStringLiteral("newPageAction"), QStringLiteral("closeTabAction"), QStringLiteral("keepAction"), QStringLiteral("nextTabAction"), QStringLiteral("previousTabAction")}) {
             QAction *action = actionOf(area, name);
             QVERIFY2(action, qPrintable(name));
             QCOMPARE(action->shortcutContext(), Qt::WindowShortcut);
         }
         QCOMPARE(keys(QStringLiteral("newPageAction")), QList<QKeySequence>{QKeySequence(Qt::CTRL | Qt::Key_T)});
         QCOMPARE(keys(QStringLiteral("closeTabAction")), QList<QKeySequence>{QKeySequence(Qt::CTRL | Qt::Key_W)});
-        QCOMPARE(keys(QStringLiteral("closeTabNowAction")),
-                 QList<QKeySequence>{QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_W)});
+        QVERIFY(!actionOf(area, QStringLiteral("closeTabNowAction")));
         QCOMPARE(keys(QStringLiteral("keepAction")), QList<QKeySequence>{QKeySequence(Qt::CTRL | Qt::Key_S)});
         // Each system's keys are tested in tests/platform/tst_shortcuts_<system>.cpp.
         QCOMPARE(keys(QStringLiteral("nextTabAction")), platform::nextTabKeys());
@@ -601,22 +599,22 @@ private slots:
         QVERIFY(withNew.contains(newId));
         QVERIFY(!QStringList({pageId(1), pageId(2), pageId(3)}).contains(newId));
 
-        // Ctrl+W asks; with Shift it does not.
+        // Ctrl+W leaves an item's tab, and closes a temporary tab.
         trigger(QStringLiteral("closeTabAction"));
-        QCOMPARE(questions.size(), 1);
-        QCOMPARE(itemIds(model, firstId), (QStringList{pageId(1), pageId(2), pageId(3)}));
-        modifiers = Qt::ShiftModifier;
-        view->setCurrentItem(pageId(2));
-        trigger(QStringLiteral("closeTabNowAction"));
-        QCOMPARE(questions.size(), 1);
-        QCOMPARE(itemIds(model, firstId), (QStringList{pageId(1), pageId(3)}));
+        QVERIFY(questions.isEmpty());
+        QCOMPARE(itemIds(model, firstId), withNew);
+        view->openTemporaryTab(QUrl(QStringLiteral("https://example.com/closed")));
+        QCOMPARE(view->temporaryCount(), 1);
+        trigger(QStringLiteral("closeTabAction"));
+        QCOMPARE(view->temporaryCount(), 0);
+        QCOMPARE(itemIds(model, firstId), withNew);
 
         // Ctrl+S keeps a temporary tab.
         view->openTemporaryTab(QUrl(QStringLiteral("https://example.com/temporary")));
         QCOMPARE(view->temporaryCount(), 1);
         trigger(QStringLiteral("keepAction"));
         QCOMPARE(view->temporaryCount(), 0);
-        QCOMPARE(itemIds(model, firstId).size(), 3);
+        QCOMPARE(itemIds(model, firstId).size(), 5);
     }
 
     void shortcutsNeedATabGroup()

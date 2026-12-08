@@ -175,11 +175,9 @@ struct TabArea::Private {
         const QList<QKeySequence> previousKeys = platform::previousTabKeys();
         add(QStringLiteral("newPageAction"), TabArea::tr("New Web Page"), {QKeySequence(Qt::CTRL | Qt::Key_T)},
             [](TabGroupView *view) { view->addBlankPage(); });
-        // Without asking when Shift is held: EntityActions reads the keys.
+        // Closes the selected temporary tabs; an item's tab stays.
         add(QStringLiteral("closeTabAction"), TabArea::tr("Close Tab"), {QKeySequence(Qt::CTRL | Qt::Key_W)},
             [](TabGroupView *view) { view->closeCurrent(); });
-        add(QStringLiteral("closeTabNowAction"), TabArea::tr("Close Tab Without Asking"),
-            {QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_W)}, [](TabGroupView *view) { view->closeCurrent(); });
         add(QStringLiteral("keepAction"), TabArea::tr("Keep"), {QKeySequence(Qt::CTRL | Qt::Key_S)},
             [](TabGroupView *view) { view->keepCurrent(); });
         add(QStringLiteral("nextTabAction"), TabArea::tr("Next Tab"), nextKeys,

@@ -23,7 +23,7 @@ Each file records one design decision: what was decided, what else was considere
 | [0013](0013-destination-picker-and-inbox.md) | A destination picker, and an Inbox | Accepted |
 | [0014](0014-open-in-browser-through-the-extension.md) | Open in the browser through the extension, else the default browser | Accepted |
 | [0015](0015-name-mirante-pages.md) | Name the app Mirante Pages | Accepted |
-| [0016](0016-closing-a-tab-removes-the-item-after-confirmation.md) | Closing a tab removes the item, after confirmation | Accepted |
+| [0016](0016-closing-a-tab-removes-the-item-after-confirmation.md) | Closing a tab removes the item, after confirmation | Superseded by 0039 |
 | [0017](0017-extension-for-chrome-only.md) | The extension is for Chrome only | Accepted |
 | [0018](0018-extension-loaded-unpacked-from-the-app.md) | The extension is loaded unpacked from the app's folder | Accepted |
 | [0019](0019-import-chrome-open-tab-groups.md) | Import Chrome's open tab groups through the extension | Accepted |
@@ -46,6 +46,7 @@ Each file records one design decision: what was decided, what else was considere
 | [0036](0036-macos-bin-folder-signed-ad-hoc.md) | The macOS copy in the bin folder is signed ad hoc | Proposed |
 | [0037](0037-select-several-tabs-as-in-chrome.md) | Select several tabs, as in Chrome | Proposed |
 | [0038](0038-one-shown-tab-group-with-a-breadcrumb.md) | One tab group shown at a time, with a breadcrumb | Proposed |
+| [0039](0039-tabs-do-not-remove-items.md) | Tabs have no close button; items are removed in the sidebar only | Proposed |
 
 ## Template
 

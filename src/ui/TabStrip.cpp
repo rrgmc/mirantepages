@@ -125,12 +125,10 @@ TabStrip::TabStrip(QWidget *parent)
     setUsesScrollButtons(true);
     setElideMode(Qt::ElideRight);
     setMovable(true);
-    setTabsClosable(true);
     setAcceptDrops(true);
     // Click focus too, so Ctrl+V reaches the strip after a click on a tab.
     // A page or an address field keeps its own Ctrl+V while it has focus.
     setFocusPolicy(Qt::StrongFocus);
-    connect(this, &QTabBar::tabCloseRequested, this, &TabStrip::closeRequested);
 }
 
 TabStrip::~TabStrip() = default;
@@ -402,7 +400,8 @@ void TabStrip::startItemDrag(const QStringList &ids)
     drag->exec(Qt::MoveAction);
 }
 
-// A middle click on a tab asks to close it, as in web browsers. A tab let go
+// A middle click on a tab asks to close it, as in web browsers; only a
+// temporary tab closes. A tab let go
 // after a drag that changed the order reports it once, after QTabBar has
 // settled the tab.
 void TabStrip::mouseReleaseEvent(QMouseEvent *event)

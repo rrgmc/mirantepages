@@ -504,7 +504,7 @@ private slots:
         QCOMPARE(strip->indexOfItem(noteId), 1);
         QCOMPARE(strip->indexOfItem(QStringLiteral("nope")), -1);
         QCOMPARE(strip->indexOfItem(QString()), -1);
-        QVERIFY(strip->tabsClosable());
+        QVERIFY(!strip->tabsClosable());
         QVERIFY(strip->isMovable());
         QCOMPARE(view.temporaryCount(), 0);
     }
@@ -1527,35 +1527,23 @@ private slots:
         QCOMPARE(tabItems(strip), (QStringList{noteId, pdfId, webId}));
     }
 
-    void closeAsksUnlessShift()
+    // An item's tab does not close, with a middle click, Ctrl+W or the
+    // selection: the item is removed from the sidebar only.
+    void itemTabsDoNotClose()
     {
         TabGroupView view(*services, tabGroupId);
+        TabStrip *strip = view.strip();
         QSignalSpy undo(actions.get(), &EntityActions::undoOffered);
-        emit view.strip()->closeRequested(1);
-        QCOMPARE(questions.size(), 1);
-        QCOMPARE(itemIds(model.tabGroup(tabGroupId)), (QStringList{webId, pdfId}));
-        QCOMPARE(undo.count(), 1);
-
-        modifiers = Qt::ShiftModifier;
+        emit strip->closeRequested(1);
         view.setCurrentItem(pdfId);
         view.closeCurrent();
-        QCOMPARE(questions.size(), 1);
-        QCOMPARE(itemIds(model.tabGroup(tabGroupId)), QStringList{webId});
-        QCOMPARE(undo.count(), 2);
-    }
-
-    void closeSavesPendingEdits()
-    {
-        TabGroupView view(*services, tabGroupId);
-        auto *note = qobject_cast<LightView *>(view.viewOf(noteId));
-        QVERIFY(note);
-        note->pending = QStringLiteral("# Notes\n\nNot saved yet");
-        emit view.strip()->closeRequested(1);
-        QCOMPARE(itemIds(model.tabGroup(tabGroupId)), (QStringList{webId, pdfId}));
-        actions->undo();
+        modifiers = Qt::ShiftModifier;
+        strip->setSelectedIds({webId, noteId});
+        view.closeCurrent();
+        QVERIFY(questions.isEmpty());
+        QCOMPARE(undo.count(), 0);
         QCOMPARE(itemIds(model.tabGroup(tabGroupId)), (QStringList{webId, noteId, pdfId}));
-        QCOMPARE(model.item(noteId)->config.value(QStringLiteral("text")).toString(),
-                 QStringLiteral("# Notes\n\nNot saved yet"));
+        QCOMPARE(tabItems(strip), (QStringList{webId, noteId, pdfId}));
     }
 
     void dropsAddPages()
@@ -1626,12 +1614,12 @@ private slots:
                  (QStringList{QStringLiteral("Duplicate"), QStringLiteral("Rename…"), QStringLiteral("-"),
                               QStringLiteral("Reload"), QStringLiteral("(Back to Saved)"), QStringLiteral("-"),
                               QStringLiteral("Copy Address"), QStringLiteral("(Open in Browser)"),
-                              QStringLiteral("Move to…"), QStringLiteral("-"), QStringLiteral("Close Tab")}));
+                              QStringLiteral("Move to…")}));
         // A note has no address.
         QCOMPARE(menuTexts(view, 1),
                  (QStringList{QStringLiteral("Duplicate"), QStringLiteral("Rename…"), QStringLiteral("-"),
                               QStringLiteral("(Copy Address)"), QStringLiteral("(Open in Browser)"),
-                              QStringLiteral("Move to…"), QStringLiteral("-"), QStringLiteral("Close Tab")}));
+                              QStringLiteral("Move to…")}));
         QCOMPARE(menuTexts(view, -1), (QStringList{QStringLiteral("New Web Page"), QStringLiteral("New Markdown Note"),
                                                    QStringLiteral("-"), QStringLiteral("(Paste Address)")}));
         view.openTemporaryTab(QUrl(QStringLiteral("https://example.com/a")));
@@ -1642,7 +1630,8 @@ private slots:
     }
 
     // The menu of a selected tab acts on every selected tab; the menu of a
-    // tab outside the selection on that tab alone. Ctrl+W closes them all.
+    // tab outside the selection on that tab alone. Only the temporary tabs
+    // of a selection close, with the menu or Ctrl+W.
     void selectedTabsMenu()
     {
         TabGroupView view(*services, tabGroupId);
@@ -1652,7 +1641,7 @@ private slots:
         QCOMPARE(menuTexts(view, 2),
                  (QStringList{QStringLiteral("Reload"), QStringLiteral("(Back to Saved)"), QStringLiteral("-"),
                               QStringLiteral("Copy Addresses"), QStringLiteral("(Open in Browser)"),
-                              QStringLiteral("Move to…"), QStringLiteral("-"), QStringLiteral("Close 2 Tabs")}));
+                              QStringLiteral("Move to…")}));
         QCOMPARE(menuTexts(view, 1).first(), QStringLiteral("Duplicate"));
 
         auto *web = heavy(view.viewOf(webId));
@@ -1664,16 +1653,29 @@ private slots:
         menuTexts(view, 0, QStringLiteral("Copy Addresses"));
         QVERIFY(QGuiApplication::clipboard()->text().startsWith(QStringLiteral("https://gitlab.com/mr/13500")));
 
-        menuTexts(view, 2, QStringLiteral("Close 2 Tabs"));
-        QCOMPARE(questions, QStringList{QStringLiteral("Remove 2 items?")});
-        QCOMPARE(itemIds(model.tabGroup(tabGroupId)), QStringList{noteId});
-        actions->undo();
+        // With temporary tabs in the selection.
+        view.openTemporaryTab(QUrl(QStringLiteral("https://example.com/a")));
+        view.openTemporaryTab(QUrl(QStringLiteral("https://example.com/b")));
+        QCOMPARE(view.temporaryCount(), 2);
+        strip->setSelectedIds({webId, strip->itemAt(1), strip->itemAt(2)});
+        QCOMPARE(strip->selectedIds().size(), 3);
+        QCOMPARE(menuTexts(view, 0).constLast(), QStringLiteral("Close 2 Temporary Tabs"));
+        menuTexts(view, 0, QStringLiteral("Close 2 Temporary Tabs"));
+        QVERIFY(questions.isEmpty());
+        QCOMPARE(view.temporaryCount(), 0);
         QCOMPARE(itemIds(model.tabGroup(tabGroupId)), (QStringList{webId, noteId, pdfId}));
+        QCOMPARE(tabItems(strip), (QStringList{webId, noteId, pdfId}));
 
-        view.setCurrentItem(noteId);
-        strip->setSelectedIds({webId});
+        // Ctrl+W closes the selected temporary tabs only.
+        view.setCurrentItem(webId);
+        view.openTemporaryTab(QUrl(QStringLiteral("https://example.com/c")));
+        const QString temporary = view.currentItemId();
+        strip->setSelectedIds({webId, temporary});
+        QCOMPARE(menuTexts(view, 0).constLast(), QStringLiteral("Close Temporary Tab"));
         view.closeCurrent();
-        QCOMPARE(itemIds(model.tabGroup(tabGroupId)), QStringList{pdfId});
+        QVERIFY(questions.isEmpty());
+        QCOMPARE(view.temporaryCount(), 0);
+        QCOMPARE(itemIds(model.tabGroup(tabGroupId)), (QStringList{webId, noteId, pdfId}));
     }
 
     void tabMenuCommands()
@@ -1689,10 +1691,6 @@ private slots:
         QVERIFY(tabGroup->items.at(1).id != webId);
         QCOMPARE(tabItems(view.strip()), itemIds(tabGroup));
 
-        menuTexts(view, 3, QStringLiteral("Close Tab"));
-        QCOMPARE(questions.size(), 1);
-        QCOMPARE(model.tabGroup(tabGroupId)->items.size(), std::size_t(3));
-
         // Paste Address on the empty strip adds after the current tab.
         QGuiApplication::clipboard()->setText(QStringLiteral("https://pasted.example.com/"));
         menuTexts(view, -1, QStringLiteral("Paste Address"));
@@ -1703,7 +1701,7 @@ private slots:
         const int index = view.strip()->currentIndex();
         menuTexts(view, index, QStringLiteral("Keep"));
         QCOMPARE(view.temporaryCount(), 0);
-        QCOMPARE(model.tabGroup(tabGroupId)->items.size(), std::size_t(5));
+        QCOMPARE(model.tabGroup(tabGroupId)->items.size(), std::size_t(6));
     }
 
     void openInBrowserFromTheMenu()

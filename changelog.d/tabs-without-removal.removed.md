@@ -1,0 +1,1 @@
+- `Ctrl+Shift+W`, which removed a tab's item without asking.

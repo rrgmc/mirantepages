@@ -765,18 +765,15 @@ struct TabGroupView::Private : TabHost {
 
     // Commands.
 
+    // Only a temporary tab closes. An item's tab stays: an item is removed
+    // from the sidebar only, so a slip on the tab strip loses nothing.
     void closeTab(int index)
     {
         if (index < 0 || index >= strip->count())
             return;
         const QString id = strip->itemAt(index);
-        if (!TabStrip::isTemporaryId(id)) {
-            // Saved first, so Undo brings the item back with its edits.
-            if (ItemView *view = tabs.value(id).view)
-                view->savePending();
-            services.actions.removeItem(id);
+        if (!TabStrip::isTemporaryId(id))
             return;
-        }
         {
             const QSignalBlocker blocker(strip);
             const QStringList before = tabIds();
@@ -791,30 +788,10 @@ struct TabGroupView::Private : TabHost {
         showCurrent();
     }
 
-    // Closes several tabs, as the selected ones: the items with one question,
-    // then the temporary tabs, unless the question was declined.
+    // Closes the temporary tabs among these, as the selected ones.
     void closeTabs(const QStringList &ids)
     {
-        if (ids.size() == 1) {
-            closeTab(strip->indexOfItem(ids.first()));
-            return;
-        }
-        QStringList items;
-        QStringList temporary;
         for (const QString &id : ids)
-            (TabStrip::isTemporaryId(id) ? temporary : items) << id;
-        if (!items.isEmpty()) {
-            for (const QString &id : std::as_const(items)) {
-                if (ItemView *view = tabs.value(id).view)
-                    view->savePending();
-            }
-            services.actions.removeItems(items);
-            for (const QString &id : std::as_const(items)) {
-                if (model.item(id))
-                    return;
-            }
-        }
-        for (const QString &id : std::as_const(temporary))
             closeTab(strip->indexOfItem(id));
     }
 
@@ -999,7 +976,6 @@ struct TabGroupView::Private : TabHost {
         }
         const QString id = strip->itemAt(index);
         const bool hasAddress = !addressOf(id).isEmpty();
-        const auto close = [this, id] { closeTab(strip->indexOfItem(id)); };
         if (TabStrip::isTemporaryId(id)) {
             menu->addAction(TabGroupView::tr("Keep"), q, [this, id] { keep(strip->indexOfItem(id)); });
             menu->addSeparator();
@@ -1012,10 +988,12 @@ struct TabGroupView::Private : TabHost {
         menu->addAction(TabGroupView::tr("Copy Address"), q, [this, id] { copyAddress(id); })->setEnabled(hasAddress);
         menu->addAction(openInBrowserText(), q, [this, id] { openInBrowser(id); })
             ->setEnabled(hasAddress && services.web.opener);
-        if (!TabStrip::isTemporaryId(id))
+        if (!TabStrip::isTemporaryId(id)) {
             menu->addAction(TabGroupView::tr("Move to…"), q, [this, id] { services.actions.moveItemTo(id); });
+            return;
+        }
         menu->addSeparator();
-        menu->addAction(TabGroupView::tr("Close Tab"), q, close);
+        menu->addAction(TabGroupView::tr("Close Tab"), q, [this, id] { closeTab(strip->indexOfItem(id)); });
     }
 
     // Reload, and Back to Saved while a page is away from its saved address.
@@ -1034,14 +1012,14 @@ struct TabGroupView::Private : TabHost {
 
     // The menu of several selected tabs. Commands that make sense for one
     // tab only, such as Rename, are left out; Move to… moves the items, and
-    // leaves the temporary tabs.
+    // leaves the temporary tabs, which only close.
     void fillSelectionMenu(QMenu *menu, const QStringList &ids)
     {
         QStringList items;
+        QStringList temporary;
         bool hasAddress = false;
         for (const QString &id : ids) {
-            if (!TabStrip::isTemporaryId(id))
-                items << id;
+            (TabStrip::isTemporaryId(id) ? temporary : items) << id;
             hasAddress = hasAddress || !addressOf(id).isEmpty();
         }
         addPageActions(menu, ids);
@@ -1051,8 +1029,12 @@ struct TabGroupView::Private : TabHost {
             ->setEnabled(hasAddress && services.web.opener);
         if (!items.isEmpty())
             menu->addAction(TabGroupView::tr("Move to…"), q, [this, items] { services.actions.moveItemsTo(items); });
+        if (temporary.isEmpty())
+            return;
         menu->addSeparator();
-        menu->addAction(TabGroupView::tr("Close %1 Tabs").arg(ids.size()), q, [this, ids] { closeTabs(ids); });
+        menu->addAction(temporary.size() == 1 ? TabGroupView::tr("Close Temporary Tab")
+                                              : TabGroupView::tr("Close %1 Temporary Tabs").arg(temporary.size()),
+                        q, [this, temporary] { closeTabs(temporary); });
     }
 
     void showMenu(int index, const QPoint &globalPos)

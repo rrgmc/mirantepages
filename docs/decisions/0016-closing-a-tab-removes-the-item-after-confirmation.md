@@ -1,6 +1,6 @@
 # 0016. Closing a tab removes the item, after confirmation
 
-- Status: Accepted
+- Status: Superseded by 0039
 - Date: 2026-12-07
 
 ## Context
