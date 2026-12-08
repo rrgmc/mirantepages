@@ -152,7 +152,7 @@ Every message is a JSON object with a `type`. A request has an `id`, chosen by t
 | Type | Request fields | Answer fields |
 |---|---|---|
 | `hello` | `protocol` (1), `extensionVersion` | `protocol`, `appVersion`, `workspace` (`id`, `name`) |
-| `listDestinations` | | `groups`: the tree of groups, projects, active tasks and tab groups, each with `id`, `name` and, for groups and tab groups, `colour`; `recent`: tab group ids |
+| `listDestinations` | | `groups`: the tree of groups, projects, active tasks and tab groups, each with `id`, `name` and, for groups and tab groups, `colour`, a Chrome colour name or `"#rrggbb"`; `recent`: tab group ids |
 | `addItems` | `target`, `items` | `tabGroupId` (or `inbox: true`), `added`, `skipped` |
 | `openInApp` | `tabGroupId` | none |
 | `startApp` | | `running` |
@@ -169,7 +169,7 @@ Each entry of `items` is `{"url": "…", "title": "…"}`.
 
 | Type | Request fields | Answer fields |
 |---|---|---|
-| `openTabs` | `urls`; optional `group` (`name`, `colour`) | `opened` |
+| `openTabs` | `urls`; optional `group` (`name`, `colour`, always a Chrome colour name: the app sends the nearest one for a `"#rrggbb"` colour) | `opened` |
 | `workspaceChanged` | none (an event, no answer) | |
 
 ### Errors

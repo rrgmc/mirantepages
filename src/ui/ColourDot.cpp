@@ -15,12 +15,26 @@ namespace {
 // The name colourDot() icons report, by which isColourDot() knows them.
 constexpr const char *colourDotName = "mirantepages-colour-dot";
 
-// A colour swatch: a filled circle, with a ring in the text colour around it
-// while chosen.
+// Corner radius of a square swatch, as a share of its side, as the sidebar's
+// project marker.
+constexpr qreal squareRadius = 0.25;
+
+// A colour swatch: a filled circle or rounded square, with a ring in the text
+// colour around it while chosen.
 class SwatchIconEngine : public PaintedIconEngine
 {
 public:
-    explicit SwatchIconEngine(const QColor &colour) : m_colour(colour) {}
+    SwatchIconEngine(const QColor &colour, bool square) : m_colour(colour), m_square(square) {}
+
+    void drawShape(QPainter *painter, const QRectF &rect) const
+    {
+        if (m_square) {
+            const qreal radius = rect.width() * squareRadius;
+            painter->drawRoundedRect(rect, radius, radius);
+        } else {
+            painter->drawEllipse(rect);
+        }
+    }
 
     void paint(QPainter *painter, const QRect &rect, QIcon::Mode mode, QIcon::State state) override
     {
@@ -32,32 +46,35 @@ public:
         if (state == QIcon::On) {
             painter->setPen(QPen(QApplication::palette().color(QPalette::WindowText), 1.5));
             painter->setBrush(Qt::NoBrush);
-            painter->drawEllipse(outer.adjusted(1, 1, -1, -1));
+            drawShape(painter, outer.adjusted(1, 1, -1, -1));
         }
         painter->setPen(Qt::NoPen);
         painter->setBrush(m_colour);
         const qreal inset = side * 0.22;
         const QRectF dot = outer.adjusted(inset, inset, -inset, -inset);
-        painter->drawEllipse(dot);
+        drawShape(painter, dot);
         if (mode == QIcon::Selected) {
             painter->setPen(QPen(QApplication::palette().color(QPalette::Active, QPalette::HighlightedText), 1.5));
             painter->setBrush(Qt::NoBrush);
-            painter->drawEllipse(dot.adjusted(-0.75, -0.75, 0.75, 0.75));
+            drawShape(painter, dot.adjusted(-0.75, -0.75, 0.75, 0.75));
         }
         painter->restore();
     }
 
-    QIconEngine *clone() const override { return new SwatchIconEngine(m_colour); }
+    QIconEngine *clone() const override { return new SwatchIconEngine(m_colour, m_square); }
 
     QString iconName() override { return QString::fromLatin1(colourDotName); }
 
 private:
     QColor m_colour;
+    bool m_square;
 };
 
 } // namespace
 
-QIcon colourDot(const QColor &colour) { return QIcon(new SwatchIconEngine(colour)); }
+QIcon colourDot(const QColor &colour) { return QIcon(new SwatchIconEngine(colour, false)); }
+
+QIcon colourSquare(const QColor &colour) { return QIcon(new SwatchIconEngine(colour, true)); }
 
 bool isColourDot(const QIcon &icon) { return icon.name() == QLatin1String(colourDotName); }
 

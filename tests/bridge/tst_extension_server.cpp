@@ -301,14 +301,14 @@ private slots:
         QCOMPARE(message.value(QStringLiteral("group")).toObject(),
                  (QJsonObject{{QStringLiteral("name"), QStringLiteral("Work")}, {QStringLiteral("colour"), QStringLiteral("blue")}}));
 
-        // A single page has no group; an unknown colour becomes grey.
+        // A single page has no group; a "#rrggbb" colour goes as the nearest Chrome colour.
         server->openTabs({QUrl(QStringLiteral("https://three.example/"))}, QString(), QString());
         server->openTabs(urls, QStringLiteral("Odd"), QStringLiteral("#ff0000"));
         QVERIFY(second->waitFor(3));
         QVERIFY(!second->messages.at(1).contains(QStringLiteral("group")));
         QVERIFY(second->messages.at(1).value(QStringLiteral("id")).toString() != firstId);
         QCOMPARE(second->messages.at(2).value(QStringLiteral("group")).toObject().value(QStringLiteral("colour")).toString(),
-                 QStringLiteral("grey"));
+                 QStringLiteral("red"));
 
         // The answer to openTabs is dropped, and the connection goes on.
         second->send(line(QJsonObject{{QStringLiteral("type"), QStringLiteral("openTabs")},

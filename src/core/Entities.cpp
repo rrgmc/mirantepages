@@ -392,6 +392,7 @@ std::optional<Task> Task::fromJson(const QJsonObject &json, QString *error)
     r.string(QStringLiteral("title"), &task.title);
     r.state(QStringLiteral("state"), &task.state);
     r.integer(QStringLiteral("order"), &task.order);
+    r.string(QStringLiteral("colour"), &task.colour);
     if (!r.list(QStringLiteral("tabGroups"), &task.tabGroups, error))
         return std::nullopt;
     r.string(QStringLiteral("trashedAt"), &task.trashedAt);
@@ -409,6 +410,8 @@ QJsonObject Task::toJson() const
         {QStringLiteral("order"), order},
         {QStringLiteral("tabGroups"), listToJson(tabGroups)},
     };
+    if (!colour.isEmpty())
+        json.insert(QStringLiteral("colour"), colour);
     if (!trashedAt.isEmpty())
         json.insert(QStringLiteral("trashedAt"), trashedAt);
     return withExtra(json, extra);

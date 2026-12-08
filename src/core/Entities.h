@@ -84,7 +84,7 @@ struct Item {
 struct TabGroup {
     QString id;
     QString name;
-    QString colour = QStringLiteral("grey");  // a Chrome colour name; unknown names kept
+    QString colour = QStringLiteral("grey");  // a Chrome colour name or "#rrggbb"; unknown names kept
     QString profile;                          // written only when set
     std::vector<Item> items;                  // tab order
     QJsonObject extra;
@@ -98,6 +98,7 @@ struct Task {
     QString title;
     TaskState state = TaskState::Active;
     int order = 0;
+    QString colour;                    // "#rrggbb"; empty or invalid: none. Written only when set
     std::vector<TabGroup> tabGroups;   // sidebar order
     QString trashedAt;
     QJsonObject extra;

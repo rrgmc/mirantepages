@@ -6,6 +6,7 @@
 #include "core/GroupColours.h"
 #include "core/Model.h"
 #include "kinds/KindRegistry.h"
+#include "ui/ColourDot.h"
 #include "ui/DragData.h"
 #include "ui/LineIcons.h"
 #include "ui/SidebarModel.h"
@@ -244,6 +245,7 @@ private slots:
     void counts();
     void tabGroupDot();
     void tabGroupDotFollowsDarkPalette();
+    void taskSquare();
     void itemRoles();
     void unknownKindIcon();
     void duplicateIdsShowTheirOwnRows();
@@ -385,6 +387,29 @@ void TestSidebarModel::tabGroupDot()
     QCOMPARE(centre(flights), tints::tabGroupColour(QStringLiteral("red"), palette).rgb());
     // An unknown colour name shows grey.
     QCOMPARE(centre(figma), tints::tabGroupColour(QStringLiteral("grey"), palette).rgb());
+}
+
+// A task with a colour shows a square in it; one without has no icon, and
+// the delegate draws its marker.
+void TestSidebarModel::taskSquare()
+{
+    Fixture f;
+    QVERIFY(!f.at(fixLogin).data(Qt::DecorationRole).isValid());
+    Task task = *f.model.task(fixLogin);
+    task.colour = QStringLiteral("#14b8a6");
+    f.model.setTask(task);
+    const QIcon icon = f.at(fixLogin).data(Qt::DecorationRole).value<QIcon>();
+    QVERIFY(isColourDot(icon));
+    const QImage image = iconImage(icon);
+    QCOMPARE(image.pixelColor(image.width() / 2, image.height() / 2).rgb(), QColor(task.colour).rgb());
+    // A square: its corner is filled further out than a dot's would be.
+    const QImage dot = iconImage(colourDot(QColor(task.colour)));
+    const int corner = image.width() * 30 / 100;
+    QVERIFY(image.pixelColor(corner, corner).alpha() > dot.pixelColor(corner, corner).alpha());
+    // An invalid colour shows none.
+    task.colour = QStringLiteral("teal");
+    f.model.setTask(task);
+    QVERIFY(!f.at(fixLogin).data(Qt::DecorationRole).isValid());
 }
 
 void TestSidebarModel::tabGroupDotFollowsDarkPalette()

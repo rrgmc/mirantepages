@@ -384,6 +384,21 @@ private slots:
             "state": "active", "order": 0, "tabGroups": [] })"));
     }
 
+    // A task's colour is written only when set, and kept as given.
+    void taskColour()
+    {
+        const auto task = Task::fromJson(QJsonObject{{QStringLiteral("id"), QStringLiteral("t-1")},
+                                                     {QStringLiteral("projectId"), QStringLiteral("p-1")},
+                                                     {QStringLiteral("colour"), QStringLiteral("#14b8a6")}});
+        QVERIFY(task);
+        QCOMPARE(task->colour, QStringLiteral("#14b8a6"));
+        QVERIFY(task->extra.isEmpty());
+        QCOMPARE(task->toJson().value(QStringLiteral("colour")).toString(), QStringLiteral("#14b8a6"));
+        Task cleared = *task;
+        cleared.colour.clear();
+        QVERIFY(!cleared.toJson().contains(QStringLiteral("colour")));
+    }
+
     void taskFields()
     {
         const auto task = Task::fromJson(parse(FullTask));

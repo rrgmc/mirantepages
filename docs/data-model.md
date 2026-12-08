@@ -45,6 +45,7 @@ All ids are UUIDs, created once and never reused.
 | `title` | Display name |
 | `state` | `active`, `done` or `archived` |
 | `order` | Manual position among its siblings |
+| `colour` | Optional. `"#rrggbb"`. Shown as a small square in the sidebar and the breadcrumb. See [decision 0045](decisions/0045-task-colours-and-any-colour-for-tab-groups.md). |
 | `tabGroups` | List of [tab groups](#tab-group), in sidebar order |
 | `trashedAt` | Optional. When the task went to the trash |
 
@@ -58,7 +59,7 @@ A tab group is stored inside its task's file. See [decision 0004](decisions/0004
 |---|---|
 | `id` | UUID |
 | `name` | For example "Review MR 13500" |
-| `colour` | One of Chrome's tab group colours: `grey`, `blue`, `red`, `yellow`, `green`, `pink`, `purple`, `cyan`, `orange`. A tab group sent from Chrome keeps its colour. |
+| `colour` | One of Chrome's tab group colours, `grey`, `blue`, `red`, `yellow`, `green`, `pink`, `purple`, `cyan`, `orange`, or any `"#rrggbb"` colour. A tab group sent from Chrome keeps its colour. Opened in Chrome, a `"#rrggbb"` colour becomes the Chrome colour of the nearest hue. See [decision 0045](decisions/0045-task-colours-and-any-colour-for-tab-groups.md). |
 | `profile` | Optional. Replaces the group's profile for every item in this tab group. |
 | `items` | List of [items](#item), in tab order |
 

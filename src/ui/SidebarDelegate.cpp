@@ -137,7 +137,8 @@ void paintGroup(QPainter *painter, const QStyleOptionViewItem &opt, const QModel
 } // namespace
 
 // Projects get a rounded square and tasks a circle, as in Mirante, so the two
-// levels are easy to tell apart.
+// levels are easy to tell apart. A task with a colour shows a square in its
+// colour instead, from SidebarModel.
 SidebarDelegate::SidebarDelegate(QObject *parent)
     : QStyledItemDelegate(parent),
       m_projectMarker(new MarkerIconEngine(markerColour(), true)),
@@ -209,9 +210,11 @@ void SidebarDelegate::initStyleOption(QStyleOptionViewItem *option, const QModel
             option->palette.setColor(group, QPalette::WindowText, text);
         }
     }
-    // The marker takes the place of the icon, which projects and tasks do not have.
+    // The marker takes the place of the icon, which projects and tasks do not
+    // have. A task with a colour has its square instead.
     const SidebarModel::Kind kind = kindOf(index);
-    if (kind == SidebarModel::Kind::Project || kind == SidebarModel::Kind::Task) {
+    const bool taskSquare = kind == SidebarModel::Kind::Task && !option->icon.isNull();
+    if (kind == SidebarModel::Kind::Project || (kind == SidebarModel::Kind::Task && !taskSquare)) {
         option->icon = kind == SidebarModel::Kind::Project ? m_projectMarker : m_taskMarker;
         option->features |= QStyleOptionViewItem::HasDecoration;
     }

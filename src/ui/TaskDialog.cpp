@@ -1,8 +1,10 @@
 // Adapted from mirante-core src/ui/TaskDialog.cpp.
 #include "ui/TaskDialog.h"
 
+#include "core/GroupColours.h"
 #include "core/Model.h"
 #include "core/Sorting.h"
+#include "ui/ColourChooser.h"
 
 #include <QComboBox>
 #include <QDialogButtonBox>
@@ -33,6 +35,7 @@ struct TaskDialog::Private
     QLineEdit *title = nullptr;
     QComboBox *project = nullptr;
     QComboBox *state = nullptr;
+    ColourChooser *colours = nullptr;
     QLabel *message = nullptr;   // why OK was refused
 
     // Every group in sidebar order, each followed by its projects in sidebar
@@ -91,6 +94,15 @@ TaskDialog::TaskDialog(const Task &task, const Model &model, QWidget *parent)
     d->state->addItem(tr("Archived"), int(TaskState::Archived));
     selectData(d->state, int(task.state));
 
+    // The colour: None, the palette, a swatch for a colour outside it, and
+    // "Other…". An invalid stored colour shows as None.
+    d->colours = new ColourChooser(true, tr("Task colour"), this);
+    d->colours->setObjectName(QStringLiteral("colour"));
+    d->colours->setColour(groupcolours::isValid(task.colour) ? task.colour : QString());
+    auto *colourHelp = new QLabel(tr("A task with a colour shows it as a square in the sidebar and the breadcrumb."),
+                                  this);
+    colourHelp->setWordWrap(true);
+
     d->message = new QLabel(this);
     d->message->setObjectName(QStringLiteral("message"));
     d->message->setWordWrap(true);
@@ -100,6 +112,8 @@ TaskDialog::TaskDialog(const Task &task, const Model &model, QWidget *parent)
     form->addRow(tr("Title:"), d->title);
     form->addRow(tr("Project:"), d->project);
     form->addRow(tr("State:"), d->state);
+    form->addRow(tr("Colour:"), d->colours);
+    form->addRow(QString(), colourHelp);
 
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
     connect(buttons, &QDialogButtonBox::accepted, this, &TaskDialog::accept);
@@ -124,12 +138,16 @@ Task TaskDialog::value() const
     if (project.isValid())
         task.projectId = project.toString();
     task.state = TaskState(d->state->currentData().toInt());
+    // An invalid stored colour is kept until the user chooses one.
+    if (groupcolours::isValid(task.colour) || !d->colours->colour().isEmpty())
+        task.colour = d->colours->colour();
     return task;
 }
 
 void TaskDialog::setTitle(const QString &title) { d->title->setText(title); }
 void TaskDialog::setProjectId(const QString &projectId) { selectData(d->project, projectId); }
 void TaskDialog::setState(TaskState state) { selectData(d->state, int(state)); }
+void TaskDialog::setColour(const QString &colour) { d->colours->setColour(colour); }
 
 void TaskDialog::accept()
 {

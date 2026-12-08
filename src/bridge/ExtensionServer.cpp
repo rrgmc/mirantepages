@@ -232,8 +232,7 @@ void ExtensionServer::openTabs(const QList<QUrl> &urls, const QString &groupName
         message.insert(QStringLiteral("group"),
                        QJsonObject{
                            {QStringLiteral("name"), groupName},
-                           {QStringLiteral("colour"),
-                            tabgroupcolours::isKnown(colour) ? colour : QStringLiteral("grey")},
+                           {QStringLiteral("colour"), tabgroupcolours::chromeName(colour)},
                        });
     }
     d->send(*connection, message);

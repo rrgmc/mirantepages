@@ -444,16 +444,40 @@ void TestDialogs::task()
     QCOMPARE(dialog.result(), int(QDialog::Rejected));
     QVERIFY(!message(dialog).isEmpty());
 
+    // No colour at first: None is chosen.
+    auto *noColour = dialog.findChild<QToolButton *>(QStringLiteral("noColour"));
+    QVERIFY(noColour);
+    QVERIFY(noColour->isChecked());
+    QVERIFY(dialog.findChild<QToolButton *>(QStringLiteral("otherColour")));
+
     dialog.setTitle(QStringLiteral("Fix it"));
     dialog.setProjectId(frontend);
     dialog.setState(TaskState::Done);
+    dialog.setColour(QStringLiteral("#12AB34"));
     dialog.accept();
     QCOMPARE(dialog.result(), int(QDialog::Accepted));
     Task expected = original;
     expected.title = QStringLiteral("Fix it");
     expected.projectId = frontend;
     expected.state = TaskState::Done;
+    expected.colour = QStringLiteral("#12ab34");
     QCOMPARE(dialog.value(), expected);
+
+    // A colour shows as chosen, and None clears it.
+    TaskDialog coloured(expected, model);
+    QVERIFY(coloured.findChild<QToolButton *>(QStringLiteral("customColour"))->isChecked());
+    QCOMPARE(coloured.value(), expected);
+    coloured.findChild<QToolButton *>(QStringLiteral("noColour"))->click();
+    QVERIFY(coloured.value().colour.isEmpty());
+
+    // An invalid stored colour shows as None and is kept until one is chosen.
+    Task odd = original;
+    odd.colour = QStringLiteral("teal");
+    TaskDialog oddDialog(odd, model);
+    QVERIFY(oddDialog.findChild<QToolButton *>(QStringLiteral("noColour"))->isChecked());
+    QCOMPARE(oddDialog.value(), odd);
+    oddDialog.findChild<QToolButton *>(QStringLiteral("colourSwatch1"))->click();
+    QCOMPARE(oddDialog.value().colour, groupcolours::palette().at(1));
 
     // A task's own project stays listed while it is in the trash.
     const Task old = *model.task(oldTask);
@@ -509,11 +533,16 @@ void TestDialogs::tabGroupUnknownColour()
     original.name = QStringLiteral("Design");
     original.colour = QStringLiteral("magenta");
     TabGroupDialog dialog(original);
+    // Chrome's nine swatches, the custom swatch and "Other…".
     const QList<QToolButton *> swatches = dialog.findChildren<QToolButton *>();
-    QCOMPARE(swatches.size(), 9);
+    QCOMPARE(swatches.size(), 11);
     for (const QToolButton *swatch : swatches)
         QVERIFY(!swatch->isChecked());
     QCOMPARE(dialog.value(), original);
+
+    // A "#rrggbb" colour is kept as chosen.
+    dialog.setColour(QStringLiteral("#12ab34"));
+    QCOMPARE(dialog.value().colour, QStringLiteral("#12ab34"));
 
     dialog.findChild<QToolButton *>(QStringLiteral("colour.cyan"))->click();
     QCOMPARE(dialog.value().colour, QStringLiteral("cyan"));
@@ -523,8 +552,15 @@ void TestDialogs::tabGroupColourChooser()
 {
     TabGroupColourChooser chooser;
     QCOMPARE(chooser.colour(), QStringLiteral("grey"));
-    const QList<QToolButton *> swatches = chooser.findChildren<QToolButton *>();
+    QList<QToolButton *> swatches;
+    for (QToolButton *button : chooser.findChildren<QToolButton *>())
+        if (button->objectName().startsWith(QStringLiteral("colour.")))
+            swatches << button;
     QCOMPARE(swatches.size(), int(tabgroupcolours::names().size()));
+    auto *custom = chooser.findChild<QToolButton *>(QStringLiteral("customColour"));
+    QVERIFY(custom);
+    QVERIFY(custom->isHidden());
+    QVERIFY(chooser.findChild<QToolButton *>(QStringLiteral("otherColour")));
     for (int i = 0; i < swatches.size(); ++i) {
         QCOMPARE(swatches.at(i)->objectName(), QStringLiteral("colour.") + tabgroupcolours::names().at(i));
         QVERIFY(!swatches.at(i)->icon().isNull());
@@ -545,10 +581,27 @@ void TestDialogs::tabGroupColourChooser()
     QCOMPARE(chooser.colour(), QStringLiteral("unknown"));
     for (const QToolButton *swatch : swatches)
         QVERIFY(!swatch->isChecked());
+    QVERIFY(!custom->isChecked());
     chooser.setColour(QStringLiteral("purple"));
     QVERIFY(chooser.findChild<QToolButton *>(QStringLiteral("colour.purple"))->isChecked());
     // setColour() signals no choice.
     QCOMPARE(chosen.count(), 2);
+
+    // A "#rrggbb" colour shows in the custom swatch, checked.
+    chooser.setColour(QStringLiteral("#12AB34"));
+    QCOMPARE(chooser.colour(), QStringLiteral("#12ab34"));
+    QVERIFY(!custom->isHidden());
+    QVERIFY(custom->isChecked());
+    for (const QToolButton *swatch : swatches)
+        QVERIFY(!swatch->isChecked());
+    // Choosing a Chrome colour hides it again; clicking it chooses it.
+    swatches.at(1)->click();
+    QVERIFY(custom->isHidden());
+    QCOMPARE(chooser.colour(), tabgroupcolours::names().at(1));
+    chooser.setColour(QStringLiteral("#12ab34"));
+    custom->click();
+    QCOMPARE(chooser.colour(), QStringLiteral("#12ab34"));
+    QCOMPARE(chosen.count(), 4);
 }
 
 void TestDialogs::itemExisting()

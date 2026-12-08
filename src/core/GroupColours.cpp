@@ -7,6 +7,9 @@
 #include <QByteArray>
 #include <QHash>
 
+#include <algorithm>
+#include <cmath>
+
 namespace mirantepages {
 
 namespace groupcolours {
@@ -84,6 +87,35 @@ struct Colours {
 // the tab strip, from gfx::kTabGroup<Name>LightMode and DarkMode in
 // Chromium's chrome/browser/ui/color/tab_group_color_ids.h. Chrome picks one
 // of the two by how dark the tab strip is.
+// A "#rrggbb" colour's hue in degrees, saturation and value, from 0 to 1,
+// as HSV gives them. Core code has no QColor.
+struct Hsv {
+    double hue = 0;
+    double saturation = 0;
+    double value = 0;
+};
+
+Hsv hsvOf(const QString &hex)
+{
+    const double r = hex.mid(1, 2).toInt(nullptr, 16) / 255.0;
+    const double g = hex.mid(3, 2).toInt(nullptr, 16) / 255.0;
+    const double b = hex.mid(5, 2).toInt(nullptr, 16) / 255.0;
+    const double max = std::max({r, g, b});
+    const double range = max - std::min({r, g, b});
+    Hsv hsv;
+    hsv.value = max;
+    hsv.saturation = max > 0 ? range / max : 0;
+    if (range > 0) {
+        if (max == r)
+            hsv.hue = 60 * std::fmod((g - b) / range + 6, 6.0);
+        else if (max == g)
+            hsv.hue = 60 * ((b - r) / range + 2);
+        else
+            hsv.hue = 60 * ((r - g) / range + 4);
+    }
+    return hsv;
+}
+
 const QHash<QString, Colours> &table()
 {
     static const QHash<QString, Colours> colours{
@@ -118,11 +150,39 @@ bool isKnown(const QString &name)
     return table().contains(name);
 }
 
-QString hex(const QString &name, bool dark)
+QString hex(const QString &colour, bool dark)
 {
-    const auto it = table().constFind(name);
+    if (groupcolours::isValid(colour))
+        return colour.toLower();
+    const auto it = table().constFind(colour);
     const Colours &colours = it != table().constEnd() ? it.value() : table().value(QStringLiteral("grey"));
     return dark ? colours.dark : colours.light;
+}
+
+QString chromeName(const QString &colour)
+{
+    if (isKnown(colour))
+        return colour;
+    if (!groupcolours::isValid(colour))
+        return QStringLiteral("grey");
+    // Colours with little saturation, and very dark ones, are grey. Others
+    // take the Chrome colour of the nearest hue, by its light-mode value.
+    const Hsv wanted = hsvOf(colour);
+    if (wanted.saturation < 0.2 || wanted.value < 0.2)
+        return QStringLiteral("grey");
+    QString best = QStringLiteral("grey");
+    double bestDistance = 361;
+    for (const QString &name : names()) {
+        if (name == QLatin1String("grey"))
+            continue;
+        const double difference = std::fabs(wanted.hue - hsvOf(table().value(name).light).hue);
+        const double distance = std::min(difference, 360 - difference);
+        if (distance < bestDistance) {
+            bestDistance = distance;
+            best = name;
+        }
+    }
+    return best;
 }
 
 } // namespace tabgroupcolours

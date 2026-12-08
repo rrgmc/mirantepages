@@ -198,6 +198,48 @@ private slots:
                  tabgroupcolours::hex(QStringLiteral("grey"), true));
         QCOMPARE(tabgroupcolours::hex(QString(), false), tabgroupcolours::hex(QStringLiteral("grey"), false));
     }
+
+    // A tab group may have any "#rrggbb" colour, the same in light and dark.
+    void customColourGivesItself()
+    {
+        QCOMPARE(tabgroupcolours::hex(QStringLiteral("#12AB34"), false), QStringLiteral("#12ab34"));
+        QCOMPARE(tabgroupcolours::hex(QStringLiteral("#12ab34"), true), QStringLiteral("#12ab34"));
+    }
+
+    void chromeName_data()
+    {
+        QTest::addColumn<QString>("colour");
+        QTest::addColumn<QString>("name");
+        QTest::newRow("known name") << "cyan" << "cyan";
+        QTest::newRow("unknown name") << "magenta" << "grey";
+        QTest::newRow("empty") << "" << "grey";
+        QTest::newRow("red") << "#ff0000" << "red";
+        QTest::newRow("upper case") << "#FF0000" << "red";
+        QTest::newRow("orange") << "#ff8800" << "orange";
+        QTest::newRow("yellow") << "#eecc22" << "yellow";
+        QTest::newRow("green") << "#22c55e" << "green";
+        QTest::newRow("teal") << "#14b8a6" << "cyan";
+        QTest::newRow("blue") << "#3b82f6" << "blue";
+        QTest::newRow("violet") << "#8b5cf6" << "purple";
+        QTest::newRow("pink") << "#ec4899" << "pink";
+        QTest::newRow("light grey") << "#d0d0d0" << "grey";
+        QTest::newRow("almost black") << "#201010" << "grey";
+    }
+
+    void chromeName()
+    {
+        QFETCH(QString, colour);
+        QFETCH(QString, name);
+        QCOMPARE(tabgroupcolours::chromeName(colour), name);
+    }
+
+    // Each Chrome colour's own values give its own name back.
+    void chromeNameOfChromeValues()
+    {
+        for (const QString &name : tabgroupcolours::names()) {
+            QCOMPARE(tabgroupcolours::chromeName(tabgroupcolours::hex(name, false)), name);
+        }
+    }
 };
 
 QTEST_GUILESS_MAIN(TestGroupColours)

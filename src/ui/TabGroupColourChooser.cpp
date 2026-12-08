@@ -6,6 +6,8 @@
 
 #include <QAbstractButton>
 #include <QButtonGroup>
+#include <QColor>
+#include <QColorDialog>
 #include <QEvent>
 #include <QHBoxLayout>
 #include <QToolButton>
@@ -69,8 +71,20 @@ struct TabGroupColourChooser::Private
 {
     TabGroupColourChooser *q = nullptr;
     QString colour;
-    QButtonGroup *swatches = nullptr;   // in the order of tabgroupcolours::names()
+    QButtonGroup *swatches = nullptr;     // in the order of tabgroupcolours::names(), then the custom swatch
+    QToolButton *customSwatch = nullptr;  // a "#rrggbb" colour; hidden without one
     QObject *paletteWatcher = nullptr;
+
+    QToolButton *swatch(const QString &swatchColour, const QString &objectName)
+    {
+        auto *button = new QToolButton(q);
+        button->setObjectName(objectName);
+        button->setCheckable(true);
+        button->setAutoRaise(true);
+        button->setIconSize(QSize(20, 20));
+        button->setProperty("colour", swatchColour);
+        return button;
+    }
 
     void paintSwatches()
     {
@@ -79,14 +93,30 @@ struct TabGroupColourChooser::Private
             button->setIcon(colourDot(tints::tabGroupColour(button->property("colour").toString(), q->palette())));
     }
 
-    // Checks the swatch of the colour; an unknown name checks none.
+    // Checks the swatch of the colour. A "#rrggbb" colour gets the custom
+    // swatch; an unknown name checks none.
     void show()
     {
+        const bool custom = groupcolours::isValid(colour);
+        if (custom) {
+            customSwatch->setProperty("colour", colour);
+            customSwatch->setToolTip(colour);
+            customSwatch->setAccessibleName(colour);
+            customSwatch->setIcon(colourDot(QColor(colour)));
+        }
+        customSwatch->setVisible(custom);
         swatches->setExclusive(false);
         const QList<QAbstractButton *> buttons = swatches->buttons();
         for (QAbstractButton *button : buttons)
-            button->setChecked(button->property("colour").toString() == colour);
+            button->setChecked(button->property("colour").toString() == colour && (button == customSwatch) == custom);
         swatches->setExclusive(true);
+    }
+
+    void choose(const QString &chosen)
+    {
+        colour = chosen;
+        show();
+        emit q->colourChosen(colour);
     }
 };
 
@@ -102,25 +132,32 @@ TabGroupColourChooser::TabGroupColourChooser(QWidget *parent)
     d->swatches = new QButtonGroup(this);
     d->swatches->setExclusive(true);
     for (const QString &name : tabgroupcolours::names()) {
-        auto *button = new QToolButton(this);
-        button->setObjectName(QStringLiteral("colour.") + name);
-        button->setCheckable(true);
-        button->setAutoRaise(true);
-        button->setIconSize(QSize(20, 20));
+        QToolButton *button = d->swatch(name, QStringLiteral("colour.") + name);
         button->setToolTip(colourName(name));
         button->setAccessibleName(colourName(name));
-        button->setProperty("colour", name);
         d->swatches->addButton(button);
         row->addWidget(button);
     }
+    d->customSwatch = d->swatch(QStringLiteral("grey"), QStringLiteral("customColour"));
+    d->swatches->addButton(d->customSwatch);
+    row->addWidget(d->customSwatch);
+    auto *other = new QToolButton(this);
+    other->setObjectName(QStringLiteral("otherColour"));
+    other->setText(tr("Other…"));
+    other->setAutoRaise(true);
+    row->addWidget(other);
     row->addStretch(1);
     d->paintSwatches();
     d->show();
 
-    connect(d->swatches, &QButtonGroup::buttonClicked, this, [this](QAbstractButton *button) {
-        d->colour = button->property("colour").toString();
-        d->show();
-        emit colourChosen(d->colour);
+    connect(d->swatches, &QButtonGroup::buttonClicked, this,
+            [this](QAbstractButton *button) { d->choose(button->property("colour").toString()); });
+    // The dialog starts from the chosen colour as it shows now.
+    connect(other, &QToolButton::clicked, this, [this] {
+        const QColor initial = tints::tabGroupColour(d->colour, palette());
+        const QColor chosen = QColorDialog::getColor(initial, this, tr("Tab group colour"));
+        if (chosen.isValid())
+            d->choose(chosen.name());
     });
     d->paletteWatcher = new PaletteWatcher(this, [this] { d->paintSwatches(); });
     installEventFilter(d->paletteWatcher);
@@ -136,7 +173,7 @@ QString TabGroupColourChooser::colour() const { return d->colour; }
 
 void TabGroupColourChooser::setColour(const QString &colour)
 {
-    d->colour = colour;
+    d->colour = groupcolours::isValid(colour) ? colour.toLower() : colour;
     d->show();
 }
 

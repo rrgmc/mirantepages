@@ -536,6 +536,10 @@ QVariant SidebarModel::data(const QModelIndex &index, int role) const
         }
         if (role == Qt::ToolTipRole && task->isClosed())
             return task->state == TaskState::Done ? tr("Done") : tr("Archived");
+        // A task with a colour shows a square in it; SidebarDelegate gives
+        // the others the task marker.
+        if (role == Qt::DecorationRole && groupcolours::isValid(task->colour))
+            return colourSquare(QColor(task->colour));
         return {};
     }
     case Kind::TabGroup: {

@@ -1,0 +1,2 @@
+- A task can have a colour. It shows as a small square in the sidebar and before the task's name in the breadcrumb.
+- A tab group can have any colour, chosen with "Other…". Opened in Chrome, it takes the nearest Chrome colour.

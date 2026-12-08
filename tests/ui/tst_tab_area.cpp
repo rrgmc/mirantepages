@@ -284,6 +284,7 @@ private slots:
         QCOMPARE(segments[3].id, firstId);
         QVERIFY(isColourDot(segments[3].icon));
         QVERIFY(segments[0].icon.isNull());
+        QVERIFY(segments[2].icon.isNull());
         QVERIFY(breadcrumb->button(3)->font().bold());
         QVERIFY(!breadcrumb->button(0)->font().bold());
         // Larger than the window's text; the places above the tab group are muted.
@@ -304,6 +305,12 @@ private slots:
         task.title = QStringLiteral("Release 2.5");
         model.setTask(task);
         QCOMPARE(breadcrumb->texts().at(2), QStringLiteral("Release 2.5"));
+        // A task's colour shows as a square before its title.
+        task = *model.task(taskId);
+        task.colour = QStringLiteral("#14b8a6");
+        model.setTask(task);
+        QVERIFY(isColourDot(breadcrumb->segments().at(2).icon));
+        QVERIFY(!breadcrumb->button(2)->icon().isNull());
         Project project = *model.project(projectId);
         project.name = QStringLiteral("API");
         model.setProject(project);

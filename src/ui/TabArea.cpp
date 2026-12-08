@@ -5,6 +5,7 @@
 #include "core/Model.h"
 #include "platform/Shortcuts.h"
 #include "ui/Breadcrumb.h"
+#include "core/GroupColours.h"
 #include "ui/ColourDot.h"
 #include "ui/DisplayNames.h"
 #include "ui/EntityActions.h"
@@ -61,7 +62,8 @@ struct TabArea::Private {
     }
 
     // A tab group's group, project and task, then the tab group with its
-    // Chrome colour as a dot. Any other view shows its own icon and name.
+    // colour as a dot. A task with a colour shows it as a square. Any other
+    // view shows its own icon and name.
     void updateBreadcrumb()
     {
         QList<Breadcrumb::Segment> segments;
@@ -75,7 +77,9 @@ struct TabArea::Private {
                 if (project)
                     segments.append({project->id, project->name, {}});
                 if (task)
-                    segments.append({task->id, task->title, {}});
+                    segments.append({task->id, task->title,
+                                     groupcolours::isValid(task->colour) ? colourSquare(QColor(task->colour))
+                                                                         : QIcon()});
                 segments.append({current, displaynames::tabGroupName(*tabGroup),
                                  colourDot(tints::tabGroupColour(tabGroup->colour, QApplication::palette()))});
             }

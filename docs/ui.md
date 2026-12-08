@@ -52,7 +52,7 @@ The File menu opens and makes workspaces.
   | Tab group | Open, Open in Browser, Copy All Addresses, New Web Page…, New Markdown Note, Edit Tab Group…, Move to Task…, Remove Tab Group… |
   | Item | Open, Reload, Back to Saved, Copy Address, Open in Browser, Edit Item…, Move to…, Remove Item… |
 
-  The Edit dialogs rename, recolour, and move a project to another group or a task to another project. "New Markdown Note" adds a note named "Notes" without a dialog. An item's Reload and Back to Saved show while its tab group is open with a web page for it, and act on that tab as the tab's menu does.
+  The Edit dialogs rename, recolour, and move a project to another group or a task to another project. A group, a task and a tab group each choose a colour from a row of swatches, or any colour with "Other…", which opens the system's colour picker. A task's colour is optional: None is first. A tab group's swatches are Chrome's nine colours. "New Markdown Note" adds a note named "Notes" without a dialog. An item's Reload and Back to Saved show while its tab group is open with a web page for it, and act on that tab as the tab's menu does.
 
 - **The menu of a selected row acts on all the selected rows**; the menu of a row outside the selection acts on that row alone. With several rows, it holds the commands they share:
 
@@ -85,7 +85,7 @@ One tab group shows at a time, or the Inbox or the Trash. There is no row of ope
 
 ### Breadcrumb
 
-The breadcrumb above the item tabs shows where the shown tab group lives: "Work › backend › SW-1234 › Review". The tab group's name is last, in bold, after a dot in its colour. Its text is a little larger than the window's. The group, project and task are in a medium weight and a muted colour, so the tab group's name stands out, as breadcrumbs on the web and in Fluent show the current page. It follows renames and moves at once.
+The breadcrumb above the item tabs shows where the shown tab group lives: "Work › backend › SW-1234 › Review". The tab group's name is last, in bold, after a dot in its colour. A task with a colour has a small square in it before its title. Its text is a little larger than the window's. The group, project and task are in a medium weight and a muted colour, so the tab group's name stands out, as breadcrumbs on the web and in Fluent show the current page. It follows renames and moves at once.
 
 - A click on the group, project or task selects its row in the sidebar, and shows the sidebar if it is hidden.
 - A click on the tab group's name, or a right click anywhere on the breadcrumb, opens its menu: Show in Sidebar, Open in Browser, Copy All Addresses, Edit Tab Group… and Close.
@@ -204,7 +204,7 @@ Mirante Pages looks like Mirante. Standard controls, such as buttons, menus, lis
   - It is compact: each level is indented 16 pixels, where Qt 6.10's Windows 11 style would indent 30. Mirante indents 20, but its tree stops at tasks, and this one has two levels more, tab groups and their pages.
   - Groups are headings: bold, a little larger, with the name in a pill of the group's colour, a light tint with a thin edge in a stronger tint.
   - Project rows have a light tint of their group's colour, in the same rounded shape.
-  - Projects and tasks have Mirante's markers in place of an icon: a small rounded square for a project and a small dot for a task, in Mirante's faint blue of a Normal priority.
+  - Projects and tasks have Mirante's markers in place of an icon: a small rounded square for a project and a small dot for a task, in Mirante's faint blue of a Normal priority. A task with a colour shows a rounded square in its colour instead of its dot.
   - Tab group rows have a dot in their colour and their number of items, dimmed, on the right.
   - Item rows show the item's whole title in a tooltip, since the sidebar may cut it short.
   - Done and archived tasks, when shown, are dimmed.

@@ -52,6 +52,7 @@ Each file records one design decision: what was decided, what else was considere
 | [0042](0042-open-links-as-a-browser.md) | Mirante Pages opens links as a browser, through the destination picker | Proposed |
 | [0043](0043-appearance-setting.md) | Settings can choose a light or dark appearance | Proposed |
 | [0044](0044-main-window-comes-to-the-current-desktop.md) | The main window comes to the current desktop | Proposed |
+| [0045](0045-task-colours-and-any-colour-for-tab-groups.md) | Tasks have an optional colour, and tab groups may have any colour | Proposed |
 
 ## Template
 

@@ -566,7 +566,7 @@ struct TabGroupView::Private : TabHost {
         // The items, copied, since a view deleted below may change the model.
         const std::vector<Item> items = tabGroup->items;
         const QStringList nowShown{tabGroup->name, tabGroup->colour, group ? group->name : QString(),
-                                   project ? project->name : QString(), task->title};
+                                   project ? project->name : QString(), task->title, task->colour};
 
         {
             // The strip's current tab is read once, at the end.

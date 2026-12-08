@@ -543,6 +543,7 @@ void EntityActions::editTask(const QString &id)
     Task changed = *task;
     changed.title = value.title;
     changed.state = value.state;
+    changed.colour = value.colour;
     if (value.projectId != task->projectId) {
         changed.projectId = value.projectId;
         changed.order = edits::nextOrder(ordersOf(d->model.tasksOfProject(value.projectId), id));
