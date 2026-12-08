@@ -206,6 +206,7 @@ Mirante Pages looks like Mirante. Standard controls, such as buttons, menus, lis
   - Project rows have a light tint of their group's colour, in the same rounded shape.
   - Projects and tasks have Mirante's markers in place of an icon: a small rounded square for a project and a small dot for a task, in Mirante's faint blue of a Normal priority.
   - Tab group rows have a dot in their colour and their number of items, dimmed, on the right.
+  - Item rows show the item's whole title in a tooltip, since the sidebar may cut it short.
   - Done and archived tasks, when shown, are dimmed.
 - **Icons** are single-colour line drawings, 16 by 16, with a 1.2 pixel stroke in grey (`#4b5563`), as Mirante's. The style redraws them in the highlighted text colour on the current tab. Mirante's icons are copied where they fit, such as back, reload, open in browser, filter, expand and collapse. New ones, such as tab group, Inbox, Markdown, keep and save page, are drawn in the same way. A page's own icon (favicon) is shown in its colours.
 - **The warning bar** and the Undo bar have dark text on amber, with no frame.

@@ -558,15 +558,17 @@ QVariant SidebarModel::data(const QModelIndex &index, int role) const
         if (!item)
             return {};
         const ItemKind *kind = d->kinds.find(item->kind);
-        const QString address = kind ? kind->address(item->config) : QString();
         if (role == Qt::DisplayRole)
             return displaynames::itemTitle(*item, kind);
         if (role == Qt::DecorationRole)
             return kind ? lineIcon(kind->iconName()) : lineIcon(QStringLiteral("unknown"));
+        // The whole title, which the narrow sidebar may cut short. An item of
+        // an unknown kind also says so.
         if (role == Qt::ToolTipRole) {
-            if (!kind)
-                return tr("A kind of item this version does not know: %1").arg(item->kind);
-            return address.isEmpty() ? kind->name() : address;
+            const QString title = displaynames::itemTitle(*item, kind);
+            if (kind)
+                return title;
+            return title + QLatin1Char('\n') + tr("A kind of item this version does not know: %1").arg(item->kind);
         }
         return {};
     }

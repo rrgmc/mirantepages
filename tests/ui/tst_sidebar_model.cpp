@@ -425,7 +425,10 @@ void TestSidebarModel::unknownKindIcon()
     QCOMPARE(iconImage(f.at(video).data(Qt::DecorationRole).value<QIcon>()), unknown);
     QCOMPARE(iconImage(f.at(kInboxId).data(Qt::DecorationRole).value<QIcon>()),
              iconImage(lineIcon(QStringLiteral("inbox"))));
-    QVERIFY(f.at(video).data(Qt::ToolTipRole).toString().contains(QStringLiteral("video")));
+    // The tooltip shows the title, and says the kind is unknown.
+    const QString tip = f.at(video).data(Qt::ToolTipRole).toString();
+    QVERIFY(tip.startsWith(f.at(video).data(Qt::DisplayRole).toString() + QLatin1Char('\n')));
+    QVERIFY(tip.contains(QStringLiteral("video")));
 }
 
 // An id held twice: each row shows its own tab group or item, not the first
