@@ -89,7 +89,7 @@ The relay does not read or write standard input and output itself: `fromChrome()
 `platform::launchApp(hostDir)` starts the app detached and returns whether it started:
 
 - macOS: when `hostDir` ends in `.app/Contents/MacOS`, `/usr/bin/open` with the bundle's path, so the app starts as an app and comes to the front; otherwise `hostDir/mirantepages`.
-- Windows: `hostDir/mirantepages.exe`.
+- Windows: `hostDir/mirantepages.exe`, started without inheriting any of the host's handles, so it does not keep Chrome's pipes open.
 - Linux: `hostDir/mirantepages`.
 
 `appExecutable(hostDir)` returns what it would start, for tests.

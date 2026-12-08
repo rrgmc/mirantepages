@@ -5,6 +5,16 @@
 #include <QProcess>
 #include <QStringList>
 
+#ifdef Q_OS_WIN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#endif
+
 namespace mirantepages::platform {
 
 namespace {
@@ -47,7 +57,22 @@ bool launchApp(const QString &hostDir)
     if (!bundleOf(hostDir).isEmpty())
         return QProcess::startDetached(QStringLiteral("/usr/bin/open"), QStringList{app});
 #endif
+#ifdef Q_OS_WIN
+    // The host's standard input and output are Chrome's pipes, and Chrome
+    // made them inheritable. QProcess would pass them on to the app, which
+    // would keep them open after the host exits, so Chrome would not see the
+    // host go. The app gets no handles of the host's.
+    QProcess process;
+    process.setProgram(app);
+    process.setWorkingDirectory(hostDir);
+    process.setCreateProcessArgumentsModifier([](QProcess::CreateProcessArguments *args) {
+        args->inheritHandles = false;
+        args->startupInfo->dwFlags &= ~STARTF_USESTDHANDLES;
+    });
+    return process.startDetached();
+#else
     return QProcess::startDetached(app, QStringList(), hostDir);
+#endif
 }
 
 QString executableSuffix()
