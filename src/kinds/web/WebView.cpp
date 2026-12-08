@@ -2,6 +2,7 @@
 #include "kinds/web/WebView.h"
 
 #include "kinds/ItemContext.h"
+#include "kinds/ItemKind.h"
 #include "kinds/web/AddressField.h"
 #include "kinds/web/FindBar.h"
 #include "web/MobileMode.h"
@@ -33,7 +34,6 @@ namespace {
 
 const QString kUrl = QStringLiteral("url");
 const QString kZoom = QStringLiteral("zoom");
-const QString kMobile = QStringLiteral("mobile");
 
 // Chrome's zoom steps.
 constexpr double kZoomSteps[] = {0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1.0, 1.1,
@@ -54,9 +54,6 @@ double zoomOf(const QJsonObject &config)
         return 1.0;
     return std::clamp(zoom, kMinZoom, kMaxZoom);
 }
-
-// Whether a config asks for the site's mobile version (decision 0039).
-bool mobileOf(const QJsonObject &config) { return config.value(kMobile).toBool(); }
 
 // Whether an address can be a saved address: http or https with a host.
 bool isPageAddress(const QUrl &url)
@@ -501,7 +498,7 @@ WebView::WebView(ItemContext &context, QWidget *parent)
 {
     d->q = this;
     d->zoom = zoomOf(context.config());
-    d->mobile = mobileOf(context.config());
+    d->mobile = showsMobileVersion(context.config());
     d->build();
     d->updateToolbar();
 }
@@ -523,7 +520,7 @@ void WebView::configChanged()
     const double zoom = zoomOf(config);
     if (!sameZoom(zoom, d->zoom))
         d->applyZoom(zoom);
-    if (const bool mobile = mobileOf(config); mobile != d->mobile)
+    if (const bool mobile = showsMobileVersion(config); mobile != d->mobile)
         d->setMobile(mobile);
     d->updateToolbar();
 }

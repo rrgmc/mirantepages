@@ -155,6 +155,7 @@ public:
     QString defaultTitle(const QJsonObject &config) const override { return QUrl(address(config)).host(); }
     bool usesProfile() const override { return true; }
     bool hasMobileVersion() const override { return true; }
+    bool hasZoom() const override { return true; }
     QStringList viewKeys() const override
     {
         return {QStringLiteral("url"), QStringLiteral("zoom"), QStringLiteral("mobile")};
@@ -1618,8 +1619,9 @@ private slots:
         QCOMPARE(menuTexts(view, 0),
                  (QStringList{QStringLiteral("Duplicate"), QStringLiteral("Rename…"), QStringLiteral("-"),
                               QStringLiteral("Reload"), QStringLiteral("(Back to Saved)"),
-                              QStringLiteral("Mobile Version"), QStringLiteral("-"), QStringLiteral("Copy Address"),
-                              QStringLiteral("(Open in Browser)"), QStringLiteral("Move to…")}));
+                              QStringLiteral("(Reset Zoom)"), QStringLiteral("Mobile Version"), QStringLiteral("-"),
+                              QStringLiteral("Copy Address"), QStringLiteral("(Open in Browser)"),
+                              QStringLiteral("Move to…")}));
         // A note has no address.
         QCOMPARE(menuTexts(view, 1),
                  (QStringList{QStringLiteral("Duplicate"), QStringLiteral("Rename…"), QStringLiteral("-"),
@@ -1645,7 +1647,7 @@ private slots:
         QCOMPARE(strip->selectedIds(), (QStringList{webId, pdfId}));
         QCOMPARE(menuTexts(view, 2),
                  (QStringList{QStringLiteral("Reload"), QStringLiteral("(Back to Saved)"),
-                              QStringLiteral("Mobile Version"), QStringLiteral("-"),
+                              QStringLiteral("(Reset Zoom)"), QStringLiteral("Mobile Version"), QStringLiteral("-"),
                               QStringLiteral("Copy Addresses"), QStringLiteral("(Open in Browser)"),
                               QStringLiteral("Move to…")}));
         QCOMPARE(menuTexts(view, 1).first(), QStringLiteral("Duplicate"));
@@ -1725,6 +1727,35 @@ private slots:
 
         // The views follow the config without being made again.
         QCOMPARE(view.viewOf(webId), webView);
+    }
+
+    // Reset Zoom is enabled while a selected web page item keeps a zoom,
+    // and removes the key from each.
+    void resetZoomFromTheMenu()
+    {
+        const QString secondWebId = QStringLiteral("e0000000-0000-4000-8000-0000000000ab");
+        TabGroup changed = tabGroup();
+        QJsonObject zoomed = urlConfig(QStringLiteral("https://example.com/zoomed"));
+        zoomed.insert(QStringLiteral("zoom"), 1.5);
+        zoomed.insert(QStringLiteral("mobile"), true);
+        changed.items.push_back(makeItem(secondWebId, QStringLiteral("web"), QStringLiteral("Zoomed"), zoomed));
+        model.setTabGroup(taskId, changed);
+
+        TabGroupView view(*services, tabGroupId);
+        TabStrip *strip = view.strip();
+        const int webIndex = strip->indexOfItem(webId);
+        const int secondIndex = strip->indexOfItem(secondWebId);
+        QVERIFY(menuTexts(view, webIndex).contains(QStringLiteral("(Reset Zoom)")));
+        QVERIFY(!menuTexts(view, strip->indexOfItem(noteId)).contains(QStringLiteral("Reset Zoom")));
+
+        strip->setSelectedIds({webId, secondWebId});
+        QVERIFY(menuTexts(view, secondIndex).contains(QStringLiteral("Reset Zoom")));
+        menuTexts(view, secondIndex, QStringLiteral("Reset Zoom"));
+        QJsonObject expected = urlConfig(QStringLiteral("https://example.com/zoomed"));
+        expected.insert(QStringLiteral("mobile"), true);
+        QCOMPARE(model.item(secondWebId)->config, expected);
+        QCOMPARE(model.item(webId)->config, urlConfig(QStringLiteral("https://gitlab.com/mr/13500")));
+        QVERIFY(menuTexts(view, secondIndex).contains(QStringLiteral("(Reset Zoom)")));
     }
 
     void tabMenuCommands()

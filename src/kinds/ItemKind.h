@@ -40,6 +40,9 @@ public:
     // Whether the item can show a site's mobile version, as config.mobile
     // (decision 0039). Web: true; Markdown keeps the default.
     virtual bool hasMobileVersion() const { return false; }
+    // Whether the item keeps a zoom factor in config.zoom, which the tab's
+    // menu can reset. Web: true; Markdown keeps the default.
+    virtual bool hasZoom() const { return false; }
     // The config keys the view saves itself and follows in configChanged().
     // A change to other keys makes the view again. Web: url, zoom, mobile.
     // Markdown: text.
@@ -52,5 +55,33 @@ public:
         return new ItemView;
     }
 };
+
+// Whether an item's config asks for its site's mobile version, for a kind
+// whose hasMobileVersion() is true (decision 0039).
+inline bool showsMobileVersion(const QJsonObject &config)
+{
+    return config.value(QStringLiteral("mobile")).toBool();
+}
+
+// Whether an item's config keeps a zoom other than 1, for a kind whose
+// hasZoom() is true.
+inline bool hasSavedZoom(const QJsonObject &config) { return config.contains(QStringLiteral("zoom")); }
+
+// The config at the default zoom.
+inline QJsonObject withoutZoom(QJsonObject config)
+{
+    config.remove(QStringLiteral("zoom"));
+    return config;
+}
+
+// The config with the mobile version on, or without the key when off.
+inline QJsonObject withMobileVersion(QJsonObject config, bool on)
+{
+    if (on)
+        config.insert(QStringLiteral("mobile"), true);
+    else
+        config.remove(QStringLiteral("mobile"));
+    return config;
+}
 
 } // namespace mirantepages

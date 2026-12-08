@@ -3,6 +3,7 @@
 #include "kinds/KindRegistry.h"
 #include "ui/ProfileChooser.h"
 
+#include <QCheckBox>
 #include <QDialogButtonBox>
 #include <QFormLayout>
 #include <QLabel>
@@ -37,6 +38,7 @@ struct ItemDialog::Private
     QLineEdit *title = nullptr;
     QLineEdit *address = nullptr;   // only for a kind with addresses
     ProfileChooser *profile = nullptr;   // only for a kind that uses a profile, when profiles are given
+    QCheckBox *mobile = nullptr;    // only for a kind with a mobile version
     QLabel *message = nullptr;      // why OK was refused
 
     // The typed address as a URL, or an invalid URL if there is none.
@@ -55,10 +57,13 @@ struct ItemDialog::Private
         return url.isValid() && kind->acceptsUrl(url);
     }
 
-    // The configuration with the typed address, if it changed and is accepted.
+    // The configuration with the typed address, if it changed and is
+    // accepted, and the mobile version as checked.
     QJsonObject config() const
     {
         QJsonObject config = item.config;
+        if (mobile && mobile->isChecked() != showsMobileVersion(config))
+            config = withMobileVersion(config, mobile->isChecked());
         if (addressChanged() && addressAccepted()) {
             const QJsonObject fromUrl = kind->configFromUrl(typedUrl());
             for (auto it = fromUrl.begin(); it != fromUrl.end(); ++it)
@@ -109,6 +114,13 @@ ItemDialog::ItemDialog(const Item &item, const KindRegistry &kinds, bool isNew, 
         d->profile->setObjectName(QStringLiteral("profile"));
         d->profile->setProfile(item.profile);
         form->addRow(tr("Profile:"), d->profile);
+    }
+
+    if (d->kind && d->kind->hasMobileVersion()) {
+        d->mobile = new QCheckBox(tr("Show the site's mobile version"), this);
+        d->mobile->setObjectName(QStringLiteral("mobileVersion"));
+        d->mobile->setChecked(showsMobileVersion(item.config));
+        form->addRow(QString(), d->mobile);
     }
 
     d->message = new QLabel(this);
@@ -186,6 +198,14 @@ void ItemDialog::accept()
 }
 
 bool ItemDialog::hasProfile() const { return d->profile != nullptr; }
+
+bool ItemDialog::hasMobileVersion() const { return d->mobile != nullptr; }
+
+void ItemDialog::setMobileVersion(bool on)
+{
+    if (d->mobile)
+        d->mobile->setChecked(on);
+}
 
 void ItemDialog::setProfile(const QString &id)
 {

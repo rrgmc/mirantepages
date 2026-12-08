@@ -20,7 +20,8 @@ class KindRegistry;
 // titleFromPage. An item of a kind this build does not know edits its title only.
 // For a kind that usesProfile(), and when profiles are given, the dialog
 // has a profile choice whose first entry is inheritedText, such as "Same as
-// tab group (Work)".
+// tab group (Work)". For a kind with hasMobileVersion(), a check box sets
+// config.mobile (decision 0039).
 class ItemDialog : public QDialog {
     Q_OBJECT
 public:
@@ -34,6 +35,8 @@ public:
     void setAddress(const QString &address); // for tests
     bool hasProfile() const;                 // whether the profile choice is shown
     void setProfile(const QString &id);      // for tests; empty: none of its own
+    bool hasMobileVersion() const;           // whether the mobile version check box is shown
+    void setMobileVersion(bool on);          // for tests
     void accept() override;
 private:
     struct Private;

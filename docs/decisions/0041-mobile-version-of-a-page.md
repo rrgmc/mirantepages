@@ -17,7 +17,7 @@ Qt WebEngine has no single switch for this. Its user agent belongs to the `QWebE
 
 ## Decision
 
-A web page item has a **Mobile Version** setting, off by default, switched from the tab's context menu. It is kept in the item's configuration as `mobile`, so it follows the item to other computers, as the zoom does.
+A web page item has a **Mobile Version** setting, off by default, switched from the tab's context menu or the item dialog. It is kept in the item's configuration as `mobile`, so it follows the item to other computers, as the zoom does.
 
 A page in mobile version:
 

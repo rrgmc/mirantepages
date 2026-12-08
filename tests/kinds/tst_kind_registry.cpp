@@ -182,6 +182,9 @@ private slots:
         QVERIFY(registry.find(QStringLiteral("web"))->hasMobileVersion());
         QVERIFY(!registry.find(QStringLiteral("markdown"))->hasMobileVersion());
         QVERIFY(!FakeKind().hasMobileVersion());
+        QVERIFY(registry.find(QStringLiteral("web"))->hasZoom());
+        QVERIFY(!registry.find(QStringLiteral("markdown"))->hasZoom());
+        QVERIFY(!FakeKind().hasZoom());
     }
 
     void viewKeys()

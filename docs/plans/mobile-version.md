@@ -9,6 +9,8 @@ A web page item can show its site's mobile version. See [decision 0041](../decis
 - Switching reloads the page at its current address, bypassing the cache. The saved address does not change.
 - The setting is kept in the item's configuration as `mobile: true`, and removed when off. Duplicate copies it, since it copies the configuration.
 
+Added after the first version, at the user's request: a check box in the item dialog, and **Reset Zoom** in the tab's context menu, enabled while a selected web page item keeps a zoom. Both change the item's configuration, which the views follow. `ItemKind` has `hasZoom()` for the menu, and `showsMobileVersion()`, `withMobileVersion()`, `hasSavedZoom()` and `withoutZoom()` read and change the keys.
+
 ## New: `src/web/MobileMode.h` and `.cpp`
 
 The values a page in mobile version shows, and the interceptor that sends them.

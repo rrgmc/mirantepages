@@ -18,6 +18,17 @@ Tick each box, or note what is wrong next to it. On macOS, `Ctrl` below means Co
 - [ ] Choosing it again reloads the page at full width, with scroll bars.
 - [ ] With several tabs selected, some in mobile version, the entry has no check mark, and choosing it puts all of them in mobile version, loaded or not.
 
+## Item dialog
+
+- [ ] Rename… on a web page tab shows "Show the site's mobile version", checked when the page is in mobile version. A note's dialog does not show it.
+- [ ] Checking it and choosing OK reloads the page in the column; unchecking it returns to full width.
+- [ ] A new web page made with the dialog, with the box checked, opens in mobile version.
+
+## Reset Zoom
+
+- [ ] At 100 %, Reset Zoom in the tab's menu is disabled. After `Ctrl++`, it is enabled, and choosing it returns the page to 100 %.
+- [ ] With several tabs selected, some zoomed and some not loaded, Reset Zoom returns all of them to 100 %.
+
 ## Sites
 
 - [ ] `https://en.wikipedia.org/wiki/Qt_(software)` goes to `en.m.wikipedia.org` and shows Wikipedia's mobile layout. The toolbar shows Save this page and Back to saved.

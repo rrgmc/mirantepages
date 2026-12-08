@@ -11,6 +11,8 @@ Each kind implements `ItemKind` (in `src/kinds/ItemKind.h`):
 | `id()` | The id stored in the item's `kind`, such as `web`. Never changed once released. |
 | `name()`, `icon()` | Shown in the `+` menu and in dialogs |
 | `usesProfile()` | Whether the item dialog offers a profile choice |
+| `hasMobileVersion()` | Whether the item can show a site's [mobile version](web-views.md#mobile-version), from the item dialog and the tab's menu |
+| `hasZoom()` | Whether the item keeps a zoom in `config.zoom`, which the tab's menu can reset |
 | `defaultTitle(config)` | A title for a new item, such as the host name of an address |
 | `acceptsUrl(url)` | Whether a pasted or dropped address can make an item of this kind |
 | `configFromUrl(url)` | The configuration for such an item |
@@ -18,7 +20,7 @@ Each kind implements `ItemKind` (in `src/kinds/ItemKind.h`):
 | `createView(ItemContext&)` | Makes the tab's widget, an `ItemView` |
 | `viewKeys()` | Config keys the view saves itself. A change to only these keys does not make the view again, as in Mirante's [decision 0081](https://github.com/rrgmc/mirante-core/blob/master/docs/decisions/0081-views-that-keep-their-own-keys.md). |
 
-A kind with fields of its own for the item dialog, as Mirante's `createEditor()` gives, is left for a later kind; the item dialog knows the address field.
+A kind with fields of its own for the item dialog, as Mirante's `createEditor()` gives, is left for a later kind; the item dialog knows the address field and the mobile version check box.
 
 An `ItemView` (in `src/kinds/ItemView.h`) is the tab's widget. It may give a toolbar, which the tab group view shows under the tab strip on the tab group's tint. It hears `configChanged()` when its view keys change. A view that holds a web page is heavy: it starts unloaded, and has `load()` and `unload()` for [staged loading](ui.md#open-tab-groups) and the [memory policy](web-views.md#memory-policy).
 

@@ -49,8 +49,6 @@ namespace {
 
 const QString webKind = QStringLiteral("web");
 const QString markdownKind = QStringLiteral("markdown");
-// The config key of a page that shows its site's mobile version.
-const QString kMobileKey = QStringLiteral("mobile");
 
 // The config without the keys a view saves itself: a change here makes the
 // view again.
@@ -998,9 +996,9 @@ struct TabGroupView::Private : TabHost {
         menu->addAction(TabGroupView::tr("Close Tab"), q, [this, id] { closeTab(strip->indexOfItem(id)); });
     }
 
-    // The items among ids whose kind can show a site's mobile version.
-    // Temporary tabs have no item, so they have no setting (decision 0039).
-    QStringList mobileCapable(const QStringList &ids) const
+    // The items among ids whose kind passes the test. Temporary tabs have
+    // no item, so they keep no settings.
+    QStringList itemsWhoseKind(const QStringList &ids, bool (ItemKind::*test)() const) const
     {
         QStringList items;
         for (const QString &id : ids) {
@@ -1008,13 +1006,20 @@ struct TabGroupView::Private : TabHost {
                 continue;
             const Item *item = model.item(id);
             const ItemKind *kind = item ? kinds.find(item->kind) : nullptr;
-            if (kind && kind->hasMobileVersion())
+            if (kind && (kind->*test)())
                 items << id;
         }
         return items;
     }
 
-    static bool isMobile(const Item &item) { return item.config.value(kMobileKey).toBool(); }
+    // Returns the items to the default zoom. The views follow the config.
+    void resetZoom(const QStringList &items)
+    {
+        for (const QString &id : items) {
+            if (const Item *item = model.item(id))
+                services.actions.setItemConfig(id, withoutZoom(item->config));
+        }
+    }
 
     // Puts every item in the mobile version, or every one back in the
     // desktop version. The views follow the config and reload.
@@ -1024,35 +1029,42 @@ struct TabGroupView::Private : TabHost {
             const Item *item = model.item(id);
             if (!item)
                 continue;
-            QJsonObject config = item->config;
-            if (on)
-                config.insert(kMobileKey, true);
-            else
-                config.remove(kMobileKey);
-            services.actions.setItemConfig(id, config);
+            services.actions.setItemConfig(id, withMobileVersion(item->config, on));
         }
     }
 
     // Reload, and Back to Saved while a page is away from its saved address,
-    // for loaded pages; Mobile Version for the items that have one, checked
-    // when all of them show it.
+    // for loaded pages; Reset Zoom, enabled while an item keeps a zoom; and
+    // Mobile Version for the items that have one, checked when all of them
+    // show it (decision 0039).
     void addPageActions(QMenu *menu, const QStringList &ids)
     {
         const QList<ItemView *> views = viewsOf(ids);
         const bool heavy = std::any_of(views.begin(), views.end(), [](ItemView *view) { return view->isHeavy(); });
         const bool away =
             std::any_of(views.begin(), views.end(), [](ItemView *view) { return view->isAwayFromSaved(); });
-        const QStringList mobileItems = mobileCapable(ids);
-        if (!heavy && mobileItems.isEmpty())
+        const QStringList zoomItems = itemsWhoseKind(ids, &ItemKind::hasZoom);
+        const QStringList mobileItems = itemsWhoseKind(ids, &ItemKind::hasMobileVersion);
+        if (!heavy && zoomItems.isEmpty() && mobileItems.isEmpty())
             return;
         if (heavy) {
             menu->addAction(TabGroupView::tr("Reload"), q, [this, ids] { reload(ids); });
             menu->addAction(TabGroupView::tr("Back to Saved"), q, [this, ids] { backToSaved(ids); })->setEnabled(away);
         }
+        if (!zoomItems.isEmpty()) {
+            const bool zoomed = std::any_of(zoomItems.begin(), zoomItems.end(), [this](const QString &id) {
+                const Item *item = model.item(id);
+                return item && hasSavedZoom(item->config);
+            });
+            QAction *reset =
+                menu->addAction(TabGroupView::tr("Reset Zoom"), q, [this, zoomItems] { resetZoom(zoomItems); });
+            reset->setObjectName(QStringLiteral("resetZoomAction"));
+            reset->setEnabled(zoomed);
+        }
         if (!mobileItems.isEmpty()) {
             const bool allMobile = std::all_of(mobileItems.begin(), mobileItems.end(), [this](const QString &id) {
                 const Item *item = model.item(id);
-                return item && isMobile(*item);
+                return item && showsMobileVersion(item->config);
             });
             QAction *mobile = menu->addAction(TabGroupView::tr("Mobile Version"), q,
                                               [this, mobileItems, allMobile] { setMobile(mobileItems, !allMobile); });

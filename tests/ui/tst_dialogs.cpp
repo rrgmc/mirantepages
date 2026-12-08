@@ -67,6 +67,7 @@ public:
     QString name() const override { return QStringLiteral("Page"); }
     QString iconName() const override { return QStringLiteral("globe"); }
     bool usesProfile() const override { return true; }
+    bool hasMobileVersion() const override { return true; }
     QString address(const QJsonObject &config) const override { return config.value(QStringLiteral("url")).toString(); }
     bool acceptsUrl(const QUrl &url) const override
     {
@@ -247,6 +248,7 @@ private slots:
     void groupProfile();
     void tabGroupProfile();
     void itemProfile();
+    void itemMobileVersion();
     void settingsWithoutExtension();
     void settingsHostStates();
     void settingsRegisterAndUnregister();
@@ -841,6 +843,69 @@ void TestDialogs::itemProfile()
     video.kind = QStringLiteral("video");
     ItemDialog videoDialog(video, kinds, false, someProfiles(), QStringLiteral("Same as tab group (Work)"));
     QVERIFY(!videoDialog.hasProfile());
+}
+
+// The check box sets or removes config.mobile, for kinds with a mobile
+// version only, and keeps the other keys.
+void TestDialogs::itemMobileVersion()
+{
+    Item page;
+    page.id = QStringLiteral("i-1");
+    page.kind = QStringLiteral("page");
+    page.title = QStringLiteral("News");
+    page.config = QJsonObject{{QStringLiteral("url"), QStringLiteral("https://news.example/")},
+                              {QStringLiteral("zoom"), 1.5}};
+
+    ItemDialog dialog(page, kinds, false);
+    QVERIFY(dialog.hasMobileVersion());
+    auto *box = dialog.findChild<QAbstractButton *>(QStringLiteral("mobileVersion"));
+    QVERIFY(box);
+    QVERIFY(!box->isChecked());
+    // Untouched, the config stays as it was.
+    QCOMPARE(dialog.value(), page);
+
+    dialog.setMobileVersion(true);
+    QCOMPARE(dialog.value().config,
+             (QJsonObject{{QStringLiteral("url"), QStringLiteral("https://news.example/")},
+                          {QStringLiteral("zoom"), 1.5},
+                          {QStringLiteral("mobile"), true}}));
+    // The address can change with it.
+    dialog.setAddress(QStringLiteral("https://news.example/today"));
+    QCOMPARE(dialog.value().config.value(QStringLiteral("url")).toString(), QStringLiteral("https://news.example/today"));
+    QVERIFY(dialog.value().config.value(QStringLiteral("mobile")).toBool());
+
+    // An item in the mobile version starts checked; unchecking removes the
+    // key.
+    Item mobile = page;
+    mobile.config.insert(QStringLiteral("mobile"), true);
+    ItemDialog edit(mobile, kinds, false);
+    QVERIFY(edit.findChild<QAbstractButton *>(QStringLiteral("mobileVersion"))->isChecked());
+    QCOMPARE(edit.value(), mobile);
+    edit.setMobileVersion(false);
+    QCOMPARE(edit.value().config, page.config);
+
+    // A new item can start in the mobile version.
+    Item created;
+    created.kind = QStringLiteral("page");
+    ItemDialog fresh(created, kinds, true);
+    fresh.setAddress(QStringLiteral("https://news.example/"));
+    fresh.setMobileVersion(true);
+    fresh.accept();
+    QCOMPARE(fresh.result(), int(QDialog::Accepted));
+    QVERIFY(fresh.value().config.value(QStringLiteral("mobile")).toBool());
+
+    // Kinds without a mobile version, or unknown to this build, have no box.
+    Item note;
+    note.id = QStringLiteral("i-2");
+    note.kind = QStringLiteral("note");
+    note.title = QStringLiteral("Notes");
+    ItemDialog noteDialog(note, kinds, false);
+    QVERIFY(!noteDialog.hasMobileVersion());
+    QVERIFY(!noteDialog.findChild<QAbstractButton *>(QStringLiteral("mobileVersion")));
+    Item video = note;
+    video.kind = QStringLiteral("video");
+    ItemDialog videoDialog(video, kinds, false);
+    QVERIFY(!videoDialog.hasMobileVersion());
 }
 
 // Without both the registration and the server, there is no extension
