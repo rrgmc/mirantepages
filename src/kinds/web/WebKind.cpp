@@ -57,9 +57,14 @@ QString WebKind::defaultTitle(const QJsonObject &config) const
 
 bool WebKind::usesProfile() const { return true; }
 
-// The view saves the address on request and the zoom, and follows both
-// without being made again. See docs/item-kinds.md#web-page.
-QStringList WebKind::viewKeys() const { return {QStringLiteral("url"), QStringLiteral("zoom")}; }
+bool WebKind::hasMobileVersion() const { return true; }
+
+// The view saves the address on request and the zoom, and follows them and
+// the mobile version without being made again. See docs/item-kinds.md#web-page.
+QStringList WebKind::viewKeys() const
+{
+    return {QStringLiteral("url"), QStringLiteral("zoom"), QStringLiteral("mobile")};
+}
 
 ItemView *WebKind::createView(ItemContext &context) const { return new WebView(context); }
 

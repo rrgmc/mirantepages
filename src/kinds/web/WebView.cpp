@@ -4,6 +4,7 @@
 #include "kinds/ItemContext.h"
 #include "kinds/web/AddressField.h"
 #include "kinds/web/FindBar.h"
+#include "web/MobileMode.h"
 #include "web/PageArea.h"
 #include "web/WebPage.h"
 
@@ -32,6 +33,7 @@ namespace {
 
 const QString kUrl = QStringLiteral("url");
 const QString kZoom = QStringLiteral("zoom");
+const QString kMobile = QStringLiteral("mobile");
 
 // Chrome's zoom steps.
 constexpr double kZoomSteps[] = {0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1.0, 1.1,
@@ -52,6 +54,9 @@ double zoomOf(const QJsonObject &config)
         return 1.0;
     return std::clamp(zoom, kMinZoom, kMaxZoom);
 }
+
+// Whether a config asks for the site's mobile version (decision 0039).
+bool mobileOf(const QJsonObject &config) { return config.value(kMobile).toBool(); }
 
 // Whether an address can be a saved address: http or https with a host.
 bool isPageAddress(const QUrl &url)
@@ -117,6 +122,7 @@ struct WebView::Private {
 
     QUrl lastUrl;               // the current address at the last unload
     double zoom = 1.0;
+    bool mobile = false;        // the site's mobile version
     bool loading = false;       // the page is loading
     bool loadPending = false;   // load() still owes its loadFinished()
 
@@ -251,6 +257,7 @@ struct WebView::Private {
 
         WebPage *page = area->page();
         page->setZoomFactor(zoom);
+        applyMobile();
         QObject::connect(page, &WebPage::newTabRequested, q,
                          [this](QWebEngineNewWindowRequest &request) { context.openNewWindow(request); });
         QObject::connect(page, &QWebEnginePage::urlChanged, q, [this] { updateToolbar(); });
@@ -384,8 +391,36 @@ struct WebView::Private {
     void applyZoom(double value)
     {
         zoom = std::clamp(value, kMinZoom, kMaxZoom);
-        if (area)
+        if (area) {
             area->page()->setZoomFactor(zoom);
+            area->setColumnWidth(mobile ? mobileColumnWidth(zoom) : 0);
+        }
+    }
+
+    // Puts the page in the mobile or desktop version, before its next load.
+    void applyMobile()
+    {
+        area->page()->setMobile(mobile);
+        area->setColumnWidth(mobile ? mobileColumnWidth(zoom) : 0);
+    }
+
+    // Switches the version, and reloads a page that has an address so the
+    // site sends the other version. An unloaded view only keeps the value.
+    void setMobile(bool value)
+    {
+        mobile = value;
+        if (!area)
+            return;
+        applyMobile();
+        // A first load that has not reached the page yet has nothing to
+        // reload: load its address again instead.
+        const QUrl url = currentUrl();
+        if (url.isEmpty())
+            return;
+        if (area->page()->url().isEmpty())
+            area->page()->load(url);
+        else
+            area->reload(true);
     }
 
     void updateToolbar()
@@ -466,6 +501,7 @@ WebView::WebView(ItemContext &context, QWidget *parent)
 {
     d->q = this;
     d->zoom = zoomOf(context.config());
+    d->mobile = mobileOf(context.config());
     d->build();
     d->updateToolbar();
 }
@@ -479,12 +515,16 @@ WebView::~WebView()
 
 QWidget *WebView::toolbar() const { return d->toolbar; }
 
-// A new saved address changes only the buttons; a new zoom applies.
+// A new saved address changes only the buttons; a new zoom applies; a new
+// version reloads the page.
 void WebView::configChanged()
 {
-    const double zoom = zoomOf(d->context.config());
+    const QJsonObject config = d->context.config();
+    const double zoom = zoomOf(config);
     if (!sameZoom(zoom, d->zoom))
         d->applyZoom(zoom);
+    if (const bool mobile = mobileOf(config); mobile != d->mobile)
+        d->setMobile(mobile);
     d->updateToolbar();
 }
 
@@ -582,6 +622,8 @@ QAbstractButton *WebView::savePageButton() const { return d->savePage; }
 QAbstractButton *WebView::backToSavedButton() const { return d->backToSaved; }
 
 double WebView::zoom() const { return d->zoom; }
+
+bool WebView::isMobile() const { return d->mobile; }
 
 bool sameAddress(const QUrl &a, const QUrl &b) { return comparable(a) == comparable(b); }
 

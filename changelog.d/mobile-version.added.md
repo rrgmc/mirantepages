@@ -1,0 +1,1 @@
+- A web page tab can show its site's mobile version, from Mobile Version in the tab's context menu.

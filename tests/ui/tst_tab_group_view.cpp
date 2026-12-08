@@ -154,7 +154,11 @@ public:
     QJsonObject newConfig() const override { return {}; }
     QString defaultTitle(const QJsonObject &config) const override { return QUrl(address(config)).host(); }
     bool usesProfile() const override { return true; }
-    QStringList viewKeys() const override { return {QStringLiteral("url"), QStringLiteral("zoom")}; }
+    bool hasMobileVersion() const override { return true; }
+    QStringList viewKeys() const override
+    {
+        return {QStringLiteral("url"), QStringLiteral("zoom"), QStringLiteral("mobile")};
+    }
     ItemView *createView(ItemContext &context) const override { return new HeavyView(context); }
 };
 
@@ -377,7 +381,7 @@ QIcon redIcon()
 }
 
 // Opens the tab menu of index, reads its entries ("-" for a separator,
-// "(text)" for a disabled entry), triggers the entry named trigger if any,
+// "(text)" for a disabled entry, "text ✓" for a checked one), triggers the entry named trigger if any,
 // and closes it.
 QStringList menuTexts(TabGroupView &view, int index, const QString &trigger = {})
 {
@@ -392,7 +396,8 @@ QStringList menuTexts(TabGroupView &view, int index, const QString &trigger = {}
                 texts << QStringLiteral("-");
                 continue;
             }
-            texts << (action->isEnabled() ? action->text() : QStringLiteral("(%1)").arg(action->text()));
+            const QString text = action->isChecked() ? action->text() + QStringLiteral(" ✓") : action->text();
+            texts << (action->isEnabled() ? text : QStringLiteral("(%1)").arg(text));
             if (action->text() == trigger)
                 chosen = action;
         }
@@ -1612,9 +1617,9 @@ private slots:
         QGuiApplication::clipboard()->clear();
         QCOMPARE(menuTexts(view, 0),
                  (QStringList{QStringLiteral("Duplicate"), QStringLiteral("Rename…"), QStringLiteral("-"),
-                              QStringLiteral("Reload"), QStringLiteral("(Back to Saved)"), QStringLiteral("-"),
-                              QStringLiteral("Copy Address"), QStringLiteral("(Open in Browser)"),
-                              QStringLiteral("Move to…")}));
+                              QStringLiteral("Reload"), QStringLiteral("(Back to Saved)"),
+                              QStringLiteral("Mobile Version"), QStringLiteral("-"), QStringLiteral("Copy Address"),
+                              QStringLiteral("(Open in Browser)"), QStringLiteral("Move to…")}));
         // A note has no address.
         QCOMPARE(menuTexts(view, 1),
                  (QStringList{QStringLiteral("Duplicate"), QStringLiteral("Rename…"), QStringLiteral("-"),
@@ -1639,7 +1644,8 @@ private slots:
         strip->setSelectedIds({pdfId});
         QCOMPARE(strip->selectedIds(), (QStringList{webId, pdfId}));
         QCOMPARE(menuTexts(view, 2),
-                 (QStringList{QStringLiteral("Reload"), QStringLiteral("(Back to Saved)"), QStringLiteral("-"),
+                 (QStringList{QStringLiteral("Reload"), QStringLiteral("(Back to Saved)"),
+                              QStringLiteral("Mobile Version"), QStringLiteral("-"),
                               QStringLiteral("Copy Addresses"), QStringLiteral("(Open in Browser)"),
                               QStringLiteral("Move to…")}));
         QCOMPARE(menuTexts(view, 1).first(), QStringLiteral("Duplicate"));
@@ -1676,6 +1682,49 @@ private slots:
         QVERIFY(questions.isEmpty());
         QCOMPARE(view.temporaryCount(), 0);
         QCOMPARE(itemIds(model.tabGroup(tabGroupId)), (QStringList{webId, noteId, pdfId}));
+    }
+
+    // Mobile Version is for web page items, not for notes or temporary tabs.
+    // It is checked when every selected web page item shows it, and choosing
+    // it sets all of them to the opposite.
+    void mobileVersionFromTheMenu()
+    {
+        const QString secondWebId = QStringLiteral("e0000000-0000-4000-8000-0000000000aa");
+        TabGroup changed = tabGroup();
+        changed.items.push_back(makeItem(secondWebId, QStringLiteral("web"), QStringLiteral("Second"),
+                                         urlConfig(QStringLiteral("https://example.com/second"))));
+        model.setTabGroup(taskId, changed);
+
+        TabGroupView view(*services, tabGroupId);
+        QWidget *webView = view.viewOf(webId);
+        TabStrip *strip = view.strip();
+        const int webIndex = strip->indexOfItem(webId);
+        const int secondIndex = strip->indexOfItem(secondWebId);
+        QVERIFY(!menuTexts(view, strip->indexOfItem(noteId)).contains(QStringLiteral("Mobile Version")));
+
+        menuTexts(view, webIndex, QStringLiteral("Mobile Version"));
+        QCOMPARE(model.item(webId)->config.value(QStringLiteral("mobile")), QJsonValue(true));
+        QCOMPARE(model.item(webId)->config.value(QStringLiteral("url")).toString(),
+                 QStringLiteral("https://gitlab.com/mr/13500"));
+        QVERIFY(menuTexts(view, webIndex).contains(QStringLiteral("Mobile Version ✓")));
+
+        // Some of the selection shows it: the entry is not checked, and puts
+        // all of them in the mobile version. The note is left alone.
+        strip->setSelectedIds({webId, noteId, secondWebId});
+        QVERIFY(menuTexts(view, secondIndex).contains(QStringLiteral("Mobile Version")));
+        menuTexts(view, secondIndex, QStringLiteral("Mobile Version"));
+        QVERIFY(model.item(webId)->config.value(QStringLiteral("mobile")).toBool());
+        QVERIFY(model.item(secondWebId)->config.value(QStringLiteral("mobile")).toBool());
+        QVERIFY(!model.item(noteId)->config.contains(QStringLiteral("mobile")));
+
+        // All of them show it: choosing it removes the key from each.
+        QVERIFY(menuTexts(view, secondIndex).contains(QStringLiteral("Mobile Version ✓")));
+        menuTexts(view, secondIndex, QStringLiteral("Mobile Version"));
+        QVERIFY(!model.item(webId)->config.contains(QStringLiteral("mobile")));
+        QVERIFY(!model.item(secondWebId)->config.contains(QStringLiteral("mobile")));
+
+        // The views follow the config without being made again.
+        QCOMPARE(view.viewOf(webId), webView);
     }
 
     void tabMenuCommands()

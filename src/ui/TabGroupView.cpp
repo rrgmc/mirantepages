@@ -49,6 +49,8 @@ namespace {
 
 const QString webKind = QStringLiteral("web");
 const QString markdownKind = QStringLiteral("markdown");
+// The config key of a page that shows its site's mobile version.
+const QString kMobileKey = QStringLiteral("mobile");
 
 // The config without the keys a view saves itself: a change here makes the
 // view again.
@@ -996,17 +998,68 @@ struct TabGroupView::Private : TabHost {
         menu->addAction(TabGroupView::tr("Close Tab"), q, [this, id] { closeTab(strip->indexOfItem(id)); });
     }
 
-    // Reload, and Back to Saved while a page is away from its saved address.
+    // The items among ids whose kind can show a site's mobile version.
+    // Temporary tabs have no item, so they have no setting (decision 0039).
+    QStringList mobileCapable(const QStringList &ids) const
+    {
+        QStringList items;
+        for (const QString &id : ids) {
+            if (TabStrip::isTemporaryId(id))
+                continue;
+            const Item *item = model.item(id);
+            const ItemKind *kind = item ? kinds.find(item->kind) : nullptr;
+            if (kind && kind->hasMobileVersion())
+                items << id;
+        }
+        return items;
+    }
+
+    static bool isMobile(const Item &item) { return item.config.value(kMobileKey).toBool(); }
+
+    // Puts every item in the mobile version, or every one back in the
+    // desktop version. The views follow the config and reload.
+    void setMobile(const QStringList &items, bool on)
+    {
+        for (const QString &id : items) {
+            const Item *item = model.item(id);
+            if (!item)
+                continue;
+            QJsonObject config = item->config;
+            if (on)
+                config.insert(kMobileKey, true);
+            else
+                config.remove(kMobileKey);
+            services.actions.setItemConfig(id, config);
+        }
+    }
+
+    // Reload, and Back to Saved while a page is away from its saved address,
+    // for loaded pages; Mobile Version for the items that have one, checked
+    // when all of them show it.
     void addPageActions(QMenu *menu, const QStringList &ids)
     {
         const QList<ItemView *> views = viewsOf(ids);
         const bool heavy = std::any_of(views.begin(), views.end(), [](ItemView *view) { return view->isHeavy(); });
         const bool away =
             std::any_of(views.begin(), views.end(), [](ItemView *view) { return view->isAwayFromSaved(); });
-        if (!heavy)
+        const QStringList mobileItems = mobileCapable(ids);
+        if (!heavy && mobileItems.isEmpty())
             return;
-        menu->addAction(TabGroupView::tr("Reload"), q, [this, ids] { reload(ids); });
-        menu->addAction(TabGroupView::tr("Back to Saved"), q, [this, ids] { backToSaved(ids); })->setEnabled(away);
+        if (heavy) {
+            menu->addAction(TabGroupView::tr("Reload"), q, [this, ids] { reload(ids); });
+            menu->addAction(TabGroupView::tr("Back to Saved"), q, [this, ids] { backToSaved(ids); })->setEnabled(away);
+        }
+        if (!mobileItems.isEmpty()) {
+            const bool allMobile = std::all_of(mobileItems.begin(), mobileItems.end(), [this](const QString &id) {
+                const Item *item = model.item(id);
+                return item && isMobile(*item);
+            });
+            QAction *mobile = menu->addAction(TabGroupView::tr("Mobile Version"), q,
+                                              [this, mobileItems, allMobile] { setMobile(mobileItems, !allMobile); });
+            mobile->setObjectName(QStringLiteral("mobileVersionAction"));
+            mobile->setCheckable(true);
+            mobile->setChecked(allMobile);
+        }
         menu->addSeparator();
     }
 

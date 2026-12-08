@@ -2,9 +2,12 @@
 #include "web/WebPage.h"
 
 #include "web/LoginDialog.h"
+#include "web/MobileMode.h"
 
 #include <QPointer>
 #include <QWebEngineProfile>
+#include <QWebEngineScript>
+#include <QWebEngineScriptCollection>
 #include <QWebEngineSettings>
 #include <QWebEngineView>
 
@@ -16,6 +19,7 @@ namespace mirantepages {
 namespace {
 
 const char *const kUsersName = "mirantepagesPageUsers";
+const QString kMobileScriptName = QStringLiteral("mirantepages-mobile");
 
 // Counts the WebPages of a profile. It is a child of the profile, so it
 // goes with it.
@@ -116,6 +120,34 @@ WebPage::WebPage(QWebEngineProfile *profile, QObject *parent)
             permission.deny();
     });
 }
+
+void WebPage::setMobile(bool on)
+{
+    if (on == isMobile())
+        return;
+    if (on) {
+        const QString userAgent = mobileUserAgent();
+        mobileInterceptor = new MobileRequestInterceptor(userAgent, this);
+        setUrlRequestInterceptor(mobileInterceptor);
+        QWebEngineScript script;
+        script.setName(kMobileScriptName);
+        script.setSourceCode(mobileScript(userAgent));
+        script.setInjectionPoint(QWebEngineScript::DocumentCreation);
+        script.setWorldId(QWebEngineScript::MainWorld);
+        script.setRunsOnSubFrames(true);
+        scripts().insert(script);
+    } else {
+        setUrlRequestInterceptor(nullptr);
+        delete mobileInterceptor;
+        mobileInterceptor = nullptr;
+        for (const QWebEngineScript &script : scripts().find(kMobileScriptName))
+            scripts().remove(script);
+    }
+    // Phones show no scroll bars beside the page.
+    settings()->setAttribute(QWebEngineSettings::ShowScrollBars, !on);
+}
+
+bool WebPage::isMobile() const { return mobileInterceptor != nullptr; }
 
 PermissionHandling permissionHandling(QWebEnginePermission::PermissionType type)
 {

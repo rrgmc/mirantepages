@@ -7,6 +7,7 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QPushButton>
+#include <QResizeEvent>
 #include <QStackedLayout>
 #include <QVBoxLayout>
 #include <QWebEngineLoadingInfo>
@@ -14,6 +15,7 @@
 #include <QWebEngineView>
 #include <QtDebug>
 
+#include <algorithm>
 #include <deque>
 
 namespace mirantepages {
@@ -44,12 +46,59 @@ QString permissionQuestion(const QWebEnginePermission &permission)
     return PageArea::tr("%1 wants to read and write the clipboard.").arg(site);
 }
 
+// Holds the view, at full width or in a centred column of a set width, on
+// the window's background colour.
+class Column : public QWidget {
+public:
+    explicit Column(QWidget *parent)
+        : QWidget(parent)
+    {
+        setObjectName(QStringLiteral("pageColumn"));
+        setAutoFillBackground(true);
+        setBackgroundRole(QPalette::Window);
+    }
+
+    void setView(QWidget *widget)
+    {
+        view = widget;
+        place();
+    }
+
+    int columnWidth() const { return pixels; }
+    void setColumnWidth(int value)
+    {
+        pixels = std::max(0, value);
+        place();
+    }
+
+protected:
+    void resizeEvent(QResizeEvent *event) override
+    {
+        QWidget::resizeEvent(event);
+        place();
+    }
+
+private:
+    void place()
+    {
+        if (!view)
+            return;
+        const QRect area = rect();
+        const int width = pixels > 0 ? std::min(pixels, area.width()) : area.width();
+        view->setGeometry(area.x() + (area.width() - width) / 2, area.y(), width, area.height());
+    }
+
+    QWidget *view = nullptr;
+    int pixels = 0;   // 0: full width
+};
+
 } // namespace
 
 struct PageArea::Private {
     PageArea *q = nullptr;
     WebPage *page = nullptr;
     QWebEngineView *view = nullptr;
+    Column *column = nullptr;
 
     // The permission bar asks about the first waiting permission.
     QFrame *permissionBar = nullptr;
@@ -159,7 +208,7 @@ struct PageArea::Private {
         switch (info.status()) {
         case QWebEngineLoadingInfo::LoadStartedStatus:
         case QWebEngineLoadingInfo::LoadSucceededStatus:
-            stack->setCurrentWidget(view);
+            stack->setCurrentWidget(column);
             break;
         case QWebEngineLoadingInfo::LoadFailedStatus: {
             qInfo().noquote() << "Load failed:" << info.url().toDisplayString() << "domain" << info.errorDomain()
@@ -182,7 +231,9 @@ PageArea::PageArea(QWebEngineProfile *profile, QWidget *parent)
 {
     d->q = this;
 
-    d->view = new QWebEngineView(this);
+    d->column = new Column(this);
+    d->view = new QWebEngineView(d->column);
+    d->column->setView(d->view);
     // The page is the view's child, so it goes before its profile does.
     d->page = new WebPage(profile ? profile : QWebEngineProfile::defaultProfile(), d->view);
     d->view->setPage(d->page);
@@ -191,7 +242,7 @@ PageArea::PageArea(QWebEngineProfile *profile, QWidget *parent)
     d->buildFailure();
 
     d->stack = new QStackedLayout;
-    d->stack->addWidget(d->view);
+    d->stack->addWidget(d->column);
     d->stack->addWidget(d->failure);
 
     auto *layout = new QVBoxLayout(this);
@@ -229,13 +280,17 @@ WebPage *PageArea::page() const { return d->page; }
 
 QWebEngineView *PageArea::view() const { return d->view; }
 
-void PageArea::reload()
+void PageArea::reload(bool bypassCache)
 {
     if (d->stack->currentWidget() == d->failure && d->failedUrl.isValid())
         d->page->load(d->failedUrl);
     else
-        d->page->triggerAction(QWebEnginePage::Reload);
+        d->page->triggerAction(bypassCache ? QWebEnginePage::ReloadAndBypassCache : QWebEnginePage::Reload);
 }
+
+void PageArea::setColumnWidth(int pixels) { d->column->setColumnWidth(pixels); }
+
+int PageArea::columnWidth() const { return d->column->columnWidth(); }
 
 bool PageArea::showsMessage() const { return d->stack->currentWidget() == d->failure; }
 

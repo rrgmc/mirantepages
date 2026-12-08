@@ -17,6 +17,7 @@ public:
     QJsonObject newConfig() const override;
     QString defaultTitle(const QJsonObject &config) const override;
     bool usesProfile() const override;
+    bool hasMobileVersion() const override;
     QStringList viewKeys() const override;
     ItemView *createView(ItemContext &context) const override;
 };

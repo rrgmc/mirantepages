@@ -44,6 +44,16 @@ A heavy page uses a few hundred MB, and a tab group can hold many pages.
 - **A page that stops**, for example because its process crashed, shows "The page stopped" and a Reload button.
 - **Keys.** App shortcuts come first, also while a page has focus, except editing keys in a text field. Qt WebEngine does this by itself, so Mirante's `PageKeys` is not copied.
 
+## Mobile version
+
+A web page item can show its site's mobile version, from **Mobile Version** in the tab's context menu. It is kept in the item as `mobile`, so it is synced. See [decision 0039](decisions/0039-mobile-version-of-a-page.md).
+
+- **Requests.** A request interceptor set on that page only sends the reduced user agent of Chrome on Android, with this Chromium's major version, and `Sec-CH-UA-Mobile: ?1` and `Sec-CH-UA-Platform: "Android"`. The page stays in its profile, with its logins.
+- **JavaScript.** A script that runs before the page's own, in every frame, shows the same user agent in `navigator.userAgent`, `appVersion`, `platform` and `userAgentData`, and a screen 412 by 915 pixels.
+- **Width.** The page is shown in a column 412 CSS pixels wide, `412 × zoom` device-independent pixels, centred on the window's background, and never wider than the area. Scroll bars are hidden, as on a phone. The load failure message stays at full width.
+- **Switching** reloads the page at its current address, bypassing the cache. An unloaded page takes the version when it loads.
+- **Limits.** Touch is not emulated, so `(pointer: coarse)` and `(hover: none)` still report a mouse, and the page ignores its `<meta name="viewport">` tag. Workers keep the desktop values. A site with a separate mobile address may stay on it after switching back; Back to Saved returns. A temporary tab is always in the desktop version, and Open in Browser opens the browser's own version.
+
 ## Opening pages in the browser
 
 The user can open the current page, or all web pages of a tab group, in the browser. See [decision 0014](decisions/0014-open-in-browser-through-the-extension.md).

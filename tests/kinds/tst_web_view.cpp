@@ -1,6 +1,7 @@
 // Tests WebView: load and unload keep the current address, also when a
 // receiver of loadedChanged() unloads the view at once; Save this page and
 // Back to saved; the first address of an item without one; the zoom; the
+// mobile version from the config, its column and its reload; the
 // title and icon reaching the context; a page's new window request reaching
 // the context; Open in Browser; find; typed text kept while a popup is open;
 // and the pure typedAddress() and sameAddress().
@@ -10,6 +11,7 @@
 // HTTP server on 127.0.0.1 that the test runs; nothing leaves the computer.
 #include "kinds/web/AddressField.h"
 #include "kinds/web/WebView.h"
+#include "web/MobileMode.h"
 #include "web/PageArea.h"
 #include "web/ViewPool.h"
 #include "web/WebPage.h"
@@ -619,6 +621,96 @@ private slots:
         FakeItemContext wrong(QJsonObject{{QStringLiteral("zoom"), QStringLiteral("big")}});
         WebView other(wrong);
         QCOMPARE(other.zoom(), 1.0);
+    }
+
+    void desktopVersionByDefault()
+    {
+        const QUrl page = file(QStringLiteral("desktop.html"), "<html><body>desktop</body></html>");
+        FakeItemContext context(QJsonObject{{QStringLiteral("url"), page.toString()}});
+        context.webProfile = profile.get();
+        WebView view(context);
+        QVERIFY(!view.isMobile());
+        QVERIFY(loadView(view));
+        QVERIFY(!view.pageArea()->page()->isMobile());
+        QCOMPARE(view.pageArea()->columnWidth(), 0);
+    }
+
+    // The page is in mobile version before its first load, in a column that
+    // grows with the zoom.
+    void mobileVersionFromConfig()
+    {
+        const QUrl page = file(QStringLiteral("mobile.html"), "<html><body>mobile</body></html>");
+        FakeItemContext context(QJsonObject{{QStringLiteral("url"), page.toString()},
+                                            {QStringLiteral("zoom"), 1.5},
+                                            {QStringLiteral("mobile"), true}});
+        context.webProfile = profile.get();
+        WebView view(context);
+        QVERIFY(view.isMobile());
+        QVERIFY(loadView(view));
+        QVERIFY(view.pageArea()->page()->isMobile());
+        QCOMPARE(view.pageArea()->columnWidth(), mobileColumnWidth(1.5));
+
+        QString userAgent;
+        bool done = false;
+        view.pageArea()->page()->runJavaScript(QStringLiteral("navigator.userAgent"), [&](const QVariant &value) {
+            userAgent = value.toString();
+            done = true;
+        });
+        QTRY_VERIFY_WITH_TIMEOUT(done, 10000);
+        QCOMPARE(userAgent, mobileUserAgent());
+
+        QAction *zoomReset = action(view, "zoomResetAction");
+        QVERIFY(zoomReset);
+        zoomReset->trigger();
+        QCOMPARE(view.pageArea()->columnWidth(), kMobileWidth);
+        // The view never writes the key itself.
+        QVERIFY(context.stored.value(QStringLiteral("mobile")).toBool());
+    }
+
+    void mobileVersionChangeReloadsAPage()
+    {
+        const QUrl page = file(QStringLiteral("switch.html"), "<html><body>switch</body></html>");
+        FakeItemContext context(QJsonObject{{QStringLiteral("url"), page.toString()}});
+        context.webProfile = profile.get();
+        WebView view(context);
+        QVERIFY(loadView(view));
+        QSignalSpy loaded(view.pageArea()->page(), &QWebEnginePage::loadFinished);
+
+        context.stored.insert(QStringLiteral("mobile"), true);
+        view.configChanged();
+        QVERIFY(view.isMobile());
+        QVERIFY(view.pageArea()->page()->isMobile());
+        QCOMPARE(view.pageArea()->columnWidth(), kMobileWidth);
+        QVERIFY(loaded.wait(10000));
+        QCOMPARE(view.pageArea()->page()->url(), page);
+
+        loaded.clear();
+        context.stored.remove(QStringLiteral("mobile"));
+        view.configChanged();
+        QVERIFY(!view.isMobile());
+        QVERIFY(!view.pageArea()->page()->isMobile());
+        QCOMPARE(view.pageArea()->columnWidth(), 0);
+        QVERIFY(loaded.wait(10000));
+
+        // The same value again does not reload.
+        loaded.clear();
+        view.configChanged();
+        QVERIFY(!loaded.wait(300));
+    }
+
+    void mobileVersionChangeOnAnUnloadedView()
+    {
+        const QUrl page = file(QStringLiteral("unloaded.html"), "<html><body>unloaded</body></html>");
+        FakeItemContext context(QJsonObject{{QStringLiteral("url"), page.toString()}});
+        context.webProfile = profile.get();
+        WebView view(context);
+        context.stored.insert(QStringLiteral("mobile"), true);
+        view.configChanged();
+        QVERIFY(view.isMobile());
+        QVERIFY(!view.isLoaded());
+        QVERIFY(loadView(view));
+        QVERIFY(view.pageArea()->page()->isMobile());
+        QCOMPARE(view.pageArea()->columnWidth(), kMobileWidth);
     }
 
     void titleAndIconReachTheContext()

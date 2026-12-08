@@ -28,9 +28,16 @@ public:
     WebPage *page() const;
     QWebEngineView *view() const;
 
-    // Loads the page again. After a failed load it loads the address that
-    // failed, which a plain reload may not know.
-    void reload();
+    // Loads the page again, bypassing the cache when asked. After a failed
+    // load it loads the address that failed, which a plain reload may not
+    // know.
+    void reload(bool bypassCache = false);
+
+    // Shows the page in a centred column this many pixels wide, at most the
+    // area's width; 0 shows it at full width. The failure message stays at
+    // full width. See docs/web-views.md#mobile-version.
+    void setColumnWidth(int pixels);
+    int columnWidth() const;
 
     // Whether the error or "page stopped" message is shown; for tests.
     bool showsMessage() const;

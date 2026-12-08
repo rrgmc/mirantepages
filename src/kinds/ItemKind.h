@@ -37,9 +37,12 @@ public:
 
     // Whether the item dialog offers a profile choice. Web: true.
     virtual bool usesProfile() const { return false; }
+    // Whether the item can show a site's mobile version, as config.mobile
+    // (decision 0039). Web: true; Markdown keeps the default.
+    virtual bool hasMobileVersion() const { return false; }
     // The config keys the view saves itself and follows in configChanged().
-    // A change to other keys makes the view again. Web: url, zoom. Markdown:
-    // text.
+    // A change to other keys makes the view again. Web: url, zoom, mobile.
+    // Markdown: text.
     virtual QStringList viewKeys() const { return {}; }
     // Makes the tab's view. The context outlives the view. The default is a
     // light view that shows nothing.

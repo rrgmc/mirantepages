@@ -8,6 +8,7 @@
 #include <functional>
 
 class QWebEngineProfile;
+class QWebEngineUrlRequestInterceptor;
 
 namespace mirantepages {
 
@@ -21,6 +22,13 @@ public:
     // The profile must outlive the page.
     explicit WebPage(QWebEngineProfile *profile, QObject *parent = nullptr);
 
+    // Shows the site's mobile version: the page sends Chrome on Android's
+    // user agent, shows the same values to JavaScript and hides its scroll
+    // bars. It takes effect at the next load; the caller reloads. See
+    // docs/web-views.md#mobile-version.
+    void setMobile(bool on);
+    bool isMobile() const;
+
 signals:
     // A permission that the user decides on: the clipboard or
     // notifications. The PageArea showing the page asks in its bar.
@@ -29,6 +37,10 @@ signals:
     // popup. A receiver opens a temporary tab and calls request.openIn()
     // with its page before returning. Without one, the request is dropped.
     void newTabRequested(QWebEngineNewWindowRequest &request);
+
+private:
+    // Set while in mobile version; a child of the page.
+    QWebEngineUrlRequestInterceptor *mobileInterceptor = nullptr;
 };
 
 // How many WebPages use the profile now, sign-in dialogs' pages included.

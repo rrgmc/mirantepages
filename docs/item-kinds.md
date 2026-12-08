@@ -34,6 +34,7 @@ Id: `web`. Uses a profile.
 |---|---|---|
 | `url` | string | The saved address. `http` or `https` only. |
 | `zoom` | number | Optional. The page's zoom factor, written only when not 1. |
+| `mobile` | boolean | Optional. Shows the site's [mobile version](web-views.md#mobile-version), written only when true. |
 
 ### Saved address
 

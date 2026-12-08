@@ -1,7 +1,7 @@
 // Tests KindRegistry and the kinds that registerKinds() adds: their order,
 // ids, names, icons and addresses, the members the item dialog uses
 // (acceptsUrl, configFromUrl, newConfig, defaultTitle, usesProfile), the
-// view keys, the views that createView() makes, and an unknown id.
+// mobile version, the view keys, the views that createView() makes, and an unknown id.
 #include "kinds/ItemKind.h"
 #include "kinds/KindRegistry.h"
 #include "kinds/markdown/MarkdownView.h"
@@ -175,12 +175,21 @@ private slots:
         QVERIFY(!FakeKind().usesProfile());
     }
 
+    void hasMobileVersion()
+    {
+        KindRegistry registry;
+        registerKinds(registry);
+        QVERIFY(registry.find(QStringLiteral("web"))->hasMobileVersion());
+        QVERIFY(!registry.find(QStringLiteral("markdown"))->hasMobileVersion());
+        QVERIFY(!FakeKind().hasMobileVersion());
+    }
+
     void viewKeys()
     {
         KindRegistry registry;
         registerKinds(registry);
         QCOMPARE(registry.find(QStringLiteral("web"))->viewKeys(),
-                 (QStringList{QStringLiteral("url"), QStringLiteral("zoom")}));
+                 (QStringList{QStringLiteral("url"), QStringLiteral("zoom"), QStringLiteral("mobile")}));
         QCOMPARE(registry.find(QStringLiteral("markdown"))->viewKeys(), QStringList{QStringLiteral("text")});
         QVERIFY(FakeKind().viewKeys().isEmpty());
     }
