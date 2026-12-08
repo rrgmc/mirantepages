@@ -86,6 +86,7 @@ Mirante Pages copies code from `mirante-core` and `mirante-modules`, under the s
 | `DialogScreens`, a Windows fix that opens a dialog on its window's screen | Split into a file per system, as the next line of [Build](#build) says |
 | `Tray` with its native macOS status item, `GlobalHotkey`, `LoginItem`, `ActiveSpace`, `appIsInFront()`, hiding to the tray and the settings' Window section | Split into a file per system; no attention count or notifications; no sign-in checkbox in the Windows setup. See [decision 0034](decisions/0034-tray-global-hotkey-and-start-at-sign-in.md). |
 | `MiranteDeploy.cmake`, the bin folder of each build | Copies the host too, and runs when either executable changes; on macOS the copy is signed ad hoc ([decision 0036](decisions/0036-macos-bin-folder-signed-ad-hoc.md)) |
+| `SpinningIcon` and `BusyBar`, the turning icon and the moving line of a cell that refreshes | Show a page that loads, in the page toolbar's Reload button and along the top of the page |
 | Line icons in `resources/icons/` | New icons are drawn in the same style |
 | Header tint and group colour palette | The tint goes on the item tab strip instead of cell headers |
 | Sidebar tree and `SidebarDelegate`, with its rounded selection, group pills, project tints, project and task markers and indentation; hiding the sidebar, with `F4` instead of `Ctrl+B`; `Ctrl+K` switcher | New levels; the markers in the Normal colour only, since there are no priorities; no dashboards or Focus |

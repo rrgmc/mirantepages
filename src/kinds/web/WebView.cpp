@@ -4,6 +4,7 @@
 #include "kinds/ItemContext.h"
 #include "kinds/ItemKind.h"
 #include "kinds/web/AddressField.h"
+#include "kinds/web/BusyIndicators.h"
 #include "kinds/web/FindBar.h"
 #include "web/MobileMode.h"
 #include "web/PageArea.h"
@@ -107,12 +108,14 @@ struct WebView::Private {
     QToolButton *back = nullptr;
     QToolButton *forward = nullptr;
     QToolButton *reload = nullptr;
+    SpinningIcon *reloadSpinner = nullptr;   // turns the Reload icon while loading
     AddressField *address = nullptr;
     QToolButton *savePage = nullptr;
     QToolButton *backToSaved = nullptr;
     QToolButton *browser = nullptr;
 
     FindBar *findBar = nullptr;
+    BusyBar *busyBar = nullptr;   // along the top, while loading
     QStackedLayout *stack = nullptr;
     QWidget *blank = nullptr;   // the empty page area while unloaded
     PageArea *area = nullptr;   // nullptr while unloaded
@@ -140,6 +143,7 @@ struct WebView::Private {
 
     void build()
     {
+        busyBar = new BusyBar(q);
         findBar = new FindBar(q);
         blank = new QWidget(q);
         blank->setObjectName(QStringLiteral("unloadedPage"));
@@ -149,6 +153,7 @@ struct WebView::Private {
         auto *layout = new QVBoxLayout(q);
         layout->setContentsMargins(0, 0, 0, 0);
         layout->setSpacing(0);
+        layout->addWidget(busyBar);
         layout->addWidget(findBar);
         layout->addLayout(stack, 1);
 
@@ -166,6 +171,7 @@ struct WebView::Private {
         forward = toolButton(toolbar, QStringLiteral("forwardButton"), tr("Forward"), tr("Forward"));
         forward->setIcon(context.lineIcon(QStringLiteral("forward")));
         reload = toolButton(toolbar, QStringLiteral("reloadButton"), tr("Reload"), tr("Reload"));
+        reloadSpinner = new SpinningIcon(reload, context.lineIcon(QStringLiteral("reload")));
 
         address = new AddressField(toolbar);
         address->setObjectName(QStringLiteral("address"));
@@ -425,15 +431,12 @@ struct WebView::Private {
         QWebEngineHistory *history = area ? area->page()->history() : nullptr;
         back->setEnabled(history && history->canGoBack());
         forward->setEnabled(history && history->canGoForward());
-        if (loading) {
-            reload->setIcon(context.lineIcon(QStringLiteral("stop")));
-            reload->setText(tr("Stop"));
-            reload->setToolTip(tr("Stop"));
-        } else {
-            reload->setIcon(context.lineIcon(QStringLiteral("reload")));
-            reload->setText(tr("Reload"));
-            reload->setToolTip(tr("Reload"));
-        }
+        // While the page loads, the Reload icon turns and a stripe runs
+        // along the top; a click on Reload then stops the load.
+        reloadSpinner->setSpinning(loading);
+        busyBar->setBusy(loading);
+        reload->setText(loading ? tr("Stop") : tr("Reload"));
+        reload->setToolTip(loading ? tr("Stop") : tr("Reload"));
         const QUrl current = currentUrl();
         address->setAddress(current.toDisplayString());
         browser->setEnabled(!current.isEmpty());

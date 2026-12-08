@@ -1,0 +1,1 @@
+- While a page loads, a moving line runs along the top of the page and the Reload icon turns.

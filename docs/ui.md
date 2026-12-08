@@ -120,11 +120,13 @@ A page can open a new tab, for example with a link that has `target="_blank"`, o
 
 A web page tab has a toolbar:
 
-- **Back**, **Forward**, **Reload**.
+- **Back**, **Forward**, **Reload**. While the page loads, the Reload icon turns, and a click on it stops the load.
 - **Address**: the page's current address. Typing a new address and pressing `Enter` loads it, but does not change the saved address.
 - **Saved address marker.** When the current address differs from the item's [saved address](item-kinds.md#saved-address), the toolbar shows two buttons: **Save this page**, which makes the current address the saved one, and **Back to saved**, which loads the saved address. See [decision 0007](decisions/0007-saved-address-changes-only-on-request.md).
 - **Open in Browser** (`Ctrl+Shift+O`): opens the current address in the browser. See [opening pages in the browser](web-views.md#opening-pages-in-the-browser).
 - **Find in page** (`Ctrl+F`) and **zoom** (`Ctrl++`, `Ctrl+-`, `Ctrl+0`) work as in Chrome.
+
+While the page loads, a thin line along the top of the page shows a moving stripe in the highlight colour, as Mirante shows in a cell that refreshes. The line keeps its height when idle, so the page does not move.
 
 A Markdown tab has an Edit and Preview switch instead. See [Markdown](item-kinds.md#markdown).
 

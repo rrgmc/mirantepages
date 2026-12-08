@@ -4,12 +4,13 @@
 // mobile version from the config, its column and its reload; the
 // title and icon reaching the context; a page's new window request reaching
 // the context; Open in Browser; find; typed text kept while a popup is open;
-// and the pure typedAddress() and sameAddress().
+// the busy bar and the turning Reload icon while a page loads; and the pure typedAddress() and sameAddress().
 //
 // Pages load files in a temporary folder, in a profile that keeps nothing.
 // Saved addresses are http or https only, so the tests of saving use a tiny
 // HTTP server on 127.0.0.1 that the test runs; nothing leaves the computer.
 #include "kinds/web/AddressField.h"
+#include "kinds/web/BusyIndicators.h"
 #include "kinds/web/WebView.h"
 #include "web/MobileMode.h"
 #include "web/PageArea.h"
@@ -32,6 +33,8 @@
 #include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QToolButton>
+#include <QWebEngineLoadingInfo>
 #include <QWebEngineNewWindowRequest>
 #include <QWebEngineProfile>
 #include <QWebEngineView>
@@ -285,6 +288,63 @@ private slots:
         QCOMPARE(finished.size(), 1);
         QTest::qWait(100);
         QCOMPARE(finished.size(), 1);
+    }
+
+    // While a page loads, the busy bar runs and the Reload icon turns; a
+    // click on Reload then stops the load. Both end with the load, and with
+    // an unload in the middle of one.
+    void busyWhileLoading()
+    {
+        const QUrl saved = file(QStringLiteral("busy.html"), "<html><body>busy</body></html>");
+        FakeItemContext context(QJsonObject{{QStringLiteral("url"), saved.toString()}});
+        context.webProfile = profile.get();
+        WebView view(context);
+        auto *bar = view.findChild<BusyBar *>(QStringLiteral("busyBar"));
+        QVERIFY(bar);
+        auto *reload = view.toolbar()->findChild<QToolButton *>(QStringLiteral("reloadButton"));
+        QVERIFY(reload);
+        auto *spinner = reload->findChild<SpinningIcon *>();
+        QVERIFY(spinner);
+        QVERIFY(!bar->isBusy());
+        QVERIFY(!spinner->isSpinning());
+
+        // The view's own handler runs before the test's, so the test sees
+        // the state the view left at the start of the load.
+        view.load();
+        bool busyAtStart = false;
+        bool spinningAtStart = false;
+        QString toolTipAtStart;
+        connect(view.pageArea()->page(), &QWebEnginePage::loadingChanged, this,
+                [&](const QWebEngineLoadingInfo &info) {
+                    if (info.status() != QWebEngineLoadingInfo::LoadStartedStatus)
+                        return;
+                    busyAtStart = bar->isBusy();
+                    spinningAtStart = spinner->isSpinning();
+                    toolTipAtStart = reload->toolTip();
+                });
+        QSignalSpy finished(&view, &ItemView::loadFinished);
+        QVERIFY(finished.wait(10000));
+        QVERIFY(busyAtStart);
+        QVERIFY(spinningAtStart);
+        QCOMPARE(toolTipAtStart, QStringLiteral("Stop"));
+        QVERIFY(!bar->isBusy());
+        QVERIFY(!spinner->isSpinning());
+        QCOMPARE(reload->toolTip(), QStringLiteral("Reload"));
+
+        // A server that never answers keeps the page loading; unloading in
+        // the middle stops both.
+        QTcpServer silent;
+        QVERIFY(silent.listen(QHostAddress::LocalHost));
+        view.unload();
+        context.stored.insert(QStringLiteral("url"),
+                              QStringLiteral("http://127.0.0.1:%1/").arg(silent.serverPort()));
+        view.backToSaved();
+        view.load();
+        QTRY_VERIFY_WITH_TIMEOUT(bar->isBusy(), 10000);
+        QVERIFY(spinner->isSpinning());
+        view.unload();
+        QVERIFY(!bar->isBusy());
+        QVERIFY(!spinner->isSpinning());
     }
 
     // The view pool with a limit of 0 unloads a hidden view as soon as it
