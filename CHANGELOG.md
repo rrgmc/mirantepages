@@ -2,7 +2,7 @@
 
 All notable changes to Mirante Pages are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.1.0] - Unreleased
+## [0.8.0] - 2026-12-08
 
 The first version. Mirante Pages keeps the web pages of each piece of work together, and opens them as tabs.
 
@@ -20,4 +20,4 @@ The first version. Mirante Pages keeps the web pages of each piece of work toget
 - Pages are frozen while their window is minimised or the app is hidden, so they use less power.
 - Packages for macOS, Windows and Ubuntu.
 
-[0.1.0]: https://github.com/rrgmc/mirantepages/releases/tag/v0.1.0
+[0.8.0]: https://github.com/rrgmc/mirantepages/releases/tag/v0.8.0
