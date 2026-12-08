@@ -16,7 +16,7 @@ namespace mirantepages {
 // macOS). A page is frozen only when Chromium recommends it, so a page that
 // plays sound or has its developer tools open stays active until that ends.
 // Pages are never discarded, so none loses what the user typed. See
-// docs/web-views.md#memory-policy and decision 0028.
+// docs/web-views.md#memory-policy and decision 0029.
 //
 // Qt refuses to freeze a visible page. Mirante hides its windows to the
 // tray, which tells the pages they are hidden, and so does minimising a

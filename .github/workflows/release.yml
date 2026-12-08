@@ -11,7 +11,7 @@
 # release with the three packages and the version's notes from CHANGELOG.md,
 # which the user publishes after checking it. See
 # docs/plans/m5-finishing-and-release.md, part 4,
-# docs/decisions/0030-releases-from-a-version-tag.md, and Mirante's decisions
+# docs/decisions/0031-releases-from-a-version-tag.md, and Mirante's decisions
 # 0101 and 0126.
 
 name: Release

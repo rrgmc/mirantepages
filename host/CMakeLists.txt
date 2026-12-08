@@ -3,7 +3,7 @@
 # and nothing else. It is built next to the app's executable: inside
 # Contents/MacOS of the macOS bundle, so it is signed with the app, and in the
 # app's folder elsewhere. The install puts it there too. See
-# docs/browser-extension.md#native-messaging-host and decision 0029.
+# docs/browser-extension.md#native-messaging-host and decision 0030.
 qt_add_executable(mirantepages-host main.cpp)
 target_link_libraries(mirantepages-host PRIVATE mp_host)
 mp_set_warnings(mirantepages-host)

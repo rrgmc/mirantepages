@@ -4,7 +4,7 @@
 # and later block unprivileged user namespaces, which the sandbox of Qt
 # WebEngine's helper needs. This profile allows them for Mirante Pages and its
 # helper, and confines nothing else. See
-# docs/decisions/0029-packages-from-cmake-install-and-cpack.md.
+# docs/decisions/0030-packages-from-cmake-install-and-cpack.md.
 
 abi <abi/4.0>,
 include <tunables/global>

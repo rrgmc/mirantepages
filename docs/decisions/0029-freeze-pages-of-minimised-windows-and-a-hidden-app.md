@@ -1,4 +1,4 @@
-# 0028. Freeze the pages of minimised windows and of a hidden app
+# 0029. Freeze the pages of minimised windows and of a hidden app
 
 - Status: Proposed
 - Date: 2026-12-07

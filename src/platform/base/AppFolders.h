@@ -5,7 +5,7 @@
 namespace mirantepages::platform {
 
 // Where a package puts the built Chrome extension, from the app's own folder,
-// QCoreApplication::applicationDirPath(). See decision 0029 and
+// QCoreApplication::applicationDirPath(). See decision 0030 and
 // docs/browser-extension.md#installing-the-extension.
 //
 // macOS: when appDir ends in ".app/Contents/MacOS", the bundle's

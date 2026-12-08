@@ -4,7 +4,7 @@
      The entitlements of QtWebEngineProcess under the hardened runtime.
      Chromium's JavaScript engine writes and runs machine code, and the helper
      loads Qt's frameworks. The app and the host have none. See
-     docs/decisions/0029-packages-from-cmake-install-and-cpack.md. -->
+     docs/decisions/0030-packages-from-cmake-install-and-cpack.md. -->
 <plist version="1.0">
 <dict>
     <key>com.apple.security.cs.allow-jit</key>

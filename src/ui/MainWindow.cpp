@@ -172,7 +172,7 @@ struct MainWindow::Private {
     QPointer<Switcher> switcher;
 
     // Freezes the pages of hidden windows: minimised ones, and every window
-    // while the app is hidden. See decision 0028.
+    // while the app is hidden. See decision 0029.
     PageFreezer *freezer = nullptr;
     DetachedWatcher *detachedWatcher = nullptr;
     bool appHidden = false;

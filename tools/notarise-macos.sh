@@ -4,7 +4,7 @@
 # Signs a macOS disk image, notarises it with an App Store Connect API key, and
 # staples the ticket to it. The signing job of the release workflow uses this,
 # and it can be run by hand. See
-# docs/decisions/0030-releases-from-a-version-tag.md.
+# docs/decisions/0031-releases-from-a-version-tag.md.
 #
 #   sh tools/notarise-macos.sh <disk image> <identity>
 #

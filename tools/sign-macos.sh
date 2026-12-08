@@ -4,8 +4,8 @@
 # Signs an installed Mirante Pages.app. The install runs it after macdeployqt,
 # which leaves the bundle's binaries unsigned, and the signing job of the
 # release workflow runs it with a Developer ID. See
-# docs/decisions/0029-packages-from-cmake-install-and-cpack.md and
-# docs/decisions/0030-releases-from-a-version-tag.md.
+# docs/decisions/0030-packages-from-cmake-install-and-cpack.md and
+# docs/decisions/0031-releases-from-a-version-tag.md.
 #
 #   sh tools/sign-macos.sh <app bundle> <identity> <entitlements of QtWebEngineProcess>
 #

@@ -3,7 +3,7 @@
 #
 # Loads Mirante Pages' AppArmor profile, so Qt WebEngine's sandbox can start,
 # and updates the desktop's caches of applications and icons. See
-# docs/decisions/0029-packages-from-cmake-install-and-cpack.md.
+# docs/decisions/0030-packages-from-cmake-install-and-cpack.md.
 set -e
 
 if [ "$1" = "configure" ] && command -v apparmor_parser >/dev/null 2>&1 \

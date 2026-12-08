@@ -1,4 +1,4 @@
-# 0029. Packages from `cmake --install` and CPack, as in Mirante
+# 0030. Packages from `cmake --install` and CPack, as in Mirante
 
 - Status: Proposed
 - Date: 2026-12-07

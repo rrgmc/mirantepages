@@ -35,7 +35,7 @@ elseif(APPLE)
         MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
         MACOSX_BUNDLE_COPYRIGHT "Copyright (c) 2026 Rangel Reale"
         # The bundle is "Mirante Pages.app", with that executable. See
-        # decision 0029.
+        # decision 0030.
         OUTPUT_NAME "Mirante Pages")
 endif()
 target_link_libraries(mirantepages PRIVATE mp_ui)

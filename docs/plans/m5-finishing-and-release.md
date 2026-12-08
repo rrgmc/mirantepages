@@ -20,12 +20,12 @@ The headers that task T0 commits are the reference. They say what each class doe
 
 T0 makes these changes:
 
-- **[Decision 0028](../decisions/0028-freeze-pages-of-minimised-windows-and-a-hidden-app.md)**: a window is hidden while it is minimised, and every window while the app is hidden.
-- **[Web views](../web-views.md#memory-policy)**: the freezing rule names minimised windows and links decision 0028.
+- **[Decision 0029](../decisions/0029-freeze-pages-of-minimised-windows-and-a-hidden-app.md)**: a window is hidden while it is minimised, and every window while the app is hidden.
+- **[Web views](../web-views.md#memory-policy)**: the freezing rule names minimised windows and links decision 0029.
 - **[UI](../ui.md#switcher)**: what the switcher lists and how it ranks; View > Go To… holds `Ctrl+K`.
 - **[Architecture](../architecture.md)**: the new classes and files; the install layout and the Linux host in `/opt/mirantepages/bin`.
 - **[Browser extension](../browser-extension.md)**: the extension folder on Windows, beside `bin`, and the Linux host's path.
-- **Decisions [0029](../decisions/0029-packages-from-cmake-install-and-cpack.md) and [0030](../decisions/0030-releases-from-a-version-tag.md)**: the packages and the releases.
+- **Decisions [0030](../decisions/0030-packages-from-cmake-install-and-cpack.md) and [0031](../decisions/0031-releases-from-a-version-tag.md)**: the packages and the releases.
 
 ## Source layout
 
@@ -105,11 +105,11 @@ Adapted from Mirante's `src/web/PageFreezer`, which freezes all windows at once 
 - **Minimised.** A `WindowStateChange` of the main window, or of a detached window, which the main window watches with an event filter, freezes that window when it becomes minimised, and thaws it when it is no longer minimised, unless the app is hidden.
 - **App hidden.** `QGuiApplication::applicationStateChanged` to `Qt::ApplicationHidden` freezes every window. Leaving `Qt::ApplicationHidden` thaws every window that is not minimised.
 - A detached window that closes is thawed first, so its pages are not left followed.
-- Staged loading goes on while a window is hidden. Pages made then are frozen at the next `freeze()` of that window, as decision 0028 says.
+- Staged loading goes on while a window is hidden. Pages made then are frozen at the next `freeze()` of that window, as decision 0029 says.
 
 ## Part 4: the app icon and the packages
 
-Most of this part is copied from Mirante: `cmake --install` with Qt's deploy script, CPack, the macOS signing scripts, the package check and the release jobs. Mirante has no host executable and no extension; those are the additions. Its modules, translations, editions, updater, sign-in start, `MiranteDeploy.cmake`, `MiranteRelease.cmake`, `build.ps1`, `setup-qt.*`, `release-macos.sh`, `release-tag.yml`, `tag-release.yml`, `update-app.yml` and changelog fragments are left out. See decisions [0029](../decisions/0029-packages-from-cmake-install-and-cpack.md) and [0030](../decisions/0030-releases-from-a-version-tag.md).
+Most of this part is copied from Mirante: `cmake --install` with Qt's deploy script, CPack, the macOS signing scripts, the package check and the release jobs. Mirante has no host executable and no extension; those are the additions. Its modules, translations, editions, updater, sign-in start, `MiranteDeploy.cmake`, `MiranteRelease.cmake`, `build.ps1`, `setup-qt.*`, `release-macos.sh`, `release-tag.yml`, `tag-release.yml`, `update-app.yml` and changelog fragments are left out. See decisions [0030](../decisions/0030-packages-from-cmake-install-and-cpack.md) and [0031](../decisions/0031-releases-from-a-version-tag.md).
 
 Mirante's files are in `mirante-core`: `cmake/MiranteInstall.cmake`, `resources/app/mirante.rc.in`, `resources/linux/`, `resources/macos/webengine.entitlements`, `tools/sign-macos.sh`, `tools/notarise-macos.sh`, `tools/package-macos.sh`, `tools/check-package.py`, `tools/make-macos-icon.sh` (for the icon grid), `.github/workflows/build-app.yml`, `.github/workflows/release-app.yml`, and `setAppIcon()` in `src/platform/Platform.cpp`. Each copied file starts with a comment that names its source.
 
@@ -281,7 +281,7 @@ As in M1 to M4, with M1's [rules](m1-app-skeleton.md#rules), [roles](m1-app-skel
 
 These were decided while M5 was built.
 
-- **Freezing.** Qt refuses to freeze a page that Chromium sees as visible. Minimising a window already hides its pages, through the hide events Qt sends to its children; hiding the app does not. The freezer still marks every page hidden itself, which is harmless when minimised. `freeze()` takes only the views whose top-level window is the one given, so a sign-in dialog's page is left alone. Decision 0028 and the header say so.
+- **Freezing.** Qt refuses to freeze a page that Chromium sees as visible. Minimising a window already hides its pages, through the hide events Qt sends to its children; hiding the app does not. The freezer still marks every page hidden itself, which is harmless when minimised. `freeze()` takes only the views whose top-level window is the one given, so a sign-in dialog's page is left alone. Decision 0029 and the header say so.
 - **The switcher** is made at first use. It goes back to the main window before a detached window that holds it closes, so it is not deleted with it. With an empty query, `rank()` keeps the candidates' order with closed entries last, and returns every match; the popup shows at most 200 rows.
 - **Shortcuts.** Every shortcut in [ui](../ui.md) was already in the code. The document gains the ones it left out: `Ctrl+PageDown` and `Ctrl+PageUp`, Cmd+Option+Right and Left on macOS, and `Backspace` in the Inbox on macOS. On Linux, `Ctrl+K` in a focused text field deletes to the end of the line, as editing keys come first.
 - **The icon tool** draws the square with a margin and a radius per target, so the extension's PNG files are unchanged. `iconutil` accepts the `.icns` written directly, so the fallback was not needed. The PNG files are compiled into `mp_platform`, so its tests load them.

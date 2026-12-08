@@ -1,7 +1,7 @@
 # Adapted from mirante-core cmake/MiranteInstall.cmake.
 #
 # The install and the packages. See
-# docs/decisions/0029-packages-from-cmake-install-and-cpack.md and the install
+# docs/decisions/0030-packages-from-cmake-install-and-cpack.md and the install
 # layout in docs/plans/m5-finishing-and-release.md#install-layout.
 
 set(MP_EXTENSION_DIST "${PROJECT_SOURCE_DIR}/extension/dist" CACHE PATH

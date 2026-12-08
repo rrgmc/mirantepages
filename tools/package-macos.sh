@@ -5,7 +5,7 @@
 # with the same layout as CPack's: the install folder's contents and a link to
 # /Applications. The signing job of the release workflow uses this, because
 # cpack would run the build's install scripts. See
-# docs/decisions/0030-releases-from-a-version-tag.md.
+# docs/decisions/0031-releases-from-a-version-tag.md.
 #
 #   sh tools/package-macos.sh <install folder> <disk image>
 

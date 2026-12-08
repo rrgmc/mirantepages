@@ -72,7 +72,7 @@ list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 include(MpTargets)
 # The install and the packages: MP_EXTENSION_DIST, the built extension that
 # the install copies, and on macOS MP_MACOS_DISTRIBUTION_IDENTITY, the
-# certificate that signs the installed app. See decision 0029.
+# certificate that signs the installed app. See decision 0030.
 include(MpInstall)
 
 enable_testing()

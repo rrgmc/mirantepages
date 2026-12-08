@@ -92,7 +92,7 @@ To compile without ccache, configure with `-DMP_CCACHE=OFF`.
 
 ## Packaging
 
-A package carries the app, its native messaging host `mirantepages-host`, Qt with Qt WebEngine, and the built Chrome extension. See [decision 0029](docs/decisions/0029-packages-from-cmake-install-and-cpack.md). To make the package of the system you are on:
+A package carries the app, its native messaging host `mirantepages-host`, Qt with Qt WebEngine, and the built Chrome extension. See [decision 0030](docs/decisions/0030-packages-from-cmake-install-and-cpack.md). To make the package of the system you are on:
 
 ```sh
 task package
@@ -138,7 +138,7 @@ MP_NOTARY_KEY=<path of the .p8 file> MP_NOTARY_KEY_ID=<key id> MP_NOTARY_ISSUER=
 
 ## Releasing
 
-Releases are made by `.github/workflows/release.yml` from a version tag. See [decision 0030](docs/decisions/0030-releases-from-a-version-tag.md).
+Releases are made by `.github/workflows/release.yml` from a version tag. See [decision 0031](docs/decisions/0031-releases-from-a-version-tag.md).
 
 1. Raise the version in `VERSION`, as `X.Y.Z`. The extension's version follows it.
 2. Write the section `## [X.Y.Z]` of `CHANGELOG.md`, and commit both on `master`.

@@ -1,4 +1,4 @@
-# 0030. Releases from a version tag, built and signed on GitHub Actions
+# 0031. Releases from a version tag, built and signed on GitHub Actions
 
 - Status: Proposed
 - Date: 2026-12-07
