@@ -1,6 +1,7 @@
 // Tests IconCache in a temporary folder: storing an icon and reading it back,
-// writes that wait a moment and skip equal icons, the file names, ignored
-// input, and a second cache that reads the files of the first.
+// writes that wait a moment and skip equal icons, the iconChanged signal, the
+// file names, ignored input, and a second cache that reads the files of the
+// first.
 #include "web/IconCache.h"
 
 #include <QColor>
@@ -8,6 +9,7 @@
 #include <QFile>
 #include <QImage>
 #include <QPixmap>
+#include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -107,6 +109,23 @@ private slots:
             other.store(QStringLiteral("example.com"), filled(Qt::blue));
         }
         QCOMPARE(QImage(path).pixelColor(16, 16), QColor(Qt::blue));
+    }
+
+    // iconChanged tells a new host, and a host whose image changed, once.
+    void reportsChangedIcons()
+    {
+        QTemporaryDir dir;
+        IconCache cache(dir.filePath(QStringLiteral("icons")));
+        QSignalSpy spy(&cache, &IconCache::iconChanged);
+        cache.store(QStringLiteral("Example.com"), filled(Qt::red));
+        QCOMPARE(spy.size(), 1);
+        QCOMPARE(spy.at(0).at(0).toString(), QStringLiteral("example.com"));
+        cache.store(QStringLiteral("example.com"), filled(Qt::red));
+        QCOMPARE(spy.size(), 1);
+        cache.store(QStringLiteral("example.com"), filled(Qt::blue));
+        QCOMPARE(spy.size(), 2);
+        cache.store(QStringLiteral("example.com"), QIcon());
+        QCOMPARE(spy.size(), 2);
     }
 
     void ignoresEmptyInput()

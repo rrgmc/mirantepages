@@ -364,6 +364,21 @@ private slots:
         QCOMPARE(device.hiddenPageLimit(), 0);
     }
 
+    // Page icons are on by default; off is kept, and on again removes it.
+    void pageIcons()
+    {
+        {
+            DeviceSettings device(iniPath());
+            QVERIFY(device.pageIcons());
+            device.setPageIcons(false);
+            QVERIFY(!device.pageIcons());
+        }
+        DeviceSettings device(iniPath());
+        QVERIFY(!device.pageIcons());
+        device.setPageIcons(true);
+        QVERIFY(device.pageIcons());
+    }
+
     void pageCountsLimited()
     {
         DeviceSettings device(iniPath());

@@ -117,6 +117,25 @@ private slots:
         QCOMPARE(info->toJson(), json);
     }
 
+    // Host icons are kept as stored, written only when there are some, and
+    // looked up by host in lower case.
+    void workspaceHostIcons()
+    {
+        const QJsonObject json = parse(R"({ "id": "w-1", "name": "", "profiles": [], "defaultProfile": "",
+            "hostIcons": { "jira.example.com": "logo:jira", "odd.example.com": 7 } })");
+        const auto info = WorkspaceInfo::fromJson(json);
+        QVERIFY(info);
+        QCOMPARE(info->hostIcon(QStringLiteral("Jira.Example.com")), QStringLiteral("logo:jira"));
+        QVERIFY(info->hostIcon(QStringLiteral("odd.example.com")).isEmpty());
+        QVERIFY(info->hostIcon(QStringLiteral("other.example.com")).isEmpty());
+        QVERIFY(info->hostIcon(QString()).isEmpty());
+        QCOMPARE(info->toJson(), json);
+
+        WorkspaceInfo cleared = *info;
+        cleared.hostIcons = {};
+        QVERIFY(!cleared.toJson().contains(QStringLiteral("hostIcons")));
+    }
+
     // A bad or repeated profile is skipped; the workspace stays usable.
     void workspaceSkipsBadProfiles()
     {
@@ -291,19 +310,22 @@ private slots:
         QTest::newRow("titleFromPage") << QStringLiteral("titleFromPage");
         QTest::newRow("profile") << QStringLiteral("profile");
         QTest::newRow("source") << QStringLiteral("source");
+        QTest::newRow("icon") << QStringLiteral("icon");
     }
 
     void itemOptionalFields()
     {
         QFETCH(QString, key);
         const auto item = Item::fromJson(parse(R"({ "id": "i-1", "kind": "web",
-            "titleFromPage": true, "profile": "work", "source": "extension" })"));
+            "titleFromPage": true, "profile": "work", "source": "extension", "icon": "logo:jira" })"));
         QVERIFY(item);
+        QCOMPARE(item->icon, QStringLiteral("logo:jira"));
         QVERIFY(item->toJson().contains(key));
         Item cleared = *item;
         cleared.titleFromPage = false;
         cleared.profile.clear();
         cleared.source.clear();
+        cleared.icon.clear();
         QVERIFY(!cleared.toJson().contains(key));
 
         // A titleFromPage of false that was stored is dropped on writing.
