@@ -10,8 +10,8 @@ namespace mirantepages::platform {
 // to that window as a child window while it is shown. It then stays directly
 // above its window and comes forward with it, so another app's window cannot
 // come between them. On Windows and Linux nothing changes. See
-// docs/ui.md#look. Implemented in AttachedDialogs.cpp, with the macOS part in
-// AttachedDialogsMac.mm.
+// docs/ui.md#look. Implemented in AttachedDialogs_macos.cpp, with the AppKit
+// part in AttachedDialogsMac.mm, and in AttachedDialogs_windows_linux.cpp.
 
 // Watches every dialog the application shows. main.cpp calls it once, after
 // the QApplication exists.

@@ -1,5 +1,5 @@
 // Adapted from mirante-core src/platform/AttachedDialogsMac.mm.
-// The macOS part of AttachedDialogs.cpp: child windows through AppKit.
+// The AppKit part of AttachedDialogs_macos.cpp: child windows through AppKit.
 #import <AppKit/AppKit.h>
 
 #include <QWidget>
