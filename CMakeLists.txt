@@ -70,6 +70,9 @@ qt_standard_project_setup()
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 include(MpTargets)
+# The bin folder of each build, a copy that runs without Qt on PATH. See
+# decision 0028.
+include(MpDeploy)
 # The install and the packages: MP_EXTENSION_DIST, the built extension that
 # the install copies, and on macOS MP_MACOS_DISTRIBUTION_IDENTITY, the
 # certificate that signs the installed app. See decision 0030.

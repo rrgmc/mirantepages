@@ -96,7 +96,7 @@ The extension reads no page content and injects no scripts.
 - Between host and app, messages are the same JSON, one per line.
 - The host relays messages both ways and checks nothing but size and JSON syntax. The app does all the checks.
 - When the host reaches the app, it tells the extension `{"type": "appStatus", "running": true}`. When the app is not running, or goes away, it says `{"type": "appStatus", "running": false}` and tries to connect again every two seconds. Meanwhile it answers each request with the error `appNotRunning`.
-- The host answers `startApp` itself, which the popup's **Start Mirante Pages** button sends. It starts the app only then, and answers `running: true` once it reaches the app, or `running: false` after 20 seconds.
+- The host answers `startApp` itself, which the popup's **Start Mirante Pages** button sends. It starts the app only then, and answers `running: true` once it reaches the app, or `running: false` after 20 seconds. On Windows the app inherits no handles from the host, since the host's standard input and output are Chrome's pipes: an app holding them would hide the host's exit from Chrome.
 - Only the first instance of the app on a computer serves the extension. A second one, started with `--web-data` to check sync, finds the server name taken and leaves it.
 - The extension keeps the connection open while Chrome runs. In Manifest V3, an open native messaging port keeps the service worker alive, so the app can send `openTabs` at any time. When the port closes, the extension connects again after a short delay.
 

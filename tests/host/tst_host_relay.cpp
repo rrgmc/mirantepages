@@ -83,6 +83,18 @@ public:
         });
     }
 
+    // The server deletes its sockets when it is destroyed, after m_clients and
+    // the other members their handlers use. On Unix, a socket still emits
+    // disconnected while it closes in its destructor, so the handlers are cut
+    // off first.
+    ~FakeApp() override
+    {
+        m_server.disconnect(this);
+        const QList<QLocalSocket *> sockets = m_server.findChildren<QLocalSocket *>();
+        for (QLocalSocket *socket : sockets)
+            socket->disconnect(this);
+    }
+
     bool listen()
     {
         QLocalServer::removeServer(m_name);

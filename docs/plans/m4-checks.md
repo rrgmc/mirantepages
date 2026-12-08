@@ -10,11 +10,23 @@ cp -R resources/sample /tmp/m4-workspace
 task run PRESET=release -- --workspace /tmp/m4-workspace
 ```
 
+On Windows, in a Developer PowerShell for VS 2022. `task run` starts the copy in `build\release\bin`, which Chrome can start the host of ([decision 0028](../decisions/0028-bin-folder-as-in-mirante.md)):
+
+```powershell
+$env:QT_ROOT_DIR = "C:\Qt\6.10.3\msvc2022_64"
+task build PRESET=release
+task extension
+Copy-Item -Recurse resources\sample "$env:TEMP\m4-workspace"
+task run PRESET=release -- --workspace "$env:TEMP\m4-workspace"
+```
+
 Then in Chrome open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked** and pick `extension/dist`. The extension's id must be `dnhfgobemfcoaoakclcnjdgeiiilgkgg`.
 
 Tick each box, or note what is wrong next to it.
 
 Every box passed on macOS on 2026-12-07. The milestone was closed before the checks on Windows and Linux, which are still to run, on `master`.
+
+On Windows, a script standing in for Chrome, on 2026-12-07, started `build\release\bin\mirantepages-host.exe` with no Qt on `PATH`. `startApp` started the app, `hello` and `listDestinations` were answered, the registry key named the host in `bin`, and the host's output closed when it exited, with the app still running. That found two faults, now fixed: the host was not next to the app in a Windows build, and the app kept Chrome's pipes open. The boxes below still wait for Chrome on Windows.
 
 ## Host registration
 

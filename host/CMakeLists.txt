@@ -11,8 +11,8 @@ if(APPLE)
     # The bundle's name comes from the app's OUTPUT_NAME, "Mirante Pages".
     set(_mp_host_dir "$<TARGET_BUNDLE_CONTENT_DIR:mirantepages>/MacOS")
 elseif(CMAKE_RUNTIME_OUTPUT_DIRECTORY)
-    # qt_standard_project_setup() sets this on Windows, to the top build
-    # folder, so the app and the tests build there and find their DLLs.
+    # On Windows, qt_standard_project_setup() builds every executable, the
+    # app's included, in the top build folder, since Windows has no RPATH.
     set(_mp_host_dir "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}")
 else()
     set(_mp_host_dir "${PROJECT_BINARY_DIR}/src")
@@ -20,3 +20,6 @@ endif()
 set_target_properties(mirantepages-host PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${_mp_host_dir}")
 # Building the app builds the host.
 add_dependencies(mirantepages mirantepages-host)
+# A copy of both in <build>/bin that runs without Qt on PATH, which the host
+# needs on Windows, where Chrome starts it. See cmake/MpDeploy.cmake.
+mp_add_bin_folder(mirantepages HOST mirantepages-host)

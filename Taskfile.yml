@@ -41,10 +41,8 @@ tasks:
         platforms: [darwin]
       - cmd: build/{{.PRESET}}/src/mirantepages {{.CLI_ARGS}}
         platforms: [linux]
-      # qt_standard_project_setup() builds Windows executables in the top
-      # build folder. The Qt DLLs are not copied next to them, so Qt's bin
-      # folder goes first in PATH.
-      - cmd: PATH="$QT_ROOT_DIR/bin;$PATH" build/{{.PRESET}}/mirantepages.exe {{.CLI_ARGS}}
+      # The copy in bin, which runs without Qt on PATH (decision 0028).
+      - cmd: build/{{.PRESET}}/bin/mirantepages.exe {{.CLI_ARGS}}
         platforms: [windows]
 
   extension:

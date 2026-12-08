@@ -76,7 +76,9 @@ task extension                    # builds the Chrome extension into extension/d
 task package                      # makes the package of this system (see below)
 ```
 
-The tests run on Qt's offscreen platform, so they open no windows.
+The tests run on Qt's offscreen platform, so they open no windows. On Windows, put Qt's `bin` folder on `PATH` before `ctest`, so the tests find Qt's libraries.
+
+Each build also makes `build/<preset>/bin`, a copy of the app and of `mirantepages-host` that starts without Qt on `PATH`, made with `windeployqt` on Windows and `macdeployqt` on macOS. On Windows, `task run` starts that copy, and Chrome can start its host. See [decision 0028](docs/decisions/0028-bin-folder-as-in-mirante.md).
 
 On macOS, CMake may warn that Qt has not been tested with your version of the macOS SDK. This happens when Xcode is newer than Qt 6.10.3. The warning is expected, and the build still works.
 
