@@ -1,1 +1,0 @@
-- "Open link in new window" in a page's menu is now "Open Link in Browser", and opens the link in the browser. Shift+click on a link does the same.

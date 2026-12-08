@@ -1,1 +1,0 @@
-- Temporary tabs open at the end of the tab strip, after a separator, instead of next to the tab that opened them. Keep still puts the new page next to the page it came from.

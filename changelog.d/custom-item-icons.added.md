@@ -1,3 +1,0 @@
-- The sidebar, the switcher and the Inbox show each page's own icon, as tabs do.
-- An item can have an icon of its own: a brand logo, such as Jira or GitLab, or an image file. The item dialog can also set it for every page of the item's host.
-- Settings has "Show the pages' own icons", to show the app's line icons instead.

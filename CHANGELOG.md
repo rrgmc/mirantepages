@@ -2,6 +2,35 @@
 
 All notable changes to Mirante Pages are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.13.0] - 2026-12-08
+
+### Added
+
+- A page's menu has "Add Link to Tab Group" on a link, which adds the link as a page of the tab group without opening a temporary tab.
+- A task's context menu has Collapse Other Tasks, which collapses the other tasks of its group.
+- The sidebar, the switcher and the Inbox show each page's own icon, as tabs do.
+- An item can have an icon of its own: a brand logo, such as Jira or GitLab, or an image file. The item dialog can also set it for every page of the item's host.
+- Settings has "Show the pages' own icons", to show the app's line icons instead.
+- Double-clicking an item in the sidebar opens its edit dialog, as double-clicking its tab does.
+- The sidebar tints the row of the shown tab group's current tab, or of the Inbox or the Trash, so it can be found after selecting another row. A collapsed row that hides it takes the tint instead.
+- Double-clicking a tab opens its item's edit dialog.
+- A task's context menu has Expand Tab Groups and Collapse Tab Groups, which open or close all of its tab groups.
+
+### Changed
+
+- "Open link in new window" in a page's menu is now "Open Link in Browser", and opens the link in the browser. Shift+click on a link does the same.
+- Tasks and tab groups are easier to tell apart in the sidebar: task names are in a medium weight, and an expanded tab group has a line in its colour along its items.
+- Temporary tabs open at the end of the tab strip, after a separator, instead of next to the tab that opened them. Keep still puts the new page next to the page it came from.
+
+### Removed
+
+- The extension's popup no longer offers "New tab group…" under each task, which kept the list short. Create the tab group in the app, then send to it.
+- The File > Open Sample Workspace menu item is gone. The app still shows the sample when no workspace is open.
+
+### Fixed
+
+- On macOS, the colour picker that "Other…" opens now shows on the current desktop. Before, it could open on another desktop, switch to it, and leave the app unresponsive until it was closed.
+
 ## [0.12.0] - 2026-12-08
 
 ### Added

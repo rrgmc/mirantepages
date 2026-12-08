@@ -1,1 +1,0 @@
-- On macOS, the colour picker that "Other…" opens now shows on the current desktop. Before, it could open on another desktop, switch to it, and leave the app unresponsive until it was closed.
