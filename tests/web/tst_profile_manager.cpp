@@ -26,6 +26,7 @@
 #include <QWebEngineDownloadRequest>
 #include <QWebEnginePage>
 #include <QWebEngineProfile>
+#include <QWebEngineSettings>
 
 #include <memory>
 
@@ -203,6 +204,8 @@ private slots:
                      QWebEngineProfile::PersistentPermissionsPolicy::StoreOnDisk);
             QVERIFY(!profile->httpUserAgent().contains(QLatin1String("QtWebEngine")));
             QVERIFY(profile->httpUserAgent().contains(QLatin1String("Chrome/")));
+            QVERIFY(profile->settings()->testAttribute(QWebEngineSettings::PluginsEnabled));
+            QVERIFY(profile->settings()->testAttribute(QWebEngineSettings::PdfViewerEnabled));
         }
     }
 
@@ -377,6 +380,7 @@ private slots:
         QWebEngineProfile *standIn = manager->profile(kDefault);
         QVERIFY(standIn->isOffTheRecord());
         QVERIFY(!standIn->httpUserAgent().contains(QLatin1String("QtWebEngine")));
+        QVERIFY(standIn->settings()->testAttribute(QWebEngineSettings::PluginsEnabled));
         // A second request while it runs does nothing more.
         manager->clearProfile(kDefault);
         QCOMPARE(clearing.count(), 1);

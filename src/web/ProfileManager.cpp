@@ -18,6 +18,7 @@
 #include <QWebEngineCookieStore>
 #include <QWebEngineDownloadRequest>
 #include <QWebEngineProfile>
+#include <QWebEngineSettings>
 #include <QWebEngineView>
 #include <QtDebug>
 
@@ -133,6 +134,10 @@ struct ProfileManager::Private {
     {
         profile->setHttpUserAgent(cleanUserAgent(profile->httpUserAgent()));
         profile->setDownloadPath(downloadFolder());
+        // Chromium's PDF viewer is a plugin, so a PDF is shown in its tab
+        // only when plugins are on; otherwise it becomes a download.
+        profile->settings()->setAttribute(QWebEngineSettings::PluginsEnabled, true);
+        profile->settings()->setAttribute(QWebEngineSettings::PdfViewerEnabled, true);
         QObject::connect(profile, &QWebEngineProfile::downloadRequested, q,
                          [this](QWebEngineDownloadRequest *download) { askWhereToSave(download); });
     }

@@ -38,6 +38,7 @@ A heavy page uses a few hundred MB, and a tab group can hold many pages.
 
 - **New tabs and windows.** A link that opens a new tab or window opens a [temporary tab](ui.md#temporary-tabs). A window requested with a size, as OAuth sign-in does, opens in a dialog in the same profile.
 - **Permissions.** Clipboard access and notifications are asked once per site and profile, in a bar above the page. Camera, microphone, screen capture and location are denied without asking.
+- **PDF files** open in the tab, in Chromium's PDF viewer. Every profile turns on plugins for this, since the viewer is a plugin.
 - **Downloads** ask where to save, starting in the system's download folder.
 - **Load failure.** A network error shows a message with the error and a Reload button. A server's own error page, such as a 404 page, is shown as it is.
 - **A page that stops**, for example because its process crashed, shows "The page stopped" and a Reload button.
