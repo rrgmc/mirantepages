@@ -12,6 +12,7 @@ All notable changes to Mirante Pages are listed here. The format follows [Keep a
 - Several sidebar rows of one kind can be selected with Ctrl+click (Command+click on macOS) and Shift+click, then dragged, deleted or moved together. Their menu holds the commands they share.
 - An item's menu in the sidebar has Reload, Back to Saved, Copy Address and Open in Browser, as its tab's menu does, for one item or several.
 - The Menu key, or Shift+F10, opens the menu of the current sidebar row.
+- Mirante Pages can be chosen as a browser: on macOS, in apps such as Choosy; on Windows, in Default apps; on Linux, as a web browser. A link opened in it asks for a tab group and adds the page there.
 
 ### Changed
 
