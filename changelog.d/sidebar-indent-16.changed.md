@@ -1,0 +1,1 @@
+- The sidebar indents each level 16 pixels instead of 20, so pages deep in the tree keep more room for their titles.
