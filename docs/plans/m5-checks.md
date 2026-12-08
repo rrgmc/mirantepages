@@ -13,6 +13,12 @@ The package sections need the packages that the release workflow builds, on each
 
 Tick each box, or note what is wrong next to it. On macOS, `Ctrl` below means Command.
 
+## New workspace
+
+- [ ] File > New Workspace… (`Ctrl+N`) asks for a folder, then a name filled in with the folder's name. The new workspace opens with one group, "Default", and its name in the window title.
+- [ ] Choosing a folder that is already a workspace opens it without asking for a name.
+- [ ] The folder holds `workspace.mirantepages` and, after a change, the group's file.
+
 ## Switcher
 
 - [ ] `Ctrl+K` shows the switcher near the top of the window, with the focus in its field. It lists tab groups and pages.
