@@ -4,7 +4,7 @@
 
 ```
 ┌───────────────┬──────────────────────────────────────────────────────────┐
-│ Workspace     │ [● Review MR 13500 ×] [● Release 4.2 ×] [● Inbox]        │  open tab groups
+│ Workspace     │ Work › backend › SW-1234 › ● Review                      │  breadcrumb
 │ ▸ Inbox (3)   ├──────────────────────────────────────────────────────────┤
 │ ▾ Work        │ [MR !13500 ×] [Jira SW-1234 ×] [Notes ×] [+]             │  items as tabs
 │   ▾ backend   ├──────────────────────────────────────────────────────────┤
@@ -17,11 +17,11 @@
 ```
 
 - **Sidebar**, on the left: a row of buttons, the Inbox, the [Trash](#trash) while it holds something, then groups, projects, tasks and tab groups as a tree. A tab group shows its colour dot and its number of items. The workspace's name is in the window title.
-- **Top tab bar**: one tab per [open tab group](#open-tab-groups), with a dot in the tab group's colour. The Inbox can also be open here.
-- **Item tab strip**: the items of the current tab group, as tabs, in their order. See [tabs](#tabs).
+- **Breadcrumb**: where the shown tab group lives, its group, project and task, then its name with a dot in its colour. See [the breadcrumb](#breadcrumb). It shows "Inbox" or "Trash" while one of them is shown.
+- **Item tab strip**: the items of the shown tab group, as tabs, in their order. See [tabs](#tabs).
+- **Page area**: the current tab's view. A web page shows a toolbar above it. See [the page toolbar](#the-page-toolbar).
 
 How these are drawn is in [look](#look).
-- **Page area**: the current tab's view. A web page shows a toolbar above it. See [the page toolbar](#the-page-toolbar).
 
 ### Workspaces
 
@@ -35,10 +35,10 @@ The File menu opens and makes workspaces.
 
 ## Sidebar
 
-- **Hide and show** the sidebar with View > Sidebar (`Ctrl+B`), as in Mirante, or with the `«` button at the right of its header. While it is hidden, a `»` button before the top tabs brings it back, with the width it had. Whether it shows is kept on this computer.
+- **Hide and show** the sidebar with View > Sidebar (`Ctrl+B`), as in Mirante, or with the `«` button at the right of its header. While it is hidden, a `»` button before the breadcrumb brings it back, with the width it had. Whether it shows is kept on this computer.
 - Each level can be collapsed. The state is kept on this computer.
 - Done and archived tasks are hidden. A filter button shows them, dimmed.
-- **Open a tab group**: click it, or select it and press `Enter`. If it is already open, its top tab becomes current.
+- **Open a tab group**: click it, or select it and press `Enter`. It shows in the main window, in place of what was shown.
 - A **`+` button** in the sidebar header offers New Group…, New Project…, New Task… and New Tab Group…. Each new entity goes in the selected row's group, project or task; an entry is disabled when the selection has none.
 - **Context menus** create, rename, recolour, move and delete each entity:
 
@@ -61,15 +61,21 @@ The File menu opens and makes workspaces.
 
 ## Open tab groups
 
-Several tab groups can be open at once, as tabs of the top tab bar. See [decision 0006](decisions/0006-several-open-tab-groups-as-top-tabs.md).
+One tab group shows at a time, or the Inbox or the Trash. There is no row of open tab groups. See [decision 0038](decisions/0038-one-shown-tab-group-with-a-breadcrumb.md).
 
-- Opening a tab group adds its top tab after the current one and makes it current.
-- **Loading.** The tab that becomes current loads at once. The others load a few at a time after it (three by default), so a group of twenty pages does not start twenty loads at once. Loading stops when the [hidden page limit](web-views.md#memory-policy) is reached; the remaining tabs load when shown. See [decision 0021](decisions/0021-load-all-tabs-a-few-at-a-time.md).
-- Closing a top tab closes the tab group: its pages are dropped. Nothing in the workspace changes.
-- A top tab can be dragged out to its own window, or moved there with "Move to New Window". A window shows one or more open tab groups, with the same layout as the main window but without the sidebar. "Move to Main Window" brings a tab group back with its pages. A tab group is open in one window at a time; opening it from the sidebar shows it where it is. Closing a window closes its tab groups. See [decision 0027](decisions/0027-detached-windows-close-their-tab-groups.md).
-- A top tab's context menu holds Close, Move to New Window (or Move to Main Window), Open in Browser, Copy All Addresses and Edit Tab Group…. An item dragged from a tab strip, or from the sidebar, onto a top tab moves to that tab group.
-- The open tab groups, and the current tab in each, are restored at the next start. Pages load again as described above.
+- Opening a tab group shows it. The tab groups shown before stay open out of sight, so showing one again, from the sidebar, the switcher or the extension, keeps its pages where they were.
+- **Loading.** The current tab of a tab group that opens loads at once. The others load a few at a time after it (three by default), so a group of twenty pages does not start twenty loads at once. Loading stops when the [hidden page limit](web-views.md#memory-policy) is reached; the remaining tabs load when shown. The pages of tab groups shown before count as hidden pages, so the limit unloads them first. See [decision 0021](decisions/0021-load-all-tabs-a-few-at-a-time.md).
+- **Close**, in the breadcrumb's menu, closes the shown tab group: its pages are dropped, and the empty state shows. Nothing in the workspace changes. Opening another workspace closes them all.
+- What is shown, and its current tab, is restored at the next start. The tab groups shown before it are not.
 - When a tab group is changed elsewhere, for example by another computer or by the extension, its tab strip updates in place. Open pages keep their state.
+
+### Breadcrumb
+
+The breadcrumb above the item tabs shows where the shown tab group lives: "Work › backend › SW-1234 › Review". The tab group's name is last, in bold, after a dot in its colour. It follows renames and moves at once.
+
+- A click on the group, project or task selects its row in the sidebar, and shows the sidebar if it is hidden.
+- A click on the tab group's name, or a right click anywhere on the breadcrumb, opens its menu: Show in Sidebar, Open in Browser, Copy All Addresses, Edit Tab Group… and Close.
+- While the Inbox or the Trash shows, the breadcrumb shows its name, and its menu holds Close.
 
 ## Tabs
 
@@ -78,7 +84,7 @@ Each item of the open tab group is one tab, in the tab group's order.
 - The tab shows the page's icon and the item's title. A Markdown tab shows a note icon.
 - **Select several tabs** as in Chrome: `Ctrl+click` adds a tab to the selection or takes it out, `Shift+click` selects the tabs from the last one clicked, and `Ctrl+Shift+click` adds that range. The selected tabs other than the current one have a light fill of the highlight colour. Any other change of the current tab selects it alone. See [decision 0037](decisions/0037-select-several-tabs-as-in-chrome.md).
 - **Reorder** by dragging. The new order is saved. Dragging a selected tab takes the other selected tabs with it: when it is let go, they go next to it, in their order.
-- **Move** a tab to another open tab group by dragging it onto that top tab, or to any tab group by dragging it onto the sidebar or with "Move to…". Selected tabs move together.
+- **Move** a tab to another tab group by dragging it onto the sidebar, or with "Move to…". Selected tabs move together.
 - **Add** with the `+` button or `Ctrl+T`: a new web page item, "New Page", with its address field focused. The first address loaded in it becomes its saved address ([decision 0026](decisions/0026-a-new-tab-is-a-page-without-an-address.md)). The `+` button's menu holds New Web Page and New Markdown Note.
 - **Paste** an address onto the tab strip, or drop a link from another program, to add a web page item.
 - **Close** with `×`, middle click or `Ctrl+W`. `Ctrl+W` closes all the selected tabs. This removes the item from the tab group. A dialog asks first: "Remove 'title' from 'tab group'?", with Remove and Cancel. Holding Shift, with a click on `×`, a middle click or `Ctrl+Shift+W`, removes without asking. After a removal, a bar shows "Removed 'title'. Undo" for ten seconds. A temporary tab closes without asking, since it is not saved. See [decision 0016](decisions/0016-closing-a-tab-removes-the-item-after-confirmation.md).
@@ -110,13 +116,13 @@ A Markdown tab has an Edit and Preview switch instead. See [Markdown](item-kinds
 
 ## Opening a tab group in the browser
 
-"Open in Browser" on a tab group, in the sidebar or on its top tab, opens all its web page items in the browser. When the extension is connected, they open in a new Chrome tab group with the same name and colour. See [opening pages in the browser](web-views.md#opening-pages-in-the-browser).
+"Open in Browser" on a tab group, in the sidebar or in the breadcrumb's menu, opens all its web page items in the browser. When the extension is connected, they open in a new Chrome tab group with the same name and colour. See [opening pages in the browser](web-views.md#opening-pages-in-the-browser).
 
 ## Inbox
 
 - The sidebar's Inbox entry shows the number of entries. Opening it shows a list, not tabs: title, address, the date it arrived, and the Chrome tab group it came from.
 - Several entries can be selected. A small toolbar and the context menu hold "Move to…", "New Tab Group from Selection…" and "Delete".
-- Double-clicking an entry opens it in a temporary preview tab in the Inbox's top tab. The Inbox's view has its own small tab bar: the list is its first tab, and each preview a closable tab after it. Previews are never saved.
+- Double-clicking an entry opens it in a temporary preview tab in the Inbox's view. The Inbox's view has its own small tab bar: the list is its first tab, and each preview a closable tab after it. Previews are never saved.
 - Previews unload while their profile's data is cleared, and close when their profile is deleted.
 - **File** entries by dragging them onto a tab group in the sidebar, or with "Move to…" (`M`), which opens the [destination picker](#destination-picker). They are added in the list's order, and leave the Inbox.
 - Selecting several entries and choosing "New tab group from selection…" asks for a task and a name. When the entries came from one Chrome tab group, its name is suggested.
@@ -137,7 +143,7 @@ A Markdown tab has an Edit and Preview switch instead. See [Markdown](item-kinds
 
 Projects and tasks deleted from the sidebar go to the trash first. See [decision 0025](decisions/0025-trash-as-a-list-in-a-top-tab.md) and [data model](data-model.md#trash).
 
-- A **Trash** row after the Inbox in the sidebar shows the number of projects and tasks in the trash. It shows only while the trash holds something. Opening it shows the trash as a top tab, like the Inbox.
+- A **Trash** row after the Inbox in the sidebar shows the number of projects and tasks in the trash. It shows only while the trash holds something. Opening it shows the trash in the page area, like the Inbox.
 - The list holds the projects in the trash, each with its tasks, then the tasks in the trash whose project is not, with where each was, such as "Work › backend", and when it was deleted.
 - **Restore** puts the selected project or task back in its place. Restoring a task whose project is in the trash restores the project too, with all its tasks.
 - **Delete Permanently…** deletes the selected project or task for good, after a confirmation.
@@ -146,7 +152,7 @@ Projects and tasks deleted from the sidebar go to the trash first. See [decision
 
 ## Switcher
 
-`Ctrl+K`, or View > Go To…, opens a switcher over the current window. It finds tab groups by name, and items by title or address, across the workspace. Choosing a tab group opens it. Choosing an item opens its tab group at that tab. A tab group open in another window shows there.
+`Ctrl+K`, or View > Go To…, opens a switcher over the main window. It finds tab groups by name, and items by title or address, across the workspace. Choosing a tab group opens it. Choosing an item opens its tab group at that tab. The window comes to the front.
 
 - The list holds every tab group and item except those in the trash. Those of done and archived tasks are dimmed and come after the others.
 - Each row shows the name or title, with the matched letters in bold, and where it is, such as "Work › backend › SW-1234".
@@ -161,8 +167,8 @@ Profiles > Manage Profiles… lists the profiles, as in Mirante: add, rename, de
 Mirante Pages looks like Mirante. Standard controls, such as buttons, menus, lists and dialogs, keep the platform's own look. A few controls are drawn by the app itself, the same way on every platform, so the app looks calm on macOS as well as on Windows and Linux. The code is Mirante's `AppStyle`, a `QProxyStyle` around the platform style, copied with its rules. No style sheets are used for these controls. See [decision 0022](decisions/0022-mirante-look.md).
 
 - **Tool buttons** outside a toolbar, such as the sidebar buttons and the page toolbar, are flat. A light rounded fill shows when the mouse is over one, and a stronger one while it is pressed or on.
-- **Tabs**, in the top tab bar and in the item tab strip, are rounded fills. The current tab is filled with the highlight colour, the same colour as the sidebar's selected row. Its text, icon and close button take the highlighted text colour. The tab under the mouse has a light grey fill. Each bar has its own current tab, so both show one.
-- **Top tabs** show a small dot in the tab group's colour before the name, as Chrome's tab groups do. On the current top tab, the dot keeps its colour with a thin light edge, so it still shows on the highlight.
+- **Tabs**, in the item tab strip and the Inbox's view, are rounded fills. The current tab is filled with the highlight colour, the same colour as the sidebar's selected row. Its text, icon and close button take the highlighted text colour. The tab under the mouse has a light grey fill.
+- **The breadcrumb** is a row of flat buttons separated by a dimmed `›`. The tab group's name is bold, after a small dot in its colour, as Chrome's tab groups show it.
 - **Tabs start at the left** of every tab bar, on every platform, as in a browser.
 - **Close buttons on tabs** are on the right. They show on the current tab and on the tab under the mouse only.
 - **The item tab strip** and the page toolbar sit on a light tint of the tab group's group colour, 12% mixed into the window colour, as Mirante's item cell headers do. The tab group's place in the hierarchy shows without reading.
@@ -196,7 +202,7 @@ Adapted from Mirante. See [decision 0034](decisions/0034-tray-global-hotkey-and-
 
 - **Tray icon.** The app shows an icon in the Windows notification area, the macOS menu bar or the Linux system tray. A click shows or hides the app; on macOS a right click or a Control-click opens the menu instead. The menu has Show Mirante Pages, Settings… and Quit. Under an open modal dialog, Quit brings the dialog to the front instead.
 - **Closing the main window** quits, unless "Closing the window keeps Mirante Pages running in the tray" is on in Settings…. Then it hides the app to the tray. File > Quit always quits. Without a tray, the option is off and cannot be changed.
-- **Hidden to the tray**, the main window and the other open windows, such as detached windows, are hidden together and come back together. Their pages are frozen, as for a minimised window. On macOS the app leaves the Dock while hidden. Before hiding, the app saves the edits, the window's place and the open tabs.
+- **Hidden to the tray**, the main window and its other open windows, such as a dialog that is not modal, are hidden together and come back together. The pages are frozen, as for a minimised window. On macOS the app leaves the Dock while hidden. Before hiding, the app saves the edits, the window's place and what is shown.
 - **The global hotkey** shows or hides the app from any application: Control+Shift+S on macOS, Alt+Shift+S elsewhere, until changed or cleared in Settings…. If a window of the app is in front, it hides the app; otherwise it brings the app to the front, with an open modal dialog. If another application holds the keys, Settings… says so. Wayland has no global hotkeys; there, bind a desktop shortcut to the app.
 - **Start at sign-in.** "Start Mirante Pages when I sign in" in Settings… adds the app to the system's sign-in items. The system keeps this choice, so a change in System Settings or the autostart folder shows there. Started at sign-in, the app stays hidden in the tray until the tray, the hotkey, a second start or the extension calls it. On macOS, the system may ask the user to allow it in System Settings > General > Login Items; the app offers to open that page.
 - **A second start**, the extension's open in app, and on macOS opening the app from the Finder bring a hidden app back.

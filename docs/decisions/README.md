@@ -13,7 +13,7 @@ Each file records one design decision: what was decided, what else was considere
 | [0003](0003-tab-groups-only-in-tasks.md) | Tab groups live only in tasks | Accepted |
 | [0004](0004-tab-groups-and-items-in-the-task-file.md) | Tab groups and items are stored in their task's file | Proposed |
 | [0005](0005-item-kinds-in-an-internal-registry.md) | Item kinds in an internal registry | Accepted |
-| [0006](0006-several-open-tab-groups-as-top-tabs.md) | Several open tab groups, as top tabs | Accepted |
+| [0006](0006-several-open-tab-groups-as-top-tabs.md) | Several open tab groups, as top tabs | Superseded by 0038 |
 | [0007](0007-saved-address-changes-only-on-request.md) | The saved address changes only on request | Accepted |
 | [0008](0008-profiles-as-in-mirante.md) | Login profiles, as in Mirante | Accepted |
 | [0009](0009-three-platforms.md) | macOS, Windows and Linux | Accepted |
@@ -32,9 +32,9 @@ Each file records one design decision: what was decided, what else was considere
 | [0022](0022-mirante-look.md) | Mirante's look, through its `AppStyle` | Accepted |
 | [0023](0023-qt-6-10.md) | Qt 6.10 instead of 6.8 LTS | Accepted |
 | [0024](0024-qt-from-qt-root-dir-and-modules-when-used.md) | Qt found through `QT_ROOT_DIR`, and Qt modules added when first used | Accepted |
-| [0025](0025-trash-as-a-list-in-a-top-tab.md) | The trash is a list in a top tab | Proposed |
+| [0025](0025-trash-as-a-list-in-a-top-tab.md) | The trash is a list in a top tab | Proposed; shown in place of a top tab by 0038 |
 | [0026](0026-a-new-tab-is-a-page-without-an-address.md) | A new tab is a web page item without an address | Proposed |
-| [0027](0027-detached-windows-close-their-tab-groups.md) | One window per open tab group, and closing a window closes its tab groups | Proposed |
+| [0027](0027-detached-windows-close-their-tab-groups.md) | One window per open tab group, and closing a window closes its tab groups | Superseded by 0038 |
 | [0028](0028-bin-folder-as-in-mirante.md) | A bin folder in each build, as in Mirante | Accepted |
 | [0029](0029-freeze-pages-of-minimised-windows-and-a-hidden-app.md) | Freeze the pages of minimised windows and of a hidden app | Proposed |
 | [0030](0030-packages-from-cmake-install-and-cpack.md) | Packages from `cmake --install` and CPack, as in Mirante | Proposed |
@@ -45,6 +45,7 @@ Each file records one design decision: what was decided, what else was considere
 | [0035](0035-app-icon-monte-with-a-bookmark.md) | The app icon is Mirante's "Monte" with a bookmark, in teal | Proposed |
 | [0036](0036-macos-bin-folder-signed-ad-hoc.md) | The macOS copy in the bin folder is signed ad hoc | Proposed |
 | [0037](0037-select-several-tabs-as-in-chrome.md) | Select several tabs, as in Chrome | Proposed |
+| [0038](0038-one-shown-tab-group-with-a-breadcrumb.md) | One tab group shown at a time, with a breadcrumb | Proposed |
 
 ## Template
 

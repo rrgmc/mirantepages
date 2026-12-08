@@ -1,6 +1,6 @@
 # 0027. One window per open tab group, and closing a window closes its tab groups
 
-- Status: Proposed
+- Status: Superseded by 0038
 - Date: 2026-12-07
 
 ## Context

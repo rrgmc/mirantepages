@@ -254,7 +254,7 @@ void TabStrip::setKeepButton(int index, bool shown)
         old->deleteLater();
 }
 
-// Drawn as the top tab bar's tabs are, so each bar shows its own current tab.
+// Drawn as rounded fills by AppStyle, with the current tab in the highlight colour.
 // Temporary tabs are in italics. Only QTabBar's own painting leaves out a tab
 // being dragged, which its moving copy draws instead.
 void TabStrip::paintEvent(QPaintEvent *event)
@@ -348,7 +348,7 @@ void TabStrip::mousePressEvent(QMouseEvent *event)
 
 // A drag along the strip reorders, as QTabBar does. An item's tab dragged
 // well above or below the strip leaves it as a sidebar item row, to drop on
-// a top tab or a tab group in the sidebar. The tabs it passed on the way go
+// a tab group in the sidebar. The tabs it passed on the way go
 // back to where they were. A temporary tab stays.
 void TabStrip::mouseMoveEvent(QMouseEvent *event)
 {

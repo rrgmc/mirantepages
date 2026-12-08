@@ -6,6 +6,7 @@
 // whether the host's registration is off.
 #include "core/DeviceSettings.h"
 
+#include <QCryptographicHash>
 #include <QDir>
 #include <QFileInfo>
 #include <QSettings>
@@ -239,31 +240,17 @@ private slots:
     {
         const DeviceSettings device(iniPath());
         const OpenTabsState state = device.openTabs(dir->filePath(QStringLiteral("work")));
-        QVERIFY(state.main.tabs.isEmpty());
-        QVERIFY(state.main.current.isEmpty());
-        QVERIFY(state.main.geometry.isEmpty());
-        QVERIFY(state.detached.empty());
-        QVERIFY(state.currentItems.isEmpty());
-        QVERIFY(device.openTabs(QString()).main.tabs.isEmpty());
+        QVERIFY(state.current.isEmpty());
+        QVERIFY(state.currentItem.isEmpty());
+        QVERIFY(device.openTabs(QString()).current.isEmpty());
     }
 
-    void openTabsKeptWithDetachedWindowsAndCurrentItems()
+    void openTabsKeptWithCurrentItem()
     {
         const QString workDir = dir->filePath(QStringLiteral("work [1]"));
         OpenTabsState state;
-        state.main.tabs = QStringList{QStringLiteral("inbox"), QStringLiteral("tg1"), QStringLiteral("trash")};
-        state.main.current = QStringLiteral("tg1");
-        WindowTabs first;
-        first.tabs = QStringList{QStringLiteral("tg2"), QStringLiteral("tg3")};
-        first.current = QStringLiteral("tg3");
-        first.geometry = QByteArray("\x01\x00geometry\xff", 11);
-        WindowTabs second;
-        second.tabs = QStringList{QStringLiteral("tg4")};
-        second.current = QStringLiteral("tg4");
-        state.detached = {first, second};
-        state.currentItems.insert(QStringLiteral("tg1"), QStringLiteral("i1"));
-        state.currentItems.insert(QStringLiteral("tg3"), QStringLiteral("i9"));
-        state.currentItems.insert(QStringLiteral("odd=id/[x]"), QStringLiteral("i2"));
+        state.current = QStringLiteral("odd=id/[x]");
+        state.currentItem = QStringLiteral("i1");
         {
             DeviceSettings device(iniPath());
             device.setOpenTabs(workDir, state);
@@ -271,46 +258,71 @@ private slots:
 
         const DeviceSettings device(iniPath());
         const OpenTabsState read = device.openTabs(workDir);
-        QCOMPARE(read.main.tabs, state.main.tabs);
-        QCOMPARE(read.main.current, state.main.current);
-        QVERIFY(read.main.geometry.isEmpty());
-        QCOMPARE(read.detached.size(), size_t(2));
-        QCOMPARE(read.detached[0].tabs, first.tabs);
-        QCOMPARE(read.detached[0].current, first.current);
-        QCOMPARE(read.detached[0].geometry, first.geometry);
-        QCOMPARE(read.detached[1].tabs, second.tabs);
-        QCOMPARE(read.detached[1].current, second.current);
-        QVERIFY(read.detached[1].geometry.isEmpty());
-        QCOMPARE(read.currentItems, state.currentItems);
+        QCOMPARE(read.current, state.current);
+        QCOMPARE(read.currentItem, state.currentItem);
 
-        // Another spelling of the path finds the same tabs.
-        QCOMPARE(device.openTabs(dir->filePath(QStringLiteral("x/../work [1]/."))).main.tabs, state.main.tabs);
+        // Another spelling of the path finds the same state.
+        QCOMPARE(device.openTabs(dir->filePath(QStringLiteral("x/../work [1]/."))).current, state.current);
     }
 
-    // Saving fewer windows and items than before leaves nothing of the old ones.
+    void openTabsInboxHasNoItem()
+    {
+        const QString workDir = dir->filePath(QStringLiteral("work"));
+        DeviceSettings device(iniPath());
+        OpenTabsState state;
+        state.current = QStringLiteral("inbox");
+        device.setOpenTabs(workDir, state);
+        const OpenTabsState read = device.openTabs(workDir);
+        QCOMPARE(read.current, QStringLiteral("inbox"));
+        QVERIFY(read.currentItem.isEmpty());
+    }
+
+    // A later state leaves nothing of the earlier one.
     void openTabsReplaced()
     {
         const QString workDir = dir->filePath(QStringLiteral("work"));
         DeviceSettings device(iniPath());
-        OpenTabsState many;
-        many.main.tabs = QStringList{QStringLiteral("a"), QStringLiteral("b")};
-        many.detached = {WindowTabs{QStringList{QStringLiteral("c")}, QStringLiteral("c"), QByteArray("g")},
-                         WindowTabs{QStringList{QStringLiteral("d")}, QStringLiteral("d"), {}}};
-        many.currentItems.insert(QStringLiteral("a"), QStringLiteral("i1"));
-        many.currentItems.insert(QStringLiteral("c"), QStringLiteral("i2"));
-        device.setOpenTabs(workDir, many);
-
-        OpenTabsState few;
-        few.main.tabs = QStringList{QStringLiteral("b")};
-        few.main.current = QStringLiteral("b");
-        few.currentItems.insert(QStringLiteral("b"), QStringLiteral("i3"));
-        device.setOpenTabs(workDir, few);
-
+        device.setOpenTabs(workDir, OpenTabsState{QStringLiteral("a"), QStringLiteral("i1")});
+        device.setOpenTabs(workDir, OpenTabsState{QStringLiteral("b"), QString()});
         const OpenTabsState read = device.openTabs(workDir);
-        QCOMPARE(read.main.tabs, few.main.tabs);
-        QCOMPARE(read.main.current, few.main.current);
-        QVERIFY(read.detached.empty());
-        QCOMPARE(read.currentItems, few.currentItems);
+        QCOMPARE(read.current, QStringLiteral("b"));
+        QVERIFY(read.currentItem.isEmpty());
+        device.setOpenTabs(workDir, OpenTabsState{});
+        QVERIFY(device.openTabs(workDir).current.isEmpty());
+    }
+
+    // Settings written before decision 0038 hold every open tab group of the
+    // main window, detached windows and one current item per tab group. Only
+    // the main window's current tab group and its item are read.
+    void openTabsReadsTheShownOneOfOlderSettings()
+    {
+        const QString workDir = dir->filePath(QStringLiteral("work"));
+        const QString path = QDir::cleanPath(QFileInfo(workDir).absoluteFilePath());
+        const QString group = QStringLiteral("tabs/")
+                              + QString::fromLatin1(
+                                  QCryptographicHash::hash(path.toUtf8(), QCryptographicHash::Sha1).toHex());
+        {
+            QSettings settings(iniPath(), QSettings::IniFormat);
+            settings.beginGroup(group);
+            settings.setValue(QStringLiteral("main/tabs"), QStringList{QStringLiteral("tg1"), QStringLiteral("tg2")});
+            settings.setValue(QStringLiteral("main/current"), QStringLiteral("tg2"));
+            settings.beginWriteArray(QStringLiteral("detached"), 1);
+            settings.setArrayIndex(0);
+            settings.setValue(QStringLiteral("tabs"), QStringList{QStringLiteral("tg3")});
+            settings.setValue(QStringLiteral("current"), QStringLiteral("tg3"));
+            settings.endArray();
+            settings.beginWriteArray(QStringLiteral("currentItems"), 3);
+            const QStringList tabGroups{QStringLiteral("tg1"), QStringLiteral("tg2"), QStringLiteral("tg3")};
+            for (int i = 0; i < 3; ++i) {
+                settings.setArrayIndex(i);
+                settings.setValue(QStringLiteral("tabGroup"), tabGroups[i]);
+                settings.setValue(QStringLiteral("item"), QStringLiteral("i%1").arg(i + 1));
+            }
+            settings.endArray();
+        }
+        const OpenTabsState read = DeviceSettings(iniPath()).openTabs(workDir);
+        QCOMPARE(read.current, QStringLiteral("tg2"));
+        QCOMPARE(read.currentItem, QStringLiteral("i2"));
     }
 
     void openTabsPerWorkspace()
@@ -318,22 +330,17 @@ private slots:
         const QString workDir = dir->filePath(QStringLiteral("work"));
         const QString homeDir = dir->filePath(QStringLiteral("home"));
         DeviceSettings device(iniPath());
-        OpenTabsState work;
-        work.main.tabs = QStringList{QStringLiteral("w1")};
-        OpenTabsState home;
-        home.main.tabs = QStringList{QStringLiteral("h1"), QStringLiteral("h2")};
-        home.detached = {WindowTabs{QStringList{QStringLiteral("h3")}, QStringLiteral("h3"), {}}};
-        device.setOpenTabs(workDir, work);
-        device.setOpenTabs(homeDir, home);
-        QCOMPARE(device.openTabs(workDir).main.tabs, work.main.tabs);
-        QVERIFY(device.openTabs(workDir).detached.empty());
-        QCOMPARE(device.openTabs(homeDir).main.tabs, home.main.tabs);
-        QCOMPARE(device.openTabs(homeDir).detached.size(), size_t(1));
-        QVERIFY(device.openTabs(dir->filePath(QStringLiteral("other"))).main.tabs.isEmpty());
+        device.setOpenTabs(workDir, OpenTabsState{QStringLiteral("w1"), QStringLiteral("i1")});
+        device.setOpenTabs(homeDir, OpenTabsState{QStringLiteral("h1"), QStringLiteral("i2")});
+        QCOMPARE(device.openTabs(workDir).current, QStringLiteral("w1"));
+        QCOMPARE(device.openTabs(workDir).currentItem, QStringLiteral("i1"));
+        QCOMPARE(device.openTabs(homeDir).current, QStringLiteral("h1"));
+        QCOMPARE(device.openTabs(homeDir).currentItem, QStringLiteral("i2"));
+        QVERIFY(device.openTabs(dir->filePath(QStringLiteral("other"))).current.isEmpty());
 
         // An empty workspace is ignored.
-        device.setOpenTabs(QString(), work);
-        QVERIFY(device.openTabs(QString()).main.tabs.isEmpty());
+        device.setOpenTabs(QString(), OpenTabsState{QStringLiteral("w2"), {}});
+        QVERIFY(device.openTabs(QString()).current.isEmpty());
     }
 
     void pageCountsDefaults()

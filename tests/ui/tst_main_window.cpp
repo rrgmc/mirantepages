@@ -1,12 +1,11 @@
 // Tests MainWindow with the real Store on the sample workspace and the test
 // workspaces: the title, the recent list, the warning bar, the open tab groups
-// and their top tabs, the Inbox and Trash tabs, the device settings, and the
+// and the breadcrumb, the Inbox and the Trash, the device settings, and the
 // commands it passes to its EntityActions: creating, moving by a sidebar drop,
 // filing from the Inbox, removing with Undo, and writing pending changes.
 //
-// Then M3's windows: detaching a tab group and moving it back, closing a
-// detached window, the open tabs saved and restored with each workspace and
-// before a quit closes the windows, the views' last edits saved before the
+// Then M3's: the shown tab group saved and restored with each workspace and
+// before a quit closes the window, the views' last edits saved before the
 // store writes, tab groups in the trash that do not open,
 // Manage Profiles… and Settings….
 //
@@ -14,7 +13,7 @@
 // extension's section.
 //
 // Then M5's: minimising a window or hiding the app freezes the pages, and
-// showing them thaws them; View > Go To… shows the switcher over the active
+// showing them thaws them; View > Go To… shows the switcher over the
 // window, and a chosen entry opens its tab group. File > New Workspace…
 // makes a folder a workspace with a "Default" group, opens a folder that is
 // already one, and shows on the warning bar why a folder cannot be one.
@@ -30,10 +29,10 @@
 #include "kinds/ItemView.h"
 #include "kinds/KindRegistry.h"
 #include "platform/base/HostRegistration.h"
+#include "ui/Breadcrumb.h"
 #include "ui/ColourDot.h"
 #include "ui/ConflictBar.h"
 #include "ui/DestinationPicker.h"
-#include "ui/DetachedWindow.h"
 #include "ui/DragData.h"
 #include "ui/EntityActions.h"
 #include "ui/GroupDialog.h"
@@ -48,7 +47,6 @@
 #include "ui/TabGroupView.h"
 #include "ui/TabStrip.h"
 #include "ui/Tints.h"
-#include "ui/TopTabBar.h"
 #include "ui/TrashView.h"
 #include "ui/UndoBar.h"
 #include "web/ProfileManager.h"
@@ -342,7 +340,7 @@ private slots:
         QCOMPARE(window->currentTab(), QString());
         QCOMPARE(window->warningText(), QString());
         QVERIFY(window->sidebar());
-        QVERIFY(window->topTabBar());
+        QVERIFY(window->breadcrumb());
         auto *label = qobject_cast<QLabel *>(currentPage());
         QVERIFY(label);
         QCOMPARE(label->text(), emptyText());
@@ -515,7 +513,8 @@ private slots:
         QCOMPARE(qobject_cast<QLabel *>(currentPage())->text(), emptyText());
     }
 
-    void openTabGroupAfterCurrent()
+    // One tab group shows at a time; the others stay open.
+    void openTabGroupShowsIt()
     {
         openSample();
         window->openTabGroup(reviewId);
@@ -528,11 +527,10 @@ private slots:
         QCOMPARE(window->currentTab(), releaseNotesId);
         QCOMPARE(currentPage(), window->tabGroupView(releaseNotesId));
 
-        // After the current tab, not at the end.
-        window->topTabBar()->setCurrentIndex(0);
+        window->openTabGroup(reviewId);
         QCOMPARE(currentPage(), window->tabGroupView(reviewId));
         window->openTabGroup(mockupsId);
-        QCOMPARE(window->openTabs(), (QStringList{reviewId, mockupsId, releaseNotesId}));
+        QCOMPARE(window->openTabs(), (QStringList{reviewId, releaseNotesId, mockupsId}));
         QCOMPARE(window->currentTab(), mockupsId);
         QCOMPARE(currentPage(), window->tabGroupView(mockupsId));
     }
@@ -582,25 +580,19 @@ private slots:
         QCOMPARE(window->currentTab(), kInboxId);
     }
 
-    void topTabShowsDotNameAndPath()
+    void breadcrumbShowsPathNameAndDot()
     {
         openSample();
         window->openTabGroup(reviewId);
-        TopTabBar *bar = window->topTabBar();
-        QCOMPARE(bar->count(), 1);
-        QCOMPARE(bar->idAt(0), reviewId);
-        QCOMPARE(bar->indexOfTab(reviewId), 0);
-        QCOMPARE(bar->indexOfTab(QStringLiteral("nope")), -1);
-        QCOMPARE(bar->tabText(0), QStringLiteral("Review MR 13500"));
-        QVERIFY(isColourDot(bar->tabIcon(0)));
-        QCOMPARE(bar->tabToolTip(0), QStringLiteral("Work / Backend / Release 2.4"));
-        QVERIFY(bar->tabsClosable());
-        QVERIFY(bar->isMovable());
-        QVERIFY(!bar->drawBase());
-        QVERIFY(!bar->expanding());
+        Breadcrumb *breadcrumb = window->breadcrumb();
+        QCOMPARE(breadcrumb->texts(), (QStringList{QStringLiteral("Work"), QStringLiteral("Backend"),
+                                                   QStringLiteral("Release 2.4"), QStringLiteral("Review MR 13500")}));
+        QCOMPARE(breadcrumb->segments().first().id, workGroupId);
+        QCOMPARE(breadcrumb->segments().last().id, reviewId);
+        QVERIFY(isColourDot(breadcrumb->segments().last().icon));
     }
 
-    void topTabFollowsTabGroup()
+    void breadcrumbFollowsTabGroup()
     {
         openSample();
         window->openTabGroup(reviewId);
@@ -608,13 +600,28 @@ private slots:
         renamed.name = QStringLiteral("Review MR 13501");
         renamed.colour = QStringLiteral("red");
         model->setTabGroup(reviewTaskId, renamed);
-        QCOMPARE(window->topTabBar()->tabText(0), QStringLiteral("Review MR 13501"));
-        QVERIFY(isColourDot(window->topTabBar()->tabIcon(0)));
+        QCOMPARE(window->breadcrumb()->texts().last(), QStringLiteral("Review MR 13501"));
+        QVERIFY(isColourDot(window->breadcrumb()->segments().last().icon));
 
         Task task = *model->task(reviewTaskId);
         task.title = QStringLiteral("Release 2.5");
         model->setTask(task);
-        QCOMPARE(window->topTabBar()->tabToolTip(0), QStringLiteral("Work / Backend / Release 2.5"));
+        QCOMPARE(window->breadcrumb()->texts().at(2), QStringLiteral("Release 2.5"));
+    }
+
+    // A click on the breadcrumb's group, project or task selects its row in
+    // the sidebar, showing a hidden sidebar first.
+    void breadcrumbRevealsInSidebar()
+    {
+        openSample();
+        window->openTabGroup(reviewId);
+        window->findChild<QAction *>(QStringLiteral("showSidebar"))->trigger();
+        QVERIFY(!window->sidebar()->isVisibleTo(window.get()));
+        window->breadcrumb()->button(2)->click();
+        QVERIFY(window->sidebar()->isVisibleTo(window.get()));
+        QCOMPARE(window->sidebar()->currentId(), reviewTaskId);
+        window->breadcrumb()->button(0)->click();
+        QCOMPARE(window->sidebar()->currentId(), workGroupId);
     }
 
     void closeTabDropsView()
@@ -627,7 +634,9 @@ private slots:
         QCOMPARE(window->openTabs(), QStringList{reviewId});
         QCOMPARE(window->tabGroupView(releaseNotesId), nullptr);
         QTRY_VERIFY(view.isNull());
-        QCOMPARE(currentPage(), window->tabGroupView(reviewId));
+        // The shown one closed: the empty state shows.
+        QCOMPARE(window->currentTab(), QString());
+        QCOMPARE(qobject_cast<QLabel *>(currentPage())->text(), emptyText());
         // Nothing in the workspace changes.
         QVERIFY(model->tabGroup(releaseNotesId));
 
@@ -636,40 +645,6 @@ private slots:
         QCOMPARE(qobject_cast<QLabel *>(currentPage())->text(), emptyText());
         // An id that is not open changes nothing.
         window->closeTab(reviewId);
-    }
-
-    void closeButtonAndMiddleClickClose()
-    {
-        openSample();
-        window->openTabGroup(reviewId);
-        window->openTabGroup(releaseNotesId);
-        window->openTabGroup(mockupsId);
-        window->show();
-        QVERIFY(QTest::qWaitForWindowExposed(window.get()));
-        TopTabBar *bar = window->topTabBar();
-
-        // The close button asks through tabCloseRequested.
-        emit bar->tabCloseRequested(bar->indexOfTab(releaseNotesId));
-        QCOMPARE(window->openTabs(), (QStringList{reviewId, mockupsId}));
-
-        QTest::mouseClick(bar, Qt::MiddleButton, {}, bar->tabRect(bar->indexOfTab(reviewId)).center());
-        QCOMPARE(window->openTabs(), QStringList{mockupsId});
-        QCOMPARE(window->currentTab(), mockupsId);
-    }
-
-    void tabPressedOnLeftClick()
-    {
-        openSample();
-        window->openTabGroup(reviewId);
-        window->openTabGroup(releaseNotesId);
-        window->show();
-        QVERIFY(QTest::qWaitForWindowExposed(window.get()));
-        TopTabBar *bar = window->topTabBar();
-        QSignalSpy spy(bar, &TopTabBar::tabPressed);
-        QTest::mouseClick(bar, Qt::LeftButton, {}, bar->tabRect(0).center());
-        QCOMPARE(spy.count(), 1);
-        QCOMPARE(spy.at(0).at(0).toInt(), 0);
-        QCOMPARE(window->currentTab(), reviewId);
     }
 
     void removedTabGroupClosesTab()
@@ -696,11 +671,10 @@ private slots:
         window->openInbox();
         QCOMPARE(window->openTabs(), (QStringList{reviewId, kInboxId}));
         QCOMPARE(window->currentTab(), kInboxId);
-        TopTabBar *bar = window->topTabBar();
-        const int index = bar->indexOfTab(kInboxId);
-        QCOMPARE(bar->tabText(index), QStringLiteral("Inbox"));
-        QVERIFY(!bar->tabIcon(index).isNull());
-        QVERIFY(!isColourDot(bar->tabIcon(index)));
+        QCOMPARE(window->breadcrumb()->texts(), QStringList{QStringLiteral("Inbox")});
+        const QIcon icon = window->breadcrumb()->segments().first().icon;
+        QVERIFY(!icon.isNull());
+        QVERIFY(!isColourDot(icon));
         QCOMPARE(window->tabGroupView(kInboxId), nullptr);
 
         auto *inbox = qobject_cast<InboxView *>(currentPage());
@@ -722,8 +696,8 @@ private slots:
         QCOMPARE(note->text(1), QString());
         QCOMPARE(note->text(3), QString());
 
-        // Opening it again only selects it.
-        bar->setCurrentIndex(0);
+        // Opening it again only shows it.
+        window->openTabGroup(reviewId);
         window->openInbox();
         QCOMPARE(window->openTabs(), (QStringList{reviewId, kInboxId}));
         QCOMPARE(window->currentTab(), kInboxId);
@@ -906,7 +880,9 @@ private slots:
         QCOMPARE(window->openTabs(), QStringList{reviewId});
         QCOMPARE(window->tabGroupView(reviewId), view);
         QCOMPARE(view->currentItemId(), pipelineItemId);
-        QCOMPARE(window->topTabBar()->tabToolTip(0), QStringLiteral("Work / Website / Redesign"));
+        QCOMPARE(window->breadcrumb()->texts(), (QStringList{QStringLiteral("Work"), QStringLiteral("Website"),
+                                                             QStringLiteral("Redesign"),
+                                                             QStringLiteral("Review MR 13500")}));
     }
 
     void inboxDropFilesEntries()
@@ -987,19 +963,18 @@ private slots:
         emit window->sidebar()->trashOpenRequested();
         QCOMPARE(window->openTabs(), (QStringList{reviewId, kTrashId}));
         QCOMPARE(window->currentTab(), kTrashId);
-        TopTabBar *bar = window->topTabBar();
-        const int index = bar->indexOfTab(kTrashId);
-        QCOMPARE(bar->tabText(index), QStringLiteral("Trash"));
-        QVERIFY(!bar->tabIcon(index).isNull());
-        QVERIFY(!isColourDot(bar->tabIcon(index)));
+        QCOMPARE(window->breadcrumb()->texts(), QStringList{QStringLiteral("Trash")});
+        const QIcon icon = window->breadcrumb()->segments().first().icon;
+        QVERIFY(!icon.isNull());
+        QVERIFY(!isColourDot(icon));
         QCOMPARE(window->tabGroupView(kTrashId), nullptr);
         auto *trash = qobject_cast<TrashView *>(currentPage());
         QVERIFY(trash);
         // The trashed project with its task, then the trashed task.
         QCOMPARE(trash->shownIds(), (QStringList{oldTripProjectId, flightsTaskId, holidaysTaskId}));
 
-        // Opening it again only selects it.
-        bar->setCurrentIndex(0);
+        // Opening it again only shows it.
+        window->openTabGroup(reviewId);
         window->openTrash();
         QCOMPARE(window->openTabs(), (QStringList{reviewId, kTrashId}));
         QCOMPARE(window->currentTab(), kTrashId);
@@ -1145,8 +1120,8 @@ private slots:
         QCOMPARE(bar->lineCount(), 0);
     }
 
-    // With a tray and the choice on, closing hides the app with its detached
-    // window and keeps them; bringing it to the front shows both again.
+    // With a tray and the choice on, closing hides the app and keeps its
+    // views; bringing it to the front shows it again.
     void closeHidesToTray()
     {
         openSample();
@@ -1154,9 +1129,6 @@ private slots:
         window->openTabGroup(releaseNotesId);
         window->show();
         QVERIFY(QTest::qWaitForWindowExposed(window.get()));
-        QPointer<DetachedWindow> detached = window->detachTab(releaseNotesId);
-        QVERIFY(detached);
-        QVERIFY(detached->isVisible());
         settings->setCloseToTray(true);
         window->setTrayPresent(true);
         QVERIFY(!QApplication::quitOnLastWindowClosed());
@@ -1164,40 +1136,14 @@ private slots:
         window->close();
         QVERIFY(!window->isVisible());
         QVERIFY(window->isInTray());
-        QVERIFY(detached);
-        QVERIFY(!detached->isVisible());
-        QCOMPARE(window->detachedWindows(), QList<DetachedWindow *>{detached.data()});
         // Saved on hiding, in case the app ends while hidden.
         QVERIFY(!settings->windowGeometry().isEmpty());
-        QCOMPARE(settings->openTabs(sampleDir).detached.size(), size_t(1));
+        QCOMPARE(settings->openTabs(sampleDir).current, releaseNotesId);
 
         window->bringToFront();
         QVERIFY(window->isVisible());
         QVERIFY(!window->isInTray());
-        QVERIFY(detached->isVisible());
-        QCOMPARE(window->openTabs(), QStringList{reviewId});
-    }
-
-    // Opening a tab group of a detached window, as the extension's Open in
-    // App does, brings the app back from the tray.
-    void openingDetachedTabGroupLeavesTray()
-    {
-        openSample();
-        window->openTabGroup(reviewId);
-        window->openTabGroup(releaseNotesId);
-        window->show();
-        QVERIFY(QTest::qWaitForWindowExposed(window.get()));
-        QPointer<DetachedWindow> detached = window->detachTab(releaseNotesId);
-        QVERIFY(detached);
-        window->setTrayPresent(true);
-        window->hideToTray();
-        QVERIFY(window->isInTray());
-        QVERIFY(!detached->isVisible());
-
-        window->openTabGroup(releaseNotesId);
-        QVERIFY(!window->isInTray());
-        QVERIFY(window->isVisible());
-        QVERIFY(detached->isVisible());
+        QCOMPARE(window->openTabs(), (QStringList{reviewId, releaseNotesId}));
     }
 
     // Without a tray there is nowhere to hide, so the window is minimised.
@@ -1210,141 +1156,33 @@ private slots:
         QVERIFY(!window->isInTray());
     }
 
-    void detachAndMoveBack()
-    {
-        openSample();
-        window->openTabGroup(reviewId, pipelineItemId);
-        window->openTabGroup(releaseNotesId);
-        QPointer<TabGroupView> view = window->tabGroupView(releaseNotesId);
-        QVERIFY(window->detachedWindows().isEmpty());
-        QVERIFY(window->tabArea());
-        QCOMPARE(window->tabArea()->tabBar(), window->topTabBar());
-
-        QPointer<DetachedWindow> detached = window->detachTab(releaseNotesId);
-        QVERIFY(detached);
-        QCOMPARE(window->openTabs(), QStringList{reviewId});
-        QCOMPARE(window->detachedWindows(), QList<DetachedWindow *>{detached.data()});
-        QCOMPARE(detached->tabArea()->openTabs(), QStringList{releaseNotesId});
-        // The view moves with its pages.
-        QCOMPARE(window->tabGroupView(releaseNotesId), view.data());
-        QCOMPARE(view->window(), detached.data());
-        QCOMPARE(detached->windowTitle(), QStringLiteral("Release notes - Mirante Pages"));
-        QVERIFY(detached->isVisible());
-        // The same size, a little right of and below the main window.
-        QCOMPARE(detached->size(), window->size());
-        QCOMPARE(detached->pos(), window->pos() + QPoint(32, 32));
-        // Saved at once.
-        const OpenTabsState saved = settings->openTabs(sampleDir);
-        QCOMPARE(saved.main.tabs, QStringList{reviewId});
-        QCOMPARE(saved.detached.size(), std::size_t(1));
-        QCOMPARE(saved.detached.front().tabs, QStringList{releaseNotesId});
-        QVERIFY(!saved.detached.front().geometry.isEmpty());
-
-        // Opening it from the sidebar shows it where it is.
-        window->openTabGroup(releaseNotesId);
-        QCOMPARE(window->openTabs(), QStringList{reviewId});
-        QCOMPARE(window->tabGroupView(releaseNotesId), view.data());
-
-        // Move to Main Window brings it back, and the empty window closes.
-        emit detached->tabArea()->moveToMainRequested(releaseNotesId);
-        QCOMPARE(window->openTabs(), (QStringList{reviewId, releaseNotesId}));
-        QCOMPARE(window->currentTab(), releaseNotesId);
-        QCOMPARE(window->tabGroupView(releaseNotesId), view.data());
-        QCOMPARE(view->window(), window.get());
-        QTRY_VERIFY(detached.isNull());
-        QVERIFY(window->detachedWindows().isEmpty());
-        QVERIFY(settings->openTabs(sampleDir).detached.empty());
-        QCOMPARE(settings->openTabs(sampleDir).main.tabs, (QStringList{reviewId, releaseNotesId}));
-    }
-
-    void onlyTabGroupsDetach()
-    {
-        openSample();
-        window->openInbox();
-        window->openTrash();
-        QCOMPARE(window->detachTab(kInboxId), nullptr);
-        QCOMPARE(window->detachTab(kTrashId), nullptr);
-        QCOMPARE(window->detachTab(reviewId), nullptr);   // not open
-        QVERIFY(window->detachedWindows().isEmpty());
-        QCOMPARE(window->openTabs(), (QStringList{kInboxId, kTrashId}));
-    }
-
-    void barAndMenuAskToDetach()
-    {
-        openSample();
-        window->openTabGroup(reviewId);
-        window->openTabGroup(releaseNotesId);
-        TopTabBar *bar = window->topTabBar();
-        emit bar->detachRequested(bar->indexOfTab(reviewId));
-        QCOMPARE(window->openTabs(), QStringList{releaseNotesId});
-        QCOMPARE(window->detachedWindows().size(), 1);
-        DetachedWindow *first = window->detachedWindows().front();
-        QCOMPARE(first->tabArea()->openTabs(), QStringList{reviewId});
-
-        // From a detached window to another one.
-        first->tabArea()->openTabGroup(mockupsId);
-        emit first->tabArea()->detachRequested(mockupsId);
-        QCOMPARE(window->detachedWindows().size(), 2);
-        QCOMPARE(first->tabArea()->openTabs(), QStringList{reviewId});
-        QCOMPARE(window->detachedWindows().at(1)->tabArea()->openTabs(), QStringList{mockupsId});
-
-        // A tab of the main window is closed wherever it is.
-        window->closeTab(mockupsId);
-        QTRY_COMPARE(window->detachedWindows().size(), 1);
-    }
-
-    void closingDetachedWindowClosesItsTabGroups()
-    {
-        openSample();
-        window->openTabGroup(reviewId);
-        window->openTabGroup(releaseNotesId);
-        QPointer<TabGroupView> view = window->tabGroupView(releaseNotesId);
-        QPointer<DetachedWindow> detached = window->detachTab(releaseNotesId);
-        QVERIFY(detached);
-        QVERIFY(detached->close());
-        QVERIFY(window->detachedWindows().isEmpty());
-        QCOMPARE(window->tabGroupView(releaseNotesId), nullptr);
-        QTRY_VERIFY(view.isNull());
-        QTRY_VERIFY(detached.isNull());
-        // Nothing in the workspace changes, and the window is not restored.
-        QVERIFY(model->tabGroup(releaseNotesId));
-        QVERIFY(settings->openTabs(sampleDir).detached.empty());
-        QCOMPARE(window->openTabs(), QStringList{reviewId});
-    }
-
+    // Each workspace brings back the view it showed last, a tab group at its
+    // current item. The other open tab groups are not restored.
     void openTabsSavedAndRestoredWithWorkspace()
     {
         openSample();
-        window->openTabGroup(reviewId, pipelineItemId);
         window->openTabGroup(releaseNotesId);
         window->openInbox();
-        window->openTabGroup(mockupsId);
-        window->openTabGroup(referencesId);
-        DetachedWindow *detached = window->detachTab(mockupsId);
-        QVERIFY(detached);
-        window->detachTab(referencesId);
-        QCOMPARE(window->detachedWindows().size(), 2);
-        window->topTabBar()->setCurrentIndex(0);
-        QCOMPARE(window->openTabs(), (QStringList{reviewId, releaseNotesId, kInboxId}));
+        window->openTabGroup(reviewId, pipelineItemId);
+        QCOMPARE(window->openTabs(), (QStringList{releaseNotesId, kInboxId, reviewId}));
 
-        // Another workspace brings back its own, none here, and closes the
-        // detached windows.
+        // Another workspace brings back its own, none here.
         QVERIFY(window->openWorkspace(dataDir + QStringLiteral("/problems")));
         QVERIFY(window->openTabs().isEmpty());
-        QTRY_VERIFY(window->detachedWindows().isEmpty());
         const OpenTabsState saved = settings->openTabs(sampleDir);
-        QCOMPARE(saved.main.tabs, (QStringList{reviewId, releaseNotesId, kInboxId}));
-        QCOMPARE(saved.main.current, reviewId);
-        QCOMPARE(saved.detached.size(), std::size_t(2));
-        QCOMPARE(saved.currentItems.value(reviewId), pipelineItemId);
+        QCOMPARE(saved.current, reviewId);
+        QCOMPARE(saved.currentItem, pipelineItemId);
 
         openSample();
-        QCOMPARE(window->openTabs(), (QStringList{reviewId, releaseNotesId, kInboxId}));
+        QCOMPARE(window->openTabs(), QStringList{reviewId});
         QCOMPARE(window->currentTab(), reviewId);
         QCOMPARE(window->tabGroupView(reviewId)->currentItemId(), pipelineItemId);
-        QCOMPARE(window->detachedWindows().size(), 2);
-        QCOMPARE(window->detachedWindows().at(0)->tabArea()->openTabs(), QStringList{mockupsId});
-        QCOMPARE(window->detachedWindows().at(1)->tabArea()->openTabs(), QStringList{referencesId});
+
+        // The Inbox comes back too.
+        window->openInbox();
+        QVERIFY(window->openWorkspace(dataDir + QStringLiteral("/problems")));
+        openSample();
+        QCOMPARE(window->openTabs(), QStringList{kInboxId});
         QVERIFY(qobject_cast<InboxView *>(window->tabArea()->view(kInboxId)));
     }
 
@@ -1353,32 +1191,20 @@ private slots:
         openSample();
         window->openTabGroup(reviewId);
         window->openTabGroup(releaseNotesId);
-        window->detachTab(releaseNotesId);
         window->show();
         QVERIFY(QTest::qWaitForWindowExposed(window.get()));
-        // Closing the main window saves the open tabs before the detached
-        // windows close.
         QVERIFY(window->close());
-        QTRY_VERIFY(window->detachedWindows().isEmpty());
-        QCOMPARE(settings->openTabs(sampleDir).detached.size(), std::size_t(1));
+        QCOMPARE(settings->openTabs(sampleDir).current, releaseNotesId);
 
         remakeWindow({});
         window->openStartWorkspace(sampleDir);
-        QCOMPARE(window->openTabs(), QStringList{reviewId});
-        QCOMPARE(window->detachedWindows().size(), 1);
-        DetachedWindow *restored = window->detachedWindows().front();
-        QCOMPARE(restored->tabArea()->openTabs(), QStringList{releaseNotesId});
-        // As at start, the workspace opens before the main window shows. The
-        // detached window shows with it.
-        QVERIFY(!restored->isVisible());
-        window->show();
-        QVERIFY(QTest::qWaitForWindowExposed(window.get()));
-        QVERIFY(restored->isVisible());
+        QCOMPARE(window->openTabs(), QStringList{releaseNotesId});
+        QCOMPARE(window->currentTab(), releaseNotesId);
     }
 
     // A quit from the Dock or at logout closes the windows in no fixed
-    // order. The open tabs are saved first, with the detached windows.
-    void quitSavesDetachedWindowsFirst()
+    // order. What is shown is saved first.
+    void quitSavesFirst()
     {
         QuitInOrder order;
         qApp->installEventFilter(&order);
@@ -1386,35 +1212,27 @@ private slots:
         openSample();
         window->openTabGroup(reviewId);
         window->openTabGroup(releaseNotesId);
-        QPointer<DetachedWindow> detached = window->detachTab(releaseNotesId);
-        QVERIFY(detached);
         window->show();
         QVERIFY(QTest::qWaitForWindowExposed(window.get()));
 
-        order.windows = {detached.data(), window.get()};
+        order.windows = {window.get()};
         QEvent quit(QEvent::Quit);
         QCoreApplication::sendEvent(qApp, &quit);
         qApp->removeEventFilter(&order);
         QVERIFY(order.seen);
         QVERIFY(!window->isVisible());
-        QTRY_VERIFY(detached.isNull());
-        const OpenTabsState saved = settings->openTabs(sampleDir);
-        QCOMPARE(saved.main.tabs, QStringList{reviewId});
-        QCOMPARE(saved.detached.size(), std::size_t(1));
-        QCOMPARE(saved.detached.front().tabs, QStringList{releaseNotesId});
+        QCOMPARE(settings->openTabs(sampleDir).current, releaseNotesId);
     }
 
-    // Changes that could not be saved: No stops the quit, and the windows
-    // and the saving of the open tabs go on.
-    void quitCancelledKeepsWindows()
+    // Changes that could not be saved: No stops the quit, and the window and
+    // the saving of what is shown go on.
+    void quitCancelledKeepsWindow()
     {
         QuitInOrder order;
         qApp->installEventFilter(&order);
         remakeWindow({});
         openSample();
         window->openTabGroup(reviewId);
-        window->openTabGroup(releaseNotesId);
-        QPointer<DetachedWindow> detached = window->detachTab(releaseNotesId);
         window->show();
         QVERIFY(QTest::qWaitForWindowExposed(window.get()));
         store->setWriteDelay(60000);
@@ -1431,7 +1249,7 @@ private slots:
             return false;
         });
 
-        order.windows = {detached.data(), window.get()};
+        order.windows = {window.get()};
         QEvent quit(QEvent::Quit);
         QCoreApplication::sendEvent(qApp, &quit);
         qApp->removeEventFilter(&order);
@@ -1439,12 +1257,10 @@ private slots:
         QVERIFY(!order.seen);
         QCOMPARE(questions, QStringList{QStringLiteral("Some changes could not be saved. Quit anyway?")});
         QVERIFY(window->isVisible());
-        QVERIFY(detached);
-        QCOMPARE(window->detachedWindows().size(), 1);
 
         QCoreApplication::processEvents();
         window->openTabGroup(mockupsId);
-        QCOMPARE(settings->openTabs(sampleDir).main.tabs, (QStringList{reviewId, mockupsId}));
+        QCOMPARE(settings->openTabs(sampleDir).current, mockupsId);
     }
 
     // A note's last typing reaches its file when the workspace changes or
@@ -1483,33 +1299,23 @@ private slots:
 
     void restoreSkipsWhatCannotOpen()
     {
-        const QString unknown = QStringLiteral("d0000000-0000-4000-8000-000000000099");
-        OpenTabsState state;
-        state.main.tabs = {unknown, reviewId, kTrashId};
-        state.main.current = unknown;
-        WindowTabs gone;
-        gone.tabs = {unknown};
-        WindowTabs twice;
-        twice.tabs = {reviewId, mockupsId};
-        twice.current = mockupsId;
-        state.detached = {gone, twice};
-        state.currentItems.insert(mockupsId, QStringLiteral("e0000000-0000-4000-8000-000000000099"));
-        settings->setOpenTabs(sampleDir, state);
-
+        settings->setOpenTabs(sampleDir, OpenTabsState{QStringLiteral("d0000000-0000-4000-8000-000000000099"), {}});
         openSample();
-        QCOMPARE(window->openTabs(), (QStringList{reviewId, kTrashId}));
-        // A window with nothing to open is not made; a tab group opens once.
-        QCOMPARE(window->detachedWindows().size(), 1);
-        QCOMPARE(window->detachedWindows().front()->tabArea()->openTabs(), QStringList{mockupsId});
-        QCOMPARE(window->detachedWindows().front()->tabArea()->currentTab(), mockupsId);
+        QVERIFY(window->openTabs().isEmpty());
+
+        // An item that is gone leaves the tab group at its first tab. The
+        // sample is left first, since leaving it saves what it shows.
+        QVERIFY(window->openWorkspace(dataDir + QStringLiteral("/problems")));
+        settings->setOpenTabs(sampleDir,
+                              OpenTabsState{reviewId, QStringLiteral("e0000000-0000-4000-8000-000000000099")});
+        openSample();
+        QCOMPARE(window->openTabs(), QStringList{reviewId});
+        QCOMPARE(window->tabGroupView(reviewId)->strip()->currentIndex(), 0);
     }
 
     void restoreLoadsOnlyCurrentTabGroups()
     {
-        OpenTabsState state;
-        state.main.tabs = {reviewId, releaseNotesId};
-        state.main.current = releaseNotesId;
-        settings->setOpenTabs(sampleDir, state);
+        settings->setOpenTabs(sampleDir, OpenTabsState{releaseNotesId, {}});
         window->show();
         QVERIFY(QTest::qWaitForWindowExposed(window.get()));
         ShowRecorder recorder;
@@ -1632,13 +1438,14 @@ private slots:
         QVERIFY(window->isVisible());
         QVERIFY(!window->isMinimized());
 
-        // A tab group in a detached window stays there.
-        window->openTabGroup(mockupsId);
-        DetachedWindow *detached = window->detachTab(mockupsId);
-        QVERIFY(detached);
+        // From the tray too.
+        window->setTrayPresent(true);
+        window->hideToTray();
+        QVERIFY(window->isInTray());
         emit server.openInAppRequested(mockupsId);
-        QVERIFY(!window->openTabs().contains(mockupsId));
-        QVERIFY(detached->isVisible());
+        QCOMPARE(window->currentTab(), mockupsId);
+        QVERIFY(!window->isInTray());
+        QVERIFY(window->isVisible());
 
         // An unknown tab group opens nothing.
         const QStringList before = window->openTabs();
@@ -1681,33 +1488,27 @@ private slots:
     {
         openSample();
         window->openTabGroup(reviewId);
-        const QImage light = window->topTabBar()->tabIcon(0).pixmap(16, 16).toImage();
+        const auto dot = [this] { return window->breadcrumb()->button(3)->icon().pixmap(16, 16).toImage(); };
+        const QImage light = dot();
         QPalette dark = QApplication::palette();
         dark.setColor(QPalette::Window, QColor(0x1e, 0x1e, 0x1e));
         dark.setColor(QPalette::WindowText, QColor(0xe6, 0xe6, 0xe6));
         QApplication::setPalette(dark);
-        QTRY_VERIFY(window->topTabBar()->tabIcon(0).pixmap(16, 16).toImage() != light);
+        QTRY_VERIFY(dot() != light);
     }
 
 private:
-    // The main window and a detached window, each shown, with a loaded page.
-    // Fails the test if any of it is missing.
-    void showWithPages(QPointer<DetachedWindow> &detached, QWebEnginePage *&mainPage, QWebEnginePage *&detachedPage)
+    // The main window, shown, with a loaded page. Fails the test if any of it
+    // is missing.
+    void showWithPage(QWebEnginePage *&mainPage)
     {
         openSample();
         window->openTabGroup(reviewId);
-        window->openTabGroup(releaseNotesId);
         window->show();
         QVERIFY(QTest::qWaitForWindowExposed(window.get()));
-        detached = window->detachTab(releaseNotesId);
-        QVERIFY(detached);
-        QVERIFY(QTest::qWaitForWindowExposed(detached.data()));
         mainPage = addLoadedPage(window.get());
         QVERIFY(mainPage);
-        detachedPage = addLoadedPage(detached.data());
-        QVERIFY(detachedPage);
         QVERIFY(mainPage->isVisible());
-        QVERIFY(detachedPage->isVisible());
     }
 
 private slots:
@@ -1715,63 +1516,38 @@ private slots:
     // the WindowStateChange event that a real minimise sends.
     void minimisingFreezesTheWindowsPages()
     {
-        QPointer<DetachedWindow> detached;
         QWebEnginePage *mainPage = nullptr;
-        QWebEnginePage *detachedPage = nullptr;
-        showWithPages(detached, mainPage, detachedPage);
+        showWithPage(mainPage);
         if (QTest::currentTestFailed())
             return;
 
         window->setWindowState(Qt::WindowMinimized);
         QVERIFY(!mainPage->isVisible());
         QTRY_COMPARE(mainPage->lifecycleState(), LifecycleState::Frozen);
-        QVERIFY(detachedPage->isVisible());
-        QCOMPARE(detachedPage->lifecycleState(), LifecycleState::Active);
         window->setWindowState(Qt::WindowNoState);
         QCOMPARE(mainPage->lifecycleState(), LifecycleState::Active);
         QVERIFY(mainPage->isVisible());
-
-        detached->setWindowState(Qt::WindowMinimized);
-        QVERIFY(!detachedPage->isVisible());
-        QTRY_COMPARE(detachedPage->lifecycleState(), LifecycleState::Frozen);
-        QCOMPARE(mainPage->lifecycleState(), LifecycleState::Active);
-        detached->setWindowState(Qt::WindowNoState);
-        QCOMPARE(detachedPage->lifecycleState(), LifecycleState::Active);
-        QVERIFY(detachedPage->isVisible());
-
-        // A detached window closed while minimised drops its pages.
-        detached->setWindowState(Qt::WindowMinimized);
-        QTRY_COMPARE(detachedPage->lifecycleState(), LifecycleState::Frozen);
-        QVERIFY(detached->close());
-        QTRY_VERIFY(detached.isNull());
-        QCOMPARE(mainPage->lifecycleState(), LifecycleState::Active);
     }
 
-    // Hide on macOS: the app is hidden, and no window is minimised.
-    void hidingTheAppFreezesEveryWindow()
+    // Hide on macOS: the app is hidden, and the window is not minimised.
+    void hidingTheAppFreezesThePages()
     {
-        QPointer<DetachedWindow> detached;
         QWebEnginePage *mainPage = nullptr;
-        QWebEnginePage *detachedPage = nullptr;
-        showWithPages(detached, mainPage, detachedPage);
+        showWithPage(mainPage);
         if (QTest::currentTestFailed())
             return;
 
         emit qApp->applicationStateChanged(Qt::ApplicationHidden);
         QVERIFY(!mainPage->isVisible());
-        QVERIFY(!detachedPage->isVisible());
         QTRY_COMPARE(mainPage->lifecycleState(), LifecycleState::Frozen);
-        QTRY_COMPARE(detachedPage->lifecycleState(), LifecycleState::Frozen);
 
-        // Showing the app thaws every window that is not minimised.
-        detached->setWindowState(Qt::WindowMinimized);
+        // Showing the app thaws them, unless the window is minimised.
+        window->setWindowState(Qt::WindowMinimized);
         emit qApp->applicationStateChanged(Qt::ApplicationActive);
+        QCOMPARE(mainPage->lifecycleState(), LifecycleState::Frozen);
+        window->setWindowState(Qt::WindowNoState);
         QCOMPARE(mainPage->lifecycleState(), LifecycleState::Active);
         QVERIFY(mainPage->isVisible());
-        QCOMPARE(detachedPage->lifecycleState(), LifecycleState::Frozen);
-        detached->setWindowState(Qt::WindowNoState);
-        QCOMPARE(detachedPage->lifecycleState(), LifecycleState::Active);
-        QVERIFY(detachedPage->isVisible());
     }
 
     void goToIsInTheViewMenu()
@@ -1790,7 +1566,7 @@ private slots:
         QCOMPARE(goTo->text(), QStringLiteral("&Go To…"));
     }
 
-    void goToShowsTheSwitcherOverTheActiveWindow()
+    void goToShowsTheSwitcherOverTheWindow()
     {
         openSample();
         window->openTabGroup(reviewId);
@@ -1808,24 +1584,13 @@ private slots:
         QCOMPARE(switcher->parentWidget(), window.get());
         QVERIFY(switcher->isVisible());
 
-        // In a detached window, Ctrl+K shows the same switcher there.
-        QPointer<DetachedWindow> detached = window->detachTab(releaseNotesId);
-        QVERIFY(detached);
-        detached->activateWindow();
-        QVERIFY(QTest::qWaitForWindowActive(detached.data()));
-        QTest::keyClick(detached.data(), Qt::Key_K, Qt::ControlModifier);
-        QCOMPARE(switcher->parentWidget(), detached.data());
+        // Ctrl+K hides it and shows it again.
+        switcher->hide();
+        QTest::keyClick(window.get(), Qt::Key_K, Qt::ControlModifier);
         QVERIFY(switcher->isVisible());
-        QCOMPARE(window->findChildren<Switcher *>().size(), 0);
+        switcher->hide();
 
-        // It goes back to the main window before the detached window closes.
-        QVERIFY(detached->close());
-        QTRY_VERIFY(detached.isNull());
-        QVERIFY(switcher);
-        QCOMPARE(switcher->parentWidget(), window.get());
-        QVERIFY(switcher->isHidden());
-
-        // Over the main window when the active window is not one of its own.
+        // Over the main window also when another window is active.
         QWidget other;
         other.show();
         other.activateWindow();
@@ -1858,17 +1623,7 @@ private slots:
         QCOMPARE(window->openTabs(), (QStringList{reviewId, releaseNotesId}));
         QCOMPARE(window->currentTab(), releaseNotesId);
 
-        // A tab group open in a detached window shows there.
-        QPointer<DetachedWindow> detached = window->detachTab(reviewId);
-        QVERIFY(detached);
-        window->openTabGroup(releaseNotesId);
-        emit switcher->activated(item);
-        QCOMPARE(window->openTabs(), QStringList{releaseNotesId});
-        QCOMPARE(detached->tabArea()->currentTab(), reviewId);
-        QCOMPARE(window->tabGroupView(reviewId)->currentItemId(), pipelineItemId);
-
-        // A tab group shown in the main window brings it back, also from
-        // minimised.
+        // The chosen tab group brings the window back, also from minimised.
         window->setWindowState(Qt::WindowMinimized);
         QVERIFY(window->isMinimized());
         emit switcher->activated(tabGroup);

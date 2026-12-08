@@ -48,7 +48,7 @@ Mirante Pages is a separate repository and a separate app. It copies and simplif
 - The full hierarchy, with task states and a trash, as in Mirante.
 - Storage as JSON files in a workspace folder that an external tool can sync. See [decision 0002](decisions/0002-files-in-a-synced-folder.md).
 - Two item kinds: Web page and Markdown.
-- Several tab groups open at once, each as a tab of the main window, with its items as a second row of tabs. A tab group can be detached into its own window.
+- One tab group shown at a time, with its items as tabs and a breadcrumb that shows its group, project and task. The tab groups shown before stay loaded, so going back to one is quick.
 - Login profiles, as in Mirante.
 - Open the current page, or a whole tab group, in the browser: through the extension when it is connected, else in the system's default browser.
 - An Inbox for pages not yet filed.

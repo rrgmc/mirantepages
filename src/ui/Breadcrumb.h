@@ -1,0 +1,51 @@
+#pragma once
+
+#include <QIcon>
+#include <QList>
+#include <QString>
+#include <QStringList>
+#include <QWidget>
+
+class QContextMenuEvent;
+class QHBoxLayout;
+class QToolButton;
+
+namespace mirantepages {
+
+// The path of the shown tab group, above its item tabs: its group, project
+// and task, then the tab group with its colour dot, as
+// "Work › backend › SW-1234 › Review". The Inbox and the Trash show their
+// own name. Each segment is a flat button; the area decides what a click
+// does. See docs/ui.md#breadcrumb.
+class Breadcrumb : public QWidget {
+    Q_OBJECT
+public:
+    struct Segment {
+        QString id;    // a group, project, task or tab group id, kInboxId or kTrashId
+        QString text;
+        QIcon icon;    // shown before the text; none for most segments
+    };
+
+    explicit Breadcrumb(QWidget *parent = nullptr);
+
+    // The last segment is the shown place, in bold. None empties the bar.
+    void setSegments(const QList<Segment> &segments);
+    QList<Segment> segments() const;
+    QStringList texts() const;
+    QToolButton *button(int index) const;   // nullptr if out of range
+
+signals:
+    void segmentClicked(int index);
+    void menuRequested(const QPoint &globalPos);   // a right click on the bar
+
+protected:
+    void contextMenuEvent(QContextMenuEvent *event) override;
+
+private:
+    QHBoxLayout *m_layout = nullptr;
+    QList<Segment> m_segments;
+    QList<QToolButton *> m_buttons;
+    QList<QWidget *> m_parts;   // the buttons and the separators between them
+};
+
+} // namespace mirantepages

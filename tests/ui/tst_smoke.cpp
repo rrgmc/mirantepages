@@ -4,6 +4,7 @@
 #include "core/Model.h"
 #include "core/Store.h"
 #include "kinds/KindRegistry.h"
+#include "ui/Breadcrumb.h"
 #include "ui/MainWindow.h"
 #include "ui/TabArea.h"
 
@@ -27,7 +28,7 @@ private slots:
         MainWindow window(model, store, settings, kinds);
         QVERIFY(window.centralWidget());
         QVERIFY(window.tabArea());
-        QVERIFY(window.detachedWindows().isEmpty());
+        QVERIFY(window.breadcrumb());
     }
 };
 

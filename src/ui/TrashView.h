@@ -10,7 +10,7 @@ namespace mirantepages {
 class EntityActions;
 class Model;
 
-// The trash, opened as a top tab like the Inbox: trashed projects with their
+// The trash, shown in the page area like the Inbox: trashed projects with their
 // tasks, then trashed tasks whose project is not trashed. Columns: name,
 // where ("Group › Project" or "Group"), trashed at. Buttons: Restore, Delete
 // Permanently… and Empty Trash…. See decision 0025 and

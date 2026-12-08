@@ -1,6 +1,6 @@
 # 0006. Several open tab groups, as top tabs
 
-- Status: Accepted
+- Status: Superseded by 0038
 - Date: 2026-12-07
 
 ## Context

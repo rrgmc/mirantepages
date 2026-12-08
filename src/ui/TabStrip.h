@@ -27,9 +27,9 @@ namespace mirantepages {
 // goes on, and its tabMoved() reports each tab passed over, so the strip
 // reports a finished reorder once, with tabDragged(), when the tab is let
 // go. A tab dragged well below the strip starts a drag of its item, as a
-// sidebar item row (dragdata::makeRow), to drop on a top tab or a sidebar
-// tab group; the tabs it passed go back first. Tabs are closable: the close
-// button and a middle click ask for closeRequested(). A temporary tab shows
+// sidebar item row (dragdata::makeRow), to drop on a sidebar tab group; the
+// tabs it passed go back first. Tabs are closable: the close button and a
+// middle click ask for closeRequested(). A temporary tab shows
 // a Keep button. Links dropped on the strip, or pasted with Ctrl+V while it
 // has focus, are reported with the index they go to. A click on a tab gives
 // the strip focus.

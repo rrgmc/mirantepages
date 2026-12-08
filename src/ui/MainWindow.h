@@ -18,7 +18,7 @@ class QShowEvent;
 
 namespace mirantepages {
 
-class DetachedWindow;
+class Breadcrumb;
 class DeviceSettings;
 class EntityActions;
 class ExtensionServer;
@@ -28,16 +28,15 @@ class Sidebar;
 class Store;
 class TabArea;
 class TabGroupView;
-class TopTabBar;
 namespace platform {
 class HostRegistration;
 }
 
-// The sidebar, the top tab bar, the open tab groups, the Inbox and the
-// Trash, and the warning, conflict and Undo bars. Every command that changes
-// the workspace goes through its EntityActions. It also owns the detached
-// windows, and saves and restores the open tabs of each workspace. See
-// docs/plans/m3-tabs-and-pages.md#mainwindow.
+// The sidebar, the breadcrumb, the open tab groups, the Inbox and the Trash,
+// and the warning, conflict and Undo bars. Every command that changes the
+// workspace goes through its EntityActions. It saves and restores what each
+// workspace shows. See docs/plans/m3-tabs-and-pages.md#mainwindow and
+// decision 0038.
 class MainWindow : public QMainWindow {
     Q_OBJECT
 public:
@@ -53,24 +52,19 @@ public:
     void openStartWorkspace(const QString &requested = {});
     QString workspace() const;
 
-    // Makes the tab group's open tab current, in the window that has it, or
-    // opens it in the main window.
+    // Shows the tab group, opening it if it is not open yet.
     void openTabGroup(const QString &tabGroupId, const QString &itemId = {});
     void openInbox();
     void openTrash();
     void closeTab(const QString &id);   // tab group id, kInboxId or kTrashId
-    QStringList openTabs() const;       // the main window's, in tab order
-    QString currentTab() const;
-
-    // Moves an open tab group to a new window. nullptr if it is not open.
-    DetachedWindow *detachTab(const QString &id);
-    QList<DetachedWindow *> detachedWindows() const;   // in the order made
+    QStringList openTabs() const;       // the open views, in the order opened
+    QString currentTab() const;         // the shown one
     TabArea *tabArea() const;
 
     Sidebar *sidebar() const;
-    TopTabBar *topTabBar() const;
+    Breadcrumb *breadcrumb() const;
     EntityActions *entityActions() const;   // tests replace its dialogs and confirmations
-    // In any window. nullptr if not open.
+    // nullptr if not open.
     TabGroupView *tabGroupView(const QString &tabGroupId) const;
     QString warningText() const;        // empty when the warning bar is hidden
     // The browser extension's server and the host's registration, for
@@ -95,9 +89,9 @@ public:
     // with its last window, so it quits through QApplication::quit(). Tests
     // set it without a tray icon.
     void setTrayPresent(bool present);
-    // Hides this window and the other open windows to the tray, freezing
-    // their pages, or minimises it if there is no tray. The edits, the
-    // window's place and the open tabs are saved first.
+    // Hides this window and its other open windows, such as dialogs, to the
+    // tray, freezing its pages, or minimises it if there is no tray. The
+    // edits, the window's place and what is shown are saved first.
     void hideToTray();
     // The global hotkey and a click on the tray icon: hides the app if it is
     // in front, else brings it back.

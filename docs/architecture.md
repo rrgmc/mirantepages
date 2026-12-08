@@ -18,7 +18,7 @@ src/
     web/       the Web page kind
     markdown/  the Markdown kind
   web/         ProfileManager, WebPage, PageArea, LoginDialog, ViewPool, SingleInstance, IconCache, PageFreezer
-  ui/          AppStyle, SidebarDelegate, MainWindow, Sidebar, TabArea, TabGroupView, TabStrip, DetachedWindow, InboxView, dialogs, Switcher, InstallExtensionDialog
+  ui/          AppStyle, SidebarDelegate, MainWindow, Sidebar, TabArea, Breadcrumb, TabGroupView, TabStrip, InboxView, dialogs, Switcher, InstallExtensionDialog
   bridge/      BrowserOpener, ExtensionServer (QLocalServer) and ProtocolHandler
   host/        the native messaging host's code, as a library: framing, HostRelay, StdioChannel
   platform/    code that differs per system: attached dialogs, dialog screens, the window icon, the tray, the global hotkey, starting at sign-in
@@ -45,13 +45,14 @@ docs/
 | `SingleInstance` | web | One process per web data folder; a later start hands over to it. |
 | `IconCache` | web | Pages' icons by host, in the app's local data folder. |
 | `WebView`, `MarkdownView` | kinds | The views of the two kinds, made through `ItemKind::createView()`. |
-| `MainWindow` | ui | Sidebar, a `TabArea`, the warning bar, and the detached windows. Saves and restores the open tabs. |
-| `TabArea` | ui | The top tab bar and the page of its current tab, with the tab shortcuts. Shared by the main window and `DetachedWindow`. |
+| `MainWindow` | ui | Sidebar, a `TabArea`, and the warning, conflict and Undo bars. Saves and restores what each workspace shows. |
+| `TabArea` | ui | The breadcrumb and the shown tab group, Inbox or Trash, with the open ones kept out of sight, and the tab shortcuts. |
+| `Breadcrumb` | ui | The shown tab group's group, project, task and name, as flat buttons. |
 | `TabLoader` | ui | Staged loading of an opened tab group's pages. |
 | `EntityActions` | ui | Every command that creates, edits, moves or deletes an entity, for menus, drops, the Inbox and the trash. Runs the dialogs, then calls `Model`. |
 | `DestinationPicker` | ui | The "Move to…" dialog: search, recent destinations, the tree of tab groups or tasks. |
 | `ConflictBar` | ui | Lists conflict copies with Keep current, Use other and Compare. |
-| `TrashView` | ui | The trash as a list in a top tab. |
+| `TrashView` | ui | The trash as a list, shown like the Inbox. |
 | `TabGroupView` | ui | One open tab group: its `TabStrip`, the current view's toolbar, and a stack of the item views, including temporary tabs. |
 | `ExtensionServer` | bridge | The `QLocalServer` and its connections. Passes requests to `ProtocolHandler`, sends `openTabs` and `workspaceChanged`. |
 | `ProtocolHandler` | bridge | Answers the extension's requests: checks them and calls `Model`. |
@@ -112,7 +113,7 @@ Not copied: the layout tree and dashboards, the module system and manifests, set
 - **bridge**: `BrowserOpener` with a fake URL handler; from M4, every protocol message against a `Model` with fixture data, including the checks (bad schemes, too many items, unknown ids, protocol version), with a fake socket. `BrowserOpener` with a fake extension connection and a fake URL handler.
 - **host**: framing of the 32-bit length messages and of lines, relaying in both directions, reconnecting, `startApp`, with a fake app server and a fake launcher; the server name and the extension id.
 - **platform** also: host registration in a temporary folder, what the host starts, the packaged extension's folder, the window icon's files, and registering the global hotkey.
-- **ui**: the commands of `EntityActions`, selecting several tabs and their drags and menu, the dialogs, the destination picker, sidebar drops, the Inbox and Trash lists, the conflict and Undo bars, opening and closing tab groups, temporary tabs and Keep, drag reordering, staged loading, detached windows, restoring open tab groups, the Inbox previews, the switcher, freezing the pages of minimised windows and a hidden app, hiding to the tray, the settings' Window section, New Workspace, Install the Extension.
+- **ui**: the commands of `EntityActions`, selecting several tabs and their drags and menu, the dialogs, the destination picker, sidebar drops, the Inbox and Trash lists, the conflict and Undo bars, opening and closing tab groups, temporary tabs and Keep, drag reordering, staged loading, the breadcrumb, restoring the shown tab group, the Inbox previews, the switcher, freezing the pages of minimised windows and a hidden app, hiding to the tray, the settings' Window section, New Workspace, Install the Extension.
 - **extension**: choosing what to send, the waiting queue, reconnecting, `openTabs` making a Chrome tab group, the import page.
 
 Tests run on Linux, macOS and Windows in GitHub Actions, on the offscreen platform where they can.

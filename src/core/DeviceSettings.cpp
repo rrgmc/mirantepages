@@ -40,9 +40,7 @@ const QString hostRegistrationOffKey = QStringLiteral("extension/hostRegistratio
 const QString globalHotkeyKey = QStringLiteral("window/globalHotkey");
 const QString closeToTrayKey = QStringLiteral("window/closeToTray");
 
-const QString tabsKey = QStringLiteral("tabs");
 const QString currentKey = QStringLiteral("current");
-const QString geometryKey = QStringLiteral("geometry");
 const QString tabGroupKey = QStringLiteral("tabGroup");
 const QString itemKey = QStringLiteral("item");
 
@@ -66,24 +64,6 @@ QString tabsGroup(const QString &workspace) { return workspaceKey(QStringLiteral
 QString destinationsKey(const QString &workspace)
 {
     return workspaceKey(QStringLiteral("destinations/"), workspace);
-}
-
-// One window's tabs, in the current group of settings.
-WindowTabs readWindow(const QSettings &settings)
-{
-    WindowTabs window;
-    window.tabs = settings.value(tabsKey).toStringList();
-    window.current = settings.value(currentKey).toString();
-    window.geometry = settings.value(geometryKey).toByteArray();
-    return window;
-}
-
-void writeWindow(QSettings &settings, const WindowTabs &window)
-{
-    settings.setValue(tabsKey, window.tabs);
-    settings.setValue(currentKey, window.current);
-    if (!window.geometry.isEmpty())
-        settings.setValue(geometryKey, window.geometry);
 }
 
 // A count read from the settings, or the default, kept within its limits.
@@ -236,30 +216,17 @@ OpenTabsState DeviceSettings::openTabs(const QString &workspaceDir) const
         return state;
     QSettings &settings = *d->settings;
     settings.beginGroup(tabsGroup(workspaceDir));
-
-    settings.beginGroup(QStringLiteral("main"));
-    state.main = readWindow(settings);
-    settings.endGroup();
-
-    const int detached = settings.beginReadArray(QStringLiteral("detached"));
-    for (int i = 0; i < detached; ++i) {
-        settings.setArrayIndex(i);
-        state.detached.push_back(readWindow(settings));
-    }
-    settings.endArray();
-
+    state.current = settings.value(QStringLiteral("main/") + currentKey).toString();
     // Pairs in an array, since an id read from a file may hold characters
-    // a settings key cannot.
+    // a settings key cannot. Settings written before decision 0038 hold one
+    // pair per open tab group, and more windows, which are not read.
     const int items = settings.beginReadArray(QStringLiteral("currentItems"));
     for (int i = 0; i < items; ++i) {
         settings.setArrayIndex(i);
-        const QString tabGroup = settings.value(tabGroupKey).toString();
-        const QString item = settings.value(itemKey).toString();
-        if (!tabGroup.isEmpty() && !item.isEmpty())
-            state.currentItems.insert(tabGroup, item);
+        if (!state.current.isEmpty() && settings.value(tabGroupKey).toString() == state.current)
+            state.currentItem = settings.value(itemKey).toString();
     }
     settings.endArray();
-
     settings.endGroup();
     return state;
 }
@@ -270,33 +237,19 @@ void DeviceSettings::setOpenTabs(const QString &workspaceDir, const OpenTabsStat
         return;
     QSettings &settings = *d->settings;
     settings.beginGroup(tabsGroup(workspaceDir));
-    // Cleared first, so fewer windows or items than before leave nothing behind.
+    // Cleared first, so nothing of an earlier state is left behind.
     settings.remove(QString());
     // The path itself, so a person reading the settings can tell the groups apart.
     settings.setValue(QStringLiteral("path"), QDir::cleanPath(QFileInfo(workspaceDir).absoluteFilePath()));
-
-    settings.beginGroup(QStringLiteral("main"));
-    writeWindow(settings, state.main);
-    settings.endGroup();
-
-    settings.beginWriteArray(QStringLiteral("detached"), int(state.detached.size()));
-    for (int i = 0; i < int(state.detached.size()); ++i) {
-        settings.setArrayIndex(i);
-        writeWindow(settings, state.detached[size_t(i)]);
+    settings.setValue(QStringLiteral("main/") + currentKey, state.current);
+    const bool hasItem = !state.current.isEmpty() && !state.currentItem.isEmpty();
+    settings.beginWriteArray(QStringLiteral("currentItems"), hasItem ? 1 : 0);
+    if (hasItem) {
+        settings.setArrayIndex(0);
+        settings.setValue(tabGroupKey, state.current);
+        settings.setValue(itemKey, state.currentItem);
     }
     settings.endArray();
-
-    // Sorted, so the same state always writes the same file.
-    QStringList tabGroups = state.currentItems.keys();
-    tabGroups.sort();
-    settings.beginWriteArray(QStringLiteral("currentItems"), int(tabGroups.size()));
-    for (int i = 0; i < tabGroups.size(); ++i) {
-        settings.setArrayIndex(i);
-        settings.setValue(tabGroupKey, tabGroups[i]);
-        settings.setValue(itemKey, state.currentItems.value(tabGroups[i]));
-    }
-    settings.endArray();
-
     settings.endGroup();
 }
 

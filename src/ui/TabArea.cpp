@@ -4,6 +4,7 @@
 #include "bridge/BrowserOpener.h"
 #include "core/Model.h"
 #include "platform/Shortcuts.h"
+#include "ui/Breadcrumb.h"
 #include "ui/ColourDot.h"
 #include "ui/DisplayNames.h"
 #include "ui/EntityActions.h"
@@ -11,19 +12,19 @@
 #include "ui/SidebarModel.h"
 #include "ui/TabGroupView.h"
 #include "ui/Tints.h"
-#include "ui/TopTabBar.h"
 
 #include <QAction>
 #include <QApplication>
 #include <QEvent>
+#include <QHBoxLayout>
 #include <QHash>
 #include <QKeySequence>
-#include <QHBoxLayout>
 #include <QLabel>
 #include <QMenu>
+#include <QPair>
 #include <QPointer>
-#include <QSignalBlocker>
 #include <QStackedWidget>
+#include <QToolButton>
 #include <QVBoxLayout>
 
 #include <functional>
@@ -37,109 +38,106 @@ bool isTabGroupId(const QString &id) { return !id.isEmpty() && id != kInboxId &&
 } // namespace
 
 struct TabArea::Private {
-    Private(TabArea *q, PageServices &services, bool isMain) : q(q), services(services), isMain(isMain) {}
+    Private(TabArea *q, PageServices &services) : q(q), services(services) {}
 
     TabArea *q;
     PageServices &services;
-    const bool isMain;
-    TopTabBar *tabBar = nullptr;
-    QHBoxLayout *tabRow = nullptr;   // the leading widget, if any, and the tab bar
+    Breadcrumb *breadcrumb = nullptr;
+    QHBoxLayout *row = nullptr;   // the leading widget, if any, and the breadcrumb
     QStackedWidget *pages = nullptr;
     QLabel *emptyLabel = nullptr;
-    QHash<QString, QWidget *> views;   // by tab id: a TabGroupView, the InboxView or the TrashView
+    QHash<QString, QWidget *> views;   // by id: a TabGroupView, the InboxView or the TrashView
+    QStringList order;                 // the open ids, in the order opened
+    QString current;                   // the shown id; empty for none
+    // The breadcrumb of a view that is not a tab group, such as the Inbox.
+    QHash<QString, QPair<QIcon, QString>> labels;
 
-    // Shows the page of the current top tab, or the empty state. The area's
-    // own window title is the current tab's text: a detached window shows it.
+    // Shows the current view, or the empty state, and its breadcrumb.
     void showCurrent()
     {
-        const int index = tabBar->currentIndex();
-        QWidget *view = views.value(tabBar->idAt(index));
+        QWidget *view = views.value(current);
         pages->setCurrentWidget(view ? view : emptyLabel);
-        q->setWindowTitle(index >= 0 ? tabBar->tabText(index) : QString());
+        updateBreadcrumb();
     }
 
-    // A tab group's top tab: its Chrome colour as a dot, its name, and the
-    // names of its group, project and task as the tooltip.
-    void updateTab(const QString &tabGroupId)
+    // A tab group's group, project and task, then the tab group with its
+    // Chrome colour as a dot. Any other view shows its own icon and name.
+    void updateBreadcrumb()
     {
-        const int index = tabBar->indexOfTab(tabGroupId);
-        const TabGroup *tabGroup = services.model.tabGroup(tabGroupId);
-        if (index < 0 || !tabGroup)
-            return;
-        const Task *task = services.model.taskOfTabGroup(tabGroupId);
-        const Project *project = task ? services.model.project(task->projectId) : nullptr;
-        const Group *group = project ? services.model.group(project->groupId) : nullptr;
-        tabBar->setTabText(index, displaynames::tabGroupName(*tabGroup));
-        tabBar->setTabIcon(index, colourDot(tints::tabGroupColour(tabGroup->colour, QApplication::palette())));
-        tabBar->setTabToolTip(index, TabArea::tr("%1 / %2 / %3")
-                                         .arg(group ? group->name : QString(), project ? project->name : QString(),
-                                              task ? task->title : QString()));
-        if (index == tabBar->currentIndex())
-            q->setWindowTitle(tabBar->tabText(index));
+        QList<Breadcrumb::Segment> segments;
+        if (isTabGroupId(current)) {
+            if (const TabGroup *tabGroup = services.model.tabGroup(current)) {
+                const Task *task = services.model.taskOfTabGroup(current);
+                const Project *project = task ? services.model.project(task->projectId) : nullptr;
+                const Group *group = project ? services.model.group(project->groupId) : nullptr;
+                if (group)
+                    segments.append({group->id, group->name, {}});
+                if (project)
+                    segments.append({project->id, project->name, {}});
+                if (task)
+                    segments.append({task->id, task->title, {}});
+                segments.append({current, displaynames::tabGroupName(*tabGroup),
+                                 colourDot(tints::tabGroupColour(tabGroup->colour, QApplication::palette()))});
+            }
+        } else if (!current.isEmpty()) {
+            const QPair<QIcon, QString> label = labels.value(current);
+            segments.append({current, label.second, label.first});
+        }
+        breadcrumb->setSegments(segments);
     }
 
-    // The tab group view reports its changes to the area while it is here.
+    // The tab group view reports its changes to the area.
     void connectView(const QString &id, QWidget *view)
     {
         auto *tabGroupView = qobject_cast<TabGroupView *>(view);
         if (!tabGroupView)
             return;
-        QObject::connect(tabGroupView, &TabGroupView::tabGroupChanged, q, [this, id] { updateTab(id); });
-        // The view may say so in a queued call, right after it was added or
-        // after it moved here. Only the view still open under the id closes.
+        QObject::connect(tabGroupView, &TabGroupView::tabGroupChanged, q, [this, id] {
+            if (id == current)
+                updateBreadcrumb();
+        });
+        // The view may say so in a queued call, right after it was added.
+        // Only the view still open under the id closes.
         const QPointer<TabGroupView> guarded(tabGroupView);
         QObject::connect(tabGroupView, &TabGroupView::tabGroupRemoved, q, [this, id, guarded] {
             if (guarded && views.value(id) == guarded.data())
                 q->closeTab(id);
         });
-        QObject::connect(tabGroupView, &TabGroupView::currentItemChanged, q, [this] { emit q->tabsChanged(); });
+        QObject::connect(tabGroupView, &TabGroupView::currentItemChanged, q, [this, id] {
+            if (id == current)
+                emit q->tabsChanged();
+        });
     }
 
-    // Takes the tab and its view out, without deleting the view.
-    QWidget *removeTab(const QString &id)
+    // The breadcrumb's segments: the group, project and task reveal
+    // themselves in the sidebar, and the last one opens the menu below it.
+    void segmentClicked(int index)
     {
-        const int index = tabBar->indexOfTab(id);
-        QWidget *view = views.take(id);
-        if (index >= 0) {
-            const QSignalBlocker blocker(tabBar);
-            tabBar->removeTab(index);
+        const QList<Breadcrumb::Segment> segments = breadcrumb->segments();
+        if (index < 0 || index >= segments.size())
+            return;
+        if (index < segments.size() - 1) {
+            emit q->revealRequested(segments[index].id);
+            return;
         }
-        if (view) {
-            QObject::disconnect(view, nullptr, q, nullptr);
-            pages->removeWidget(view);
-            view->hide();
-        }
-        showCurrent();
-        return view;
+        QToolButton *button = breadcrumb->button(index);
+        showMenu(button->mapToGlobal(QPoint(0, button->height())));
     }
 
-    // After a tab left: the window saves, and an empty detached window closes.
-    void tabLeft()
+    // The menu of what is shown.
+    void showMenu(const QPoint &globalPos)
     {
-        emit q->tabsChanged();
-        if (tabBar->count() == 0)
-            emit q->emptied();
-    }
-
-    void showMenu(int index, const QPoint &globalPos)
-    {
-        const QString id = tabBar->idAt(index);
+        const QString id = current;
         if (id.isEmpty())
             return;
         const bool tabGroup = isTabGroupId(id) && qobject_cast<TabGroupView *>(views.value(id));
         auto *menu = new QMenu(q);
-        menu->setObjectName(QStringLiteral("topTabMenu"));
+        menu->setObjectName(QStringLiteral("breadcrumbMenu"));
         menu->setAttribute(Qt::WA_DeleteOnClose);
-        // Each command reads the id again: the tab may have gone meanwhile.
-        QObject::connect(menu->addAction(TabArea::tr("Close")), &QAction::triggered, q,
-                         [this, id] { q->closeTab(id); });
+        // Each command reads the id again: the view may have gone meanwhile.
         if (tabGroup) {
-            if (isMain || tabBar->count() > 1)
-                QObject::connect(menu->addAction(TabArea::tr("Move to New Window")), &QAction::triggered, q,
-                                 [this, id] { emit q->detachRequested(id); });
-            if (!isMain)
-                QObject::connect(menu->addAction(TabArea::tr("Move to Main Window")), &QAction::triggered, q,
-                                 [this, id] { emit q->moveToMainRequested(id); });
+            QObject::connect(menu->addAction(TabArea::tr("Show in Sidebar")), &QAction::triggered, q,
+                             [this, id] { emit q->revealRequested(id); });
             menu->addSeparator();
             if (BrowserOpener *opener = services.web.opener)
                 QObject::connect(menu->addAction(opener->actionText()), &QAction::triggered, q,
@@ -149,11 +147,14 @@ struct TabArea::Private {
             menu->addSeparator();
             QObject::connect(menu->addAction(TabArea::tr("Edit Tab Group…")), &QAction::triggered, q,
                              [this, id] { services.actions.editTabGroup(id); });
+            menu->addSeparator();
         }
+        QObject::connect(menu->addAction(TabArea::tr("Close")), &QAction::triggered, q,
+                         [this, id] { q->closeTab(id); });
         menu->popup(globalPos);
     }
 
-    // The window's tab shortcuts, acting on the current tab group. See
+    // The window's tab shortcuts, acting on the shown tab group. See
     // docs/plans/m3-tabs-and-pages.md#shortcuts. On macOS Qt's Ctrl is
     // Command and Meta is Control.
     void addShortcuts()
@@ -196,16 +197,14 @@ struct TabArea::Private {
     }
 };
 
-TabArea::TabArea(PageServices &services, bool isMain, QWidget *parent)
-    : QWidget(parent), d(std::make_unique<Private>(this, services, isMain))
+TabArea::TabArea(PageServices &services, QWidget *parent)
+    : QWidget(parent), d(std::make_unique<Private>(this, services))
 {
-    d->tabBar = new TopTabBar(this);
-    d->tabBar->setObjectName(QStringLiteral("topTabBar"));
+    d->breadcrumb = new Breadcrumb(this);
+    d->breadcrumb->setObjectName(QStringLiteral("breadcrumb"));
     d->pages = new QStackedWidget(this);
     d->pages->setObjectName(QStringLiteral("pages"));
-    // A detached window closes when it is empty, so only the main window
-    // shows the empty state's text.
-    d->emptyLabel = new QLabel(isMain ? tr("Open a tab group from the sidebar.") : QString());
+    d->emptyLabel = new QLabel(tr("Open a tab group from the sidebar."));
     d->emptyLabel->setObjectName(QStringLiteral("emptyLabel"));
     d->emptyLabel->setAlignment(Qt::AlignCenter);
     d->emptyLabel->setEnabled(false);   // dimmed
@@ -214,33 +213,25 @@ TabArea::TabArea(PageServices &services, bool isMain, QWidget *parent)
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
-    d->tabRow = new QHBoxLayout;
-    d->tabRow->setContentsMargins(0, 0, 0, 0);
-    d->tabRow->setSpacing(0);
-    d->tabRow->addWidget(d->tabBar, 1);
-    layout->addLayout(d->tabRow);
+    d->row = new QHBoxLayout;
+    d->row->setContentsMargins(0, 0, 0, 0);
+    d->row->setSpacing(0);
+    d->row->addWidget(d->breadcrumb, 1);
+    layout->addLayout(d->row);
     layout->addWidget(d->pages, 1);
 
-    connect(d->tabBar, &QTabBar::currentChanged, this, [this] {
-        d->showCurrent();
-        emit tabsChanged();
-    });
-    connect(d->tabBar, &QTabBar::tabMoved, this, [this] { emit tabsChanged(); });
-    connect(d->tabBar, &QTabBar::tabCloseRequested, this, [this](int index) { closeTab(d->tabBar->idAt(index)); });
-    connect(d->tabBar, &TopTabBar::menuRequested, this,
-            [this](int index, const QPoint &globalPos) { d->showMenu(index, globalPos); });
-    connect(d->tabBar, &TopTabBar::detachRequested, this, [this](int index) {
-        const QString id = d->tabBar->idAt(index);
-        if (isTabGroupId(id) && tabGroupView(id))
-            emit detachRequested(id);
-    });
-    // An item dropped on a tab group's top tab goes to the end of it.
-    connect(d->tabBar, &TopTabBar::itemDropped, this, [this](int index, const QString &itemId) {
-        const QString id = d->tabBar->idAt(index);
-        if (isTabGroupId(id) && !itemId.isEmpty())
-            d->services.actions.moveItem(itemId, id, QString());
-    });
+    connect(d->breadcrumb, &Breadcrumb::segmentClicked, this, [this](int index) { d->segmentClicked(index); });
+    connect(d->breadcrumb, &Breadcrumb::menuRequested, this,
+            [this](const QPoint &globalPos) { d->showMenu(globalPos); });
+    // Renames and moves of the shown tab group's group, project or task.
+    const Model &model = services.model;
+    const auto update = [this] { d->updateBreadcrumb(); };
+    connect(&model, &Model::groupChanged, this, update);
+    connect(&model, &Model::projectChanged, this, update);
+    connect(&model, &Model::taskChanged, this, update);
+    connect(&model, &Model::modelReset, this, update);
     d->addShortcuts();
+    d->showCurrent();
 }
 
 TabArea::~TabArea()
@@ -250,12 +241,12 @@ TabArea::~TabArea()
         QObject::disconnect(view, nullptr, this, nullptr);
 }
 
-TopTabBar *TabArea::tabBar() const { return d->tabBar; }
+Breadcrumb *TabArea::breadcrumb() const { return d->breadcrumb; }
 
 void TabArea::setLeadingWidget(QWidget *widget)
 {
     widget->setParent(this);
-    d->tabRow->insertWidget(0, widget, 0, Qt::AlignVCenter);
+    d->row->insertWidget(0, widget, 0, Qt::AlignVCenter);
 }
 
 TabGroupView *TabArea::openTabGroup(const QString &tabGroupId, const QString &itemId)
@@ -272,7 +263,7 @@ TabGroupView *TabArea::openTabGroup(const QString &tabGroupId, const QString &it
         return nullptr;
     auto *view = new TabGroupView(d->services, tabGroupId);
     view->setCurrentItem(itemId);
-    addTab(tabGroupId, view, QIcon(), displaynames::tabGroupName(*tabGroup));
+    addTab(tabGroupId, view);
     return view;
 }
 
@@ -281,65 +272,52 @@ void TabArea::addTab(const QString &id, QWidget *view, const QIcon &icon, const 
     if (id.isEmpty() || !view || d->views.contains(id))
         return;
     d->views.insert(id, view);
+    d->order << id;
+    if (!qobject_cast<TabGroupView *>(view))
+        d->labels.insert(id, {icon, text});
     d->pages->addWidget(view);
     d->connectView(id, view);
-    const int index = d->tabBar->currentIndex() + 1;
-    {
-        // The tab's id is set before anyone reads it.
-        const QSignalBlocker blocker(d->tabBar);
-        d->tabBar->insertTab(index, icon, text);
-        d->tabBar->setTabData(index, id);
-        d->tabBar->setCurrentIndex(index);
-    }
-    // QTabBar does not update its size hint while it is hidden.
-    d->tabBar->updateGeometry();
-    d->updateTab(id);
+    d->current = id;
     d->showCurrent();
     emit tabsChanged();
 }
 
-// Closing a tab drops its view. Nothing in the workspace changes. The view is
+// Closing drops the view. Nothing in the workspace changes. The view is
 // deleted later, since it may be the one asking to close.
 void TabArea::closeTab(const QString &id)
 {
-    if (d->tabBar->indexOfTab(id) < 0 && !d->views.contains(id))
+    QWidget *view = d->views.take(id);
+    if (!view)
         return;
-    if (QWidget *view = d->removeTab(id))
-        view->deleteLater();
-    d->tabLeft();
-}
-
-QWidget *TabArea::takeTab(const QString &id)
-{
-    if (!d->views.contains(id))
-        return nullptr;
-    QWidget *view = d->removeTab(id);
-    view->setParent(nullptr);
-    d->tabLeft();
-    return view;
+    d->order.removeAll(id);
+    d->labels.remove(id);
+    QObject::disconnect(view, nullptr, this, nullptr);
+    d->pages->removeWidget(view);
+    view->hide();
+    view->deleteLater();
+    if (d->current == id)
+        d->current.clear();
+    d->showCurrent();
+    emit tabsChanged();
 }
 
 void TabArea::closeAll()
 {
-    while (d->tabBar->count() > 0)
-        closeTab(d->tabBar->idAt(d->tabBar->count() - 1));
+    while (!d->order.isEmpty())
+        closeTab(d->order.constLast());
 }
 
-QStringList TabArea::openTabs() const
-{
-    QStringList ids;
-    for (int i = 0; i < d->tabBar->count(); ++i)
-        ids << d->tabBar->idAt(i);
-    return ids;
-}
+QStringList TabArea::openTabs() const { return d->order; }
 
-QString TabArea::currentTab() const { return d->tabBar->idAt(d->tabBar->currentIndex()); }
+QString TabArea::currentTab() const { return d->current; }
 
 void TabArea::setCurrentTab(const QString &id)
 {
-    const int index = d->tabBar->indexOfTab(id);
-    if (index >= 0)
-        d->tabBar->setCurrentIndex(index);
+    if (!d->views.contains(id) || id == d->current)
+        return;
+    d->current = id;
+    d->showCurrent();
+    emit tabsChanged();
 }
 
 QWidget *TabArea::view(const QString &id) const { return d->views.value(id); }
@@ -351,23 +329,21 @@ TabGroupView *TabArea::tabGroupView(const QString &id) const
 
 void TabArea::savePending()
 {
-    for (const QString &id : openTabs())
+    for (const QString &id : std::as_const(d->order))
         if (TabGroupView *view = tabGroupView(id))
             view->savePending();
 }
 
-TabGroupView *TabArea::currentTabGroupView() const { return tabGroupView(currentTab()); }
+TabGroupView *TabArea::currentTabGroupView() const { return tabGroupView(d->current); }
 
-// The top tabs' dots take the dark values of Chrome's colours in dark mode.
-// A change of the application palette reaches changeEvent() as PaletteChange.
-// Setting a tab's icon does not change the area's palette, so this does not
-// loop.
+// The breadcrumb's dot takes the dark values of Chrome's colours in dark
+// mode. A change of the application palette reaches changeEvent() as
+// PaletteChange. Setting a button's icon does not change the area's palette,
+// so this does not loop.
 void TabArea::changeEvent(QEvent *event)
 {
-    if (event->type() == QEvent::ApplicationPaletteChange || event->type() == QEvent::PaletteChange) {
-        for (int i = 0; i < d->tabBar->count(); ++i)
-            d->updateTab(d->tabBar->idAt(i));
-    }
+    if (event->type() == QEvent::ApplicationPaletteChange || event->type() == QEvent::PaletteChange)
+        d->updateBreadcrumb();
     QWidget::changeEvent(event);
 }
 

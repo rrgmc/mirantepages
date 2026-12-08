@@ -19,7 +19,7 @@ Some identity providers, Google in particular, refuse to sign in inside an embed
 
 ## Views
 
-- Each tab of an open tab group has its own view. A tab group is open in one window at a time ([decision 0027](decisions/0027-detached-windows-close-their-tab-groups.md)), so each item has at most one page.
+- Each tab of an open tab group has its own view. A tab group is open at most once, in the main window ([decision 0038](decisions/0038-one-shown-tab-group-with-a-breadcrumb.md)), so each item has at most one page.
 - A view is made when its tab first loads (see [loading](ui.md#open-tab-groups)), and dropped when its tab or tab group closes.
 - A change to the item's saved address does not reload the page. A change of the item's profile makes the page again in the new profile.
 

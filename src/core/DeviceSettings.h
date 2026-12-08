@@ -3,11 +3,9 @@
 
 #include <QByteArray>
 #include <QString>
-#include <QHash>
 #include <QStringList>
 
 #include <memory>
-#include <vector>
 
 namespace mirantepages {
 
@@ -17,20 +15,11 @@ struct SidebarState {
     bool showClosedTasks = false;
 };
 
-// The top tabs of one window: ids of tab groups, kInboxId and kTrashId, in
-// tab order, and the current one.
-struct WindowTabs {
-    QStringList tabs;
-    QString current;
-    QByteArray geometry;   // detached windows only: QWidget::saveGeometry()
-};
-
-// The open tab groups of one workspace, restored at the next start. See
-// docs/ui.md#open-tab-groups.
+// What the main window shows for one workspace, restored at the next start:
+// a tab group, the Inbox or the Trash. See docs/ui.md#open-tab-groups.
 struct OpenTabsState {
-    WindowTabs main;
-    std::vector<WindowTabs> detached;      // in the order the windows were made
-    QHash<QString, QString> currentItems;  // tab group id -> its current item id
+    QString current;       // a tab group id, kInboxId or kTrashId; empty for none
+    QString currentItem;   // the current item of that tab group; empty for none
 };
 
 // The settings of this computer, never synced: kept in QSettings.
@@ -63,7 +52,7 @@ public:
     QStringList recentDestinations(const QString &workspaceDir) const;
     void addRecentDestination(const QString &workspaceDir, const QString &tabGroupId);  // moves it first
 
-    // The open tabs, per workspace. Saved whenever they change.
+    // What is shown, per workspace. Saved whenever it changes.
     OpenTabsState openTabs(const QString &workspaceDir) const;
     void setOpenTabs(const QString &workspaceDir, const OpenTabsState &state);
 

@@ -12,9 +12,9 @@ namespace mirantepages {
 class KindRegistry;
 class Model;
 
-// The id of the Inbox row in the sidebar and of the Inbox top tab.
+// The id of the Inbox row in the sidebar and of the Inbox view.
 inline const QString kInboxId = QStringLiteral("inbox");
-// The id of the Trash row in the sidebar and of the Trash top tab.
+// The id of the Trash row in the sidebar and of the Trash view.
 inline const QString kTrashId = QStringLiteral("trash");
 
 // The sidebar's tree: the Inbox first, then the Trash while it holds

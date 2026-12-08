@@ -6,10 +6,10 @@ class QWidget;
 
 namespace mirantepages::platform {
 
-// On macOS, a modal dialog of the main window or a detached window is attached
-// to that window as a child window while it is shown. It then stays directly
-// above its window and comes forward with it, so another app's window cannot
-// come between them. On Windows and Linux nothing changes. See
+// On macOS, a modal dialog of the main window is attached to that window as
+// a child window while it is shown. It then stays directly above its window
+// and comes forward with it, so another app's window cannot come between
+// them. On Windows and Linux nothing changes. See
 // docs/ui.md#look. Implemented in AttachedDialogs_macos.cpp, with the AppKit
 // part in AttachedDialogsMac.mm, and in AttachedDialogs_windows_linux.cpp.
 

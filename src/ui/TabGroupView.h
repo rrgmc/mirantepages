@@ -57,8 +57,8 @@ public:
 
 signals:
     void currentItemChanged(const QString &itemId);
-    void tabGroupChanged();   // name or colour: the window updates the top tab
-    void tabGroupRemoved();   // gone from the model: the window closes the top tab
+    void tabGroupChanged();   // name or colour: the window updates the breadcrumb
+    void tabGroupRemoved();   // gone from the model: the window closes the view
 
 protected:
     void changeEvent(QEvent *event) override;

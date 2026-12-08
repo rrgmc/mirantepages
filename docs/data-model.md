@@ -141,7 +141,7 @@ Settings that belong to one computer are kept with `QSettings`, outside the work
 
 - the last workspace and the recent list;
 - the window's place and size, and the sidebar width;
-- the open tab groups, the current one, the current tab in each, and detached windows, per workspace;
+- the shown tab group, the Inbox or the Trash, and the tab group's current tab, per workspace;
 - how many pages load at once when a tab group opens, and the hidden page limit of the [memory policy](web-views.md#memory-policy);
 - the recent destinations of the destination picker and the extension's picker, per workspace, at most eight.
 - whether the user unregistered the extension's native messaging host, so the app does not register it again at start.

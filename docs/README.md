@@ -38,7 +38,7 @@ Mirante Pages is a personal desktop app that keeps web pages organised by work, 
 
 **Inbox.** A list of items not yet filed into a tab group. The browser extension can send pages there.
 
-**Open tab group.** A tab group shown in the main window, as one tab of the top tab bar. Several can be open at once.
+**Open tab group.** A tab group whose pages are loaded in the main window. One shows at a time, with a breadcrumb above its tabs; the ones shown before stay open out of sight.
 
 **Profile.** A named set of web logins (cookies and site data), such as "Work" or "Personal". Each group chooses one; a tab group or an item may choose its own. Logins stay on each computer and are never synced.
 

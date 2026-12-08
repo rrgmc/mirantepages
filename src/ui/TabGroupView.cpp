@@ -107,8 +107,8 @@ struct TabGroupView::Private : TabHost {
     QString taskId;
     QString projectId;
     QString groupId;
-    // What the top tab shows: the tab group's name and colour, and the names
-    // above it for the tooltip.
+    // What the breadcrumb shows: the tab group's name and colour, and the
+    // names above it.
     QStringList shown;
     QString currentTab;    // the current tab's id, an item's or a temporary one's
     QString currentItem;   // empty while a temporary tab is current
