@@ -1,1 +1,0 @@
-- The sidebar is as compact as Mirante's: less indentation, a header of buttons only, and Mirante's markers for projects and tasks.

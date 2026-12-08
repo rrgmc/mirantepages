@@ -1,1 +1,0 @@
-- Tabs start at the left of their bar on macOS, as on Windows and Linux, instead of sitting in its middle.

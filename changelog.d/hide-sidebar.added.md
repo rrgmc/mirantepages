@@ -1,1 +1,0 @@
-- View > Sidebar (Ctrl+B), or the « button in its header, hides and shows the sidebar, as in Mirante.
