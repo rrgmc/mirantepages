@@ -60,6 +60,15 @@ function(mp_precompile_headers target)
     endif()
 endfunction()
 
+# The system this build is for, as the names of platform files spell it.
+if(WIN32)
+    set(MP_SYSTEM windows)
+elseif(APPLE)
+    set(MP_SYSTEM macos)
+else()
+    set(MP_SYSTEM linux)
+endif()
+
 # mp_add_library(<name> LIBS <targets...> [EXCLUDE <subfolder>])
 #
 # Builds a static library from every .cpp and .h file in the current folder
@@ -67,6 +76,12 @@ endfunction()
 # change here. Objective-C++ files (.mm) are left out; the folder adds them.
 # EXCLUDE leaves out a subfolder that is a library of its own. See Mirante's
 # decision 0017, parallel tasks with fixed interfaces.
+#
+# A file whose name ends in the systems it is for, such as
+# AppLauncher_windows.cpp or BinaryStdio_macos_linux.cpp, is built only on
+# those systems. Code only some systems compile lives in such files, never
+# under #ifdef in a shared file, so CI's platforms rules can see it
+# (decision 0033).
 function(mp_add_library name)
     cmake_parse_arguments(ARG "" "EXCLUDE" "LIBS" ${ARGN})
     file(GLOB_RECURSE sources CONFIGURE_DEPENDS
@@ -75,6 +90,15 @@ function(mp_add_library name)
     if(ARG_EXCLUDE)
         list(FILTER sources EXCLUDE REGEX "^${CMAKE_CURRENT_SOURCE_DIR}/${ARG_EXCLUDE}/")
     endif()
+    foreach(source IN LISTS sources)
+        get_filename_component(stem "${source}" NAME_WE)
+        if(stem MATCHES "_((windows|macos|linux)(_(windows|macos|linux))*)$")
+            string(REPLACE "_" ";" systems "${CMAKE_MATCH_1}")
+            if(NOT MP_SYSTEM IN_LIST systems)
+                list(REMOVE_ITEM sources "${source}")
+            endif()
+        endif()
+    endforeach()
     add_library(${name} STATIC ${sources})
     target_include_directories(${name} PUBLIC
         "${PROJECT_SOURCE_DIR}/src"

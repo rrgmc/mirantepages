@@ -79,8 +79,8 @@ Mirante Pages copies code from `mirante-core` and `mirante-modules`, under the s
 | `ViewPool`, `PageFreezer`, page error and "page stopped" messages, popup dialog, permission bar, `AddressField` | Tabs instead of cells; the address field is editable. `PageKeys` is not needed. |
 | Notes view and `MarkdownView` | Becomes the Markdown kind |
 | `AppStyle`, with its drawing of tabs, tab close buttons and tool buttons, push buttons without a focus ring, and forms that fill their dialog | None to the drawing. The tab strip adds icons, colour dots and drag on top of it. See [look](ui.md#look). |
-| `AttachedDialogs` for macOS | None |
-| `DialogScreens`, a Windows fix that opens a dialog on its window's screen | None |
+| `AttachedDialogs` for macOS | Split into a file per system, as the next line of [Build](#build) says |
+| `DialogScreens`, a Windows fix that opens a dialog on its window's screen | Split into a file per system, as the next line of [Build](#build) says |
 | `MiranteDeploy.cmake`, the bin folder of each build | Copies the host too, and runs when either executable changes; no signing yet |
 | Line icons in `resources/icons/` | New icons are drawn in the same style |
 | Header tint and group colour palette | The tint goes on the item tab strip instead of cell headers |
@@ -92,6 +92,7 @@ Not copied: the layout tree and dashboards, the module system and manifests, set
 ## Build
 
 - CMake, with presets for `dev`, `release` and `ci`, and a `Taskfile.yml` for common commands, as in Mirante.
+- Code that only some systems compile is in files of its own in `src/platform/`, named for those systems: `AppLauncher_windows.cpp`, `AppLauncher_macos.cpp`, `AppLauncher_linux.cpp`, or `BinaryStdio_macos_linux.cpp` for two. `mp_add_library` in `cmake/MpTargets.cmake` builds only the files of the system it builds for, and CI's `platforms` rules run a system's build when its files change. See [decision 0033](decisions/0033-tiered-ci.md).
 - Qt 6.10 (6.10.3 to start). See [decision 0023](decisions/0023-qt-6-10.md). The presets find Qt through the environment variable `QT_ROOT_DIR`. CI installs the same version and sets that variable. See [decision 0024](decisions/0024-qt-from-qt-root-dir-and-modules-when-used.md).
 - A Qt module is added in the milestone that first uses it. M1 uses Core, Gui, Widgets, Svg and Test. WebEngineWidgets comes in M3, and Network with it, for the single instance's local server. No qtkeychain, since nothing is a secret yet.
 - `mirantepages-host` is a second executable target, linked to the `mp_host` library only, so it uses Qt Core and Qt Network. The libraries are `ui -> bridge -> host -> platform_base` and `ui -> platform -> platform_base`. It is placed next to the app: inside `Contents/MacOS/` of the macOS bundle, so it is signed and notarised with the app; next to the `.exe` on Windows; in `/opt/mirantepages/bin` on Linux. In a build it is next to the app's executable too: in the bundle on macOS, in `build/<preset>/src` on Linux and in `build/<preset>` on Windows, where Qt builds every executable in the top build folder. The install layout of each package is in [decision 0030](decisions/0030-packages-from-cmake-install-and-cpack.md).

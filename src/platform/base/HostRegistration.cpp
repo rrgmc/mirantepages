@@ -1,6 +1,7 @@
 #include "platform/base/HostRegistration.h"
 
-#include <QCoreApplication>
+#include "platform/base/HostRegistrationSystem.h"
+
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -8,23 +9,11 @@
 #include <QJsonDocument>
 #include <QJsonParseError>
 #include <QSaveFile>
-#include <QStandardPaths>
-
-#ifdef Q_OS_WIN
-#include <QSettings>
-
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#include <windows.h>
-
-#include <string>
-#endif
 
 namespace mirantepages::platform {
+
+using hostregistration::setError;
+using hostregistration::translate;
 
 namespace {
 
@@ -34,28 +23,11 @@ const QString pathKey = QStringLiteral("path");
 const QString typeKey = QStringLiteral("type");
 const QString allowedOriginsKey = QStringLiteral("allowed_origins");
 
-#ifdef Q_OS_WIN
-// The default value of a registry key, as QSettings names it.
-const QString defaultValueKey = QStringLiteral("Default");
-const QString chromeHostsKey = QStringLiteral("HKEY_CURRENT_USER\\Software\\Google\\Chrome\\NativeMessagingHosts\\");
-#endif
-
-QString translate(const char *text) { return QCoreApplication::translate("HostRegistration", text); }
-
-void setError(QString *error, const QString &text)
-{
-    if (error)
-        *error = text;
-}
-
 // A path in one form, so two spellings of the same file compare equal.
 QString comparablePath(const QString &path)
 {
-    QString clean = QDir::cleanPath(QDir::fromNativeSeparators(path));
-#ifdef Q_OS_WIN
-    clean = clean.toLower();
-#endif
-    return clean;
+    const QString clean = QDir::cleanPath(QDir::fromNativeSeparators(path));
+    return hostregistration::pathsIgnoreCase() ? clean.toLower() : clean;
 }
 
 // The manifest in the file, or an empty object when it is missing or not
@@ -72,48 +44,10 @@ QJsonObject readManifest(const QString &path, bool *found)
     return parseError.error == QJsonParseError::NoError && document.isObject() ? document.object() : QJsonObject();
 }
 
-#ifdef Q_OS_WIN
-// The key's path under HKEY_CURRENT_USER, or empty for a key elsewhere.
-std::wstring currentUserSubKey(const QString &key)
+QString foundManifestPath(const HostRegistration &registration)
 {
-    const QString prefix = QStringLiteral("HKEY_CURRENT_USER\\");
-    if (!key.startsWith(prefix, Qt::CaseInsensitive))
-        return {};
-    return key.mid(prefix.size()).toStdWString();
+    return hostregistration::foundManifestPath(registration.registryKey(), registration.manifestPath());
 }
-
-// The key's default value, or empty when the key or the value is missing.
-// It uses the registry functions, not QSettings, which would make the key
-// when it opens a missing one.
-QString readDefaultValue(const QString &key)
-{
-    const std::wstring subKey = currentUserSubKey(key);
-    if (subKey.empty())
-        return {};
-    DWORD size = 0;
-    if (RegGetValueW(HKEY_CURRENT_USER, subKey.c_str(), nullptr, RRF_RT_REG_SZ, nullptr, nullptr, &size) != ERROR_SUCCESS
-        || size < sizeof(wchar_t))
-        return {};
-    std::wstring value(size / sizeof(wchar_t), L'\0');
-    if (RegGetValueW(HKEY_CURRENT_USER, subKey.c_str(), nullptr, RRF_RT_REG_SZ, nullptr, value.data(), &size)
-        != ERROR_SUCCESS)
-        return {};
-    value.resize(size / sizeof(wchar_t));
-    while (!value.empty() && value.back() == L'\0')
-        value.pop_back();
-    return QString::fromStdWString(value);
-}
-
-// Deletes the key, which holds no subkeys. A missing key is a success.
-bool deleteKey(const QString &key)
-{
-    const std::wstring subKey = currentUserSubKey(key);
-    if (subKey.empty())
-        return false;
-    const LSTATUS status = RegDeleteKeyW(HKEY_CURRENT_USER, subKey.c_str());
-    return status == ERROR_SUCCESS || status == ERROR_FILE_NOT_FOUND;
-}
-#endif
 
 } // namespace
 
@@ -140,25 +74,7 @@ QString HostRegistration::manifestPath() const
     return manifestFolder() + QLatin1Char('/') + m_hostName + QStringLiteral(".json");
 }
 
-QString HostRegistration::registryKey() const
-{
-#ifdef Q_OS_WIN
-    return m_registryKey.isEmpty() ? chromeHostsKey + m_hostName : m_registryKey;
-#else
-    return {};
-#endif
-}
-
-// The manifest that Chrome would read: on Windows the file the registry key
-// names, elsewhere the file in the manifest folder.
-static QString foundManifestPath(const HostRegistration &registration)
-{
-#ifdef Q_OS_WIN
-    return readDefaultValue(registration.registryKey());
-#else
-    return registration.manifestPath();
-#endif
-}
+QString HostRegistration::registryKey() const { return hostregistration::registryKey(m_registryKey, m_hostName); }
 
 HostRegistration::State HostRegistration::state() const
 {
@@ -201,26 +117,13 @@ bool HostRegistration::registerHost(QString *error) const
                             .arg(QDir::toNativeSeparators(manifestPath()), file.errorString()));
         return false;
     }
-#ifdef Q_OS_WIN
-    QSettings key(registryKey(), QSettings::NativeFormat);
-    key.setValue(defaultValueKey, QDir::toNativeSeparators(manifestPath()));
-    key.sync();
-    if (key.status() != QSettings::NoError) {
-        setError(error, translate("Cannot write the registry key %1.").arg(registryKey()));
-        return false;
-    }
-#endif
-    return true;
+    return hostregistration::writeRegistryKey(registryKey(), manifestPath(), error);
 }
 
 bool HostRegistration::unregisterHost(QString *error) const
 {
-#ifdef Q_OS_WIN
-    if (!deleteKey(registryKey())) {
-        setError(error, translate("Cannot remove the registry key %1.").arg(registryKey()));
+    if (!hostregistration::deleteRegistryKey(registryKey(), error))
         return false;
-    }
-#endif
     const QString path = manifestPath();
     if (QFileInfo::exists(path) && !QFile::remove(path)) {
         setError(error, translate("Cannot remove %1.").arg(QDir::toNativeSeparators(path)));
@@ -240,18 +143,6 @@ QJsonObject HostRegistration::manifest() const
     return object;
 }
 
-QString HostRegistration::defaultManifestFolder()
-{
-#if defined(Q_OS_MACOS)
-    return QDir::homePath() + QStringLiteral("/Library/Application Support/Google/Chrome/NativeMessagingHosts");
-#elif defined(Q_OS_WIN)
-    return QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)
-        + QStringLiteral("/NativeMessagingHosts");
-#else
-    // Chrome keeps its folder under XDG_CONFIG_HOME, ~/.config by default.
-    return QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation)
-        + QStringLiteral("/google-chrome/NativeMessagingHosts");
-#endif
-}
+QString HostRegistration::defaultManifestFolder() { return hostregistration::defaultManifestFolder(); }
 
 } // namespace mirantepages::platform
