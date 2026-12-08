@@ -18,8 +18,9 @@ namespace mirantepages::platform {
 void installAttachedDialogs();
 
 // The window a dialog is attached to while shown: on macOS, the visible
-// window of a modal dialog's parent, unless that window is itself a dialog.
-// Null otherwise. For tests.
+// window of a modal dialog's parent, unless that window is itself a dialog
+// or the dialog is not shown on screen because it shows a native dialog
+// instead. Null otherwise. For tests.
 QWidget *attachTarget(const QDialog *dialog);
 
 } // namespace mirantepages::platform

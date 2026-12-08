@@ -1,6 +1,6 @@
 // Adapted from mirante-core tests/ui/tst_attached_dialogs.cpp, its macOS part.
 // Tests that on macOS a modal dialog of a visible window is attached to that
-// window, also one that exec() marks modal.
+// window, also one that exec() marks modal, unless it is not shown on screen.
 #include "platform/AttachedDialogs.h"
 
 #include <QDialog>
@@ -28,6 +28,21 @@ private slots:
         QDialog execed(&window);
         execed.setAttribute(Qt::WA_ShowModal);
         QCOMPARE(platform::attachTarget(&execed), &window);
+    }
+
+    // A dialog that shows a native dialog, such as QFileDialog with the save
+    // panel, has its own window off screen; attaching it would show it.
+    void leavesDialogsOffScreenAlone()
+    {
+        QWidget window;
+        window.resize(400, 300);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+
+        QDialog dialog(&window);
+        dialog.setAttribute(Qt::WA_ShowModal);
+        dialog.setAttribute(Qt::WA_DontShowOnScreen);
+        QCOMPARE(platform::attachTarget(&dialog), nullptr);
     }
 };
 

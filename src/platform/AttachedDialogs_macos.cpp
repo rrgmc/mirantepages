@@ -34,7 +34,7 @@ protected:
                 QPointer<QDialog> child(dialog);
                 QPointer<QWidget> parent(target);
                 QTimer::singleShot(0, this, [child, parent] {
-                    if (child && parent && child->isVisible()) {
+                    if (child && parent && child->isVisible() && !child->testAttribute(Qt::WA_DontShowOnScreen)) {
                         attachChildWindow(child, parent);
                         child->setProperty("mirantepages_attachedTo", QVariant::fromValue<QObject *>(parent));
                     }
@@ -60,6 +60,11 @@ QWidget *attachTarget(const QDialog *dialog)
     const bool modal = dialog->windowModality() != Qt::NonModal || dialog->testAttribute(Qt::WA_ShowModal);
     QWidget *parent = dialog->parentWidget();
     QWidget *owner = parent ? parent->window() : nullptr;
+    // A dialog that shows a native dialog, such as QFileDialog with the save
+    // panel, is shown as a widget only, off screen. Attaching its own window
+    // would bring that empty window on screen beside the native one.
+    if (dialog->testAttribute(Qt::WA_DontShowOnScreen))
+        return nullptr;
     // A dialog of a dialog stays as it is: its parent dialog is attached already.
     if (!modal || !owner || qobject_cast<QDialog *>(owner) || !owner->isVisible())
         return nullptr;

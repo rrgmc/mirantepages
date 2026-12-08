@@ -184,7 +184,7 @@ Mirante Pages looks like Mirante. Standard controls, such as buttons, menus, lis
 - **The warning bar** and the Undo bar have dark text on amber, with no frame.
 - **Push buttons** show no focus ring. The default button still shows by its colour.
 - **Forms** in dialogs fill the dialog's width and start at its top left on every platform.
-- **Dialogs on macOS** are attached to the window they belong to, as child windows, so they stay directly above it. The code is Mirante's `AttachedDialogs`, in `src/platform/`.
+- **Dialogs on macOS** are attached to the window they belong to, as child windows, so they stay directly above it. A dialog that shows a native panel instead, such as the save panel of a download, is left alone: its own Qt window is off screen, and attaching it would show it. The code is Mirante's `AttachedDialogs`, in `src/platform/`.
 - **Light and dark.** Every colour is taken from the palette or mixed into it, so the look works in the system's light and dark modes.
 
 ## Settings
