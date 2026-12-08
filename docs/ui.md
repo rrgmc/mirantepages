@@ -229,7 +229,7 @@ Mirante Pages looks like Mirante. Standard controls, such as buttons, menus, lis
   - The [open row](#sidebar) has the same shape, filled with 22 % of the highlight colour over the row's own background.
   - Projects and tasks have Mirante's markers in place of an icon: a small rounded square for a project and a small dot for a task, in Mirante's faint blue of a Normal priority. A task with a colour shows a rounded square in its colour instead of its dot.
   - Task names are in a medium weight, so a task stands out from the tab groups under it.
-  - Tab group rows have a dot in their colour and their number of items, dimmed, on the right. The name is in a muted colour, 70% of the text colour over the row's background, except on the selected row.
+  - Tab group rows have a dot in their colour and their number of items, dimmed, on the right. The name is in the full text colour; a muted name looked disabled.
   - An expanded tab group has a rail: a 2 pixel line in its colour, from under its dot down the indentation of its items to its last item, as Chrome underlines the tabs of a group. It binds the tab group and its items into one block without another background.
   - Item rows show the item's [icon](#item-icons), and its whole title in a tooltip, since the sidebar may cut it short.
   - Done and archived tasks, when shown, are dimmed.

@@ -1,1 +1,1 @@
-- Tasks and tab groups are easier to tell apart in the sidebar: task names are in a medium weight, tab group names are muted, and an expanded tab group has a line in its colour along its items.
+- Tasks and tab groups are easier to tell apart in the sidebar: task names are in a medium weight, and an expanded tab group has a line in its colour along its items.
