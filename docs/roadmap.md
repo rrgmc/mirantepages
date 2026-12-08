@@ -57,7 +57,7 @@ The base of the app, reading a fixed workspace. Nothing is written and there are
 - [x] `Ctrl+K` switcher and the keyboard shortcuts in [ui](ui.md).
 - [x] Freezing pages while their window is minimised or the app is hidden ([decision 0028](decisions/0028-freeze-pages-of-minimised-windows-and-a-hidden-app.md)).
 - [x] The app icon, matching the extension's: `.icns` for macOS, `.ico` for Windows, PNG files for Linux, set in the build as Mirante does.
-- [ ] Packages: signed and notarised macOS `.dmg`, Windows setup, Ubuntu `.deb`, each with the host. A release workflow on version tags. The macOS `.dmg`, signed ad hoc, is built and checked by hand on macOS; signing with a Developer ID, notarisation, the Windows and Ubuntu packages and the workflow wait for the first run on GitHub and the hand checks.
+- [ ] Packages: signed and notarised macOS `.dmg`, Windows setup, Ubuntu `.deb`, each with the host. A release workflow on version tags. The macOS `.dmg`, signed ad hoc, is built and its layout checked on macOS; signing with a Developer ID, notarisation, the Windows and Ubuntu packages and the workflow wait for the first run on GitHub and the hand checks.
 - [ ] The packages carry the built extension, and Settings > Install the Extension… shows the steps. Done on macOS; Windows and Ubuntu wait for their packages.
 - [x] README with installation and first steps.
 - [x] File > New Workspace…, so a packaged app can make a workspace.
