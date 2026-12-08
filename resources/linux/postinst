@@ -1,0 +1,22 @@
+#!/bin/sh
+# Adapted from mirante-core resources/linux/postinst.
+#
+# Loads Mirante Pages' AppArmor profile, so Qt WebEngine's sandbox can start,
+# and updates the desktop's caches of applications and icons. See
+# docs/decisions/0029-packages-from-cmake-install-and-cpack.md.
+set -e
+
+if [ "$1" = "configure" ] && command -v apparmor_parser >/dev/null 2>&1 \
+        && [ -d /sys/kernel/security/apparmor ]; then
+    apparmor_parser --replace --write-cache --skip-read-cache /etc/apparmor.d/mirantepages || true
+fi
+
+if command -v update-desktop-database >/dev/null 2>&1; then
+    update-desktop-database -q /usr/share/applications || true
+fi
+
+if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+    gtk-update-icon-cache -q -t /usr/share/icons/hicolor || true
+fi
+
+exit 0

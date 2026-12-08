@@ -8,6 +8,7 @@
 #   task test PRESET=release     build and test another preset
 #   task run -- --workspace <folder>   pass arguments on to the app
 #   task extension               build the Chrome extension into extension/dist
+#   task package                 make the package of this system in build/release
 version: '3'
 
 vars:
@@ -40,7 +41,10 @@ tasks:
         platforms: [darwin]
       - cmd: build/{{.PRESET}}/src/mirantepages {{.CLI_ARGS}}
         platforms: [linux]
-      - cmd: build\{{.PRESET}}\src\mirantepages.exe {{.CLI_ARGS}}
+      # qt_standard_project_setup() builds Windows executables in the top
+      # build folder. The Qt DLLs are not copied next to them, so Qt's bin
+      # folder goes first in PATH.
+      - cmd: PATH="$QT_ROOT_DIR/bin;$PATH" build/{{.PRESET}}/mirantepages.exe {{.CLI_ARGS}}
         platforms: [windows]
 
   extension:
@@ -49,6 +53,23 @@ tasks:
     cmds:
       - npm ci
       - npm run build
+
+  package:
+    desc: 'Make the package of this system: build and test the release preset, install it, check it and run cpack'
+    vars:
+      BUILD: build/release
+      INSTALL: build/release/install
+    cmds:
+      - task: extension
+      - task: test
+        vars: { PRESET: release }
+      - cmake -E rm -rf {{.INSTALL}}
+      - cmake --install {{.BUILD}} --component MirantePages --prefix {{.INSTALL}}
+      - cmd: python3 tools/check-package.py {{.INSTALL}}
+        platforms: [darwin, linux]
+      - cmd: python tools/check-package.py {{.INSTALL}}
+        platforms: [windows]
+      - cd {{.BUILD}} && cpack
 
   extension-test:
     desc: Check the Chrome extension's types and run its tests

@@ -1,21 +1,25 @@
 # Building Mirante Pages
 
-Mirante Pages is in early development. You need:
+You need:
 
 - CMake 3.21 or newer;
 - Ninja;
 - a C++17 compiler: Xcode on macOS, Visual Studio 2022 with its C++ tools on Windows, or GCC on Linux;
-- Qt 6.10.3, with its default parts. No extra Qt modules are needed yet.
+- Qt 6.10.3, with its default parts, Qt SVG, and the modules Qt WebEngine, Qt WebChannel and Qt Positioning, as CI installs them;
+- Node 22 with npm, to build the Chrome extension;
+- Python 3, to check a package.
 
 ## Installing Qt
 
 Install Qt 6.10.3 with the [Qt Maintenance Tool](https://doc.qt.io/qt-6/get-and-install-qt.html), or with [aqtinstall](https://github.com/miurahr/aqtinstall):
 
 ```sh
-aqt install-qt mac desktop 6.10.3 clang_64                   # macOS
-aqt install-qt windows desktop 6.10.3 win64_msvc2022_64      # Windows
-aqt install-qt linux desktop 6.10.3 linux_gcc_64             # Linux
+aqt install-qt mac desktop 6.10.3 clang_64 -m qtwebengine qtwebchannel qtpositioning                # macOS
+aqt install-qt windows desktop 6.10.3 win64_msvc2022_64 -m qtwebengine qtwebchannel qtpositioning   # Windows
+aqt install-qt linux desktop 6.10.3 linux_gcc_64 -m qtwebengine qtwebchannel qtpositioning          # Linux
 ```
+
+With the Qt Maintenance Tool, choose Qt WebEngine, Qt WebChannel and Qt Positioning under Qt 6.10.3.
 
 Then set the environment variable `QT_ROOT_DIR` to the Qt folder. The presets pass it to CMake. For example:
 
@@ -31,8 +35,12 @@ On Linux, Qt also needs a few system packages. On Ubuntu 24.04:
 
 ```sh
 sudo apt-get install ninja-build libxkbcommon-dev libxkbcommon-x11-0 libgl1-mesa-dev \
-  libegl1 libfontconfig1 libfreetype6 libdbus-1-3 libxcb-cursor0
+  libegl1 libfontconfig1 libfreetype6 libdbus-1-3 libxcb-cursor0 \
+  libnss3 libnspr4 libxcomposite1 libxdamage1 libxrandr2 libxtst6 \
+  libxkbfile1 libxshmfence1 libgbm1 libdrm2 libasound2t64
 ```
+
+To make the `.deb` package, also install `dpkg-dev`.
 
 ## Building and testing
 
@@ -64,6 +72,8 @@ task test PRESET=release          # the same for another preset
 task run                          # builds the dev preset and starts the app
 task run -- --workspace <folder>  # passes arguments on to the app
 task clean                        # removes the build folder of the preset
+task extension                    # builds the Chrome extension into extension/dist
+task package                      # makes the package of this system (see below)
 ```
 
 The tests run on Qt's offscreen platform, so they open no windows.
@@ -79,6 +89,74 @@ ccache --set-config base_dir=<parent folder>
 ```
 
 To compile without ccache, configure with `-DMP_CCACHE=OFF`.
+
+## Packaging
+
+A package carries the app, its native messaging host `mirantepages-host`, Qt with Qt WebEngine, and the built Chrome extension. See [decision 0029](docs/decisions/0029-packages-from-cmake-install-and-cpack.md). To make the package of the system you are on:
+
+```sh
+task package
+```
+
+It runs these steps, which can also be run by hand:
+
+```sh
+task extension                    # builds extension/dist
+task test PRESET=release          # builds and tests the release preset
+cmake --install build/release --component MirantePages --prefix build/release/install
+python3 tools/check-package.py build/release/install
+cd build/release && cpack
+```
+
+`check-package.py` fails, naming each missing file, when the install lacks a part of the app, of Qt, of the extension or of the icons. It also fails when the extension's version differs from `VERSION`, which means `extension/dist` is stale. The install stops when `extension/dist` has no `manifest.json`. The cache variable `MP_EXTENSION_DIST` names another folder of the built extension.
+
+`cpack` writes the package into `build/release`:
+
+| System | Package | Installs |
+|---|---|---|
+| macOS | `mirantepages-X.Y.Z-macos.dmg` | `Mirante Pages.app`, with the host in `Contents/MacOS` and the extension in `Contents/Resources/extension` |
+| Windows | `mirantepages-X.Y.Z-win64.exe`, an NSIS setup | `C:\Program Files\Mirante Pages`, with the app and the host in `bin` and the extension in `extension` |
+| Linux | `mirantepages_X.Y.Z_amd64.deb` | `/opt/mirantepages`, with the app and the host in `bin` and the extension in `extension`; a link `/usr/bin/mirantepages`, a desktop file, the icons and an AppArmor profile for Qt WebEngine's sandbox |
+
+Making the Windows setup needs [NSIS](https://nsis.sourceforge.io).
+
+### Signing on macOS
+
+The install signs the bundle last, with `tools/sign-macos.sh`. By default it signs ad hoc, which is enough to open the app on the Mac that made it. To sign with a Developer ID certificate from your keychain, with the hardened runtime, configure with its name:
+
+```sh
+cmake --preset release -DMP_MACOS_DISTRIBUTION_IDENTITY="Developer ID Application: <name> (<team id>)"
+```
+
+Notarising is a separate step, by hand. Make the disk image, then notarise and staple it with an App Store Connect API key:
+
+```sh
+cd build/release && cpack && cd ../..
+MP_NOTARY_KEY=<path of the .p8 file> MP_NOTARY_KEY_ID=<key id> MP_NOTARY_ISSUER=<issuer id> \
+  sh tools/notarise-macos.sh build/release/mirantepages-X.Y.Z-macos.dmg "<identity>"
+```
+
+## Releasing
+
+Releases are made by `.github/workflows/release.yml` from a version tag. See [decision 0030](docs/decisions/0030-releases-from-a-version-tag.md).
+
+1. Raise the version in `VERSION`, as `X.Y.Z`. The extension's version follows it.
+2. Write the section `## [X.Y.Z]` of `CHANGELOG.md`, and commit both on `master`.
+3. Push the tag: `git tag vX.Y.Z && git push origin vX.Y.Z`. A prerelease is `vX.Y.Z-rc.N`. The workflow fails if X.Y.Z differs from `VERSION`.
+4. The workflow builds, tests and checks the app on the three systems, signs and notarises the macOS disk image, and makes a draft release with the three packages and the changelog's section. Check the draft and try the packages.
+5. Publish the draft on GitHub.
+
+The signing job runs in the GitHub environment `release`, which holds five secrets. Create it once, in the repository's settings:
+
+| Secret | Holds |
+|---|---|
+| `MACOS_CERTIFICATE_P12` | The Developer ID Application certificate with its private key, as a `.p12` file in base64 |
+| `MACOS_CERTIFICATE_PASSWORD` | The password of the `.p12` file |
+| `NOTARY_API_KEY` | The App Store Connect API key, the `.p8` file's contents |
+| `NOTARY_API_KEY_ID` | The key's id |
+| `NOTARY_API_ISSUER` | The key's issuer id |
+
+Without the secrets, the macOS app is signed ad hoc and not notarised. The Windows setup is not signed.
 
 ## CI
 

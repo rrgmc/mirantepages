@@ -1,0 +1,16 @@
+# Adapted from mirante-core resources/linux/apparmor-mirante.
+#
+# Installed as /etc/apparmor.d/mirantepages by the .deb package. Ubuntu 23.10
+# and later block unprivileged user namespaces, which the sandbox of Qt
+# WebEngine's helper needs. This profile allows them for Mirante Pages and its
+# helper, and confines nothing else. See
+# docs/decisions/0029-packages-from-cmake-install-and-cpack.md.
+
+abi <abi/4.0>,
+include <tunables/global>
+
+profile mirantepages /opt/mirantepages/{bin/mirantepages,libexec/QtWebEngineProcess} flags=(unconfined) {
+  userns,
+
+  include if exists <local/mirantepages>
+}

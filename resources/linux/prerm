@@ -1,0 +1,13 @@
+#!/bin/sh
+# Adapted from mirante-core resources/linux/prerm.
+#
+# Unloads Mirante Pages' AppArmor profile before the package's files are
+# removed.
+set -e
+
+if [ "$1" = "remove" ] && command -v apparmor_parser >/dev/null 2>&1 \
+        && [ -d /sys/kernel/security/apparmor ] && [ -f /etc/apparmor.d/mirantepages ]; then
+    apparmor_parser --remove /etc/apparmor.d/mirantepages || true
+fi
+
+exit 0
