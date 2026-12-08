@@ -76,7 +76,8 @@ signals:
     void hideRequested();   // the « button in the header
     // Delete, and Backspace on macOS: the selected rows, else the current one.
     void removeRequested(mirantepages::SidebarModel::Kind kind, const QStringList &ids);
-    void editRequested(mirantepages::SidebarModel::Kind kind, const QString &id);   // F2: the current row
+    // F2: the current row. A double-click on an item row: that item.
+    void editRequested(mirantepages::SidebarModel::Kind kind, const QString &id);
 
 protected:
     void changeEvent(QEvent *event) override;

@@ -43,6 +43,9 @@ public:
     void setModel(QAbstractItemModel *model) override;
 signals:
     void enterPressed(const QModelIndex &index);   // Enter or Return, on every platform
+    // A double-click on a row without Ctrl, Shift or Meta, once the button is
+    // let go, so that a dialog it opens does not take the release.
+    void rowDoubleClicked(const QModelIndex &index);
     // The context menu of a row, at a global position: the row under the
     // mouse, or the current row for the Menu key and Shift+F10.
     void menuRequested(const QModelIndex &index, const QPoint &globalPos);
@@ -50,6 +53,8 @@ protected:
     QItemSelectionModel::SelectionFlags selectionCommand(const QModelIndex &index,
                                                          const QEvent *event = nullptr) const override;
     void mousePressEvent(QMouseEvent *event) override;
+    void mouseReleaseEvent(QMouseEvent *event) override;
+    void mouseDoubleClickEvent(QMouseEvent *event) override;
     void contextMenuEvent(QContextMenuEvent *event) override;
     void dragMoveEvent(QDragMoveEvent *event) override;
     void dragLeaveEvent(QDragLeaveEvent *event) override;
@@ -65,6 +70,7 @@ private:
     Qt::KeyboardModifiers lastPressModifiers;
     mutable QPersistentModelIndex target;
     QPersistentModelIndex open;
+    QPersistentModelIndex doubleClickedRow;   // until the button is let go
 };
 
 } // namespace mirantepages

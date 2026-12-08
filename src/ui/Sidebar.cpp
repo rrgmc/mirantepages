@@ -418,6 +418,13 @@ Sidebar::Sidebar(const Model &model, const KindRegistry &kinds, QWidget *parent)
     });
     connect(d->tree, &SidebarTree::enterPressed, this, open);
 
+    // A double-click on an item edits it, as a double-click on its tab does.
+    // Other rows keep QTreeView's double-click, which expands or collapses.
+    connect(d->tree, &SidebarTree::rowDoubleClicked, this, [this](const QModelIndex &index) {
+        if (d->kind(index) == SidebarModel::Kind::Item)
+            emit editRequested(SidebarModel::Kind::Item, d->id(index));
+    });
+
     // The context menu of the selected rows when the row is one of them,
     // else of the row alone, filled by the menu filler. Nothing shows when it
     // stays empty.

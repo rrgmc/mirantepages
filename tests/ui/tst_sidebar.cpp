@@ -820,6 +820,44 @@ private slots:
         QCOMPARE(edit.count(), 1);
     }
 
+    // A plain double-click on an item asks for its edit once, after the
+    // button is let go. Ctrl and Shift double-clicks, and double-clicks on
+    // other rows, do not.
+    void doubleClickEditsItem()
+    {
+        Fixture f;
+        f.show(pipeline);
+        QSignalSpy edit(f.sidebar.get(), &Sidebar::editRequested);
+        // What a mouse sends: a press and a release, then a double-click
+        // event in place of the second press, and its release.
+        const auto doubleClick = [&](const QString &id, Qt::KeyboardModifiers modifiers) {
+            const QPoint pos = f.tree()->visualRect(f.at(id)).center();
+            QTest::mouseClick(f.tree()->viewport(), Qt::LeftButton, modifiers, pos);
+            QTest::mouseDClick(f.tree()->viewport(), Qt::LeftButton, modifiers, pos);
+            QCOMPARE(edit.count(), 0);
+            QTest::mouseRelease(f.tree()->viewport(), Qt::LeftButton, modifiers, pos);
+        };
+        doubleClick(pipeline, Qt::NoModifier);
+        QCOMPARE(edit.count(), 1);
+        QCOMPARE(edit.first().at(0).value<SidebarModel::Kind>(), SidebarModel::Kind::Item);
+        QCOMPARE(edit.first().at(1).toString(), pipeline);
+        edit.clear();
+
+        doubleClick(pipeline, Qt::ControlModifier);
+        doubleClick(pipeline, Qt::ShiftModifier);
+        QCOMPARE(edit.count(), 0);
+
+        // A single click afterwards asks for nothing.
+        f.click(pipeline);
+        QCOMPARE(edit.count(), 0);
+
+        // A task's double-click expands or collapses it, and edits nothing.
+        const bool wasExpanded = f.expanded(fixLogin);
+        doubleClick(fixLogin, Qt::NoModifier);
+        QCOMPARE(edit.count(), 0);
+        QCOMPARE(f.expanded(fixLogin), !wasExpanded);
+    }
+
     // A window shortcut on Delete does not take the key from a row.
     void keysWinOverShortcuts()
     {

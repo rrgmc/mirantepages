@@ -318,7 +318,32 @@ QItemSelectionModel::SelectionFlags SidebarTree::selectionCommand(const QModelIn
 void SidebarTree::mousePressEvent(QMouseEvent *event)
 {
     lastPressModifiers = event->modifiers();
+    doubleClickedRow = QPersistentModelIndex();
     QTreeView::mousePressEvent(event);
+}
+
+// QTreeView handles the second press of a double-click in
+// mouseDoubleClickEvent(). A plain double-click on a row is reported when the
+// button is let go on that row; Ctrl, Shift and Meta keep their meaning for
+// the selection.
+void SidebarTree::mouseDoubleClickEvent(QMouseEvent *event)
+{
+    lastPressModifiers = event->modifiers();
+    doubleClickedRow = QPersistentModelIndex();
+    QTreeView::mouseDoubleClickEvent(event);
+    const QModelIndex index = indexAt(event->position().toPoint());
+    const bool plain = !(event->modifiers() & (Qt::ControlModifier | Qt::ShiftModifier | Qt::MetaModifier));
+    if (event->button() == Qt::LeftButton && plain && index.isValid())
+        doubleClickedRow = index;
+}
+
+void SidebarTree::mouseReleaseEvent(QMouseEvent *event)
+{
+    const QPersistentModelIndex row = doubleClickedRow;
+    doubleClickedRow = QPersistentModelIndex();
+    QTreeView::mouseReleaseEvent(event);
+    if (row.isValid() && event->button() == Qt::LeftButton && indexAt(event->position().toPoint()) == row)
+        emit rowDoubleClicked(row);
 }
 
 // The colours set in the constructor are set again when the application's
