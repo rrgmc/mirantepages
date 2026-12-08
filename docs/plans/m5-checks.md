@@ -63,7 +63,7 @@ Open a tab group with a page that changes on its own, such as `https://time.is`,
 ## Release setup, once
 
 - [ ] In the repository's settings on GitHub, the environment `release` admits tags `v*` only, and holds the secrets `MACOS_CERTIFICATE_P12`, `MACOS_CERTIFICATE_PASSWORD`, `NOTARY_API_KEY`, `NOTARY_API_KEY_ID` and `NOTARY_API_ISSUER`.
-- [ ] Pushing the tag `v0.1.0-rc.1` makes a draft prerelease with the three packages and notes. Publish a release only after the checks below pass.
+- [ ] Pushing a version tag, such as `v0.1.0-rc.2`, makes a draft prerelease with the three packages and notes, and the macOS job signs with the Developer ID and notarises. Publish the final release only after the checks below pass.
 
 ## macOS package
 
