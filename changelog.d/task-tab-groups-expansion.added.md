@@ -1,1 +1,0 @@
-- A task's context menu has Expand Tab Groups and Collapse Tab Groups, which open or close all of its tab groups.

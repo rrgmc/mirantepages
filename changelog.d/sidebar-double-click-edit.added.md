@@ -1,1 +1,0 @@
-- Double-clicking an item in the sidebar opens its edit dialog, as double-clicking its tab does.

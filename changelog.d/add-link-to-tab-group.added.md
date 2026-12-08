@@ -1,1 +1,0 @@
-- A page's menu has "Add Link to Tab Group" on a link, which adds the link as a page of the tab group without opening a temporary tab.
