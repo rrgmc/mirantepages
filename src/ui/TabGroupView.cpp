@@ -1174,6 +1174,12 @@ TabGroupView::TabGroupView(PageServices &services, const QString &tabGroupId, QW
     connect(d->strip, &QTabBar::currentChanged, this, [this] { d->showCurrent(); });
     connect(d->strip, &TabStrip::closeRequested, this, [this](int index) { d->closeTab(index); });
     connect(d->strip, &TabStrip::keepRequested, this, [this](int index) { d->keep(index); });
+    // A temporary tab has no item to edit.
+    connect(d->strip, &TabStrip::editRequested, this, [this](int index) {
+        const QString id = d->strip->itemAt(index);
+        if (!TabStrip::isTemporaryId(id))
+            d->services.actions.editItem(id);
+    });
     connect(d->strip, &TabStrip::tabDragged, this, [this](const QString &id) { d->tabDragged(id); });
     connect(d->strip, &TabStrip::urlsDropped, this,
             [this](int index, const QList<QUrl> &urls) { d->addUrls(index, urls); });

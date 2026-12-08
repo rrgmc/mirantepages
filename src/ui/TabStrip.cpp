@@ -62,6 +62,9 @@ struct TabStrip::Private {
     // A plain press on a tab of a selection of several keeps them, for a
     // drag; let go without a drag, it selects that tab alone.
     bool selectOnRelease = false;
+    // The tab double-clicked: its edit is asked for when the button is let
+    // go, so that the dialog it opens does not take the release.
+    QString editOnRelease;
 
     // The selected tabs' ids besides the current one, which is always
     // selected, and the tab a Shift+click selects from.
@@ -74,6 +77,7 @@ struct TabStrip::Private {
         pressOrder.clear();
         dragging = false;
         selectOnRelease = false;
+        editOnRelease.clear();
     }
 
     static QStringList order(const TabStrip *strip)
@@ -414,9 +418,12 @@ void TabStrip::mouseReleaseEvent(QMouseEvent *event)
         }
     }
     QString dragged;
+    QString edit;
     if (event->button() == Qt::LeftButton) {
         if (!d->pressId.isEmpty() && Private::order(this) != d->pressOrder)
             dragged = d->pressId;
+        if (!d->dragging)
+            edit = d->editOnRelease;
         // A click on a tab of the selection, without a drag, selects it alone.
         if (d->selectOnRelease && !d->dragging && indexOfItem(d->pressId) >= 0)
             setSelectedIds({d->pressId});
@@ -426,6 +433,20 @@ void TabStrip::mouseReleaseEvent(QMouseEvent *event)
     update();
     if (!dragged.isEmpty() && indexOfItem(dragged) >= 0)
         emit tabDragged(dragged);
+    else if (!edit.isEmpty() && indexOfItem(edit) >= 0)
+        emit editRequested(indexOfItem(edit));
+}
+
+// QTabBar handles the second press of a double-click as a press. A plain
+// double-click on a tab then asks for its edit when the button is let go;
+// Ctrl and Shift keep their meaning for the selection.
+void TabStrip::mouseDoubleClickEvent(QMouseEvent *event)
+{
+    QTabBar::mouseDoubleClickEvent(event);
+    const int index = tabAt(event->position().toPoint());
+    const bool plain = !(event->modifiers() & (Qt::ControlModifier | Qt::ShiftModifier));
+    if (event->button() == Qt::LeftButton && index >= 0 && plain && !d->pressId.isEmpty())
+        d->editOnRelease = itemAt(index);
 }
 
 void TabStrip::contextMenuEvent(QContextMenuEvent *event)

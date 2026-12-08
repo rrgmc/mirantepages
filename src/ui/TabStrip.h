@@ -30,9 +30,10 @@ namespace mirantepages {
 // sidebar item row (dragdata::makeRow), to drop on a sidebar tab group; the
 // tabs it passed go back first. Tabs have no close button, so a slip of the
 // mouse removes nothing; a middle click asks for closeRequested(), which
-// closes a temporary tab only. A temporary tab shows a Keep button. Links dropped on the strip, or pasted with Ctrl+V while it
-// has focus, are reported with the index they go to. A click on a tab gives
-// the strip focus.
+// closes a temporary tab only. A temporary tab shows a Keep button. A plain
+// double-click on a tab asks for editRequested(), once the button is let go.
+// Links dropped on the strip, or pasted with Ctrl+V while it has focus, are
+// reported with the index they go to. A click on a tab gives the strip focus.
 //
 // Several tabs can be selected, as in Chrome: Ctrl+click (Command+click on
 // macOS) adds or removes a tab, Shift+click selects the tabs from the last
@@ -71,6 +72,7 @@ public:
 signals:
     void closeRequested(int index);
     void keepRequested(int index);
+    void editRequested(int index);   // a double-click without Ctrl or Shift
     void urlsDropped(int index, const QList<QUrl> &urls);   // also pasted, at the current tab + 1
     void menuRequested(int index, const QPoint &globalPos); // index -1 on the empty part of the strip
     // A tab dragged along the strip was let go, and the order changed. id
@@ -88,6 +90,7 @@ protected:
     void mousePressEvent(QMouseEvent *event) override;
     void mouseMoveEvent(QMouseEvent *event) override;
     void mouseReleaseEvent(QMouseEvent *event) override;
+    void mouseDoubleClickEvent(QMouseEvent *event) override;
     void contextMenuEvent(QContextMenuEvent *event) override;
     void keyPressEvent(QKeyEvent *event) override;
     void dragEnterEvent(QDragEnterEvent *event) override;

@@ -1,6 +1,6 @@
 // Tests TabStrip on its own: item and temporary ids, the Keep button on the
 // side opposite the close button, the close button and middle click, the
-// context menu signal, links dropped or pasted, with the index they go to,
+// context menu signal, a double-click that asks for an edit, links dropped or pasted, with the index they go to,
 // and drags with the mouse: a reorder reported once when the tab is let go,
 // and a drag out of the strip that takes the pressed tab's item, or the
 // selected tabs' items. Ctrl+click and Shift+click select several tabs.
@@ -124,6 +124,16 @@ class TestTabStrip : public QObject {
 
     std::unique_ptr<RecordingStrip> strip;
     QString temporary;
+
+    // What a mouse sends for a double-click: a press and a release, then a
+    // double-click event in place of the second press, and its release.
+    // QTest::mouseDClick sends the double-click event alone.
+    void doubleClick(Qt::KeyboardModifiers modifiers, const QPoint &pos)
+    {
+        QTest::mouseClick(strip.get(), Qt::LeftButton, modifiers, pos);
+        QTest::mouseDClick(strip.get(), Qt::LeftButton, modifiers, pos);
+        QTest::mouseRelease(strip.get(), Qt::LeftButton, modifiers, pos);
+    }
 
 private slots:
     // Two items, then a temporary tab.
@@ -322,6 +332,28 @@ private slots:
         QCOMPARE(close.at(0).at(0).toInt(), 2);
         // Nothing closes by itself.
         QCOMPARE(strip->count(), 3);
+    }
+
+    // A plain double-click asks for the tab's edit once, after the button is
+    // let go; Ctrl and Shift double-clicks and the empty strip do not.
+    void doubleClickAsksForEdit()
+    {
+        QSignalSpy edit(strip.get(), &TabStrip::editRequested);
+        strip->show();
+        doubleClick(Qt::NoModifier, strip->tabRect(1).center());
+        QCOMPARE(edit.count(), 1);
+        QCOMPARE(edit.at(0).at(0).toInt(), 1);
+        QCOMPARE(strip->currentIndex(), 1);
+
+        doubleClick(Qt::ControlModifier, strip->tabRect(0).center());
+        doubleClick(Qt::ShiftModifier, strip->tabRect(0).center());
+        const QPoint empty(strip->tabRect(2).right() + 40, strip->tabRect(2).center().y());
+        doubleClick(Qt::NoModifier, empty);
+        QCOMPARE(edit.count(), 1);
+
+        // A single click afterwards asks for nothing.
+        QTest::mouseClick(strip.get(), Qt::LeftButton, Qt::NoModifier, strip->tabRect(0).center());
+        QCOMPARE(edit.count(), 1);
     }
 
     void contextMenuSignal()

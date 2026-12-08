@@ -1,0 +1,1 @@
+- Double-clicking a tab opens its item's edit dialog.
