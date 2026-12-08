@@ -2,6 +2,22 @@
 
 All notable changes to Mirante Pages are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.12.0] - 2026-12-08
+
+### Added
+
+- A task can have a colour. It shows as a small square in the sidebar and before the task's name in the breadcrumb.
+- A tab group can have any colour, chosen with "Other…". Opened in Chrome, it takes the nearest Chrome colour.
+
+### Changed
+
+- Hovering over an item in the sidebar shows its whole title instead of its address.
+
+### Fixed
+
+- Pages added from Chrome with the extension keep the title Chrome showed, instead of taking the page's title when they load.
+- On macOS, the window can be moved to another desktop again. Since 0.11.0 it went back to the desktop it was moved from.
+
 ## [0.11.0] - 2026-12-08
 
 ### Added

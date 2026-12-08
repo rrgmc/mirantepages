@@ -1,1 +1,0 @@
-- Hovering over an item in the sidebar shows its whole title instead of its address.
