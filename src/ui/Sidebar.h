@@ -40,6 +40,9 @@ public:
     bool showClosedTasks() const;
     void expandAll();     // projects first, then tasks
     void collapseAll();   // tasks first, then projects
+    // Collapses every task in the task's group except that task, which stays
+    // as it is. Tasks of other groups stay as they are too.
+    void collapseOtherTasks(const QString &taskId);
     SidebarState state() const;
     void setState(const SidebarState &state);
     void reveal(const QString &id);   // expands its parents and selects it

@@ -437,6 +437,45 @@ private slots:
         QVERIFY(f.expanded(work));
     }
 
+    // Collapse Other Tasks closes the other tasks of the task's group, in all
+    // its projects, and leaves the task itself and other groups as they are.
+    void collapseOtherTasks()
+    {
+        Fixture f;
+        Project api;
+        api.id = QStringLiteral("p-api");
+        api.groupId = work;
+        api.name = QStringLiteral("API");
+        api.order = 1;
+        f.model.setProject(api);
+        const QString addAuth = QStringLiteral("t-add-auth");
+        const QString docs = QStringLiteral("t-docs");
+        f.model.setTask(task(addAuth, backend, QStringLiteral("Add auth"), 2, TaskState::Active,
+                             {tabGroup(QStringLiteral("tg-auth"), QStringLiteral("Auth"), {})}));
+        f.model.setTask(task(docs, api.id, QStringLiteral("Docs"), 0, TaskState::Active,
+                             {tabGroup(QStringLiteral("tg-docs"), QStringLiteral("Docs"), {})}));
+        for (const QString &id : {fixLogin, addAuth, docs, holidays})
+            f.tree()->expand(f.at(id));
+        for (const QString &id : {fixLogin, addAuth, docs, holidays})
+            QVERIFY2(f.expanded(id), qPrintable(id));
+
+        f.sidebar->collapseOtherTasks(addAuth);
+        QVERIFY(f.expanded(addAuth));
+        QVERIFY(!f.expanded(fixLogin));
+        QVERIFY(!f.expanded(docs));
+        QVERIFY(f.expanded(holidays));
+        QVERIFY(f.expanded(backend));
+        QVERIFY(f.expanded(api.id));
+
+        // A collapsed task stays collapsed; ids that are not tasks do nothing.
+        f.tree()->collapse(f.at(addAuth));
+        f.sidebar->collapseOtherTasks(addAuth);
+        QVERIFY(!f.expanded(addAuth));
+        f.sidebar->collapseOtherTasks(work);
+        f.sidebar->collapseOtherTasks(QStringLiteral("unknown"));
+        QVERIFY(f.expanded(holidays));
+    }
+
     void reveal()
     {
         Fixture f;

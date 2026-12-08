@@ -232,6 +232,8 @@ signals:
     // "Open" in a menu.
     void openTabGroupRequested(const QString &tabGroupId, const QString &itemId);
     void openInboxRequested();
+    // "Collapse Other Tasks" in a task's menu.
+    void collapseOtherTasksRequested(const QString &taskId);
 
 private:
     // Reload, Back to Saved, Copy Address or Addresses and Open in Browser,

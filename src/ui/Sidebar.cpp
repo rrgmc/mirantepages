@@ -486,6 +486,23 @@ void Sidebar::collapseAll()
     d->forEach(Kind::Project, {}, [this](const QModelIndex &project) { d->tree->collapse(project); });
 }
 
+void Sidebar::collapseOtherTasks(const QString &taskId)
+{
+    using Kind = SidebarModel::Kind;
+    const QModelIndex task = d->sidebarModel->indexOf(taskId);
+    if (!task.isValid() || d->kind(task) != Kind::Task)
+        return;
+    QModelIndex group = task.parent();
+    while (group.isValid() && d->kind(group) != Kind::Group)
+        group = group.parent();
+    if (!group.isValid())
+        return;
+    d->forEach(Kind::Task, group, [this, task](const QModelIndex &other) {
+        if (other != task)
+            d->tree->collapse(other);
+    });
+}
+
 SidebarState Sidebar::state() const
 {
     SidebarState state;

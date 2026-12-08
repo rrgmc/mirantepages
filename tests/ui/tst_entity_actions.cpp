@@ -1709,6 +1709,7 @@ private slots:
         QMenu task;
         actions->fillMenu(&task, SidebarModel::Kind::Task, deployId);
         QCOMPARE(texts(task), (QStringList{QStringLiteral("New Tab Group…"), QStringLiteral("-"),
+                                           QStringLiteral("Collapse Other Tasks"), QStringLiteral("-"),
                                            QStringLiteral("Edit Task…"), QStringLiteral("State ▸"),
                                            QStringLiteral("-"), QStringLiteral("Delete Task…")}));
         QMenu *states = submenuNamed(task, QStringLiteral("State"));
@@ -1784,6 +1785,10 @@ private slots:
 
         QMenu task;
         actions->fillMenu(&task, SidebarModel::Kind::Task, loginId);
+        QSignalSpy collapseOthers(actions.get(), &EntityActions::collapseOtherTasksRequested);
+        actionNamed(task, QStringLiteral("Collapse Other Tasks"))->trigger();
+        QCOMPARE(collapseOthers.size(), 1);
+        QCOMPARE(collapseOthers.first().first().toString(), loginId);
         actionNamed(*submenuNamed(task, QStringLiteral("State")), QStringLiteral("Archived"))->trigger();
         QCOMPARE(model.task(loginId)->state, TaskState::Archived);
         actionNamed(task, QStringLiteral("Delete Task…"))->trigger();

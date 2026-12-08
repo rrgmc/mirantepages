@@ -1,0 +1,1 @@
+- A task's context menu has Collapse Other Tasks, which collapses the other tasks of its group.
