@@ -1,0 +1,435 @@
+# Adapted from mirante-core .github/workflows/build-app.yml and
+# .github/workflows/release-app.yml, joined into one workflow.
+#
+# Builds the packages and makes a draft release. A push of a tag vX.Y.Z, or
+# vX.Y.Z-rc.N for a prerelease, starts it; X.Y.Z must equal VERSION. Started by
+# hand on any branch, it makes the packages as artifacts and publishes nothing.
+#
+# The build jobs hold no secrets. On macOS, a separate job signs the finished
+# bundle, makes the disk image and notarises it, and runs nothing from the
+# build. Only the last job may write to the repository: it makes a draft
+# release with the three packages and the version's notes from CHANGELOG.md,
+# which the user publishes after checking it. See
+# docs/plans/m5-finishing-and-release.md, part 4,
+# docs/decisions/0030-releases-from-a-version-tag.md, and Mirante's decisions
+# 0101 and 0126.
+
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+# A release run is never cancelled, so a draft is never left half made.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  QT_VERSION: 6.10.3
+  CTEST_PARALLEL_LEVEL: 4
+
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: VERSION
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Version from VERSION and the tag
+        id: version
+        env:
+          TAG: ${{ github.event_name == 'push' && github.ref_type == 'tag' && github.ref_name || '' }}
+        run: |
+          version=$(head -n 1 VERSION | tr -d '[:space:]')
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::VERSION holds '$version', not X.Y.Z"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [ -z "$TAG" ]; then
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [[ ! "$TAG" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)(-rc\.[0-9]+)?$ ]]; then
+            echo "::error::Release tag '$TAG' is not vX.Y.Z or vX.Y.Z-rc.N"
+            exit 1
+          fi
+          if [ "${BASH_REMATCH[1]}" != "$version" ]; then
+            echo "::error::The tag $TAG names ${BASH_REMATCH[1]}, but VERSION holds $version."
+            exit 1
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          if [ -n "${BASH_REMATCH[2]}" ]; then
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  # The Chrome extension, built once. Every system installs this build.
+  extension:
+    needs: prepare
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: extension
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: extension/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      - name: Check types
+        run: npm run typecheck
+
+      - name: Test
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: extension-dist
+          path: extension/dist
+          if-no-files-found: error
+          retention-days: 7
+
+  build:
+    name: build (${{ matrix.os }})
+    needs: [prepare, extension]
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-2022, ubuntu-24.04]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: extension-dist
+          path: extension/dist
+
+      # The same Qt as ci.yml.
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          arch: ${{ runner.os == 'Windows' && 'win64_msvc2022_64' || '' }}
+          modules: qtwebengine qtwebchannel qtpositioning
+          cache: true
+
+      # Reads the cache that ci.yml saves on master, and saves nothing.
+      - name: Cache compiling
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: ${{ matrix.os }}-ci-no-pch
+          max-size: 500M
+          save: false
+
+      - name: Install Linux packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            ninja-build libxkbcommon-dev libxkbcommon-x11-0 libgl1-mesa-dev \
+            libegl1 libfontconfig1 libfreetype6 libdbus-1-3 libxcb-cursor0 \
+            libnss3 libnspr4 libxcomposite1 libxdamage1 libxrandr2 libxtst6 \
+            libxkbfile1 libxshmfence1 libgbm1 libdrm2 libasound2t64 dpkg-dev
+
+      - name: Install Ninja (macOS)
+        if: runner.os == 'macOS'
+        run: command -v ninja || brew install ninja
+
+      - name: Install Ninja and NSIS (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (-not (Get-Command ninja -ErrorAction SilentlyContinue)) { choco install ninja -y --no-progress }
+          if (-not (Get-Command makensis -ErrorAction SilentlyContinue)) { choco install nsis -y --no-progress }
+
+      # Puts MSVC 2022 on PATH, so that Ninja finds the compiler.
+      - name: Enter the MSVC developer environment (Windows)
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      # Universal on macOS, for Apple silicon and Intel. Qt's own libraries
+      # are universal already.
+      - name: Configure
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = macOS ]; then
+            cmake --preset ci "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64"
+          else
+            cmake --preset ci
+          fi
+
+      - name: Build
+        run: cmake --build --preset ci
+
+      # Chromium's sandbox needs a setup the runners do not have. Tests load
+      # data: addresses and local pages only.
+      - name: Test
+        env:
+          QTWEBENGINE_DISABLE_SANDBOX: 1
+        run: ctest --preset ci
+
+      # On macOS the install signs the bundle ad hoc. The signing job signs it
+      # again.
+      - name: Install and check
+        shell: bash
+        run: |
+          cmake --install build/ci --component MirantePages --prefix "$GITHUB_WORKSPACE/build/ci/install"
+          if [ "$RUNNER_OS" = Windows ]; then python=python; else python=python3; fi
+          "$python" tools/check-package.py build/ci/install
+
+      # With its input closed, the host ends at once with 0, which shows that
+      # it finds its libraries where it was installed.
+      - name: Start the installed host
+        shell: bash
+        timeout-minutes: 1
+        run: |
+          case "$RUNNER_OS" in
+            macOS) host="build/ci/install/Mirante Pages.app/Contents/MacOS/mirantepages-host" ;;
+            Windows) host=build/ci/install/bin/mirantepages-host.exe ;;
+            *) host=build/ci/install/opt/mirantepages/bin/mirantepages-host ;;
+          esac
+          "$host" < /dev/null
+
+      - name: Check the host's libraries (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          host="build/ci/install/Mirante Pages.app/Contents/MacOS/mirantepages-host"
+          test -n "$QT_ROOT_DIR"
+          if { otool -L "$host"; otool -l "$host"; } | grep -F "$QT_ROOT_DIR"; then
+            echo "::error::The installed host names the runner's Qt folder $QT_ROOT_DIR."
+            exit 1
+          fi
+
+      # Chocolatey has a cpack of its own on the Windows runners, so this
+      # takes the one next to cmake.
+      - name: Package (Windows, Linux)
+        if: runner.os != 'macOS'
+        shell: bash
+        working-directory: build/ci
+        run: '"$(dirname "$(command -v cmake)")/cpack"'
+
+      # A zip would lose the symbolic links inside Qt's frameworks, so the
+      # bundle travels as a tar file.
+      - name: Pack the bundle (macOS)
+        if: runner.os == 'macOS'
+        run: tar -cf build/ci/mirantepages-bundle.tar -C build/ci/install .
+
+      - uses: actions/upload-artifact@v7
+        if: runner.os != 'macOS'
+        with:
+          name: mirantepages-${{ runner.os }}
+          path: |
+            build/ci/mirantepages-*-win64.exe
+            build/ci/mirantepages_*_amd64.deb
+          if-no-files-found: error
+          retention-days: 7
+
+      - uses: actions/upload-artifact@v7
+        if: runner.os == 'macOS'
+        with:
+          name: mirantepages-macOS-bundle
+          path: build/ci/mirantepages-bundle.tar
+          if-no-files-found: error
+          retention-days: 7
+
+  # Runs nothing from the build, and reads no cache, so the build cannot reach
+  # the certificate. The bundle is data here. For a tag it runs in the
+  # environment "release", which holds the secrets; without them it signs ad
+  # hoc, as it does for a run started by hand.
+  sign-macos:
+    needs: [prepare, build]
+    runs-on: macos-15
+    environment: ${{ needs.prepare.outputs.tag != '' && 'release' || '' }}
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      # Pinned to commits: this job can hold the signing secrets. Only the
+      # scripts and the entitlements, from the commit of the run.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            tools
+            resources/macos
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mirantepages-macOS-bundle
+          path: bundle
+
+      - name: Unpack the bundle
+        run: |
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::The version is '$VERSION'"
+            exit 1
+          fi
+          echo "DMG=mirantepages-$VERSION-macos.dmg" >> "$GITHUB_ENV"
+          mkdir install
+          tar -xf bundle/mirantepages-bundle.tar -C install
+
+      - name: Choose how to sign
+        env:
+          HAS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE_P12 != '' }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          if [ "$HAS_CERTIFICATE" = true ]; then
+            echo "SIGNING=developer-id" >> "$GITHUB_ENV"
+          else
+            echo "SIGNING=none" >> "$GITHUB_ENV"
+            if [ -n "$TAG" ]; then
+              echo "::warning::The environment release has no MACOS_CERTIFICATE_P12, so the disk image is signed ad hoc and not notarised."
+            fi
+          fi
+
+      # A keychain of its own, with a random password, holds the Developer ID
+      # certificate for this job only. The last step deletes it.
+      - name: Import the signing certificate
+        if: env.SIGNING == 'developer-id'
+        env:
+          CERTIFICATE_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
+          CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+        run: |
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          keychain_password=$(openssl rand -base64 24)
+          echo "::add-mask::$keychain_password"
+          umask 077
+          echo "$CERTIFICATE_P12" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -lut 7200 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          security import "$RUNNER_TEMP/certificate.p12" -k "$keychain" \
+            -P "$CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/certificate.p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s \
+            -k "$keychain_password" "$keychain" > /dev/null
+          # Each keychain of the list is a word of its own.
+          # shellcheck disable=SC2046
+          security list-keychains -d user -s "$keychain" \
+            $(security list-keychains -d user | tr -d '"')
+
+      - name: Sign the bundle and make the disk image
+        run: |
+          identity=-
+          if [ "$SIGNING" = developer-id ]; then
+            identity="Developer ID Application"
+          fi
+          sh tools/sign-macos.sh "install/Mirante Pages.app" "$identity" resources/macos/webengine.entitlements
+          sh tools/package-macos.sh install "$DMG"
+
+      - name: Notarise the disk image
+        if: env.SIGNING == 'developer-id'
+        env:
+          NOTARY_API_KEY: ${{ secrets.NOTARY_API_KEY }}
+          MP_NOTARY_KEY: ${{ runner.temp }}/notary.p8
+          MP_NOTARY_KEY_ID: ${{ secrets.NOTARY_API_KEY_ID }}
+          MP_NOTARY_ISSUER: ${{ secrets.NOTARY_API_ISSUER }}
+        run: |
+          umask 077
+          printf '%s\n' "$NOTARY_API_KEY" > "$MP_NOTARY_KEY"
+          sh tools/notarise-macos.sh "$DMG" "Developer ID Application"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mirantepages-macOS
+          path: ${{ env.DMG }}
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Remove the signing keychain and key
+        if: always() && env.SIGNING == 'developer-id'
+        run: |
+          security delete-keychain "$RUNNER_TEMP/signing.keychain-db" || true
+          rm -f "$RUNNER_TEMP/notary.p8"
+
+  # The only job that may write to the repository. It builds nothing, and makes
+  # a draft, which the user publishes after the checks by hand.
+  publish:
+    needs: [prepare, build, sign-macos]
+    if: needs.prepare.outputs.tag != ''
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: mirantepages-*
+          merge-multiple: true
+          path: packages
+
+      # Only the changelog, for the release's notes. Nothing of the app runs.
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: CHANGELOG.md
+          sparse-checkout-cone-mode: false
+          path: app
+          persist-credentials: false
+
+      - name: Make the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
+        run: |
+          rm -f packages/mirantepages-bundle.tar
+          ls -l packages
+          if ! gh release view "$TAG" > /dev/null 2>&1; then
+            flags=(--verify-tag --draft)
+            if [ "$PRERELEASE" = true ]; then
+              flags+=(--prerelease)
+            fi
+            # The notes are the version's section of CHANGELOG.md, in the
+            # format of Keep a Changelog, or else GitHub's list of the merged
+            # pull requests. A prerelease vX.Y.Z-rc.N takes the section of
+            # X.Y.Z. Relative links point at the files of the tag.
+            notes="$RUNNER_TEMP/notes.md"
+            if [ -f app/CHANGELOG.md ]; then
+              awk -v heading="## [$VERSION]" '
+                index($0, heading) == 1 { on = 1; next }
+                on && /^## \[/ { exit }
+                on && /^\[[^]]+\]: / { next }
+                on { print }
+              ' app/CHANGELOG.md |
+                perl -pe 's#\]\((?!https?://|\#)([^)]+)\)#](https://github.com/'"$GH_REPO"'/blob/'"$TAG"'/$1)#g' \
+                > "$notes"
+            fi
+            if [ -s "$notes" ] && grep -q '[^[:space:]]' "$notes"; then
+              flags+=(--notes-file "$notes")
+            else
+              flags+=(--generate-notes)
+            fi
+            gh release create "$TAG" --title "Mirante Pages $TAG" "${flags[@]}"
+          fi
+          gh release upload "$TAG" packages/* --clobber
