@@ -30,13 +30,17 @@ tasks:
   test:
     desc: Build a preset (PRESET=dev) and run its tests
     cmds:
+      # A preset given by a calling task, as package does, reaches build only
+      # if it is passed on.
       - task: build
+        vars: { PRESET: '{{.PRESET}}' }
       - ctest --preset {{.PRESET}}
 
   run:
     desc: Build a preset (PRESET=dev) and start the app. Pass its arguments after --
     cmds:
       - task: build
+        vars: { PRESET: '{{.PRESET}}' }
       - cmd: open "build/{{.PRESET}}/src/Mirante Pages.app" --args {{.CLI_ARGS}}
         platforms: [darwin]
       - cmd: build/{{.PRESET}}/src/mirantepages {{.CLI_ARGS}}
