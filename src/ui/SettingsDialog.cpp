@@ -3,7 +3,11 @@
 #include "Version.h"
 #include "bridge/ExtensionServer.h"
 #include "core/DeviceSettings.h"
+#include "platform/base/AppFolders.h"
 #include "platform/base/HostRegistration.h"
+#include "ui/InstallExtensionDialog.h"
+
+#include <QCoreApplication>
 
 #include <QDialogButtonBox>
 #include <QDir>
@@ -65,6 +69,7 @@ struct SettingsDialog::Private {
     QLabel *extensionState = nullptr;
     QLabel *reloadExtension = nullptr;
     QLabel *otherServer = nullptr;
+    QPushButton *installButton = nullptr;
 
     bool hasExtension() const { return registration && server; }
     // Only the instance that serves the extension changes the registration,
@@ -113,6 +118,14 @@ struct SettingsDialog::Private {
                            box);
         otherServer->setObjectName(QStringLiteral("otherServer"));
 
+        installButton = new QPushButton(SettingsDialog::tr("Install the Extension…"), box);
+        installButton->setObjectName(QStringLiteral("installExtension"));
+        installButton->setAutoDefault(false);
+        QObject::connect(installButton, &QPushButton::clicked, q, [this] { showInstallExtension(); });
+        auto *installRow = new QHBoxLayout;
+        installRow->addWidget(installButton);
+        installRow->addStretch(1);
+
         auto *buttons = new QHBoxLayout;
         buttons->addWidget(registerButton);
         buttons->addWidget(unregisterButton);
@@ -128,6 +141,7 @@ struct SettingsDialog::Private {
         form->addRow(SettingsDialog::tr("Extension:"), extensionState);
         form->addRow(QString(), reloadExtension);
         form->addRow(QString(), otherServer);
+        form->addRow(QString(), installRow);
 
         QObject::connect(server, &ExtensionServer::extensionConnectedChanged, q, [this] { updateExtension(); });
         QObject::connect(server, &ExtensionServer::extensionVersionChanged, q, [this] { updateExtension(); });
@@ -169,6 +183,15 @@ struct SettingsDialog::Private {
         reloadExtension->setVisible(connected && version != QStringLiteral(MP_VERSION));
         otherServer->setVisible(!server->isListening());
         fitSize();
+    }
+
+    // Install the Extension…: the steps, over Settings, for the extension
+    // folder of this app.
+    void showInstallExtension()
+    {
+        const QString appDir = QCoreApplication::applicationDirPath();
+        InstallExtensionDialog dialog(platform::extensionFolder(appDir), platform::runsFromTemporaryPlace(appDir), q);
+        dialog.exec();
     }
 
     void showError(const QString &error)

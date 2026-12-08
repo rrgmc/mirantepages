@@ -1,8 +1,15 @@
 // Tests SettingsDialog: it shows the two page counts of DeviceSettings,
-// keeps them within their limits, and writes them only on OK.
+// keeps them within their limits, and writes them only on OK. The
+// extension's section has Install the Extension…; tst_dialogs tests the rest
+// of that section.
+#include "bridge/ExtensionServer.h"
 #include "core/DeviceSettings.h"
+#include "core/Model.h"
+#include "platform/base/HostRegistration.h"
 #include "ui/SettingsDialog.h"
 
+#include <QGroupBox>
+#include <QPushButton>
 #include <QSpinBox>
 #include <QTemporaryDir>
 #include <QTest>
@@ -90,6 +97,36 @@ private slots:
         dialog.reject();
         QCOMPARE(settings.loadAtOnce(), 3);
         QCOMPARE(settings.hiddenPageLimit(), 12);
+    }
+
+    void installExtensionButton()
+    {
+        DeviceSettings settings(iniPath());
+        Model model;
+        ExtensionServer server(model, settings);
+        platform::HostRegistration registration(QStringLiteral("com.rrgmc.mirantepages"),
+                                                QStringLiteral("dnhfgobemfcoaoakclcnjdgeiiilgkgg"),
+                                                dir->filePath(QStringLiteral("app/mirantepages-host")));
+        registration.setManifestFolder(dir->filePath(QStringLiteral("hosts")));
+#ifdef Q_OS_WIN
+        // Only read; the key does not exist.
+        registration.setRegistryKey(
+            QStringLiteral("HKEY_CURRENT_USER\\Software\\rrgmc-mirantepages-tests\\settings-dialog"));
+#endif
+
+        SettingsDialog dialog(settings, nullptr, &registration, &server);
+        auto *section = dialog.findChild<QGroupBox *>(QStringLiteral("extensionSection"));
+        QVERIFY(section);
+        auto *install = section->findChild<QPushButton *>(QStringLiteral("installExtension"));
+        QVERIFY(install);
+        QCOMPARE(install->text(), QStringLiteral("Install the Extension…"));
+        // It does not depend on whether this instance serves the extension.
+        QVERIFY(!server.isListening());
+        QVERIFY(install->isEnabled());
+
+        // Without the extension's section there is no button.
+        SettingsDialog none(settings);
+        QVERIFY(!none.findChild<QPushButton *>(QStringLiteral("installExtension")));
     }
 };
 
