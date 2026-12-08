@@ -1,7 +1,8 @@
 # Adapted from mirante-core cmake/MiranteDeploy.cmake.
 #
 # The bin folder: a copy of the app and its native messaging host that runs on
-# its own.
+# its own. What each system copies is in MpDeploy_<system>.cmake, which this
+# file includes.
 
 # mp_add_bin_folder(<app target> HOST <host target>)
 #
@@ -9,14 +10,9 @@
 # <build>/bin and copies the Qt libraries, plugins and Qt WebEngine files they
 # need next to them. The copies in bin then start without Qt's bin folder on
 # PATH, which matters most for the host: Chrome starts it with Chrome's own
-# environment.
-#
-# - Windows: windeployqt, for both executables. The Visual C++ runtime is not
-#   copied; Windows machines usually have it installed.
-# - macOS: the app bundle, with the host inside it, made self-contained with
-#   macdeployqt. It is not signed yet.
-# - Linux: only the executables. They find Qt through their RPATH, so they run
-#   on the machine that built them. Linux builds are not packaged yet.
+# environment. Windows uses windeployqt, macOS copies the bundle and runs
+# macdeployqt, and Linux copies only the executables; see
+# MpDeploy_<system>.cmake.
 #
 # It runs as its own target, after the app and the host are linked, so a build
 # that changes only the host still refreshes the copy in bin.
@@ -27,40 +23,11 @@ function(mp_add_bin_folder target)
     endif()
     set(bin_dir "${CMAKE_BINARY_DIR}/bin")
     set(stamp "${CMAKE_CURRENT_BINARY_DIR}/${target}-bin-folder.stamp")
-    set(commands)
-
-    if(WIN32)
-        if(NOT TARGET Qt6::windeployqt)
-            message(WARNING "windeployqt was not found, so ${bin_dir} is not made.")
-            return()
-        endif()
-        list(APPEND commands
-            COMMAND "${CMAKE_COMMAND}" -E make_directory "${bin_dir}"
-            COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-                "$<TARGET_FILE:${target}>" "$<TARGET_FILE:${ARG_HOST}>" "${bin_dir}"
-            COMMAND Qt6::windeployqt --no-compiler-runtime --verbose 0
-                "${bin_dir}/$<TARGET_FILE_NAME:${target}>"
-                "${bin_dir}/$<TARGET_FILE_NAME:${ARG_HOST}>")
-    elseif(APPLE)
-        if(NOT TARGET Qt6::macdeployqt)
-            message(WARNING "macdeployqt was not found, so ${bin_dir} is not made.")
-            return()
-        endif()
-        # The bundle folder is two levels above the executable. The host is
-        # built inside it, in Contents/MacOS.
-        set(bundle_dir "$<TARGET_FILE_DIR:${target}>/../..")
-        set(bundle_name "$<TARGET_FILE_NAME:${target}>.app")
-        list(APPEND commands
-            COMMAND "${CMAKE_COMMAND}" -E rm -rf "${bin_dir}/${bundle_name}"
-            COMMAND "${CMAKE_COMMAND}" -E copy_directory
-                "${bundle_dir}" "${bin_dir}/${bundle_name}"
-            COMMAND Qt6::macdeployqt "${bin_dir}/${bundle_name}" -verbose=0
-                "-executable=${bin_dir}/${bundle_name}/Contents/MacOS/$<TARGET_FILE_NAME:${ARG_HOST}>")
-    else()
-        list(APPEND commands
-            COMMAND "${CMAKE_COMMAND}" -E make_directory "${bin_dir}"
-            COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-                "$<TARGET_FILE:${target}>" "$<TARGET_FILE:${ARG_HOST}>" "${bin_dir}")
+    # Sets commands, or leaves it empty when the system's deploy tool is
+    # missing, in MpDeploy_<system>.cmake.
+    _mp_bin_folder_commands(${target} ${ARG_HOST} "${bin_dir}")
+    if(NOT commands)
+        return()
     endif()
 
     add_custom_command(OUTPUT "${stamp}"
@@ -71,3 +38,5 @@ function(mp_add_bin_folder target)
         VERBATIM)
     add_custom_target(${target}_bin_folder ALL DEPENDS "${stamp}")
 endfunction()
+
+include(MpDeploy_${MP_SYSTEM})
