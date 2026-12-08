@@ -48,7 +48,9 @@ public:
     // label or its address, whichever scores higher; a match on the address
     // scores less than the same match on the label. At equal scores, open
     // entries come before closed ones, tab groups before items, then by
-    // label and detail. An empty query keeps every entry in that order.
+    // label and detail. An empty query keeps the candidates' order, with
+    // closed entries moved to the end. Every match is returned; the popup
+    // shows at most 200 rows.
     static std::vector<SwitcherEntry> rank(const std::vector<SwitcherEntry> &entries, const QString &query);
 
     // For tests: the labels of the rows shown, and the query field.
