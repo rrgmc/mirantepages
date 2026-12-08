@@ -1,0 +1,1 @@
+- On macOS, bringing the app to the front from another desktop now moves its window to that desktop, instead of switching to the desktop the window was left on.

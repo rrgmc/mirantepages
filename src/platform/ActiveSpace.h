@@ -14,4 +14,12 @@ namespace mirantepages::platform {
 // See docs/ui.md#tray-and-global-hotkey.
 void showOnActiveSpace(const QList<QWidget *> &windows);
 
+// On macOS, makes the window come to the current desktop (Space) each time
+// the app is activated, as by the tray, the global hotkey or the Dock,
+// instead of switching to the desktop the window is on. Without it, a window
+// left open on another desktop takes the user there. Call it once the window
+// has been shown. On Windows and Linux it does nothing.
+// Adapted from favdir src/ui/MacApp.mm moveToActiveSpace.
+void followActiveSpace(QWidget *window);
+
 } // namespace mirantepages::platform

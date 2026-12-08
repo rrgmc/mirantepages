@@ -1228,10 +1228,12 @@ void MainWindow::closeEvent(QCloseEvent *event)
 }
 
 // A window shown while hidden to the tray, as by the extension, brings the
-// app back from the tray.
+// app back from the tray. On macOS the window then follows the user to the
+// current desktop whenever the app is activated.
 void MainWindow::showEvent(QShowEvent *event)
 {
     QMainWindow::showEvent(event);
+    platform::followActiveSpace(this);
     d->setInTray(false);
 }
 

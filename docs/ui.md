@@ -212,7 +212,7 @@ Mirante Pages looks like Mirante. Standard controls, such as buttons, menus, lis
 - **Push buttons** show no focus ring. The default button still shows by its colour.
 - **Forms** in dialogs fill the dialog's width and start at its top left on every platform.
 - **Dialogs on macOS** are attached to the window they belong to, as child windows, so they stay directly above it. A dialog that shows a native panel instead, such as the save panel of a download, is left alone: its own Qt window is off screen, and attaching it would show it. The code is Mirante's `AttachedDialogs`, in `src/platform/`.
-- **Light and dark.** Every colour is taken from the palette or mixed into it, so the look works in light and dark modes. The app follows the system's mode unless Appearance in [Settings](#settings) chooses one. See [decision 0043](decisions/0043-appearance-setting.md).
+- **Light and dark.** Every colour is taken from the palette or mixed into it, so the look works in light and dark modes. The app follows the system's mode unless Appearance in [Settings](#settings) chooses one. See [decision 0044](decisions/0043-appearance-setting.md).
 
 ## Settings
 
@@ -233,6 +233,7 @@ Adapted from Mirante. See [decision 0034](decisions/0034-tray-global-hotkey-and-
 - **The global hotkey** shows or hides the app from any application: Control+Shift+S on macOS, Alt+Shift+S elsewhere, until changed or cleared in Settings…. If a window of the app is in front, it hides the app; otherwise it brings the app to the front, with an open modal dialog. If another application holds the keys, Settings… says so. Wayland has no global hotkeys; there, bind a desktop shortcut to the app.
 - **Start at sign-in.** "Start Mirante Pages when I sign in" in Settings… adds the app to the system's sign-in items. The system keeps this choice, so a change in System Settings or the autostart folder shows there. Started at sign-in, the app stays hidden in the tray until the tray, the hotkey, a second start or the extension calls it. On macOS, the system may ask the user to allow it in System Settings > General > Login Items; the app offers to open that page.
 - **A second start**, the extension's open in app, and on macOS opening the app from the Finder bring a hidden app back.
+- **On macOS the window comes to the current desktop** (Space) whenever the app is brought to the front, by the tray, the global hotkey, the Dock, a second start or the extension. macOS would otherwise switch to the desktop the window was left on. See [decision 0044](decisions/0044-main-window-follows-the-current-space.md).
 
 ## Command line
 

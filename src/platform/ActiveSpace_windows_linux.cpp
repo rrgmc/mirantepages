@@ -10,4 +10,9 @@ void showOnActiveSpace(const QList<QWidget *> &windows)
     Q_UNUSED(windows);
 }
 
+void followActiveSpace(QWidget *window)
+{
+    Q_UNUSED(window);
+}
+
 } // namespace mirantepages::platform

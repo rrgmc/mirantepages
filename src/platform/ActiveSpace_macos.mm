@@ -48,4 +48,16 @@ void showOnActiveSpace(const QList<QWidget *> &windows)
     }
 }
 
+void followActiveSpace(QWidget *widget)
+{
+    // AppKit moves a window with MoveToActiveSpace to the current Space when
+    // the app is activated, so it stays set. Activation happens after the
+    // call that asks for it, so a flag removed on the next turn of the event
+    // loop, as in showOnActiveSpace, would be gone too early for a window on
+    // screen.
+    NSWindow *window = nativeWindow(widget);
+    if (window && !(window.collectionBehavior & NSWindowCollectionBehaviorCanJoinAllSpaces))
+        window.collectionBehavior |= NSWindowCollectionBehaviorMoveToActiveSpace;
+}
+
 } // namespace mirantepages::platform
