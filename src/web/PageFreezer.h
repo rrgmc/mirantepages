@@ -18,10 +18,11 @@ namespace mirantepages {
 // Pages are never discarded, so none loses what the user typed. See
 // docs/web-views.md#memory-policy and decision 0028.
 //
-// Mirante hides its windows to the tray, which tells the pages they are
-// hidden. A minimised window, or a hidden app, does not, so the freezer marks
-// each page not visible before it freezes it, and visible again when it
-// thaws it.
+// Qt refuses to freeze a visible page. Mirante hides its windows to the
+// tray, which tells the pages they are hidden, and so does minimising a
+// window. A hidden app does not, so the freezer marks each page not visible
+// before it freezes it, and visible again when it thaws it, if its view is
+// shown.
 class PageFreezer : public QObject {
     Q_OBJECT
 public:

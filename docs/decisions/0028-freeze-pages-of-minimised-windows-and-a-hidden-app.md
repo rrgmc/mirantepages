@@ -11,7 +11,7 @@
 
 A window is hidden while it is minimised. Every window is hidden while the app is hidden, which is Hide (`Cmd+H`) on macOS. While a window is hidden, its pages are frozen when Chromium recommends it, as in Mirante. They become active again when the window shows. Pages are never discarded.
 
-A minimised window does not tell its pages that they are hidden, so the app marks each page not visible before freezing it, and visible again, if its tab is shown, when it thaws it.
+Qt refuses to freeze a page that Chromium sees as visible. Minimising a window already tells its pages that they are hidden, but hiding the app does not, so the app marks each page not visible before freezing it, and visible again, if its tab is shown, when it thaws it.
 
 ## Alternatives
 
