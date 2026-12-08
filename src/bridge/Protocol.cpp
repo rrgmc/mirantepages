@@ -305,11 +305,14 @@ struct ProtocolHandler::Private {
                 ++skipped;
                 continue;
             }
+            // The tab's title stays as Chrome showed it. Only an item that
+            // came without one follows its page's title (decision 0046).
             QString title = cut(entry.toObject().value(kTitle).toString().trimmed());
-            if (title.isEmpty())
+            const bool untitled = title.isEmpty();
+            if (untitled)
                 title = address.host();
             Item item = edits::newItem(kWebKind, title, QJsonObject{{kUrl, address.toString()}});
-            item.titleFromPage = true;
+            item.titleFromPage = untitled;
             item.source = kExtensionSource;
             items.push_back(std::move(item));
         }

@@ -24,7 +24,7 @@ See [decision 0012](decisions/0012-extension-sends-tabs-selections-and-chrome-gr
 | Selected tabs | `chrome.tabs.query({highlighted: true, currentWindow: true})`, when more than one tab is selected | One item per tab, in tab order |
 | A Chrome tab group | The current tab's `groupId`, then `chrome.tabGroups.get()` and `chrome.tabs.query({groupId})` | One item per tab, with the group's title and colour |
 
-Each item carries the tab's address and title. Only `http` and `https` addresses are sent. Others, such as `chrome://` pages, are listed as skipped.
+Each item carries the tab's address and title. The app keeps that title as it is; an item without a title is named after its host and takes its page's title when it loads. See [decision 0046](decisions/0046-imported-titles-stay-as-chrome-showed-them.md). Only `http` and `https` addresses are sent. Others, such as `chrome://` pages, are listed as skipped.
 
 ## The popup
 

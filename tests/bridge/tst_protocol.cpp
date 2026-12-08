@@ -510,7 +510,9 @@ private slots:
         for (const InboxEntry *entry : entries) {
             QCOMPARE(entry->suggestedName, QStringLiteral("Research"));
             QCOMPARE(entry->item.kind, QStringLiteral("web"));
-            QVERIFY(entry->item.titleFromPage);
+            // Only an entry without a title follows its page's title.
+            const bool untitled = entry->item.title.endsWith(QLatin1String(".example"));
+            QCOMPARE(entry->item.titleFromPage, untitled);
             QCOMPARE(entry->item.source, QStringLiteral("extension"));
             QVERIFY(!entry->item.addedAt.isEmpty());
             QVERIFY(!entry->item.id.isEmpty());
@@ -600,7 +602,7 @@ private slots:
         QCOMPARE(docs->items[2].title, QStringLiteral("C"));
         QCOMPARE(docs->items[2].config.value(QStringLiteral("url")).toString(), QStringLiteral("https://c.example/"));
         QCOMPARE(docs->items[2].source, QStringLiteral("extension"));
-        QVERIFY(docs->items[2].titleFromPage);
+        QVERIFY(!docs->items[2].titleFromPage); // the title came with the tab
         QCOMPARE(docs->items[3].title, QStringLiteral("D"));
         QCOMPARE(changed.count(), 1);
         QCOMPARE(changed.at(0).at(0).toString(), loginId);
