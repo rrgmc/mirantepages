@@ -35,6 +35,7 @@ Each file records one design decision: what was decided, what else was considere
 | [0025](0025-trash-as-a-list-in-a-top-tab.md) | The trash is a list in a top tab | Proposed |
 | [0026](0026-a-new-tab-is-a-page-without-an-address.md) | A new tab is a web page item without an address | Proposed |
 | [0027](0027-detached-windows-close-their-tab-groups.md) | One window per open tab group, and closing a window closes its tab groups | Proposed |
+| [0028](0028-bin-folder-as-in-mirante.md) | A bin folder in each build, as in Mirante | Accepted |
 
 ## Template
 

@@ -40,7 +40,8 @@ tasks:
         platforms: [darwin]
       - cmd: build/{{.PRESET}}/src/mirantepages {{.CLI_ARGS}}
         platforms: [linux]
-      - cmd: build\{{.PRESET}}\src\mirantepages.exe {{.CLI_ARGS}}
+      # The copy in bin, which runs without Qt on PATH (decision 0028).
+      - cmd: build\{{.PRESET}}\bin\mirantepages.exe {{.CLI_ARGS}}
         platforms: [windows]
 
   extension:

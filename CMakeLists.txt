@@ -70,6 +70,7 @@ qt_standard_project_setup()
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 include(MpTargets)
+include(MpDeploy)
 
 enable_testing()
 
