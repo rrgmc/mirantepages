@@ -114,6 +114,10 @@ public:
     // answer cancels.
     void setChooseFolder(std::function<QString(const QString &title, const QString &start)> choose);
     void setAskName(std::function<QString(const QString &title, const QString &name)> ask);
+    // Opens a folder for File > Show Workspace Folder. The default asks the
+    // system, which shows it in Explorer, Finder or the file manager; tests
+    // record it instead.
+    void setFolderOpener(std::function<void(const QString &folder)> opener);
 
 protected:
     void closeEvent(QCloseEvent *event) override;
