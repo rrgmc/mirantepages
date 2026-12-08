@@ -1,0 +1,1 @@
+- Undo after removing a note from the sidebar brings back its last typing.

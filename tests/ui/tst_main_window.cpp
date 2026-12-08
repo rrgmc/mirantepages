@@ -1297,6 +1297,32 @@ private slots:
         QVERIFY(readFile(file).contains(PendingNoteView::pendingText().toUtf8()));
     }
 
+    // Removing an open note from the sidebar saves its last typing first,
+    // so Undo brings the note back with it.
+    void removalSavesPendingEdits()
+    {
+        const QString releaseNotesItemId = QStringLiteral("e0000000-0000-4000-8000-000000000004");
+        window.reset();
+        kinds = std::make_unique<KindRegistry>();
+        kinds->add(std::make_unique<LightWebKind>());
+        kinds->add(std::make_unique<PendingNoteKind>());
+        remakeWindow({});
+        openSample();
+        answerDialogs(QString());
+        window->openTabGroup(releaseNotesId, releaseNotesItemId);
+        QTRY_COMPARE(PendingNoteView::made.size(), 1);
+        const auto text = [this, &releaseNotesItemId] {
+            const Item *item = model->item(releaseNotesItemId);
+            return item ? item->config.value(QStringLiteral("text")).toString() : QString();
+        };
+        QVERIFY(text() != PendingNoteView::pendingText());
+
+        emit window->sidebar()->removeRequested(SidebarModel::Kind::Item, releaseNotesItemId);
+        QVERIFY(!model->item(releaseNotesItemId));
+        emit undoBar()->undoRequested();
+        QCOMPARE(text(), PendingNoteView::pendingText());
+    }
+
     void restoreSkipsWhatCannotOpen()
     {
         settings->setOpenTabs(sampleDir, OpenTabsState{QStringLiteral("d0000000-0000-4000-8000-000000000099"), {}});

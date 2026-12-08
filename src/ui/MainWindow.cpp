@@ -845,6 +845,7 @@ MainWindow::MainWindow(Model &model, Store &store, DeviceSettings &settings, con
     d->actions->setBrowserOpener(web.opener);
     d->services = std::make_unique<PageServices>(PageServices{model, kinds, *d->actions, settings, web});
     d->addArea(content);
+    d->actions->setSavePending([this] { d->savePendingEdits(); });
     if (web.pool)
         web.pool->setLimit(settings.hiddenPageLimit());
     d->confirm = [this](const QString &question) {

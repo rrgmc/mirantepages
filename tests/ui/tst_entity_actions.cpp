@@ -968,6 +968,47 @@ private slots:
         QCOMPARE(itemIds(model.tabGroup(docsId)), (QStringList{itemA, itemB, itemC}));
     }
 
+    // The open views write their pending edits after the question, before
+    // the removal, so Undo brings the items back with them.
+    void removalSavesPendingEditsFirst()
+    {
+        int saves = 0;
+        actions->setSavePending([this, &saves] {
+            ++saves;
+            QCOMPARE(questions.size(), 1);
+            Item edited = *model.item(itemA);
+            edited.title = QStringLiteral("A, edited");
+            model.setItem(docsId, edited);
+        });
+        answer = false;
+        actions->removeItem(itemA);
+        actions->setSavePending({});
+        QCOMPARE(saves, 0);
+        QCOMPARE(model.item(itemA)->title, QStringLiteral("A"));
+
+        questions.clear();
+        answer = true;
+        actions->setSavePending([this, &saves] {
+            ++saves;
+            QCOMPARE(questions.size(), 1);
+            Item edited = *model.item(itemA);
+            edited.title = QStringLiteral("A, edited");
+            model.setItem(docsId, edited);
+        });
+        actions->removeItem(itemA);
+        QCOMPARE(saves, 1);
+        QVERIFY(!model.item(itemA));
+        actions->undo();
+        QCOMPARE(model.item(itemA)->title, QStringLiteral("A, edited"));
+
+        questions.clear();
+        actions->removeTabGroup(docsId);
+        QCOMPARE(saves, 2);
+        actions->undo();
+        QCOMPARE(model.item(itemA)->title, QStringLiteral("A, edited"));
+        actions->setSavePending({});
+    }
+
     // Several items, as selected tabs: one question naming the count, one
     // Undo that puts them all back in their places.
     void removeItemsAsksOnce()

@@ -154,6 +154,7 @@ struct EntityActions::Private
     std::function<bool(const QString &)> confirm;
     std::function<Qt::KeyboardModifiers()> modifiers;
     std::function<void(const QString &)> inform;
+    std::function<void()> savePending;
     const Store *store = nullptr;
     BrowserOpener *opener = nullptr;
     Removal removal;
@@ -347,6 +348,8 @@ void EntityActions::setModifiers(std::function<Qt::KeyboardModifiers()> modifier
 }
 
 void EntityActions::setInform(std::function<void(const QString &text)> inform) { d->inform = std::move(inform); }
+
+void EntityActions::setSavePending(std::function<void()> savePending) { d->savePending = std::move(savePending); }
 
 void EntityActions::setStore(const Store *store) { d->store = store; }
 
@@ -924,7 +927,10 @@ void EntityActions::removeTabGroup(const QString &id)
         if (!d->confirm(question))
             return;
     }
-    // Looked up again: the question let the model change.
+    // Saved first, so Undo brings the items back with their edits.
+    if (d->savePending)
+        d->savePending();
+    // Looked up again: the question and the save let the model change.
     tabGroup = d->model.tabGroup(id);
     const Task *task = d->model.taskOfTabGroup(id);
     if (!tabGroup || !task)
@@ -961,7 +967,10 @@ void EntityActions::removeItems(const QStringList &ids)
                                         : tr("Remove %1?").arg(countText(count, tr("1 item"), tr("%1 items")));
     if (!d->shiftHeld() && !d->confirm(question))
         return;
-    // Looked up again: the question let the model change.
+    // Saved first, so Undo brings the items back with their edits.
+    if (d->savePending)
+        d->savePending();
+    // Looked up again: the question and the save let the model change.
     Private::Removal removal;
     removal.what = Private::Removal::What::Items;
     for (const QString &id : std::as_const(existing)) {

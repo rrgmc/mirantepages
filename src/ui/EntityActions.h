@@ -51,6 +51,11 @@ public:
     // Tells the user why a command did nothing, such as a task whose file
     // cannot be changed. The default shows a message box.
     void setInform(std::function<void(const QString &text)> inform);
+    // Makes the open views write the edits they have not saved yet, such as
+    // a note's last typing. Called before removing a tab group or items,
+    // after the question, so Undo brings them back with those edits. The
+    // default does nothing.
+    void setSavePending(std::function<void()> savePending);
     // The store, asked through Store::canChange() before a command that
     // changes two files: moving a tab group or an item to another task,
     // filing Inbox entries, and making a tab group from them. When either
