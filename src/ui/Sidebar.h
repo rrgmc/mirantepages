@@ -20,7 +20,7 @@ class Model;
 class SidebarModel;
 class SidebarTree;
 
-// The sidebar: a header with the workspace name and its buttons, and the tree.
+// The sidebar: a header with its buttons, as in Mirante, and the tree.
 // The + button and the context menus are filled by MenuFillers, which
 // MainWindow takes from EntityActions. See docs/plans/m2-editing-and-sync.md#sidebar.
 class Sidebar : public QWidget {
@@ -51,6 +51,7 @@ signals:
     void inboxOpenRequested();
     void trashOpenRequested();
     void showClosedTasksChanged(bool show);
+    void hideRequested();   // the « button in the header
     void removeRequested(mirantepages::SidebarModel::Kind kind, const QString &id);   // Delete; Backspace on macOS
     void editRequested(mirantepages::SidebarModel::Kind kind, const QString &id);     // F2
 

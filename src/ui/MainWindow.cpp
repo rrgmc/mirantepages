@@ -40,6 +40,7 @@
 #include <QAction>
 #include <QApplication>
 #include <QCloseEvent>
+#include <QDataStream>
 #include <QDir>
 #include <QFile>
 #include <QFileDialog>
@@ -71,6 +72,19 @@
 namespace mirantepages {
 
 namespace {
+
+// The first widget's size in a QSplitter::saveState(), or 0. The state starts
+// with a marker and a version, then the sizes, as Qt has written it since Qt 4.
+int splitterFirstSize(const QByteArray &state)
+{
+    QDataStream stream(state);
+    stream.setVersion(QDataStream::Qt_5_0);
+    qint32 marker = 0;
+    qint32 version = 0;
+    QList<int> sizes;
+    stream >> marker >> version >> sizes;
+    return stream.status() == QDataStream::Ok && marker == 0xff ? sizes.value(0) : 0;
+}
 
 // The sample workspace, compiled into the app.
 const QString sampleWorkspace = QStringLiteral(":/sample");
@@ -170,6 +184,12 @@ struct MainWindow::Private {
     // and the windows close in no fixed order without saving again.
     bool quitting = false;
     QAction *showClosedAction = nullptr;
+    QAction *showSidebarAction = nullptr;
+    QToolButton *showSidebarButton = nullptr;   // before the top tabs while the sidebar is hidden
+    // The splitter's state from before the sidebar was hidden, so the
+    // sidebar's width is kept while it is hidden.
+    QByteArray shownSplitterState;
+    int shownSidebarWidth = 0;
     QAction *newGroupAction = nullptr;
     QAction *manageProfilesAction = nullptr;
     QAction *goToAction = nullptr;
@@ -256,6 +276,16 @@ struct MainWindow::Private {
     {
         area = new TabArea(*services, true, content);
         area->setObjectName(QStringLiteral("tabArea"));
+        // The button that brings back a hidden sidebar, before the tabs, as
+        // in Mirante.
+        showSidebarButton = new QToolButton;
+        showSidebarButton->setObjectName(QStringLiteral("showSidebarButton"));
+        showSidebarButton->setText(QStringLiteral("»"));
+        showSidebarButton->setToolTip(MainWindow::tr("Show sidebar"));
+        showSidebarButton->setAutoRaise(true);
+        showSidebarButton->hide();
+        area->setLeadingWidget(showSidebarButton);
+        QObject::connect(showSidebarButton, &QToolButton::clicked, q, [this] { showSidebar(true); });
         static_cast<QVBoxLayout *>(content->layout())->addWidget(area, 1);
         connectArea(area);
     }
@@ -501,7 +531,8 @@ struct MainWindow::Private {
         if (store.hasUnsavedChanges() && !confirm(MainWindow::tr("Some changes could not be saved. Quit anyway?")))
             return false;
         settings.setWindowGeometry(q->saveGeometry());
-        settings.setSplitterState(splitter->saveState());
+        settings.setSplitterState(splitterState());
+        settings.setSidebarShown(sidebar->isVisibleTo(q));
         saveSidebarState();
         saveOpenTabs();
         return true;
@@ -766,6 +797,13 @@ struct MainWindow::Private {
         });
 
         QMenu *view = bar->addMenu(MainWindow::tr("&View"));
+        showSidebarAction = view->addAction(MainWindow::tr("&Sidebar"));
+        showSidebarAction->setObjectName(QStringLiteral("showSidebar"));
+        showSidebarAction->setCheckable(true);
+        showSidebarAction->setChecked(sidebar->isVisibleTo(q));
+        // Ctrl+B, as in Mirante, VS Code, Sublime Text and Firefox.
+        showSidebarAction->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_B));
+        QObject::connect(showSidebarAction, &QAction::triggered, q, [this](bool on) { showSidebar(on); });
         // In every window, also while a page has the focus.
         goToAction = view->addAction(MainWindow::tr("&Go To…"));
         goToAction->setObjectName(QStringLiteral("goToAction"));
@@ -916,6 +954,36 @@ struct MainWindow::Private {
             q->setWindowTitle(MainWindow::tr("%1 - %2").arg(name, QStringLiteral(MP_APP_NAME)));
     }
 
+    // Shows or hides the sidebar, as in Mirante. While it is hidden, a
+    // button before the top tabs brings it back.
+    void showSidebar(bool show)
+    {
+        const bool shown = sidebar->isVisibleTo(q);
+        if (!show && shown) {
+            shownSplitterState = splitter->saveState();
+            shownSidebarWidth = splitter->sizes().value(0);
+        }
+        if (showSidebarAction)
+            showSidebarAction->setChecked(show);
+        sidebar->setVisible(show);
+        showSidebarButton->setVisible(!show);
+        // The splitter does not keep the width of a sidebar hidden before
+        // the window was first laid out, so it is given back here.
+        if (show && !shown && shownSidebarWidth > 0) {
+            const QList<int> sizes = splitter->sizes();
+            const int total = sizes.value(0) + sizes.value(1);
+            if (total > shownSidebarWidth)
+                splitter->setSizes({shownSidebarWidth, total - shownSidebarWidth});
+        }
+    }
+
+    // The splitter's state to keep: while the sidebar is hidden, the state
+    // from before, with its width.
+    QByteArray splitterState() const
+    {
+        return sidebar->isVisibleTo(q) || shownSplitterState.isEmpty() ? splitter->saveState() : shownSplitterState;
+    }
+
     void saveSidebarState()
     {
         if (!workspace.isEmpty())
@@ -984,6 +1052,11 @@ MainWindow::MainWindow(Model &model, Store &store, DeviceSettings &settings, con
     const QByteArray splitterState = settings.splitterState();
     if (!splitterState.isEmpty())
         d->splitter->restoreState(splitterState);
+    if (!settings.sidebarShown()) {
+        d->showSidebar(false);
+        // The splitter is not laid out yet, so its sizes are not the saved ones.
+        d->shownSidebarWidth = splitterFirstSize(splitterState);
+    }
 
     d->buildMenus();
 
@@ -991,6 +1064,7 @@ MainWindow::MainWindow(Model &model, Store &store, DeviceSettings &settings, con
             [this](const QString &tabGroupId, const QString &itemId) { openTabGroup(tabGroupId, itemId); });
     connect(d->sidebar, &Sidebar::inboxOpenRequested, this, &MainWindow::openInbox);
     connect(d->sidebar, &Sidebar::trashOpenRequested, this, &MainWindow::openTrash);
+    connect(d->sidebar, &Sidebar::hideRequested, this, [this] { d->showSidebar(false); });
 
     // The sidebar's menus, keys and drops go to the EntityActions.
     EntityActions *actions = d->actions;
@@ -1309,7 +1383,8 @@ void MainWindow::hideToTray()
     d->savePendingEdits();
     d->store.flush();
     d->settings.setWindowGeometry(saveGeometry());
-    d->settings.setSplitterState(d->splitter->saveState());
+    d->settings.setSplitterState(d->splitterState());
+    d->settings.setSidebarShown(d->sidebar->isVisibleTo(this));
     d->saveSidebarState();
     d->saveOpenTabs();
     const QWidgetList windows = QApplication::topLevelWidgets();

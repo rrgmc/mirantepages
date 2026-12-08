@@ -448,25 +448,18 @@ private slots:
         QCOMPARE(f.tree()->currentIndex(), f.at(pipeline));
     }
 
-    void nameLabelFollowsModel()
+    // The header holds the buttons, as in Mirante, without the workspace's
+    // name, which the window title shows. The tree indents as Mirante's does.
+    void headerAndIndentation()
     {
         Fixture f;
-        auto *name = f.sidebar->findChild<QLabel *>(QStringLiteral("workspaceName"));
-        QVERIFY(name);
-        QCOMPARE(name->text(), QStringLiteral("Sample workspace"));
-        QVERIFY(name->font().bold());
-
-        WorkspaceInfo info = f.model.workspace();
-        info.name = QStringLiteral("Renamed");
-        f.model.setWorkspace(info);
-        QCOMPARE(name->text(), QStringLiteral("Renamed"));
-
-        f.model.reset(sampleData(QStringLiteral("Other")));
-        QCOMPARE(name->text(), QStringLiteral("Other"));
-
-        // A workspace without a name.
-        f.model.reset(sampleData(QString()));
-        QCOMPARE(name->text(), QStringLiteral("Untitled workspace"));
+        QVERIFY(!f.sidebar->findChild<QLabel *>());
+        QCOMPARE(f.tree()->indentation(), 20);
+        QToolButton *hide = f.button(QStringLiteral("hideSidebar"));
+        QVERIFY(hide);
+        QSignalSpy spy(f.sidebar.get(), &Sidebar::hideRequested);
+        hide->click();
+        QCOMPARE(spy.count(), 1);
     }
 
     // The selection keeps its colour when the tree loses the focus. The tree's

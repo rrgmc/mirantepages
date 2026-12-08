@@ -2,7 +2,8 @@
 //
 // Tests SidebarDelegate on rows of a QStandardItemModel: closed rows at half
 // opacity, the count at the right with the text kept clear of it, the group
-// pill's fill, taller group rows, and the selected row's text colour.
+// pill's fill, taller group rows, the selected row's text colour, and the
+// markers of projects and tasks.
 #include "ui/SidebarDelegate.h"
 #include "ui/SidebarModel.h"
 #include "ui/SidebarTree.h"
@@ -97,7 +98,7 @@ private slots:
     {
         QStandardItemModel model;
         for (const bool closed : {false, true}) {
-            QStandardItem *item = row(SidebarModel::Kind::Task, QString());
+            QStandardItem *item = row(SidebarModel::Kind::Item, QString());
             item->setData(QColor(Qt::black), Qt::DecorationRole);
             item->setData(closed, SidebarModel::ClosedRole);
             model.appendRow(item);
@@ -180,7 +181,7 @@ private slots:
     {
         QStandardItemModel model;
         model.appendRow(row(SidebarModel::Kind::Group, QStringLiteral("Work")));
-        model.appendRow(row(SidebarModel::Kind::Task, QStringLiteral("Work")));
+        model.appendRow(row(SidebarModel::Kind::Item, QStringLiteral("Work")));
         Delegate delegate;
         const QStyleOptionViewItem option = rowOption();
         QVERIFY(delegate.sizeHint(option, model.index(0, 0)).height()
@@ -202,6 +203,34 @@ private slots:
             QCOMPARE(option.palette.color(group, QPalette::Text), QColor(0x12, 0x34, 0x56));
             QCOMPARE(option.palette.color(group, QPalette::WindowText), QColor(0x12, 0x34, 0x56));
         }
+    }
+
+    // Projects and tasks show Mirante's marker in place of an icon: a faint
+    // blue rounded square or circle, half the icon's size. Other rows keep
+    // their own icon.
+    void markers()
+    {
+        QStandardItemModel model;
+        model.appendRow(row(SidebarModel::Kind::Project, QStringLiteral("Project")));
+        model.appendRow(row(SidebarModel::Kind::Task, QStringLiteral("Task")));
+        model.appendRow(row(SidebarModel::Kind::TabGroup, QStringLiteral("Tab group")));
+        Delegate delegate;
+        QImage markers[2];
+        for (int r = 0; r < 2; ++r) {
+            QStyleOptionViewItem option = rowOption();
+            delegate.initStyleOption(&option, model.index(r, 0));
+            QVERIFY(option.features & QStyleOptionViewItem::HasDecoration);
+            QVERIFY(!option.icon.isNull());
+            markers[r] = option.icon.pixmap(QSize(16, 16)).toImage();
+            // Half the icon: the middle is filled, the corners are clear.
+            QVERIFY(qAlpha(markers[r].pixel(8, 8)) > 0);
+            QCOMPARE(qAlpha(markers[r].pixel(1, 1)), 0);
+        }
+        // The square fills the corner of its half-size shape; the circle does not.
+        QVERIFY(qAlpha(markers[0].pixel(5, 5)) > qAlpha(markers[1].pixel(4, 4)));
+        QStyleOptionViewItem option = rowOption();
+        delegate.initStyleOption(&option, model.index(2, 0));
+        QVERIFY(option.icon.isNull());
     }
 };
 

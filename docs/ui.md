@@ -16,7 +16,7 @@
 └───────────────┴──────────────────────────────────────────────────────────┘
 ```
 
-- **Sidebar**, on the left: the workspace name, the Inbox, the [Trash](#trash) while it holds something, then groups, projects, tasks and tab groups as a tree. A tab group shows its colour dot and its number of items.
+- **Sidebar**, on the left: a row of buttons, the Inbox, the [Trash](#trash) while it holds something, then groups, projects, tasks and tab groups as a tree. A tab group shows its colour dot and its number of items. The workspace's name is in the window title.
 - **Top tab bar**: one tab per [open tab group](#open-tab-groups), with a dot in the tab group's colour. The Inbox can also be open here.
 - **Item tab strip**: the items of the current tab group, as tabs, in their order. See [tabs](#tabs).
 
@@ -35,6 +35,7 @@ The File menu opens and makes workspaces.
 
 ## Sidebar
 
+- **Hide and show** the sidebar with View > Sidebar (`Ctrl+B`), as in Mirante, or with the `«` button at the right of its header. While it is hidden, a `»` button before the top tabs brings it back, with the width it had. Whether it shows is kept on this computer.
 - Each level can be collapsed. The state is kept on this computer.
 - Done and archived tasks are hidden. A filter button shows them, dimmed.
 - **Open a tab group**: click it, or select it and press `Enter`. If it is already open, its top tab becomes current.
@@ -164,8 +165,10 @@ Mirante Pages looks like Mirante. Standard controls, such as buttons, menus, lis
 - **The item tab strip** and the page toolbar sit on a light tint of the tab group's group colour, 12% mixed into the window colour, as Mirante's item cell headers do. The tab group's place in the hierarchy shows without reading.
 - **The sidebar** has a light grey background, a little darker than the window, with rounded row shapes, as in macOS sidebars:
   - The selected row is a rounded shape in the highlight colour, inset from the sidebar's edges. It keeps its full colour when the sidebar loses the focus.
+  - It is as compact as Mirante's: each level is indented 20 pixels, the indentation Mirante has with Qt 6.8, where Qt 6.10's Windows 11 style would indent 30.
   - Groups are headings: bold, a little larger, with the name in a pill of the group's colour, a light tint with a thin edge in a stronger tint.
   - Project rows have a light tint of their group's colour, in the same rounded shape.
+  - Projects and tasks have Mirante's markers in place of an icon: a small rounded square for a project and a small dot for a task, in Mirante's faint blue of a Normal priority.
   - Tab group rows have a dot in their colour and their number of items, dimmed, on the right.
   - Done and archived tasks, when shown, are dimmed.
 - **Icons** are single-colour line drawings, 16 by 16, with a 1.2 pixel stroke in grey (`#4b5563`), as Mirante's. The style redraws them in the highlighted text colour on the current tab. Mirante's icons are copied where they fit, such as back, reload, open in browser, filter, expand and collapse. New ones, such as tab group, Inbox, Markdown, keep and save page, are drawn in the same way. A page's own icon (favicon) is shown in its colours.

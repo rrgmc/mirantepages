@@ -85,7 +85,7 @@ Mirante Pages copies code from `mirante-core` and `mirante-modules`, under the s
 | `MiranteDeploy.cmake`, the bin folder of each build | Copies the host too, and runs when either executable changes; no signing yet |
 | Line icons in `resources/icons/` | New icons are drawn in the same style |
 | Header tint and group colour palette | The tint goes on the item tab strip instead of cell headers |
-| Sidebar tree and `SidebarDelegate`, with its rounded selection, group pills and project tints; `Ctrl+K` switcher | New levels, no dashboards, priority markers or Focus |
+| Sidebar tree and `SidebarDelegate`, with its rounded selection, group pills, project tints, project and task markers and indentation; hiding the sidebar with `Ctrl+B`; `Ctrl+K` switcher | New levels; the markers in the Normal colour only, since there are no priorities; no dashboards or Focus |
 | Build, CI, packaging and signing (macOS notarisation, Windows setup, `.deb`), changelog fragments, decision record format | Adds the host executable and the extension |
 
 Not copied: the layout tree and dashboards, the module system and manifests, settings screens other than the Window section, accounts, tokens and the keychain, the status cache and attention, the tray's notifications, quick add, translations.

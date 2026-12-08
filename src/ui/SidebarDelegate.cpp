@@ -1,6 +1,7 @@
 // Adapted from mirante-core src/ui/SidebarDelegate.cpp.
 #include "ui/SidebarDelegate.h"
 
+#include "ui/PaintedIconEngine.h"
 #include "ui/SidebarModel.h"
 #include "ui/SidebarTree.h"
 #include "ui/Tints.h"
@@ -12,6 +13,48 @@
 namespace mirantepages {
 
 namespace {
+
+// Corner radius of the project marker, as a share of its side.
+constexpr qreal squareRadius = 0.25;
+
+// Mirante's marker of a Normal project or task: a faint blue, as Mirante Pages
+// has no priorities (decision 0020).
+QColor markerColour()
+{
+    QColor colour(0x3b, 0x82, 0xf6);
+    colour.setAlphaF(0.35f);
+    return colour;
+}
+
+// A filled dot or rounded square, half the size of the icon, drawn at any
+// size, as Mirante's sidebar markers.
+class MarkerIconEngine : public PaintedIconEngine
+{
+public:
+    MarkerIconEngine(const QColor &colour, bool square) : m_colour(colour), m_square(square) {}
+
+    void paint(QPainter *painter, const QRect &rect, QIcon::Mode, QIcon::State) override
+    {
+        const qreal side = qMin(rect.width(), rect.height()) / 2.0;
+        const QRectF dot(rect.x() + (rect.width() - side) / 2.0, rect.y() + (rect.height() - side) / 2.0, side,
+                         side);
+        painter->save();
+        painter->setRenderHint(QPainter::Antialiasing);
+        painter->setPen(Qt::NoPen);
+        painter->setBrush(m_colour);
+        if (m_square)
+            painter->drawRoundedRect(dot, side * squareRadius, side * squareRadius);
+        else
+            painter->drawEllipse(dot);
+        painter->restore();
+    }
+
+    QIconEngine *clone() const override { return new MarkerIconEngine(m_colour, m_square); }
+
+private:
+    QColor m_colour;
+    bool m_square;
+};
 
 // The space between the count and the text, and between the count and the
 // right edge of the selection. Mirante's attention badge keeps the same gaps.
@@ -93,7 +136,14 @@ void paintGroup(QPainter *painter, const QStyleOptionViewItem &opt, const QModel
 
 } // namespace
 
-SidebarDelegate::SidebarDelegate(QObject *parent) : QStyledItemDelegate(parent) {}
+// Projects get a rounded square and tasks a circle, as in Mirante, so the two
+// levels are easy to tell apart.
+SidebarDelegate::SidebarDelegate(QObject *parent)
+    : QStyledItemDelegate(parent),
+      m_projectMarker(new MarkerIconEngine(markerColour(), true)),
+      m_taskMarker(new MarkerIconEngine(markerColour(), false))
+{
+}
 
 // The count's place at the right of the row, as high as the row. Empty for a
 // row without a count.
@@ -158,6 +208,12 @@ void SidebarDelegate::initStyleOption(QStyleOptionViewItem *option, const QModel
             option->palette.setColor(group, QPalette::Text, text);
             option->palette.setColor(group, QPalette::WindowText, text);
         }
+    }
+    // The marker takes the place of the icon, which projects and tasks do not have.
+    const SidebarModel::Kind kind = kindOf(index);
+    if (kind == SidebarModel::Kind::Project || kind == SidebarModel::Kind::Task) {
+        option->icon = kind == SidebarModel::Kind::Project ? m_projectMarker : m_taskMarker;
+        option->features |= QStyleOptionViewItem::HasDecoration;
     }
 }
 

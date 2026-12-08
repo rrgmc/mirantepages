@@ -1,13 +1,15 @@
 // Adapted from mirante-core src/ui/SidebarDelegate.h.
 #pragma once
 
+#include <QIcon>
 #include <QRect>
 #include <QSize>
 #include <QStyledItemDelegate>
 
 namespace mirantepages {
 
-// Draws the sidebar's rows: group pills, closed tasks dimmed, counts at the right.
+// Draws the sidebar's rows: group pills, the markers of projects and tasks,
+// closed tasks dimmed, counts at the right.
 class SidebarDelegate : public QStyledItemDelegate {
     Q_OBJECT
 public:
@@ -18,6 +20,9 @@ public:
     static QRect countRect(const QStyleOptionViewItem &option, const QModelIndex &index);
 protected:
     void initStyleOption(QStyleOptionViewItem *option, const QModelIndex &index) const override;
+private:
+    QIcon m_projectMarker;
+    QIcon m_taskMarker;
 };
 
 } // namespace mirantepages
