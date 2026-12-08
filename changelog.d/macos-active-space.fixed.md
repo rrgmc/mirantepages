@@ -1,3 +1,0 @@
-- On macOS, bringing the app to the front from another desktop now moves its window to that desktop, instead of switching to the desktop the window was left on.
-- On Windows, showing the app from the tray or with the global hotkey now moves its window to the current virtual desktop, and its dialogs open on the window's desktop.
-- On Windows, a click on the tray icon now hides the app when its window shows, instead of bringing it to the front again.

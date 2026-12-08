@@ -2,6 +2,24 @@
 
 All notable changes to Mirante Pages are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.11.0] - 2026-12-08
+
+### Added
+
+- Settings has an Appearance choice: the same as the system, light or dark.
+- While a page loads, a moving line runs along the top of the page and the Reload icon turns.
+
+### Changed
+
+- The breadcrumb is larger. The group, project and task are muted, and the tab group's name is bold, so it stands out.
+
+### Fixed
+
+- On macOS, bringing the app to the front from another desktop now moves its window to that desktop, instead of switching to the desktop the window was left on.
+- On Windows, showing the app from the tray or with the global hotkey now moves its window to the current virtual desktop, and its dialogs open on the window's desktop.
+- On Windows, a click on the tray icon now hides the app when its window shows, instead of bringing it to the front again.
+- On macOS the app icon no longer shows as coloured noise at small sizes, such as in Finder lists and on screens that are not Retina.
+
 ## [0.10.0] - 2026-12-08
 
 ### Added
