@@ -2,6 +2,7 @@
 // keeps them within their limits, and writes them only on OK. The
 // extension's section has Install the Extension…; tst_dialogs tests the rest
 // of that section.
+#include "../support/TestRegistry.h"
 #include "bridge/ExtensionServer.h"
 #include "core/DeviceSettings.h"
 #include "core/Model.h"
@@ -108,11 +109,8 @@ private slots:
                                                 QStringLiteral("dnhfgobemfcoaoakclcnjdgeiiilgkgg"),
                                                 dir->filePath(QStringLiteral("app/mirantepages-host")));
         registration.setManifestFolder(dir->filePath(QStringLiteral("hosts")));
-#ifdef Q_OS_WIN
         // Only read; the key does not exist.
-        registration.setRegistryKey(
-            QStringLiteral("HKEY_CURRENT_USER\\Software\\rrgmc-mirantepages-tests\\settings-dialog"));
-#endif
+        registration.setRegistryKey(test::testRegistryKey(QStringLiteral("settings-dialog")));
 
         SettingsDialog dialog(settings, nullptr, &registration, &server);
         auto *section = dialog.findChild<QGroupBox *>(QStringLiteral("extensionSection"));

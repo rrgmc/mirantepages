@@ -12,6 +12,7 @@
 #include "kinds/ItemContext.h"
 #include "kinds/ItemView.h"
 #include "kinds/KindRegistry.h"
+#include "platform/Shortcuts.h"
 #include "ui/ColourDot.h"
 #include "ui/DetachedWindow.h"
 #include "ui/DragData.h"
@@ -666,17 +667,9 @@ private slots:
         QCOMPARE(keys(QStringLiteral("closeTabNowAction")),
                  QList<QKeySequence>{QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_W)});
         QCOMPARE(keys(QStringLiteral("keepAction")), QList<QKeySequence>{QKeySequence(Qt::CTRL | Qt::Key_S)});
-#ifdef Q_OS_MACOS
-        QVERIFY(keys(QStringLiteral("nextTabAction")).contains(QKeySequence(Qt::META | Qt::Key_Tab)));
-        QVERIFY(keys(QStringLiteral("nextTabAction")).contains(QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_Right)));
-        QVERIFY(keys(QStringLiteral("previousTabAction")).contains(QKeySequence(Qt::META | Qt::SHIFT | Qt::Key_Tab)));
-        QVERIFY(keys(QStringLiteral("previousTabAction")).contains(QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_Left)));
-#else
-        QVERIFY(keys(QStringLiteral("nextTabAction")).contains(QKeySequence(Qt::CTRL | Qt::Key_Tab)));
-        QVERIFY(keys(QStringLiteral("nextTabAction")).contains(QKeySequence(Qt::CTRL | Qt::Key_PageDown)));
-        QVERIFY(keys(QStringLiteral("previousTabAction")).contains(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_Tab)));
-        QVERIFY(keys(QStringLiteral("previousTabAction")).contains(QKeySequence(Qt::CTRL | Qt::Key_PageUp)));
-#endif
+        // Each system's keys are tested in tests/platform/tst_shortcuts_<system>.cpp.
+        QCOMPARE(keys(QStringLiteral("nextTabAction")), platform::nextTabKeys());
+        QCOMPARE(keys(QStringLiteral("previousTabAction")), platform::previousTabKeys());
         for (int n = 1; n <= 9; ++n)
             QCOMPARE(keys(QStringLiteral("selectTab%1Action").arg(n)),
                      QList<QKeySequence>{QKeySequence(Qt::CTRL | Qt::Key(Qt::Key_0 + n))});

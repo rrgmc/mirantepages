@@ -2,8 +2,10 @@
 // unregister, a manifest for another path, a manifest without the extension,
 // and a missing host. On Windows the registry key is one under
 // HKEY_CURRENT_USER\Software\rrgmc-mirantepages-tests, removed after each
-// test.
+// test. What only some systems do is in tst_host_registration_<system>.cpp.
 #include "platform/base/HostRegistration.h"
+
+#include "../support/TestRegistry.h"
 
 #include <QDir>
 #include <QFile>
@@ -13,10 +15,6 @@
 #include <QJsonObject>
 #include <QTemporaryDir>
 #include <QTest>
-
-#ifdef Q_OS_WIN
-#include <QSettings>
-#endif
 
 #include <memory>
 
@@ -29,12 +27,6 @@ namespace {
 const QString hostName = QStringLiteral("com.rrgmc.mirantepages");
 const QString extensionId = QStringLiteral("dnhfgobemfcoaoakclcnjdgeiiilgkgg");
 const QString origin = QStringLiteral("chrome-extension://dnhfgobemfcoaoakclcnjdgeiiilgkgg/");
-
-#ifdef Q_OS_WIN
-const QString testsParentKey = QStringLiteral("HKEY_CURRENT_USER\\Software");
-const QString testsKeyName = QStringLiteral("rrgmc-mirantepages-tests");
-const QString testKey = testsParentKey + QLatin1Char('\\') + testsKeyName + QLatin1Char('\\') + hostName;
-#endif
 
 QJsonObject readJson(const QString &path)
 {
@@ -72,9 +64,7 @@ class TestHostRegistration : public QObject {
     {
         auto registration = std::make_unique<HostRegistration>(hostName, extensionId, host);
         registration->setManifestFolder(folder());
-#ifdef Q_OS_WIN
-        registration->setRegistryKey(testKey);
-#endif
+        registration->setRegistryKey(test::testRegistryKey(hostName));
         return registration;
     }
 
@@ -84,37 +74,13 @@ class TestHostRegistration : public QObject {
     {
         QVERIFY(QDir().mkpath(folder()));
         QVERIFY(writeJson(registration.manifestPath(), manifest));
-#ifdef Q_OS_WIN
-        QSettings key(registration.registryKey(), QSettings::NativeFormat);
-        key.setValue(QStringLiteral("Default"), QDir::toNativeSeparators(registration.manifestPath()));
-        key.sync();
-        QCOMPARE(key.status(), QSettings::NoError);
-#endif
-    }
-
-    static void removeTestKey()
-    {
-#ifdef Q_OS_WIN
-        // This test's key, then the tests' key once no other test uses it.
-        bool empty = false;
-        {
-            QSettings tests(testsParentKey + QLatin1Char('\\') + testsKeyName, QSettings::NativeFormat);
-            tests.remove(hostName);
-            tests.sync();
-            empty = tests.childGroups().isEmpty() && tests.childKeys().isEmpty();
-        }
-        if (empty) {
-            QSettings parent(testsParentKey, QSettings::NativeFormat);
-            parent.remove(testsKeyName);
-            parent.sync();
-        }
-#endif
+        QVERIFY(test::pointRegistryKeyAt(registration.registryKey(), registration.manifestPath()));
     }
 
 private slots:
     void init()
     {
-        removeTestKey();
+        test::removeTestRegistryKey(hostName);
         dir = std::make_unique<QTemporaryDir>();
         QVERIFY(dir->isValid());
         QVERIFY(QDir().mkpath(QFileInfo(hostPath()).path()));
@@ -124,7 +90,7 @@ private slots:
     void cleanup()
     {
         dir.reset();
-        removeTestKey();
+        test::removeTestRegistryKey(hostName);
     }
 
     void paths()
@@ -134,26 +100,12 @@ private slots:
         QCOMPARE(registration->hostExecutable(), hostPath());
         QCOMPARE(registration->manifestFolder(), folder());
         QCOMPARE(registration->manifestPath(), folder() + QStringLiteral("/com.rrgmc.mirantepages.json"));
-#ifdef Q_OS_WIN
-        QCOMPARE(registration->registryKey(), testKey);
-        QCOMPARE(HostRegistration(hostName, extensionId, hostPath()).registryKey(),
-                 QStringLiteral("HKEY_CURRENT_USER\\Software\\Google\\Chrome\\NativeMessagingHosts\\"
-                                "com.rrgmc.mirantepages"));
-#else
-        QVERIFY(registration->registryKey().isEmpty());
-#endif
     }
 
     void defaultFolder()
     {
         const QString folder = HostRegistration::defaultManifestFolder();
         QVERIFY(folder.endsWith(QStringLiteral("/NativeMessagingHosts")));
-#if defined(Q_OS_MACOS)
-        QCOMPARE(folder, QDir::homePath() + QStringLiteral("/Library/Application Support/Google/Chrome/"
-                                                           "NativeMessagingHosts"));
-#elif defined(Q_OS_LINUX)
-        QVERIFY(folder.endsWith(QStringLiteral("/google-chrome/NativeMessagingHosts")));
-#endif
         // Without a folder set, the registration uses the default.
         QCOMPARE(HostRegistration(hostName, extensionId, hostPath()).manifestFolder(), folder);
     }
@@ -183,11 +135,6 @@ private slots:
         QCOMPARE(registration->state(), State::Registered);
         QCOMPARE(registration->registeredPath(), QDir::toNativeSeparators(hostPath()));
         QCOMPARE(readJson(registration->manifestPath()), registration->manifest());
-#ifdef Q_OS_WIN
-        const QSettings key(testKey, QSettings::NativeFormat);
-        QCOMPARE(key.value(QStringLiteral("Default")).toString(),
-                 QDir::toNativeSeparators(registration->manifestPath()));
-#endif
         // Again is fine.
         QVERIFY(registration->registerHost(&error));
         QCOMPARE(registration->state(), State::Registered);
@@ -201,10 +148,6 @@ private slots:
         QVERIFY2(registration->unregisterHost(&error), qPrintable(error));
         QCOMPARE(registration->state(), State::NotRegistered);
         QVERIFY(!QFileInfo::exists(registration->manifestPath()));
-#ifdef Q_OS_WIN
-        const QSettings parent(testsParentKey + QLatin1Char('\\') + testsKeyName, QSettings::NativeFormat);
-        QVERIFY(!parent.childGroups().contains(hostName));
-#endif
         // Nothing to remove is a success.
         QVERIFY(registration->unregisterHost(&error));
     }
@@ -238,11 +181,7 @@ private slots:
         const auto registration = make(hostPath());
         QVERIFY(QDir().mkpath(folder()));
         QVERIFY(writeFile(registration->manifestPath(), QByteArrayLiteral("not json")));
-#ifdef Q_OS_WIN
-        QSettings key(testKey, QSettings::NativeFormat);
-        key.setValue(QStringLiteral("Default"), QDir::toNativeSeparators(registration->manifestPath()));
-        key.sync();
-#endif
+        QVERIFY(test::pointRegistryKeyAt(registration->registryKey(), registration->manifestPath()));
         QCOMPARE(registration->state(), State::OtherPath);
         QVERIFY(registration->registeredPath().isEmpty());
     }
@@ -269,29 +208,6 @@ private slots:
         writeOtherManifest(*registration, registration->manifest());
         QCOMPARE(registration->state(), State::NoHost);
     }
-
-#ifdef Q_OS_WIN
-    // On Windows, Chrome reads the manifest the key names, wherever it is.
-    void keyNamesTheManifest()
-    {
-        const auto registration = make(hostPath());
-        QVERIFY(registration->registerHost());
-        QSettings key(testKey, QSettings::NativeFormat);
-        key.remove(QStringLiteral("Default"));
-        key.sync();
-        QCOMPARE(registration->state(), State::NotRegistered);
-    }
-#else
-    void folderCannotBeMade()
-    {
-        // A file where the folder should be.
-        QVERIFY(writeFile(folder(), QByteArrayLiteral("file")));
-        const auto registration = make(hostPath());
-        QString error;
-        QVERIFY(!registration->registerHost(&error));
-        QVERIFY(!error.isEmpty());
-    }
-#endif
 };
 
 QTEST_GUILESS_MAIN(TestHostRegistration)

@@ -1,13 +1,7 @@
-// Tests the window icon's PNG files, which the platform library compiles in,
-// and platform::setAppIcon().
-#include "platform/AppIcon.h"
-
-#include <QApplication>
-#include <QIcon>
+// Tests the window icon's PNG files, which the platform library compiles in.
+// tst_app_icon_windows_linux.cpp tests platform::setAppIcon().
 #include <QImage>
 #include <QTest>
-
-using namespace mirantepages;
 
 class TestAppIcon : public QObject {
     Q_OBJECT
@@ -25,16 +19,6 @@ private slots:
         const QImage image(QStringLiteral(":/app/mirantepages-%1.png").arg(size));
         QVERIFY(!image.isNull());
         QCOMPARE(image.size(), QSize(size, size));
-    }
-
-    void setsTheWindowIcon()
-    {
-#if defined(Q_OS_MACOS)
-        QSKIP("On macOS the bundle's .icns is the icon.");
-#else
-        platform::setAppIcon();
-        QVERIFY(QApplication::windowIcon().availableSizes().contains(QSize(32, 32)));
-#endif
     }
 };
 

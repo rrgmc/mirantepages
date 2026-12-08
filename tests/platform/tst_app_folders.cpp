@@ -1,7 +1,8 @@
 // Tests AppFolders: the packaged extension folder in a macOS bundle, in a
 // plain folder and in the Windows and Linux layouts; the order in which
 // extensionFolder() picks a folder, with temporary folders that hold a
-// manifest.json or not; and the temporary places of macOS.
+// manifest.json or not; and places that are never temporary. What differs
+// between systems is in tst_app_folders_<system>.cpp.
 #include "platform/base/AppFolders.h"
 
 #include <QDir>
@@ -52,10 +53,6 @@ private slots:
                  QStringLiteral("C:/Program Files/Mirante Pages/extension"));
         QCOMPARE(platform::packagedExtensionFolder(QStringLiteral("/opt/mirantepages/bin")),
                  QStringLiteral("/opt/mirantepages/extension"));
-#ifdef Q_OS_WIN
-        QCOMPARE(platform::packagedExtensionFolder(QStringLiteral("C:\\Program Files\\Mirante Pages\\bin")),
-                 QStringLiteral("C:/Program Files/Mirante Pages/extension"));
-#endif
     }
 
     void packagedFolderComesFirst()
@@ -107,17 +104,6 @@ private slots:
 
     void temporaryPlaces()
     {
-#ifdef Q_OS_MACOS
-        const bool expected = true;
-#else
-        const bool expected = false;
-#endif
-        QCOMPARE(platform::runsFromTemporaryPlace(QStringLiteral("/Volumes/Mirante Pages/Mirante Pages.app/Contents/MacOS")),
-                 expected);
-        QCOMPARE(platform::runsFromTemporaryPlace(QStringLiteral(
-                     "/private/var/folders/xy/abc/T/AppTranslocation/1234-5678/d/Mirante Pages.app/Contents/MacOS")),
-                 expected);
-
         QVERIFY(!platform::runsFromTemporaryPlace(QStringLiteral("/Applications/Mirante Pages.app/Contents/MacOS")));
         QVERIFY(!platform::runsFromTemporaryPlace(QStringLiteral("/Users/me/Applications/Mirante Pages.app/Contents/MacOS")));
         QVERIFY(!platform::runsFromTemporaryPlace(QStringLiteral("/opt/mirantepages/bin")));

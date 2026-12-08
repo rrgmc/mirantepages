@@ -1,7 +1,8 @@
 // Adapted from mirante-core tests/ui/tst_attached_dialogs.cpp.
-// Tests platform::attachTarget: on macOS, a modal dialog of a visible window is
-// attached to that window; a dialog of a dialog, a non-modal dialog and a
-// dialog without a parent are not. Elsewhere no dialog is attached.
+// Tests platform::attachTarget: a dialog of a dialog, a non-modal dialog and a
+// dialog without a parent are never attached. Whether a modal dialog of a
+// visible window is attached to it differs between systems; see
+// tst_attached_dialogs_<system>.cpp.
 #include "platform/AttachedDialogs.h"
 
 #include <QDialog>
@@ -24,21 +25,13 @@ private slots:
 
         QDialog dialog(&window);
         dialog.setWindowModality(Qt::ApplicationModal);
+        // A dialog of a dialog stays as it is.
         QDialog nested(&dialog);
         nested.setWindowModality(Qt::ApplicationModal);
         QDialog modeless(&window);
         QDialog orphan;
         orphan.setWindowModality(Qt::ApplicationModal);
 
-#if defined(Q_OS_MACOS)
-        QCOMPARE(platform::attachTarget(&dialog), &window);
-        // exec() marks the dialog with WA_ShowModal before its modality.
-        QDialog execed(&window);
-        execed.setAttribute(Qt::WA_ShowModal);
-        QCOMPARE(platform::attachTarget(&execed), &window);
-#else
-        QCOMPARE(platform::attachTarget(&dialog), nullptr);
-#endif
         QCOMPARE(platform::attachTarget(&nested), nullptr);
         QCOMPARE(platform::attachTarget(&modeless), nullptr);
         QCOMPARE(platform::attachTarget(&orphan), nullptr);

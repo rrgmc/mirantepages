@@ -428,12 +428,12 @@ private slots:
         QVERIFY(second.isListening());
     }
 
-    // A name left behind by an app that quit without closing it is taken.
+    // A name left behind by an app that quit without closing it is taken. On
+    // macOS and Linux a crash leaves the socket's file behind. Windows names
+    // pipes apart from files, so there the file changes nothing and the name
+    // is simply free.
     void staleNameTaken()
     {
-#ifdef Q_OS_WIN
-        QSKIP("Named pipes leave nothing behind on Windows.");
-#else
         const QString stale = uniqueName();
         // A file where the socket would be, as a crash leaves it.
         const QString path = QDir(QDir::tempPath()).filePath(stale);
@@ -447,7 +447,8 @@ private slots:
         QVERIFY(taker.isListening());
         Client client(stale);
         QVERIFY(client.waitConnected());
-#endif
+        // On Windows the file is still there.
+        QFile::remove(path);
     }
 };
 

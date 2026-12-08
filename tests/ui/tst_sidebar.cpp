@@ -5,6 +5,7 @@
 // and a drop.
 #include "core/Model.h"
 #include "kinds/KindRegistry.h"
+#include "platform/Shortcuts.h"
 #include "ui/Sidebar.h"
 #include "ui/SidebarModel.h"
 #include "ui/SidebarTree.h"
@@ -612,11 +613,8 @@ private slots:
 
         f.show(pipeline);
         f.tree()->setCurrentIndex(f.at(pipeline));
-#ifdef Q_OS_MACOS
-        QTest::keyClick(f.tree(), Qt::Key_Backspace);
-#else
-        QTest::keyClick(f.tree(), Qt::Key_Delete);
-#endif
+        // Backspace where it deletes, as on macOS.
+        QTest::keyClick(f.tree(), platform::backspaceDeletes() ? Qt::Key_Backspace : Qt::Key_Delete);
         QCOMPARE(remove.count(), 3);
         QCOMPARE(remove.at(2).at(0).value<SidebarModel::Kind>(), SidebarModel::Kind::Item);
         QCOMPARE(remove.at(2).at(1).toString(), pipeline);

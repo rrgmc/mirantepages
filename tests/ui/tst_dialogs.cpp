@@ -7,6 +7,7 @@
 // The item dialog runs on fake kinds, so it does not depend on the web kind.
 // Then the browser extension's section of the settings dialog: the host's
 // state, Register and Unregister, and the extension's state.
+#include "../support/TestRegistry.h"
 #include "Version.h"
 #include "bridge/ExtensionServer.h"
 #include "core/DeviceSettings.h"
@@ -42,10 +43,6 @@
 #include <QTest>
 #include <QToolButton>
 #include <QUrl>
-
-#ifdef Q_OS_WIN
-#include <QSettings>
-#endif
 
 #include <memory>
 
@@ -171,9 +168,6 @@ ProfileChooser *profileChooser(const QDialog &dialog)
 // The browser extension's section: a host in a temporary folder, its
 // manifest in another, and on Windows a registry key under the tests' key.
 const QString extensionId = QStringLiteral("dnhfgobemfcoaoakclcnjdgeiiilgkgg");
-#ifdef Q_OS_WIN
-const QString testsKey = QStringLiteral("HKEY_CURRENT_USER\\Software\\rrgmc-mirantepages-tests");
-#endif
 
 struct ExtensionFixture {
     QTemporaryDir dir;
@@ -194,29 +188,11 @@ struct ExtensionFixture {
         auto made = std::make_unique<platform::HostRegistration>(QStringLiteral("com.rrgmc.mirantepages"),
                                                                  extensionId, host);
         made->setManifestFolder(manifestFolder());
-#ifdef Q_OS_WIN
-        made->setRegistryKey(testsKey + QStringLiteral("\\dialogs"));
-#endif
+        made->setRegistryKey(test::testRegistryKey(QStringLiteral("dialogs")));
         return made;
     }
 
-    ~ExtensionFixture()
-    {
-#ifdef Q_OS_WIN
-        // This test's key, then the tests' key once no other test uses it.
-        bool empty = false;
-        {
-            QSettings tests(testsKey, QSettings::NativeFormat);
-            tests.remove(QStringLiteral("dialogs"));
-            tests.sync();
-            empty = tests.childGroups().isEmpty() && tests.childKeys().isEmpty();
-        }
-        if (empty) {
-            QSettings parent(QStringLiteral("HKEY_CURRENT_USER\\Software"), QSettings::NativeFormat);
-            parent.remove(QStringLiteral("rrgmc-mirantepages-tests"));
-        }
-#endif
-    }
+    ~ExtensionFixture() { test::removeTestRegistryKey(QStringLiteral("dialogs")); }
 };
 
 QLabel *extensionLabel(const QDialog &dialog, const QString &name)

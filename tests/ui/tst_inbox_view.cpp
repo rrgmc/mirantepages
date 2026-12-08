@@ -15,6 +15,7 @@
 #include "kinds/ItemContext.h"
 #include "kinds/ItemView.h"
 #include "kinds/KindRegistry.h"
+#include "platform/Shortcuts.h"
 #include "ui/DragData.h"
 #include "ui/EntityActions.h"
 #include "ui/InboxView.h"
@@ -594,9 +595,7 @@ private slots:
         QAction *remove = actionOf(view, QStringLiteral("inboxDelete"));
         QVERIFY(move->shortcuts().contains(QKeySequence(Qt::Key_M)));
         QVERIFY(remove->shortcuts().contains(QKeySequence(Qt::Key_Delete)));
-#ifdef Q_OS_MACOS
-        QVERIFY(remove->shortcuts().contains(QKeySequence(Qt::Key_Backspace)));
-#endif
+        QCOMPARE(remove->shortcuts().contains(QKeySequence(Qt::Key_Backspace)), platform::backspaceDeletes());
         QCOMPARE(move->shortcutContext(), Qt::WidgetWithChildrenShortcut);
 
         view.show();

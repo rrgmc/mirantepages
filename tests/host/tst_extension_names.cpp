@@ -2,6 +2,7 @@
 // name from odd user names, the host's executable name, and the extension id,
 // which must follow from the key in extension/manifest.json.
 #include "host/ExtensionNames.h"
+#include "platform/base/AppLauncher.h"
 
 #include <QCryptographicHash>
 #include <QDir>
@@ -59,11 +60,8 @@ private slots:
 
     void hostExecutableName()
     {
-#ifdef Q_OS_WIN
-        QCOMPARE(extension::hostExecutableName(), QStringLiteral("mirantepages-host.exe"));
-#else
-        QCOMPARE(extension::hostExecutableName(), QStringLiteral("mirantepages-host"));
-#endif
+        // The suffix is tested in tests/platform/tst_app_launcher_<system>.cpp.
+        QCOMPARE(extension::hostExecutableName(), QStringLiteral("mirantepages-host") + platform::executableSuffix());
     }
 
     // Chrome makes an extension's id from its public key: the first 32 hex
