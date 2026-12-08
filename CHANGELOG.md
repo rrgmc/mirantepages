@@ -1,0 +1,22 @@
+# Changelog
+
+All notable changes to Mirante Pages are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [0.1.0] - Unreleased
+
+The first version. Mirante Pages keeps the web pages of each piece of work together, and opens them as tabs.
+
+### Added
+
+- Groups, projects, tasks and tab groups, with colours, task states and a trash. Each tab group holds items: web pages and Markdown notes.
+- A workspace folder of JSON files, which a sync tool can keep in step between computers. The app reloads changes made outside it, and shows conflict copies with a choice of which to keep.
+- An Inbox for pages not yet filed.
+- Several tab groups open at once, each as a tab with its items as a second row of tabs. A tab group can move to a window of its own.
+- Web pages with a saved address, find and zoom, and login profiles. Markdown notes with Edit and Preview.
+- Open a page, or a whole tab group, in the browser.
+- A Chrome extension that sends the current page, the selected tabs or a Chrome tab group to the app, and imports Chrome's open tab groups. It comes with the app.
+- A `Ctrl+K` switcher that finds any tab group or item by name or address.
+- Pages are frozen while the app is hidden, so they use less power.
+- Packages for macOS, Windows and Ubuntu.
+
+[0.1.0]: https://github.com/rrgmc/mirantepages/releases/tag/v0.1.0
