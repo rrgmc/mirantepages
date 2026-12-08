@@ -276,3 +276,19 @@ As in M1 to M4, with M1's [rules](m1-app-skeleton.md#rules), [roles](m1-app-skel
 - An updater inside the app.
 - The Chrome Web Store (decision 0018).
 - Translations (decision 0011).
+
+## Changes during implementation
+
+These were decided while M5 was built.
+
+- **Freezing.** Qt refuses to freeze a page that Chromium sees as visible. Minimising a window already hides its pages, through the hide events Qt sends to its children; hiding the app does not. The freezer still marks every page hidden itself, which is harmless when minimised. `freeze()` takes only the views whose top-level window is the one given, so a sign-in dialog's page is left alone. Decision 0028 and the header say so.
+- **The switcher** is made at first use. It goes back to the main window before a detached window that holds it closes, so it is not deleted with it. With an empty query, `rank()` keeps the candidates' order with closed entries last, and returns every match; the popup shows at most 200 rows.
+- **Shortcuts.** Every shortcut in [ui](../ui.md) was already in the code. The document gains the ones it left out: `Ctrl+PageDown` and `Ctrl+PageUp`, Cmd+Option+Right and Left on macOS, and `Backspace` in the Inbox on macOS. On Linux, `Ctrl+K` in a focused text field deletes to the end of the line, as editing keys come first.
+- **The icon tool** draws the square with a margin and a radius per target, so the extension's PNG files are unchanged. `iconutil` accepts the `.icns` written directly, so the fallback was not needed. The PNG files are compiled into `mp_platform`, so its tests load them.
+- **The host's build folder** on Windows is `CMAKE_RUNTIME_OUTPUT_DIRECTORY`, which `qt_standard_project_setup()` sets to the top build folder there; the app is built there too. `task run` on Windows puts Qt's `bin` first in `PATH`.
+- **The macOS disk image** made by CPack does not ask to accept the license, as `package-macos.sh`'s does not. Ad hoc signing signs with `--deep`, then signs the host again with its identifier, then seals the app again.
+- **The desktop file** adds `StartupWMClass=mirantepages`, and `postinst` also refreshes the icon cache.
+- **`check-package.py`** runs on Python 3.8, which this Mac has.
+- **Install the Extension…** is enabled also in an instance that does not serve the extension. On macOS it is not attached to Settings, since `AttachedDialogs` leaves a dialog whose parent is a dialog alone.
+- **CI** installs and checks the package on all three systems after the tests, and starts the installed host. The release workflow calls `cpack` from the folder of the `cmake` it uses, since Chocolatey puts another `cpack` on the Windows runners.
+- **New Workspace…** was added (part 8), since a packaged app could not make a workspace.
