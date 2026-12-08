@@ -17,6 +17,8 @@ namespace mirantepages {
 //   when the mouse is over it, and a stronger one when it is pressed or on.
 // - A tab is a rounded fill, light when the mouse is over it and stronger
 //   when it is the current tab. Its text keeps the normal text colour.
+// - Tabs start at the left of their bar, on every platform. The macOS style
+//   centres them.
 // - A tab's close button is on the right. It shows on the current tab and on
 //   the tab under the mouse only.
 // - Form layouts fill their dialog and sit at its top left, as on Windows and

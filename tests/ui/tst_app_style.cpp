@@ -115,6 +115,20 @@ private slots:
 
     void cleanup() { QApplication::setPalette(m_palette); }
 
+    void tabsStartAtTheLeft()
+    {
+        QCOMPARE(QApplication::style()->styleHint(QStyle::SH_TabBar_Alignment), int(Qt::AlignLeft));
+
+        QTabBar bar;
+        bar.setExpanding(false);
+        bar.addTab(QStringLiteral("First"));
+        bar.addTab(QStringLiteral("Second"));
+        bar.resize(600, 40);
+        bar.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&bar));
+        QCOMPARE(bar.tabRect(0).left(), 0);
+    }
+
     void closeButtonOnTheRightWithoutOverlap()
     {
         QStyle *style = QApplication::style();

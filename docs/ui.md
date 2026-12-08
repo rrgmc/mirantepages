@@ -163,6 +163,7 @@ Mirante Pages looks like Mirante. Standard controls, such as buttons, menus, lis
 - **Tool buttons** outside a toolbar, such as the sidebar buttons and the page toolbar, are flat. A light rounded fill shows when the mouse is over one, and a stronger one while it is pressed or on.
 - **Tabs**, in the top tab bar and in the item tab strip, are rounded fills. The current tab is filled with the highlight colour, the same colour as the sidebar's selected row. Its text, icon and close button take the highlighted text colour. The tab under the mouse has a light grey fill. Each bar has its own current tab, so both show one.
 - **Top tabs** show a small dot in the tab group's colour before the name, as Chrome's tab groups do. On the current top tab, the dot keeps its colour with a thin light edge, so it still shows on the highlight.
+- **Tabs start at the left** of every tab bar, on every platform, as in a browser.
 - **Close buttons on tabs** are on the right. They show on the current tab and on the tab under the mouse only.
 - **The item tab strip** and the page toolbar sit on a light tint of the tab group's group colour, 12% mixed into the window colour, as Mirante's item cell headers do. The tab group's place in the hierarchy shows without reading.
 - **The sidebar** has a light grey background, a little darker than the window, with rounded row shapes, as in macOS sidebars:
