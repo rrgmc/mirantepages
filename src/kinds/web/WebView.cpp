@@ -123,6 +123,7 @@ struct WebView::Private {
     PageArea *area = nullptr;   // nullptr while unloaded
 
     QUrl lastUrl;               // the current address at the last unload
+    QString lastTitle;          // the page's title at the last unload
     double zoom = 1.0;
     bool mobile = false;        // the site's mobile version
     bool loading = false;       // the page is loading
@@ -595,6 +596,7 @@ void WebView::unload()
     if (!d->area)
         return;
     d->lastUrl = d->currentUrl();
+    d->lastTitle = d->area->page()->title();
     d->stack->setCurrentWidget(d->blank);
     d->dropArea();
     d->loading = false;
@@ -607,6 +609,8 @@ void WebView::unload()
 }
 
 QUrl WebView::currentUrl() const { return d->currentUrl(); }
+
+QString WebView::pageTitle() const { return d->area ? d->area->page()->title() : d->lastTitle; }
 
 bool WebView::isAwayFromSaved() const { return d->isAway(); }
 

@@ -1571,8 +1571,9 @@ void EntityActions::fillMenu(QMenu *menu, SidebarModel::Kind kind, const QString
 
 void EntityActions::addItemPageActions(QMenu *menu, const QStringList &ids)
 {
-    // Reload, and Back to Saved while a page is away from its saved
-    // address, as in the tab's menu.
+    // Reload, Back to Saved while a page is away from its saved address,
+    // and Rename to Page Title while a page's title differs, as in the
+    // tab's menu.
     const QList<ItemView *> views = d->itemViews(ids);
     const bool heavy = std::any_of(views.begin(), views.end(), [](ItemView *view) { return view->isHeavy(); });
     if (heavy) {
@@ -1580,6 +1581,10 @@ void EntityActions::addItemPageActions(QMenu *menu, const QStringList &ids)
             std::any_of(views.begin(), views.end(), [](ItemView *view) { return view->isAwayFromSaved(); });
         menu->addAction(tr("Reload"), this, [this, ids] { reloadItems(ids); });
         menu->addAction(tr("Back to Saved"), this, [this, ids] { backToSavedItems(ids); })->setEnabled(away);
+        const QHash<QString, QString> titles = pageTitles(ids);
+        menu->addAction(ids.size() == 1 ? tr("Rename to Page Title") : tr("Rename to Page Titles"), this,
+                        [this, titles] { renameToPageTitles(titles); })
+            ->setEnabled(!titles.isEmpty());
         menu->addSeparator();
     }
     const bool hasAddress = !d->itemAddresses(ids).isEmpty();
@@ -1853,6 +1858,41 @@ void EntityActions::setTitleFromPage(const QString &id, const QString &title)
     Item changed = *item;
     changed.title = title;
     d->model.setItem(tabGroup->id, changed);
+}
+
+void EntityActions::renameToPageTitles(const QHash<QString, QString> &titles)
+{
+    std::vector<std::pair<QString, Item>> changes;
+    std::vector<const Task *> tasks;
+    for (auto it = titles.begin(); it != titles.end(); ++it) {
+        const Item *item = d->model.item(it.key());
+        const TabGroup *tabGroup = d->model.tabGroupOfItem(it.key());
+        if (!item || !tabGroup || it.value().isEmpty() || item->title == it.value())
+            continue;
+        Item changed = *item;
+        changed.title = it.value();
+        changes.emplace_back(tabGroup->id, changed);
+        tasks.push_back(d->model.taskOfTabGroup(tabGroup->id));
+    }
+    if (changes.empty() || !d->canChange(tasks))
+        return;
+    for (const auto &[tabGroupId, item] : changes)
+        d->model.setItem(tabGroupId, item);
+}
+
+QHash<QString, QString> EntityActions::pageTitles(const QStringList &ids) const
+{
+    QHash<QString, QString> titles;
+    if (!d->itemView)
+        return titles;
+    for (const QString &id : ids) {
+        const Item *item = d->model.item(id);
+        const ItemView *view = item ? d->itemView(id) : nullptr;
+        const QString title = view ? view->pageTitle() : QString();
+        if (!title.isEmpty() && title != item->title)
+            titles.insert(id, title);
+    }
+    return titles;
 }
 
 void EntityActions::openInBrowser(const QString &tabGroupId)
