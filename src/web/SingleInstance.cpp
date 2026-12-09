@@ -20,12 +20,13 @@ namespace mirantepages {
 namespace {
 
 // The hand-over is one line of JSON from the later start, such as
-// {"workspace":"C:/work","addresses":["https://example.com/"]}, answered with
-// "ok". Longer messages are refused.
+// {"workspace":"C:/work","addresses":["https://example.com/"]}, or
+// {"quit":true} from --quit, answered with "ok". Longer messages are refused.
 constexpr qsizetype kMaxMessage = 1024 * 1024;
 const QByteArray kAnswer = QByteArrayLiteral("ok\n");
 const QString kWorkspaceKey = QStringLiteral("workspace");
 const QString kAddressesKey = QStringLiteral("addresses");
+const QString kQuitKey = QStringLiteral("quit");
 // How long the holder keeps a connection open after answering.
 constexpr int kCloseAfterMs = 10000;
 
@@ -112,6 +113,28 @@ bool SingleInstance::handOver(const QString &workspaceFolder, const QList<QUrl> 
             list.append(url.toString(QUrl::FullyEncoded));
         message.insert(kAddressesKey, list);
     }
+    const bool answered = send(socket, message, deadline);
+    socket.disconnectFromServer();
+    return answered;
+}
+
+bool SingleInstance::askToQuit(const QString &webDataFolder, int timeoutMs)
+{
+    const QDeadlineTimer deadline(timeoutMs);
+    QLocalSocket socket;
+    socket.connectToServer(serverName(webDataFolder));
+    // Nothing listens: no instance runs, or it does not answer, which the
+    // caller ends otherwise.
+    if (!socket.waitForConnected(remaining(deadline)))
+        return true;
+    if (!send(socket, QJsonObject{{kQuitKey, true}}, deadline))
+        return socket.state() != QLocalSocket::ConnectedState;
+    // The holder closes the connection only as it ends.
+    return socket.state() != QLocalSocket::ConnectedState || socket.waitForDisconnected(remaining(deadline));
+}
+
+bool SingleInstance::send(QLocalSocket &socket, const QJsonObject &message, const QDeadlineTimer &deadline)
+{
     socket.write(QJsonDocument(message).toJson(QJsonDocument::Compact) + '\n');
     // On Windows the write may be done already, and then there is nothing to
     // wait for.
@@ -135,7 +158,6 @@ bool SingleInstance::handOver(const QString &workspaceFolder, const QList<QUrl> 
                 return false;
         }
     }
-    socket.disconnectFromServer();
     return answer == kAnswer;
 }
 
@@ -167,6 +189,12 @@ void SingleInstance::acceptConnection()
             disconnect(socket, &QLocalSocket::readyRead, this, nullptr);
             socket->write(kAnswer);
             socket->flush();
+            // A start that asked to quit waits for this connection to close,
+            // which it does when the server goes, as this process ends.
+            if (message.value(kQuitKey).toBool()) {
+                emit quitRequested();
+                return;
+            }
             // The later start closes the connection once it has read the
             // answer. Closing it here would lose the answer on Windows, where
             // disconnecting a pipe discards what the other end has not read.

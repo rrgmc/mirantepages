@@ -43,6 +43,35 @@ macro(_mp_package_system)
     set(CPACK_NSIS_CONTACT "realerangel@gmail.com")
     mp_add_nsis_finish_options()
     mp_add_nsis_browser_registration()
+    mp_add_nsis_close_running_app()
+endmacro()
+
+# Closes a running Mirante Pages before files are replaced or removed, as
+# favdir's setup does, but first asks it to save and quit: it saves the open
+# tabs, the window and a note's last typing only then. What is still running
+# after that, and the extension's host, which Chrome starts, is ended.
+# taskkill /F gives no chance to save, so it comes last.
+#
+# The uninstaller runs the app's --quit: it comes with the same version, so
+# the app knows the option; the setup runs it before installing, through the
+# old version's uninstaller. The setup itself only ends what is left, since an
+# older app, such as 1.0.0, does not know --quit and would show an error.
+# nsExec leaves taskkill's exit code on the stack, which $0 takes.
+# See docs/decisions/0053-the-windows-setup-closes-the-running-app.md.
+macro(mp_add_nsis_close_running_app)
+    set(_mp_nsis_end_running [=[
+Push $0
+nsExec::Exec 'taskkill /F /IM mirantepages.exe'
+Pop $0
+nsExec::Exec 'taskkill /F /IM mirantepages-host.exe'
+Pop $0
+Pop $0
+]=])
+    set(CPACK_NSIS_EXTRA_PREINSTALL_COMMANDS "${_mp_nsis_end_running}")
+    string(CONCAT CPACK_NSIS_EXTRA_UNINSTALL_COMMANDS [=[
+IfFileExists "$INSTDIR\bin\mirantepages.exe" 0 +2
+  ExecWait '"$INSTDIR\bin\mirantepages.exe" --quit'
+]=] "${_mp_nsis_end_running}" "${CPACK_NSIS_EXTRA_UNINSTALL_COMMANDS}")
 endmacro()
 
 # Registers Mirante Pages as a browser for http and https links, so Windows'

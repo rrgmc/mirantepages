@@ -9,7 +9,10 @@
 
 #include <memory>
 
+class QDeadlineTimer;
+class QJsonObject;
 class QLocalServer;
+class QLocalSocket;
 
 namespace mirantepages {
 
@@ -22,7 +25,8 @@ namespace mirantepages {
 // local server named after the folder. A later start that finds the lock
 // held hands over to it: it sends the workspace given with --workspace, if
 // any, and the web addresses given to open, and exits. The holder then emits
-// activationRequested().
+// activationRequested(). A start with --quit asks the holder to quit instead,
+// as the Windows setup does before it replaces the files.
 class SingleInstance : public QObject {
     Q_OBJECT
 public:
@@ -45,6 +49,13 @@ public:
     bool handOver(const QString &workspaceFolder, const QList<QUrl> &addresses = {},
                   int timeoutMs = 5000) const;
 
+    // Asks the process holding the lock of the web data folder to quit, and
+    // waits until it ends: it keeps the connection open until then. True
+    // when it ended within the timeout, or nothing listens. Takes no lock and
+    // makes no folder, so the elevated setup can call it. Blocks; it needs no
+    // event loop.
+    static bool askToQuit(const QString &webDataFolder, int timeoutMs = 10000);
+
     // "mirantepages-" and a hash of the folder's absolute path and the
     // user's home folder.
     static QString serverName(const QString &webDataFolder);
@@ -54,9 +65,14 @@ signals:
     // with its --workspace, or empty; addresses are the ones it was given to
     // open, in order, without those that are not valid.
     void activationRequested(const QString &workspaceFolder, const QList<QUrl> &addresses);
+    // A later start asked this process to quit, with --quit. Its connection
+    // stays open until this object, and so the server, goes away.
+    void quitRequested();
 
 private:
     void acceptConnection();
+    // Writes one message and reads the holder's answer. True when it is "ok".
+    static bool send(QLocalSocket &socket, const QJsonObject &message, const QDeadlineTimer &deadline);
 
     QString m_folder;
     QLockFile m_lock;

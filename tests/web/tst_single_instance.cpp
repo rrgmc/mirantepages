@@ -2,20 +2,22 @@
 //
 // Tests SingleInstance in temporary folders: the lock, a lock held elsewhere,
 // the hand-over of a later start to the holder, with its addresses,
-// independent folders, server names, and a lock left by a process that no
-// longer runs. The later start runs on its own thread, because the holder
-// answers from the event loop.
+// independent folders, server names, a lock left by a process that no longer
+// runs, and --quit's request to quit. The later start runs on its own thread,
+// because the holder answers from the event loop.
 #include "web/SingleInstance.h"
 
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QLockFile>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
 
 #include <atomic>
+#include <memory>
 #include <thread>
 
 using namespace mirantepages;
@@ -33,6 +35,23 @@ public:
     {
     }
     ~HandOver() { m_thread.join(); }
+
+    bool done() const { return m_result >= 0; }
+    bool succeeded() const { return m_result == 1; }
+
+private:
+    std::atomic<int> m_result{-1};
+    std::thread m_thread;
+};
+
+// Runs askToQuit() on another thread, as --quit does in its own process.
+class AskToQuit {
+public:
+    AskToQuit(const QString &folder, int timeoutMs)
+        : m_thread([this, folder, timeoutMs] { m_result = SingleInstance::askToQuit(folder, timeoutMs) ? 1 : 0; })
+    {
+    }
+    ~AskToQuit() { m_thread.join(); }
 
     bool done() const { return m_result >= 0; }
     bool succeeded() const { return m_result == 1; }
@@ -154,6 +173,54 @@ private slots:
         QVERIFY(!second.tryLock());
         QVERIFY(second.heldElsewhere());
         QVERIFY(!second.handOver(QString(), {}, 300));
+    }
+
+    void askToQuitWithNothingRunning()
+    {
+        QTemporaryDir dir;
+        QVERIFY(SingleInstance::askToQuit(dir.path(), 300));
+        // It made nothing in the folder: no lock, no folder of its own.
+        QVERIFY(QDir(dir.path()).isEmpty());
+        QVERIFY(SingleInstance::askToQuit(dir.filePath(QStringLiteral("missing")), 300));
+        QVERIFY(!QFileInfo::exists(dir.filePath(QStringLiteral("missing"))));
+    }
+
+    void askToQuitWaitsForTheHolderToEnd()
+    {
+        QTemporaryDir dir;
+        auto holder = std::make_unique<SingleInstance>(dir.path());
+        QVERIFY(holder->tryLock());
+        QSignalSpy quit(holder.get(), &SingleInstance::quitRequested);
+        QSignalSpy activated(holder.get(), &SingleInstance::activationRequested);
+        {
+            AskToQuit ask(dir.path(), 5000);
+            QTRY_COMPARE(quit.count(), 1);
+            QCOMPARE(activated.count(), 0);
+            // The holder still runs, so the request still waits.
+            QTest::qWait(300);
+            QVERIFY(!ask.done());
+            holder.reset();
+            QTRY_VERIFY(ask.done());
+            QVERIFY(ask.succeeded());
+        }
+        // The lock went with the holder.
+        SingleInstance next(dir.path());
+        QVERIFY(next.tryLock());
+    }
+
+    void askToQuitFailsWhenTheHolderStays()
+    {
+        QTemporaryDir dir;
+        SingleInstance holder(dir.path());
+        QVERIFY(holder.tryLock());
+        QSignalSpy quit(&holder, &SingleInstance::quitRequested);
+        {
+            AskToQuit ask(dir.path(), 500);
+            QTRY_VERIFY_WITH_TIMEOUT(ask.done(), 3000);
+            QVERIFY(!ask.succeeded());
+        }
+        QCOMPARE(quit.count(), 1);
+        QVERIFY(holder.isLocked());
     }
 
     void otherFolderIsIndependent()

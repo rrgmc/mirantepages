@@ -1,0 +1,1 @@
+- The Windows setup no longer stops because a file is in use when Mirante Pages is running: it closes the app, and the extension's helper, before it replaces the files. From the next upgrade on, the app first saves its open tabs and window.
