@@ -20,7 +20,7 @@ private slots:
     {
         QTest::addColumn<QString>("user");
         QTest::addColumn<QString>("expected");
-        QTest::newRow("plain") << QStringLiteral("rangel") << QStringLiteral("mirantepages-rangel");
+        QTest::newRow("plain") << QStringLiteral("alex") << QStringLiteral("mirantepages-alex");
         QTest::newRow("allowed signs") << QStringLiteral("a.b_c-D9") << QStringLiteral("mirantepages-a.b_c-D9");
         QTest::newRow("space") << QStringLiteral("John Smith") << QStringLiteral("mirantepages-John_Smith");
         QTest::newRow("domain") << QStringLiteral("CORP\\john") << QStringLiteral("mirantepages-CORP_john");

@@ -37,11 +37,11 @@ private slots:
         QTest::newRow("onedrive workspace") << "workspace-DESKTOP-4F2K9QH.mirantepages" << workspace;
 
         // Dropbox: <name> (<user>'s conflicted copy <date>).<ext>
-        QTest::newRow("dropbox json") << kId + " (Rangel's conflicted copy 2026-10-28).json" << json;
+        QTest::newRow("dropbox json") << kId + " (Alex's conflicted copy 2026-10-28).json" << json;
         QTest::newRow("dropbox numbered")
-            << kId + " (Rangel's conflicted copy 2026-10-28 (1)).json" << json;
+            << kId + " (Alex's conflicted copy 2026-10-28 (1)).json" << json;
         QTest::newRow("dropbox workspace")
-            << "workspace (Rangel's conflicted copy 2026-10-28).mirantepages" << workspace;
+            << "workspace (Alex's conflicted copy 2026-10-28).mirantepages" << workspace;
 
         // iCloud Drive: <name> <number>.<ext>
         QTest::newRow("icloud json") << kId + " 2.json" << json;
