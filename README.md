@@ -63,3 +63,7 @@ Web logins are not synced. They stay on each computer, in login profiles that yo
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+## Author
+
+Rangel Reale <realerangel@gmail.com>
