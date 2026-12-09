@@ -50,6 +50,7 @@ public:
     void load() override;
     void unload() override;
     QUrl currentUrl() const override;
+    QString pageTitle() const override;
     bool openRequest(QWebEngineNewWindowRequest &request) override;
     void focusAddress() override;
     bool isAwayFromSaved() const override;
