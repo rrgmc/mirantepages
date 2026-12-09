@@ -62,10 +62,11 @@ jobs:
     uses: RangelReale/personal-ai-rules/.github/workflows/changes.yml@v0.11.0
     with:
       version-files: VERSION
-      # Read only by the release or by developers.
+      # Read only by the release or by developers. make-brand-icons.mjs writes
+      # resources/brands/simple-icons.json, which is committed and is code.
       ignore: >-
-        Taskfile.yml tools/make-icons.mjs tools/sign-macos.sh
-        tools/notarise-macos.sh tools/package-macos.sh
+        Taskfile.yml scripts/ tools/make-icons.mjs tools/make-brand-icons.mjs
+        tools/sign-macos.sh tools/notarise-macos.sh tools/package-macos.sh
       components: |
         extension: extension
       # Files only some systems compile or read: changing them also builds
@@ -74,7 +75,7 @@ jobs:
       # (mp_select_system_files, mp_include_system_files). Linux is always
       # built, so it needs no line.
       platforms: |
-        macos: src/*_macos* host/*_macos* tests/*_macos* cmake/*_macos* src/platform/AttachedDialogsMac.mm resources/macos resources/app/mirantepages.icns
+        macos: src/*_macos* host/*_macos* tests/*_macos* cmake/*_macos* resources/macos resources/app/mirantepages.icns
         windows: src/*_windows* host/*_windows* tests/*_windows* cmake/*_windows* resources/app/mirantepages.rc.in resources/app/mirantepages.ico
 
   # Linux always; macOS and Windows on a full run or when their own files

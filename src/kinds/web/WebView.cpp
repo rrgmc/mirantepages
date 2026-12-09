@@ -490,7 +490,11 @@ struct WebView::Private {
     }
 
     // Deletes the page area. Its page may report on its way out, so it is
-    // cut off first.
+    // cut off first. It goes later, not now: unload() may run inside Qt
+    // WebEngine's handling of the page, as when the view pool unloads a tab
+    // that openRequest() has just handed a new page, and Qt still uses the
+    // page when that returns. Until then it stays a hidden child of the view,
+    // so it still goes before the view's profile.
     void dropArea()
     {
         if (!area)
@@ -499,7 +503,9 @@ struct WebView::Private {
         area = nullptr;
         findBar->setPage(nullptr);
         QObject::disconnect(old->page(), nullptr, q, nullptr);
-        delete old;
+        QObject::disconnect(old->view(), nullptr, q, nullptr);
+        old->hide();
+        old->deleteLater();
     }
 
     void zoomIn()
