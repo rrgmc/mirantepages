@@ -59,6 +59,7 @@ Each file records one design decision: what was decided, what else was considere
 | [0049](0049-custom-item-icons.md) | Items may have a custom icon: a brand logo or an image file, per item or per host | Proposed |
 | [0050](0050-master-only-through-pull-requests.md) | `master` takes changes only through pull requests with a passing `CI result` | Accepted |
 | [0051](0051-cpp20-and-cmake-3-25.md) | C++20 and CMake 3.25 | Accepted |
+| [0052](0052-check-for-updates-with-personal-ai-shared.md) | Check for updates with personal-ai-shared's update-check | Proposed |
 
 ## Template
 

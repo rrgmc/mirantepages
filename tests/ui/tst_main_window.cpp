@@ -7,7 +7,8 @@
 // Then M3's: the shown tab group saved and restored with each workspace and
 // before a quit closes the window, the views' last edits saved before the
 // store writes, tab groups in the trash that do not open,
-// Manage Profiles… and Settings….
+// Manage Profiles… and Settings…, and Help > Check for Updates… with the
+// update bar.
 //
 // Then M4's extension: openInApp opens a tab group, and Settings… shows the
 // extension's section.
@@ -49,6 +50,8 @@
 #include "ui/Tints.h"
 #include "ui/TrashView.h"
 #include "ui/UndoBar.h"
+#include "ui/UpdateBar.h"
+#include "ui/UpdateChecks.h"
 #include "web/ProfileManager.h"
 #include "web/ViewPool.h"
 
@@ -61,6 +64,7 @@
 #include <QFileInfo>
 #include <QGroupBox>
 #include <QImage>
+#include <QJsonDocument>
 #include <QJsonObject>
 #include <QKeySequence>
 #include <QLabel>
@@ -70,6 +74,7 @@
 #include <QMimeData>
 #include <QPalette>
 #include <QPointer>
+#include <QPushButton>
 #include <QSignalSpy>
 #include <QStackedWidget>
 #include <QTemporaryDir>
@@ -1538,6 +1543,49 @@ private slots:
         QCOMPARE(settings->hiddenPageLimit(), 5);
         QCOMPARE(settings->loadAtOnce(), 2);
         QCOMPARE(pool.limit(), 5);
+        window.reset();
+    }
+
+    // Help > Check for Updates… is disabled until the window has update
+    // checks. A newer version shows on the update bar, and Skip This Version
+    // is kept in the device settings.
+    void checkForUpdatesShowsTheBar()
+    {
+        auto *action = window->findChild<QAction *>(QStringLiteral("checkForUpdatesAction"));
+        QVERIFY(action);
+        QVERIFY(!action->isEnabled());
+        QCOMPARE(action->menuRole(), QAction::ApplicationSpecificRole);
+
+        const QString manifest = dir->filePath(QStringLiteral("update.json"));
+        QFile file(manifest);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        // Built as an object, since moc does not read raw strings in a class.
+        file.write(QJsonDocument(QJsonObject{
+                                     {QStringLiteral("schema"), 1},
+                                     {QStringLiteral("version"), QStringLiteral("99.0.0")},
+                                     {QStringLiteral("tag"), QStringLiteral("v99.0.0")},
+                                     {QStringLiteral("notes"), QString()},
+                                     {QStringLiteral("url"),
+                                      QStringLiteral("https://github.com/rrgmc/mirantepages/releases/tag/v99.0.0")},
+                                     {QStringLiteral("assets"), QJsonObject()},
+                                 })
+                       .toJson());
+        file.close();
+        UpdateChecks::Options options = UpdateChecks::appOptions();
+        options.manifestUrl = QUrl::fromLocalFile(manifest);
+        UpdateChecks updates(*settings, options);
+        window->setUpdateChecks(&updates);
+        QVERIFY(action->isEnabled());
+
+        auto *bar = window->findChild<UpdateBar *>(QStringLiteral("updateBar"));
+        QVERIFY(bar);
+        QVERIFY(bar->isHidden());
+        action->trigger();
+        QTRY_VERIFY(!bar->isHidden());
+        QCOMPARE(bar->version(), QStringLiteral("99.0.0"));
+        bar->findChild<QPushButton *>(QStringLiteral("updateSkip"))->click();
+        QCOMPARE(settings->skippedUpdate(), QStringLiteral("99.0.0"));
+        QVERIFY(bar->isHidden());
         window.reset();
     }
 

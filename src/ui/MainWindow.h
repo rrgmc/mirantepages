@@ -29,12 +29,13 @@ class Sidebar;
 class Store;
 class TabArea;
 class TabGroupView;
+class UpdateChecks;
 namespace platform {
 class HostRegistration;
 }
 
 // The sidebar, the breadcrumb, the open tab groups, the Inbox and the Trash,
-// and the warning, conflict and Undo bars. Every command that changes the
+// and the warning, conflict, Undo and update bars. Every command that changes the
 // workspace goes through its EntityActions. It saves and restores what each
 // workspace shows. See docs/plans/m3-tabs-and-pages.md#mainwindow and
 // decision 0038.
@@ -78,6 +79,11 @@ public:
     // brings the window to the front. Either may be null. They must outlive
     // the window. See docs/plans/m4-browser-extension.md#mainwindow.
     void setExtension(ExtensionServer *server, platform::HostRegistration *registration);
+    // The update checks, which Help > Check for Updates… runs and whose
+    // updates show on the update bar. Set once; it must outlive the window.
+    // Without it, as in most tests, the menu item is disabled. See
+    // docs/ui.md#updates.
+    void setUpdateChecks(UpdateChecks *updates);
     // Shows the window, restoring it if minimised, raises and activates it.
     // A hidden app comes back from the tray with the windows hidden with it.
     // An open modal dialog comes to the front too.

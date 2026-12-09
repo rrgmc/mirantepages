@@ -1,5 +1,6 @@
 // Tests SettingsDialog: it shows the two page counts of DeviceSettings,
-// keeps them within their limits, and writes them only on OK. The Window
+// keeps them within their limits, and writes them only on OK, as it does the
+// daily check for updates. The Window
 // section shows the global hotkey and the tray choice, writes them on OK,
 // and shows starting at sign-in only when offered. The extension's section
 // has Install the Extension…; tst_dialogs tests the rest of that section.
@@ -104,6 +105,25 @@ private slots:
         dialog.reject();
         QCOMPARE(settings.loadAtOnce(), 3);
         QCOMPARE(settings.hiddenPageLimit(), 12);
+    }
+
+    void checkForUpdatesShowsAndOkWritesIt()
+    {
+        DeviceSettings settings(iniPath());
+        {
+            SettingsDialog dialog(settings);
+            auto *box = dialog.findChild<QCheckBox *>(QStringLiteral("checkForUpdates"));
+            QVERIFY(box);
+            QVERIFY(box->isChecked());   // on by default
+            dialog.setCheckForUpdates(false);
+            dialog.reject();
+            QVERIFY(settings.checkForUpdates());
+        }
+        SettingsDialog dialog(settings);
+        dialog.setCheckForUpdates(false);
+        dialog.accept();
+        QVERIFY(!settings.checkForUpdates());
+        QVERIFY(!SettingsDialog(settings).checkForUpdates());
     }
 
     void windowSectionShowsTheSettings()
