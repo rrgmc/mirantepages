@@ -2,6 +2,18 @@
 
 All notable changes to Mirante Pages are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.0] - 2026-12-09
+
+### Added
+
+- File > Show Workspace Folder opens the workspace's folder in Explorer, Finder or the file manager.
+- Mirante Pages tells you when a newer version is out. Once a day it looks at the latest release on GitHub, and a bar above the tabs offers Download, What's New and Skip This Version; it never downloads anything by itself. Help > Check for Updates… looks at once, and Settings can turn the daily check off.
+
+### Fixed
+
+- The selected row of the switcher (`Ctrl+K`) is readable on Windows: its text was pale on a pale highlight.
+- With Settings > Hidden pages kept loaded at 0, a link that a page opens in a background tab no longer risks crashing the app.
+
 ## [0.13.1] - 2026-12-08
 
 ### Added
