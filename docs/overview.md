@@ -39,7 +39,7 @@ Mirante Pages is a separate repository and a separate app. It copies and simplif
 ## Platforms and stack
 
 - macOS, Windows and Linux, as Mirante. See [decision 0009](decisions/0009-three-platforms.md).
-- Qt 6.10 with Qt Widgets and Qt WebEngine, in C++17, built with CMake. See [decision 0023](decisions/0023-qt-6-10.md).
+- Qt 6.10 with Qt Widgets and Qt WebEngine, in C++20, built with CMake. See [decision 0023](decisions/0023-qt-6-10.md) and [decision 0051](decisions/0051-cpp20-and-cmake-3-25.md).
 - The browser extension is a Chrome Manifest V3 extension in TypeScript.
 - English only in the first version. Every text the user sees goes through `tr()`, so translations can be added later. See [decision 0011](decisions/0011-english-only-first.md).
 

@@ -1,5 +1,5 @@
 # Adapted from mirante-core CMakeLists.txt.
-cmake_minimum_required(VERSION 3.21)
+cmake_minimum_required(VERSION 3.25)
 
 # Lets CMAKE_MSVC_DEBUG_INFORMATION_FORMAT below take effect. It must come
 # before project().
@@ -24,7 +24,8 @@ project(mirantepages
     HOMEPAGE_URL "https://github.com/rrgmc/mirantepages"
     LANGUAGES CXX)
 
-set(CMAKE_CXX_STANDARD 17)
+# C++20, which shared::update_check asks of what links it. See decision 0051.
+set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 

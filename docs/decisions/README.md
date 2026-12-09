@@ -8,7 +8,7 @@ Each file records one design decision: what was decided, what else was considere
 
 | No. | Decision | Status |
 |---|---|---|
-| [0001](0001-qt6-in-its-own-repository.md) | Qt 6 in its own repository, copying from Mirante | Accepted; Qt version by 0023 |
+| [0001](0001-qt6-in-its-own-repository.md) | Qt 6 in its own repository, copying from Mirante | Accepted; Qt version by 0023, C++ standard by 0051 |
 | [0002](0002-files-in-a-synced-folder.md) | One JSON file per entity in a synced folder | Accepted |
 | [0003](0003-tab-groups-only-in-tasks.md) | Tab groups live only in tasks | Accepted |
 | [0004](0004-tab-groups-and-items-in-the-task-file.md) | Tab groups and items are stored in their task's file | Proposed |
@@ -58,6 +58,7 @@ Each file records one design decision: what was decided, what else was considere
 | [0048](0048-temporary-tabs-after-the-items-with-a-separator.md) | Temporary tabs go after the items, behind a separator | Proposed |
 | [0049](0049-custom-item-icons.md) | Items may have a custom icon: a brand logo or an image file, per item or per host | Proposed |
 | [0050](0050-master-only-through-pull-requests.md) | `master` takes changes only through pull requests with a passing `CI result` | Accepted |
+| [0051](0051-cpp20-and-cmake-3-25.md) | C++20 and CMake 3.25 | Accepted |
 
 ## Template
 
