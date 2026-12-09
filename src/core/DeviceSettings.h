@@ -2,6 +2,7 @@
 #pragma once
 
 #include <QByteArray>
+#include <QDateTime>
 #include <QString>
 #include <QStringList>
 #include <Qt>
@@ -91,6 +92,19 @@ public:
     // the default. See docs/decisions/0043-appearance-setting.md.
     Qt::ColorScheme appearance() const;
     void setAppearance(Qt::ColorScheme scheme);
+
+    // Update checks. See
+    // docs/decisions/0052-check-for-updates-with-personal-ai-shared.md.
+    // Whether the app checks for a newer version once a day: true by default.
+    bool checkForUpdates() const;
+    void setCheckForUpdates(bool on);
+    // When the last check read the release's manifest, in UTC; invalid for
+    // never.
+    QDateTime lastUpdateCheck() const;
+    void setLastUpdateCheck(const QDateTime &time);
+    // The version the user chose to skip; empty for none.
+    QString skippedUpdate() const;
+    void setSkippedUpdate(const QString &version);
 
 private:
     struct Private;

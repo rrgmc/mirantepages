@@ -2,9 +2,9 @@
 
 You need:
 
-- CMake 3.21 or newer;
+- CMake 3.25 or newer;
 - Ninja;
-- a C++17 compiler: Xcode on macOS, Visual Studio 2022 with its C++ tools on Windows, or GCC on Linux;
+- a C++20 compiler: Xcode on macOS, Visual Studio 2022 with its C++ tools on Windows, or GCC on Linux;
 - Qt 6.10.3, with its default parts, Qt SVG, and the modules Qt WebEngine, Qt WebChannel and Qt Positioning, as CI installs them;
 - Node 22 with npm, to build the Chrome extension;
 - Python 3, to check a package.

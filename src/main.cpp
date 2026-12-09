@@ -17,6 +17,7 @@
 #include "ui/AppStyle.h"
 #include "ui/MainWindow.h"
 #include "ui/OpenedAddresses.h"
+#include "ui/UpdateChecks.h"
 #include "web/IconCache.h"
 #include "web/ProfileManager.h"
 #include "web/SingleInstance.h"
@@ -30,8 +31,10 @@
 #include <QFileInfo>
 #include <QMessageBox>
 #include <QStandardPaths>
+#include <QUrl>
 
 #include <memory>
+#include <utility>
 
 namespace {
 
@@ -195,8 +198,19 @@ int main(int argc, char *argv[])
             qWarning("Cannot register the native messaging host: %s", qPrintable(error));
     }
 
+    // Whether a newer version is out, from the latest release's update.json
+    // on GitHub, at most once a day. MIRANTEPAGES_UPDATE_MANIFEST names
+    // another manifest instead, such as a file:// address, to try the check
+    // by hand. See docs/ui.md#updates.
+    mirantepages::UpdateChecks::Options updateOptions = mirantepages::UpdateChecks::appOptions();
+    const QString otherManifest = qEnvironmentVariable("MIRANTEPAGES_UPDATE_MANIFEST");
+    if (!otherManifest.isEmpty())
+        updateOptions.manifestUrl = QUrl::fromUserInput(otherManifest);
+    mirantepages::UpdateChecks updates(settings, std::move(updateOptions));
+
     mirantepages::MainWindow window(model, store, settings, kinds, web);
     window.setExtension(&server, &registration);
+    window.setUpdateChecks(&updates);
     // Pending writes reach the disk before the app quits.
     QObject::connect(&app, &QCoreApplication::aboutToQuit, &store, &mirantepages::Store::flush);
     // The folder given with --workspace, else the last workspace used on this
@@ -214,6 +228,7 @@ int main(int argc, char *argv[])
             window.show();
     });
     window.startTrayAndHotkey();
+    updates.start();
 
     // The addresses go to the destination picker once the window is ready.
     opened.add(addresses);

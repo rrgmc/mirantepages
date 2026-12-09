@@ -13,6 +13,18 @@ function(mp_fetch_dependencies)
     set(BUILD_SHARED_LIBS OFF)
     set(BUILD_TESTING OFF)
 
+    # personal-ai-shared, the modules that the user's apps share: only
+    # shared::update_check, which reads the update.json of the latest
+    # release, without its tests. It asks for C++20 and CMake 3.25. See
+    # docs/decisions/0052-check-for-updates-with-personal-ai-shared.md.
+    set(PAS_BUILD_UPDATE_CHECK ON)
+    FetchContent_Declare(personal_ai_shared
+        URL https://github.com/RangelReale/personal-ai-shared/archive/refs/tags/v0.2.0.tar.gz
+        URL_HASH SHA256=31c5a27e7372b66507f7f54f89ce211fe12e23c2e59aade7e205090e3d1ececd
+        DOWNLOAD_EXTRACT_TIMESTAMP ON
+        SOURCE_SUBDIR cpp)
+    FetchContent_MakeAvailable(personal_ai_shared)
+
     # QHotkey: the global hotkey. See
     # docs/decisions/0034-tray-global-hotkey-and-start-at-sign-in.md.
     set(QT_DEFAULT_MAJOR_VERSION 6 CACHE STRING "" FORCE)

@@ -17,7 +17,8 @@ class HostRegistration;
 
 // Settings… (Mirante Pages > Settings… on macOS): this computer's options:
 // how many pages load at once when a tab group opens, the hidden page limit,
-// the appearance, the global hotkey, the tray and starting at sign-in, and,
+// the appearance, the global hotkey, the tray and starting at sign-in, the
+// daily check for updates, and,
 // when given the registration and the server, the browser extension. See docs/ui.md#settings
 // and docs/plans/m4-browser-extension.md#settings.
 class SettingsDialog : public QDialog {
@@ -35,6 +36,8 @@ public:
     void setHiddenPageLimit(int pages);    // for tests
     bool pageIcons() const;                // "Show the pages' own icons"
     void setPageIcons(bool on);            // for tests
+    bool checkForUpdates() const;          // "Check for a newer version once a day"
+    void setCheckForUpdates(bool on);      // for tests
     // The Window section. OK writes the appearance, the hotkey and the tray
     // choice. The caller applies the appearance, and starting at sign-in,
     // which the system keeps.

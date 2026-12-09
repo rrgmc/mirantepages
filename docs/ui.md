@@ -249,11 +249,20 @@ Settings… (Mirante Pages > Settings… on macOS) holds this computer's options
 - how many pages load at once when a tab group opens;
 - the hidden page limit;
 - "Show the pages' own icons", on by default. Off, web pages show the line icon of their kind unless they have an [icon](#item-icons) of their own or of their host;
+- "Check for a newer version once a day", on by default. See [updates](#updates);
 - **Window**: Appearance, which is "Same as the system", "Light" or "Dark"; the global hotkey, with Clear; "Closing the window keeps Mirante Pages running in the tray"; and "Start Mirante Pages when I sign in". See [tray and global hotkey](#tray-and-global-hotkey);
 - the browser extension: whether the native messaging host is registered, with Register and Unregister buttons, whether the extension is connected, and **Install the Extension…**, which shows the steps. See [browser extension](browser-extension.md#installing-the-extension).
 
-## Tray and global hotkey
+## Updates
 
+Mirante Pages tells its users when a newer version is out, and downloads nothing itself. See [decision 0052](decisions/0052-check-for-updates-with-personal-ai-shared.md).
+
+- **The check** reads the `update.json` of the latest release on GitHub, through `shared::update_check` of personal-ai-shared. It runs ten seconds after start and every hour, and reads the manifest at most once in 24 hours, unless "Check for a newer version once a day" is off in [Settings](#settings). An app that was offline tries again at the next hourly check. A failed check says nothing; the reason is logged.
+- **The update bar**, above the tabs, says "Mirante Pages 0.14.0 is out." on a light tint of the highlight colour, so it does not look like a warning. **Download** opens the release's package for this system in the browser: the setup on Windows, the disk image on macOS, the `.deb` on Linux, or the release page if it has none. **What's New** opens the release page. **Skip This Version** hides the bar, and automatic checks no longer tell of that version or an older one. The close button hides it until the next check that finds it.
+- **Help > Check for Updates…**, in the application menu on macOS, checks at once, also while the daily check is off, the 24 hours have not passed or the version was skipped. A newer version shows on the bar. Otherwise a message says that this is the newest version, or that the app could not find out.
+- `MIRANTEPAGES_UPDATE_MANIFEST`, an environment variable, names another manifest, such as a `file://` address, to try the check by hand.
+
+## Tray and global hotkey
 Adapted from Mirante. See [decision 0034](decisions/0034-tray-global-hotkey-and-start-at-sign-in.md).
 
 - **Tray icon.** The app shows an icon in the Windows notification area, the macOS menu bar or the Linux system tray. A click shows or hides the app; on Windows it hides the app when the window shows on the current virtual desktop, even behind other windows. On macOS a right click or a Control-click opens the menu instead. The menu has Show Mirante Pages, Settings… and Quit. Under an open modal dialog, Quit brings the dialog to the front instead.

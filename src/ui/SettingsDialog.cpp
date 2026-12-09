@@ -65,6 +65,7 @@ struct SettingsDialog::Private {
     QSpinBox *loadAtOnce = nullptr;
     QSpinBox *hiddenPageLimit = nullptr;
     QCheckBox *pageIcons = nullptr;
+    QCheckBox *checkForUpdates = nullptr;
 
     // The Window section.
     QComboBox *appearance = nullptr;
@@ -289,6 +290,10 @@ SettingsDialog::SettingsDialog(DeviceSettings &settings, QWidget *parent, platfo
     d->pageIcons->setObjectName(QStringLiteral("pageIcons"));
     d->pageIcons->setChecked(settings.pageIcons());
 
+    d->checkForUpdates = new QCheckBox(tr("Check for a newer version once a day"), this);
+    d->checkForUpdates->setObjectName(QStringLiteral("checkForUpdates"));
+    d->checkForUpdates->setChecked(settings.checkForUpdates());
+
     auto *form = new QFormLayout;
     form->addRow(tr("Pages that load at once:"), d->loadAtOnce);
     form->addRow(QString(), help(tr("When a tab group opens, its current page loads first. The other pages then "
@@ -301,6 +306,10 @@ SettingsDialog::SettingsDialog(DeviceSettings &settings, QWidget *parent, platfo
     form->addRow(tr("Icons:"), d->pageIcons);
     form->addRow(QString(), help(tr("Off, pages show the app's icon for their kind, unless they have an icon of "
                                     "their own or of their host."),
+                                 this));
+    form->addRow(tr("Updates:"), d->checkForUpdates);
+    form->addRow(QString(), help(tr("Mirante Pages asks GitHub whether a newer version is out, and says so above "
+                                    "the tabs. It downloads nothing. Help > Check for Updates… asks at once."),
                                  this));
 
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
@@ -339,6 +348,10 @@ int SettingsDialog::hiddenPageLimit() const { return d->hiddenPageLimit->value()
 bool SettingsDialog::pageIcons() const { return d->pageIcons->isChecked(); }
 
 void SettingsDialog::setPageIcons(bool on) { d->pageIcons->setChecked(on); }
+
+bool SettingsDialog::checkForUpdates() const { return d->checkForUpdates->isChecked(); }
+
+void SettingsDialog::setCheckForUpdates(bool on) { d->checkForUpdates->setChecked(on); }
 
 void SettingsDialog::setLoadAtOnce(int pages) { d->loadAtOnce->setValue(pages); }
 
@@ -392,6 +405,7 @@ void SettingsDialog::accept()
     d->settings->setLoadAtOnce(loadAtOnce());
     d->settings->setHiddenPageLimit(hiddenPageLimit());
     d->settings->setPageIcons(pageIcons());
+    d->settings->setCheckForUpdates(checkForUpdates());
     d->settings->setAppearance(appearance());
     d->settings->setGlobalHotkey(globalHotkey().toString(QKeySequence::PortableText));
     // Without a tray the box is off and disabled; the stored choice stays.

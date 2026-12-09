@@ -47,7 +47,7 @@ docs/
 | `SingleInstance` | web | One process per web data folder; a later start hands over to it. |
 | `IconCache` | web | Pages' icons by host, in the app's local data folder. |
 | `WebView`, `MarkdownView` | kinds | The views of the two kinds, made through `ItemKind::createView()`. |
-| `MainWindow` | ui | Sidebar, a `TabArea`, and the warning, conflict and Undo bars. Saves and restores what each workspace shows. |
+| `MainWindow` | ui | Sidebar, a `TabArea`, and the warning, conflict, Undo and update bars. Saves and restores what each workspace shows. |
 | `TabArea` | ui | The breadcrumb and the shown tab group, Inbox or Trash, with the open ones kept out of sight, and the tab shortcuts. |
 | `Breadcrumb` | ui | The shown tab group's group, project, task and name, as flat buttons. |
 | `TabLoader` | ui | Staged loading of an opened tab group's pages. |
@@ -67,6 +67,8 @@ docs/
 | `BrowserOpener` | bridge | Opens addresses in the browser: through `ExtensionServer` when the extension is connected, else with `QDesktopServices::openUrl()`. |
 | `PageFreezer` | web | Freezes the pages of minimised windows, and of every window while the app is hidden. |
 | `Switcher` | ui | The `Ctrl+K` switcher over tab groups and items. |
+| `UpdateChecks` | ui | Asks whether a newer version is out, through `shared::update_check`, at start, every hour and from Help > Check for Updates…, and keeps its state in the device settings. |
+| `UpdateBar` | ui | Tells of a newer version, with Download, What's New and Skip This Version. |
 | `InstallExtensionDialog` | ui | Settings > Install the Extension…: the steps, the folder of the packaged extension, Show Folder and Copy Address. |
 
 ## Data flow
@@ -105,6 +107,7 @@ Not copied: the layout tree and dashboards, the module system and manifests, set
 - Qt 6.10 (6.10.3 to start). See [decision 0023](decisions/0023-qt-6-10.md). The presets find Qt through the environment variable `QT_ROOT_DIR`. CI installs the same version and sets that variable. See [decision 0024](decisions/0024-qt-from-qt-root-dir-and-modules-when-used.md).
 - A Qt module is added in the milestone that first uses it. M1 uses Core, Gui, Widgets, Svg and Test. WebEngineWidgets comes in M3, and Network with it, for the single instance's local server. No qtkeychain, since nothing is a secret yet.
 - QHotkey 1.5.0, for the global hotkey, is fetched at configure time and built static, as in Mirante. See `cmake/MpDependencies.cmake`. On Linux it needs the X11 headers, `libx11-dev`.
+- `shared::update_check`, which reads the `update.json` of the latest release, comes from [personal-ai-shared](https://github.com/RangelReale/personal-ai-shared), the modules the user's apps share. Its tag `v0.2.0` is fetched at configure time, with only that module and without its tests. It needs C++20 and CMake 3.25 ([decision 0051](decisions/0051-cpp20-and-cmake-3-25.md)). The release workflow attaches the `update.json` it reads. See [decision 0052](decisions/0052-check-for-updates-with-personal-ai-shared.md).
 - `mirantepages-host` is a second executable target, linked to the `mp_host` library only, so it uses Qt Core and Qt Network. The libraries are `ui -> bridge -> host -> platform_base`, `ui -> platform -> platform_base` and `web -> platform_base`. It is placed next to the app: inside `Contents/MacOS/` of the macOS bundle, so it is signed and notarised with the app; next to the `.exe` on Windows; in `/opt/mirantepages/bin` on Linux. In a build it is next to the app's executable too: in the bundle on macOS, in `build/<preset>/src` on Linux and in `build/<preset>` on Windows, where Qt builds every executable in the top build folder. The install layout of each package is in [decision 0030](decisions/0030-packages-from-cmake-install-and-cpack.md).
 - Each build makes `<build>/bin`, a copy of the app and the host that starts without Qt on `PATH`: `windeployqt` on Windows, the bundle with `macdeployqt` on macOS, a plain copy on Linux. Chrome needs it on Windows to start the host. See `cmake/MpDeploy.cmake` and [decision 0028](decisions/0028-bin-folder-as-in-mirante.md).
 - The extension builds with `npm run build` in `extension/`, with esbuild and TypeScript. CI builds it, and the app's packages carry the built extension in an `extension` folder. Its tests use Vitest with a fake `chrome` object.
@@ -121,7 +124,7 @@ Not copied: the layout tree and dashboards, the module system and manifests, set
 - **bridge**: `BrowserOpener` with a fake URL handler; from M4, every protocol message against a `Model` with fixture data, including the checks (bad schemes, too many items, unknown ids, protocol version), with a fake socket. `BrowserOpener` with a fake extension connection and a fake URL handler.
 - **host**: framing of the 32-bit length messages and of lines, relaying in both directions, reconnecting, `startApp`, with a fake app server and a fake launcher; the server name and the extension id.
 - **platform** also: host registration in a temporary folder, what the host starts, the packaged extension's folder, the window icon's files, and registering the global hotkey.
-- **ui**: the commands of `EntityActions`, selecting several tabs and their drags and menu, the dialogs, the destination picker, sidebar drops, the Inbox and Trash lists, the conflict and Undo bars, opening and closing tab groups, temporary tabs and Keep, drag reordering, staged loading, the breadcrumb, restoring the shown tab group, the Inbox previews, the switcher, freezing the pages of minimised windows and a hidden app, hiding to the tray, the settings' Window section, New Workspace, Install the Extension, links opened from outside (`tst_opened_addresses`), the brand logos and their picker (`tst_brand_icons`), item icons, image files and host icons (`tst_item_icons`).
+- **ui**: the commands of `EntityActions`, selecting several tabs and their drags and menu, the dialogs, the destination picker, sidebar drops, the Inbox and Trash lists, the conflict and Undo bars, opening and closing tab groups, temporary tabs and Keep, drag reordering, staged loading, the breadcrumb, restoring the shown tab group, the Inbox previews, the switcher, freezing the pages of minimised windows and a hidden app, hiding to the tray, the settings' Window section and the daily check for updates, the update checks against manifests in a temporary folder and the update bar (`tst_update_checks`), Help > Check for Updates…, New Workspace, Install the Extension, links opened from outside (`tst_opened_addresses`), the brand logos and their picker (`tst_brand_icons`), item icons, image files and host icons (`tst_item_icons`).
 - **extension**: choosing what to send, the waiting queue, reconnecting, `openTabs` making a Chrome tab group, the import page.
 
 Tests run on Linux, macOS and Windows in GitHub Actions, on the offscreen platform where they can.

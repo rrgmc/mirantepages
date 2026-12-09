@@ -38,6 +38,8 @@
 #include "ui/Tints.h"
 #include "ui/TrashView.h"
 #include "ui/UndoBar.h"
+#include "ui/UpdateBar.h"
+#include "ui/UpdateChecks.h"
 
 #include <QAction>
 #include <QApplication>
@@ -154,6 +156,10 @@ struct MainWindow::Private {
     QFrame *warningBar = nullptr;
     QLabel *warningLabel = nullptr;
     UndoBar *undoBar = nullptr;
+    UpdateBar *updateBar = nullptr;
+    // The update checks, which main() makes and tests may; null without them.
+    UpdateChecks *updates = nullptr;
+    QAction *checkForUpdatesAction = nullptr;
     TabArea *area = nullptr;
     // While tabs close and open for a workspace change, nothing is saved.
     bool holdSaving = false;
@@ -244,6 +250,8 @@ struct MainWindow::Private {
         undoBar = new UndoBar(content);
         undoBar->setObjectName(QStringLiteral("undoBar"));
         layout->addWidget(undoBar);
+        updateBar = new UpdateBar(content);
+        layout->addWidget(updateBar);
         return content;
     }
 
@@ -691,9 +699,38 @@ struct MainWindow::Private {
         QObject::connect(manageProfilesAction, &QAction::triggered, q, [this] { manageProfiles(); });
 
         QMenu *help = bar->addMenu(MainWindow::tr("&Help"));
+        // In the application menu on macOS, as Mac apps have it.
+        checkForUpdatesAction = help->addAction(MainWindow::tr("Check for &Updates…"));
+        checkForUpdatesAction->setObjectName(QStringLiteral("checkForUpdatesAction"));
+        checkForUpdatesAction->setMenuRole(QAction::ApplicationSpecificRole);
+        checkForUpdatesAction->setEnabled(false);   // until there are update checks
+        QObject::connect(checkForUpdatesAction, &QAction::triggered, q, [this] {
+            if (updates)
+                updates->checkNow();
+        });
         QAction *about = help->addAction(MainWindow::tr("&About %1").arg(QStringLiteral(MP_APP_NAME)));
         about->setMenuRole(QAction::AboutRole);
         QObject::connect(about, &QAction::triggered, q, [this] { showAbout(); });
+    }
+
+    // A manual check that found nothing to show says so; an automatic one
+    // says nothing. Why a check failed is only logged.
+    void connectUpdates()
+    {
+        QObject::connect(updates, &UpdateChecks::updateAvailable, q,
+                         [this](const UpdateChecks::Update &update, bool) { updateBar->showUpdate(update); });
+        QObject::connect(updates, &UpdateChecks::upToDate, q, [this] {
+            QMessageBox::information(q, MainWindow::tr("Check for Updates"),
+                                     MainWindow::tr("%1 %2 is the newest version.")
+                                         .arg(QStringLiteral(MP_APP_NAME), QStringLiteral(MP_VERSION)));
+        });
+        QObject::connect(updates, &UpdateChecks::checkFailed, q, [this] {
+            QMessageBox::information(q, MainWindow::tr("Check for Updates"),
+                                     MainWindow::tr("%1 could not find out whether a newer version is out. Try "
+                                                    "again later.")
+                                         .arg(QStringLiteral(MP_APP_NAME)));
+        });
+        QObject::connect(updateBar, &UpdateBar::skipRequested, updates, &UpdateChecks::skip);
     }
 
     void showAbout()
@@ -1170,6 +1207,16 @@ void MainWindow::setExtension(ExtensionServer *server, platform::HostRegistratio
         openTabGroup(tabGroupId);
         bringToFront();
     });
+}
+
+void MainWindow::setUpdateChecks(UpdateChecks *updates)
+{
+    Q_ASSERT(!d->updates);
+    d->updates = updates;
+    if (!updates)
+        return;
+    d->checkForUpdatesAction->setEnabled(true);
+    d->connectUpdates();
 }
 
 void MainWindow::bringToFront()

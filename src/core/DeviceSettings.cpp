@@ -43,6 +43,9 @@ const QString globalHotkeyKey = QStringLiteral("window/globalHotkey");
 const QString closeToTrayKey = QStringLiteral("window/closeToTray");
 // "light" or "dark"; anything else follows the system.
 const QString appearanceKey = QStringLiteral("window/appearance");
+const QString updatesEnabledKey = QStringLiteral("updates/enabled");
+const QString updatesLastCheckKey = QStringLiteral("updates/lastCheck");
+const QString updatesSkippedKey = QStringLiteral("updates/skippedVersion");
 
 const QString currentKey = QStringLiteral("current");
 const QString tabGroupKey = QStringLiteral("tabGroup");
@@ -349,6 +352,34 @@ void DeviceSettings::setAppearance(Qt::ColorScheme scheme)
         d->settings->remove(appearanceKey);
         break;
     }
+}
+
+bool DeviceSettings::checkForUpdates() const { return d->settings->value(updatesEnabledKey, true).toBool(); }
+
+void DeviceSettings::setCheckForUpdates(bool on) { d->settings->setValue(updatesEnabledKey, on); }
+
+// Kept as ISO 8601 text in UTC, so an INI file reads the same on every system.
+QDateTime DeviceSettings::lastUpdateCheck() const
+{
+    return QDateTime::fromString(d->settings->value(updatesLastCheckKey).toString(), Qt::ISODate);
+}
+
+void DeviceSettings::setLastUpdateCheck(const QDateTime &time)
+{
+    if (time.isValid())
+        d->settings->setValue(updatesLastCheckKey, time.toUTC().toString(Qt::ISODate));
+    else
+        d->settings->remove(updatesLastCheckKey);
+}
+
+QString DeviceSettings::skippedUpdate() const { return d->settings->value(updatesSkippedKey).toString(); }
+
+void DeviceSettings::setSkippedUpdate(const QString &version)
+{
+    if (version.isEmpty())
+        d->settings->remove(updatesSkippedKey);
+    else
+        d->settings->setValue(updatesSkippedKey, version);
 }
 
 } // namespace mirantepages

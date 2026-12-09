@@ -1,6 +1,6 @@
 # Mirante Pages
 
-A personal desktop app that keeps web pages in groups, projects, tasks and tab groups, and opens them as tabs, with a Chrome extension. Qt 6.10, Qt Widgets and Qt WebEngine, C++17, CMake; the extension is TypeScript. It is a sibling of Mirante and copies code from it. Start with [docs/README.md](docs/README.md).
+A personal desktop app that keeps web pages in groups, projects, tasks and tab groups, and opens them as tabs, with a Chrome extension. Qt 6.10, Qt Widgets and Qt WebEngine, C++20, CMake; the extension is TypeScript. It is a sibling of Mirante and copies code from it. Start with [docs/README.md](docs/README.md).
 
 ## Commands
 

@@ -1,0 +1,1 @@
+- Mirante Pages tells you when a newer version is out. Once a day it looks at the latest release on GitHub, and a bar above the tabs offers Download, What's New and Skip This Version; it never downloads anything by itself. Help > Check for Updates… looks at once, and Settings can turn the daily check off.
