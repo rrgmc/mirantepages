@@ -75,7 +75,7 @@ jobs:
       # (mp_select_system_files, mp_include_system_files). Linux is always
       # built, so it needs no line.
       platforms: |
-        macos: src/*_macos* host/*_macos* tests/*_macos* cmake/*_macos* src/platform/AttachedDialogsMac.mm resources/macos resources/app/mirantepages.icns
+        macos: src/*_macos* host/*_macos* tests/*_macos* cmake/*_macos* resources/macos resources/app/mirantepages.icns
         windows: src/*_windows* host/*_windows* tests/*_windows* cmake/*_windows* resources/app/mirantepages.rc.in resources/app/mirantepages.ico
 
   # Linux always; macOS and Windows on a full run or when their own files
