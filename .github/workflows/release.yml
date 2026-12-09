@@ -8,8 +8,9 @@
 # The build jobs hold no secrets. On macOS, a separate job signs the finished
 # bundle, makes the disk image and notarises it, and runs nothing from the
 # build. Only the last job may write to the repository: it makes a draft
-# release with the three packages and the version's notes from CHANGELOG.md,
-# which the user publishes after checking it. See
+# release with the three packages, the version's notes from CHANGELOG.md and
+# update.json, from which the app learns of the version (decision 0052). The
+# user publishes it after checking it. See
 # docs/plans/m5-finishing-and-release.md, part 4,
 # docs/decisions/0031-releases-from-a-version-tag.md, and Mirante's decisions
 # 0101 and 0126.
@@ -404,12 +405,87 @@ jobs:
           path: app
           persist-credentials: false
 
+      # The notes are the version's section of CHANGELOG.md, in the format of
+      # Keep a Changelog, or else GitHub's list of the merged pull requests.
+      # A prerelease vX.Y.Z-rc.N takes the section of X.Y.Z. Relative links
+      # point at the files of the tag.
+      - name: Notes
+        env:
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          notes="$RUNNER_TEMP/notes.md"
+          : > "$notes"
+          if [ -f app/CHANGELOG.md ]; then
+            awk -v heading="## [$VERSION]" '
+              index($0, heading) == 1 { on = 1; next }
+              on && /^## \[/ { exit }
+              on && /^\[[^]]+\]: / { next }
+              on { print }
+            ' app/CHANGELOG.md |
+              perl -pe 's#\]\((?!https?://|\#)([^)]+)\)#](https://github.com/'"$GH_REPO"'/blob/'"$TAG"'/$1)#g' \
+              > "$notes"
+          fi
+          if ! grep -q '[^[:space:]]' "$notes"; then
+            : > "$notes"
+          fi
+
+      # update.json, which the app reads from the latest release to tell of a
+      # newer version: the version, the notes and the package of each system,
+      # in the schema of personal-ai-rules'
+      # plugins/personal-rules/reference/update-manifest.schema.json. GitHub
+      # never makes a prerelease the latest, so the app sees only releases.
+      # See docs/decisions/0052-check-for-updates-with-personal-ai-shared.md.
+      - name: Update manifest
+        env:
+          SERVER_URL: ${{ github.server_url }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
+        run: |
+          set -euo pipefail
+          base="$SERVER_URL/$GH_REPO/releases/download/$TAG"
+          assets='{}'
+          # One package per system, by its key in update.json. The macOS disk
+          # image is universal.
+          while read -r key pattern; do
+            matches=()
+            for file in packages/$pattern; do
+              [ -f "$file" ] && matches+=("$file")
+            done
+            if [ "${#matches[@]}" -ne 1 ]; then
+              echo "::error::update.json: $key needs one package $pattern, found ${#matches[@]}"
+              exit 1
+            fi
+            file=${matches[0]}
+            name=${file#packages/}
+            assets=$(jq -c --arg k "$key" --arg n "$name" --arg base "$base" \
+              --arg sha "$(sha256sum "$file" | cut -d' ' -f1)" \
+              --argjson size "$(wc -c < "$file" | tr -d ' ')" \
+              '. + {($k): {name: $n, url: ($base + "/" + ($n | @uri)), sha256: $sha, size: $size}}' \
+              <<< "$assets")
+          done <<'EOF'
+          windows-x86_64 mirantepages-*-win64.exe
+          macos-universal mirantepages-*-macos.dmg
+          linux-x86_64 mirantepages_*_amd64.deb
+          EOF
+          prerelease=false
+          if [ "$PRERELEASE" = true ]; then prerelease=true; fi
+          jq -n --arg version "${TAG#v}" --arg tag "$TAG" --argjson prerelease "$prerelease" \
+            --arg published "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --rawfile notes "$RUNNER_TEMP/notes.md" \
+            --arg url "$SERVER_URL/$GH_REPO/releases/tag/$TAG" --argjson assets "$assets" \
+            '{schema: 1, version: $version, tag: $tag, published: $published,
+              prerelease: $prerelease, notes: $notes, url: $url,
+              assets: ($assets | to_entries | sort_by(.key) | from_entries)}' \
+            > "$RUNNER_TEMP/update.json"
+          cat "$RUNNER_TEMP/update.json"
+
       - name: Make the draft release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ needs.prepare.outputs.tag }}
-          VERSION: ${{ needs.prepare.outputs.version }}
           PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
         run: |
           ls -l packages
@@ -418,26 +494,11 @@ jobs:
             if [ "$PRERELEASE" = true ]; then
               flags+=(--prerelease)
             fi
-            # The notes are the version's section of CHANGELOG.md, in the
-            # format of Keep a Changelog, or else GitHub's list of the merged
-            # pull requests. A prerelease vX.Y.Z-rc.N takes the section of
-            # X.Y.Z. Relative links point at the files of the tag.
-            notes="$RUNNER_TEMP/notes.md"
-            if [ -f app/CHANGELOG.md ]; then
-              awk -v heading="## [$VERSION]" '
-                index($0, heading) == 1 { on = 1; next }
-                on && /^## \[/ { exit }
-                on && /^\[[^]]+\]: / { next }
-                on { print }
-              ' app/CHANGELOG.md |
-                perl -pe 's#\]\((?!https?://|\#)([^)]+)\)#](https://github.com/'"$GH_REPO"'/blob/'"$TAG"'/$1)#g' \
-                > "$notes"
-            fi
-            if [ -s "$notes" ] && grep -q '[^[:space:]]' "$notes"; then
-              flags+=(--notes-file "$notes")
+            if [ -s "$RUNNER_TEMP/notes.md" ]; then
+              flags+=(--notes-file "$RUNNER_TEMP/notes.md")
             else
               flags+=(--generate-notes)
             fi
             gh release create "$TAG" --title "Mirante Pages $TAG" "${flags[@]}"
           fi
-          gh release upload "$TAG" packages/* --clobber
+          gh release upload "$TAG" packages/* "$RUNNER_TEMP/update.json" --clobber
