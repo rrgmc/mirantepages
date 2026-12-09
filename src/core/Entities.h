@@ -24,6 +24,10 @@ enum class TaskState { Active, Done, Archived };
 struct Profile {
     QString id;
     QString name;
+    // The Chrome major version that the profile's pages report to sites,
+    // when it is newer than the engine's own; 0 reports the engine's own.
+    // See docs/web-views.md#reported-chrome-version.
+    int chromeVersion = 0;
     QJsonObject extra;
     static std::optional<Profile> fromJson(const QJsonObject &json, QString *error = nullptr);
     QJsonObject toJson() const;

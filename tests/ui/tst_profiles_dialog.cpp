@@ -1,5 +1,5 @@
 // Tests ProfilesDialog: the list with the default marked, and Add…,
-// Rename…, Delete…, Set as Default and Clear Data… with answers from the
+// Rename…, Settings…, Delete…, Set as Default and Clear Data… with answers from the
 // test. value() keeps the workspace's other fields.
 #include "ui/ProfilesDialog.h"
 
@@ -72,7 +72,7 @@ private slots:
                  (QStringList{QStringLiteral("Default (default)"), QStringLiteral("Work"), QStringLiteral("Bank")}));
         QCOMPARE(dialog.value(), workspace());
         QVERIFY(dialog.removedProfiles().isEmpty());
-        for (const char *name : {"add", "rename", "delete", "setDefault", "clearData"})
+        for (const char *name : {"add", "rename", "settings", "delete", "setDefault", "clearData"})
             QVERIFY(dialog.findChild<QPushButton *>(QString::fromLatin1(name)));
     }
 
@@ -219,6 +219,32 @@ private slots:
                  (QStringList{QStringLiteral("Default"), QStringLiteral("Work"), QStringLiteral("Bank (default)")}));
         dialog.setDefault(QStringLiteral("pr-unknown"));
         QCOMPARE(dialog.value().defaultProfile, QStringLiteral("pr-bank"));
+    }
+
+    // Settings… changes the profile's settings, never its id or name.
+    void editSettings()
+    {
+        ProfilesDialog dialog(workspace());
+        Profile asked;
+        dialog.setEditSettings([&asked](const Profile &profile) -> std::optional<Profile> {
+            asked = profile;
+            Profile edited = profile;
+            edited.id = QStringLiteral("other-id");
+            edited.name = QStringLiteral("Other name");
+            edited.chromeVersion = 150;
+            return edited;
+        });
+        dialog.editSettings(QStringLiteral("pr-work"));
+        QCOMPARE(asked, profile(QStringLiteral("pr-work"), QStringLiteral("Work")));
+        WorkspaceInfo expected = workspace();
+        expected.profiles[1].chromeVersion = 150;
+        QCOMPARE(dialog.value(), expected);
+
+        // Cancelled, and an unknown id: nothing changes.
+        dialog.setEditSettings([](const Profile &) { return std::optional<Profile>(); });
+        dialog.editSettings(QStringLiteral("pr-bank"));
+        dialog.editSettings(QStringLiteral("missing"));
+        QCOMPARE(dialog.value(), expected);
     }
 
     void clearData()

@@ -344,8 +344,8 @@ private slots:
         ProfileManager profiles(webData.path());
         profiles.setWorkspace(QStringLiteral("workspace"));
         ModelData data = modelData();
-        data.workspace.profiles = {Profile{QStringLiteral("default"), QStringLiteral("Default"), {}},
-                                   Profile{QStringLiteral("work"), QStringLiteral("Work"), {}}};
+        data.workspace.profiles = {Profile{QStringLiteral("default"), QStringLiteral("Default"), 0, {}},
+                                   Profile{QStringLiteral("work"), QStringLiteral("Work"), 0, {}}};
         data.workspace.defaultProfile = QStringLiteral("default");
         data.inbox[0].item.profile = QStringLiteral("work");
         model.reset(data);
@@ -373,8 +373,8 @@ private slots:
         ProfileManager profiles(webData.path());
         profiles.setWorkspace(QStringLiteral("workspace"));
         ModelData data = modelData();
-        data.workspace.profiles = {Profile{QStringLiteral("default"), QStringLiteral("Default"), {}},
-                                   Profile{QStringLiteral("work"), QStringLiteral("Work"), {}}};
+        data.workspace.profiles = {Profile{QStringLiteral("default"), QStringLiteral("Default"), 0, {}},
+                                   Profile{QStringLiteral("work"), QStringLiteral("Work"), 0, {}}};
         data.workspace.defaultProfile = QStringLiteral("default");
         data.inbox[0].item.profile = QStringLiteral("work");
         model.reset(data);
