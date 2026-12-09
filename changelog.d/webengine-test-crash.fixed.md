@@ -1,1 +1,0 @@
-- With Settings > Hidden pages kept loaded at 0, a link that a page opens in a background tab no longer risks crashing the app.

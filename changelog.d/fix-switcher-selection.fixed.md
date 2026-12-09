@@ -1,1 +1,0 @@
-- The selected row of the switcher (`Ctrl+K`) is readable on Windows: its text was pale on a pale highlight.
