@@ -4,6 +4,15 @@ A desktop app that keeps web pages organised by group, project, task and tab gro
 
 It runs on macOS, Windows and Linux. Your pages are kept as JSON files in a folder of your choice, so a sync tool such as Dropbox, iCloud Drive or Syncthing can share them between computers.
 
+![Mirante Pages with the sidebar of groups, projects, tasks and tab groups on the left, and a tab group's pages open as tabs on the right](docs/images/main-window.png)
+
+<details>
+<summary>In dark mode</summary>
+
+![Mirante Pages in dark mode](docs/images/main-window-dark.png)
+
+</details>
+
 ## Installation
 
 Download the package for your system from the [releases](https://github.com/rrgmc/mirantepages/releases).
