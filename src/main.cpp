@@ -95,6 +95,11 @@ int main(int argc, char *argv[])
         QApplication::translate("main", "Starts hidden in the tray, as at sign-in. Starting Mirante Pages again "
                                         "shows the window."));
     parser.addOption(hiddenOption);
+    const QCommandLineOption quitOption(
+        QStringLiteral("quit"),
+        QApplication::translate("main", "Asks the running Mirante Pages to save and quit, and waits until it has, "
+                                        "for up to ten seconds. The Windows setup uses it."));
+    parser.addOption(quitOption);
     // Everything after the first address is an address too, so a link
     // cannot pass options such as --workspace. Windows also puts "--" before
     // the link it passes.
@@ -121,6 +126,12 @@ int main(int argc, char *argv[])
     const QString webDataFolder = parser.isSet(webDataOption)
         ? QFileInfo(parser.value(webDataOption)).absoluteFilePath()
         : QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + QStringLiteral("/profiles");
+    // Before the setup replaces the files, the running instance saves and
+    // quits; the setup then ends whatever is left. This start takes no lock
+    // and makes nothing. See
+    // docs/decisions/0053-the-windows-setup-closes-the-running-app.md.
+    if (parser.isSet(quitOption))
+        return mirantepages::SingleInstance::askToQuit(webDataFolder) ? 0 : 1;
     const QString requested = parser.isSet(workspaceOption) ? workspaceFolder(parser.value(workspaceOption)) : QString();
     mirantepages::SingleInstance instance(webDataFolder);
     if (!instance.tryLock()) {
@@ -248,6 +259,11 @@ int main(int argc, char *argv[])
                          window.bringToFront();
                          opened.add(urls);
                      });
+    // A start with --quit: quit as from the tray's Quit, which saves first.
+    // The instance, and with it the connection that start waits on, goes
+    // last, after everything else is saved and closed.
+    QObject::connect(&instance, &mirantepages::SingleInstance::quitRequested, &app, &QCoreApplication::quit,
+                     Qt::QueuedConnection);
 
     return QApplication::exec();
 }

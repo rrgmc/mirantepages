@@ -60,6 +60,7 @@ Each file records one design decision: what was decided, what else was considere
 | [0050](0050-master-only-through-pull-requests.md) | `master` takes changes only through pull requests with a passing `CI result` | Accepted |
 | [0051](0051-cpp20-and-cmake-3-25.md) | C++20 and CMake 3.25 | Accepted |
 | [0052](0052-check-for-updates-with-personal-ai-shared.md) | Check for updates with personal-ai-shared's update-check | Proposed |
+| [0053](0053-the-windows-setup-closes-the-running-app.md) | The Windows setup closes the running app | Accepted |
 
 ## Template
 
