@@ -2,6 +2,16 @@
 
 All notable changes to Mirante Pages are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] - 2026-12-09
+
+### Added
+
+- Each profile has settings, under Profiles > Manage Profiles… > Settings…. The first one reports a newer Chrome version to sites, for sites such as Slack that refuse the engine's Chrome 134.
+
+### Fixed
+
+- The Windows setup no longer stops because a file is in use when Mirante Pages is running: it closes the app, and the extension's helper, before it replaces the files. From the next upgrade on, the app first saves its open tabs and window.
+
 ## [1.0.0] - 2026-12-09
 
 ### Added

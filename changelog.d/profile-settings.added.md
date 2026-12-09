@@ -1,1 +1,0 @@
-- Each profile has settings, under Profiles > Manage Profiles… > Settings…. The first one reports a newer Chrome version to sites, for sites such as Slack that refuse the engine's Chrome 134.
