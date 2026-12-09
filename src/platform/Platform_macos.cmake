@@ -1,6 +1,6 @@
 # macOS code in Objective-C++, which mp_add_library's *.cpp glob leaves out,
 # and the frameworks it calls. See src/platform/CMakeLists.txt.
-set(mac_sources ActiveSpace_macos.mm AttachedDialogsMac.mm LoginItem_macos.mm Tray_macos.mm)
+set(mac_sources ActiveSpace_macos.mm AttachedDialogs_macos.mm LoginItem_macos.mm Tray_macos.mm)
 target_sources(mp_platform PRIVATE ${mac_sources})
 # The files copied from Mirante's tray, sign-in and desktop code use ARC.
 set_source_files_properties(ActiveSpace_macos.mm LoginItem_macos.mm Tray_macos.mm PROPERTIES COMPILE_OPTIONS -fobjc-arc)

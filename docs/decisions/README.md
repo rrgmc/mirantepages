@@ -40,7 +40,7 @@ Each file records one design decision: what was decided, what else was considere
 | [0030](0030-packages-from-cmake-install-and-cpack.md) | Packages from `cmake --install` and CPack, as in Mirante | Proposed |
 | [0031](0031-releases-from-a-version-tag.md) | Releases from a version tag, built and signed on GitHub Actions | Proposed |
 | [0032](0032-changelog-fragments.md) | Changelog fragments in `changelog.d` | Proposed |
-| [0033](0033-tiered-ci.md) | Tiered CI: Linux on a branch, every system on master | Proposed |
+| [0033](0033-tiered-ci.md) | Tiered CI: Linux on a branch, every system on master | Proposed; branch pushes replaced by pull requests by 0050 |
 | [0034](0034-tray-global-hotkey-and-start-at-sign-in.md) | A tray icon, a global hotkey and starting at sign-in, as in Mirante | Proposed |
 | [0035](0035-app-icon-monte-with-a-bookmark.md) | The app icon is Mirante's "Monte" with a bookmark, in teal | Proposed |
 | [0036](0036-macos-bin-folder-signed-ad-hoc.md) | The macOS copy in the bin folder is signed ad hoc | Proposed |
@@ -57,6 +57,7 @@ Each file records one design decision: what was decided, what else was considere
 | [0047](0047-new-windows-open-in-the-browser-and-links-can-be-added.md) | New windows open in the browser, and the page's menu can add a link to the tab group | Proposed |
 | [0048](0048-temporary-tabs-after-the-items-with-a-separator.md) | Temporary tabs go after the items, behind a separator | Proposed |
 | [0049](0049-custom-item-icons.md) | Items may have a custom icon: a brand logo or an image file, per item or per host | Proposed |
+| [0050](0050-master-only-through-pull-requests.md) | `master` takes changes only through pull requests with a passing `CI result` | Accepted |
 
 ## Template
 
