@@ -47,6 +47,7 @@ constexpr int kVerticalPadding = 4;
 constexpr int kIconSize = 16;
 constexpr int kAddressPenalty = 32;    // a match on an item's address scores this much less
 constexpr qreal kClosedOpacity = 0.5;  // a closed entry's row
+constexpr qreal kSelectionRadius = 5.0;  // the selected row's fill, as in the sidebar
 
 const QString separator = QStringLiteral(" › ");
 
@@ -123,7 +124,11 @@ std::vector<Ranked> rankWithMatches(const std::vector<SwitcherEntry> &entries, c
 
 // Paints a row: the icon, the kind as a small dimmed tag, the label with its
 // matched characters in bold, the detail dimmed, and the address dimmed when
-// the entry matched by it. A closed entry is dimmed as a whole.
+// the entry matched by it. A closed entry is dimmed as a whole. The selected
+// row is filled with the active highlight and its text drawn in the
+// highlighted text colour, as the sidebar's selected row: the style's own
+// selection fill differs per platform, and the Windows 11 style's pale fill
+// left that text unreadable.
 class RowDelegate : public QStyledItemDelegate {
 public:
     using QStyledItemDelegate::QStyledItemDelegate;
@@ -140,14 +145,25 @@ public:
         opt.text.clear();
         opt.icon = QIcon();
         opt.features &= ~QStyleOptionViewItem::HasDecoration;
+        const bool selected = opt.state.testFlag(QStyle::State_Selected);
+        const bool enabled = opt.state.testFlag(QStyle::State_Enabled);
+        if (selected) {
+            // The style draws neither the selection nor the hover under it.
+            opt.state &= ~(QStyle::State_Selected | QStyle::State_MouseOver);
+            painter->save();
+            painter->setRenderHint(QPainter::Antialiasing);
+            painter->setPen(Qt::NoPen);
+            painter->setBrush(opt.palette.color(QPalette::Active, QPalette::Highlight));
+            painter->drawRoundedRect(QRectF(opt.rect).adjusted(1, 1, -1, -1), kSelectionRadius, kSelectionRadius);
+            painter->restore();
+        }
         const QWidget *widget = opt.widget;
         QStyle *style = widget ? widget->style() : QApplication::style();
         style->drawControl(QStyle::CE_ItemViewItem, &opt, painter, widget);
 
-        const bool selected = opt.state.testFlag(QStyle::State_Selected);
-        const QPalette::ColorGroup group =
-            opt.state.testFlag(QStyle::State_Enabled) ? QPalette::Normal : QPalette::Disabled;
-        const QColor text = opt.palette.color(group, selected ? QPalette::HighlightedText : QPalette::Text);
+        const QColor text = selected
+            ? opt.palette.color(QPalette::Active, QPalette::HighlightedText)
+            : opt.palette.color(enabled ? QPalette::Normal : QPalette::Disabled, QPalette::Text);
         QColor dim = text;
         dim.setAlphaF(0.6f);
 

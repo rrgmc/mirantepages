@@ -207,6 +207,7 @@ For a web page with an address, a check box under it reads **Use for every page 
 - The list holds every tab group and item except those in the trash. Those of done and archived tasks are dimmed and come after the others.
 - Each row shows the name or title, with the matched letters in bold, and where it is, such as "Work › backend › SW-1234".
 - Up and Down move the selection, `Enter` or a click chooses, and `Escape` closes the switcher.
+- The selected row is filled with the highlight colour, with its text in the highlighted text colour, as the sidebar's selected row, on every system.
 
 ## Profiles
 
