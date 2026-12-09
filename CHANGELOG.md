@@ -104,15 +104,15 @@ All notable changes to Mirante Pages are listed here. The format follows [Keep a
 
 ### Added
 
-- View > Sidebar (Ctrl+B), or the « button in its header, hides and shows the sidebar, as in Mirante.
+- View > Sidebar (Ctrl+B), or the « button in its header, hides and shows the sidebar.
 - Several tabs can be selected with Ctrl+click and Shift+click, as in Chrome, then dragged together, closed, moved, reloaded or sent back to their saved addresses at once.
 - The tab menu of a web page has Reload and Back to Saved.
 - A tray icon and a global hotkey (Control+Shift+S on macOS, Alt+Shift+S elsewhere) show or hide the app. Settings > Window can change the hotkey, keep the app running in the tray when its window closes, and start it at sign-in.
 
 ### Changed
 
-- A new app and extension icon: the letter M drawn as two peaks under an amber bookmark, in teal, close to Mirante's icon.
-- The sidebar is as compact as Mirante's: less indentation, a header of buttons only, and Mirante's markers for projects and tasks.
+- A new app and extension icon: the letter M drawn as two peaks under an amber bookmark, in teal.
+- The sidebar is more compact: less indentation, a header of buttons only, and small markers for projects and tasks.
 - The sidebar indents each level 16 pixels instead of 20, so pages deep in the tree keep more room for their titles.
 
 ### Fixed

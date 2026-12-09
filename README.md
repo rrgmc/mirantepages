@@ -1,6 +1,6 @@
 # Mirante Pages
 
-A desktop app that keeps web pages organised by group, project, task and tab group, and opens them as tabs, with a Chrome extension to send pages to it and to open them in the browser. A sibling of [Mirante](https://github.com/rrgmc/mirante).
+A desktop app that keeps web pages organised by group, project, task and tab group, and opens them as tabs, with a Chrome extension to send pages to it and to open them in the browser.
 
 It runs on macOS, Windows and Linux. Your pages are kept as JSON files in a folder of your choice, so a sync tool such as Dropbox, iCloud Drive or Syncthing can share them between computers.
 
