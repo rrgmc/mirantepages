@@ -213,6 +213,10 @@ For a web page with an address, a check box under it reads **Use for every page 
 
 Profiles > Manage Profiles… lists the profiles, as in Mirante: add, rename, delete, set the default, and "Clear Data…", which removes a profile's logins on this computer. The group dialog, the tab group dialog and the item dialog of a web page each have a profile choice.
 
+"Settings…" in that dialog opens the settings of the selected profile. The workspace keeps them, so they are the same on every computer. They apply when the profiles dialog is closed with OK.
+
+- **Report a newer Chrome version**, with the major version to report. It is off at first, and suggests about the version of Chrome's stable channel now. Only versions newer than the engine's can be chosen. The text under it names the engine's version and says that each page takes the change on its next load. See [web views](web-views.md#reported-chrome-version).
+
 ## Look
 
 Mirante Pages looks like Mirante. Standard controls, such as buttons, menus, lists and dialogs, keep the platform's own look. A few controls are drawn by the app itself, the same way on every platform, so the app looks calm on macOS as well as on Windows and Linux. The code is Mirante's `AppStyle`, a `QProxyStyle` around the platform style, copied with its rules. No style sheets are used for these controls. See [decision 0022](decisions/0022-mirante-look.md).

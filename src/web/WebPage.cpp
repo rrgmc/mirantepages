@@ -1,6 +1,7 @@
 // Adapted from mirante-core src/web/WebPage.cpp.
 #include "web/WebPage.h"
 
+#include "web/ChromeVersion.h"
 #include "web/LoginDialog.h"
 #include "web/MobileMode.h"
 
@@ -138,7 +139,10 @@ void WebPage::setMobile(bool on)
     if (on == isMobile())
         return;
     if (on) {
-        const QString userAgent = mobileUserAgent();
+        // The Chrome version of the profile's user agent, which may be newer
+        // than the engine's (ProfileManager::setChromeVersion()).
+        const int major = chromeMajorOfUserAgent(profile()->httpUserAgent());
+        const QString userAgent = major > 0 ? mobileUserAgent(QString::number(major)) : mobileUserAgent();
         mobileInterceptor = new MobileRequestInterceptor(userAgent, this);
         setUrlRequestInterceptor(mobileInterceptor);
         QWebEngineScript script;

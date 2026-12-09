@@ -13,6 +13,15 @@ Each [profile](data-model.md#profile) of the open workspace has its own `QWebEng
 - **Deleting or clearing a profile** removes its logins on this computer, as in Mirante. Views hear of it first: clearing unloads the pages of that profile and loads them again after, and deleting closes the temporary tabs and Inbox previews in it. A released profile stays until its last page closes; then its folder is removed. Meanwhile pages that ask for it get a temporary profile that keeps nothing.
 - Profiles separate logins. They are not a security sandbox: all pages run in the same Chromium processes.
 
+### Reported Chrome version
+
+A profile's settings may report a newer Chrome version than the engine's, for sites that refuse older browsers, such as Slack. See [decision 0054](decisions/0054-profile-setting-to-report-a-newer-chrome-version.md).
+
+- The profile's `chromeVersion` sets the major version. The user agent then has `Chrome/<major>.0.0.0`. `QWebEngineClientHints` gives the same major version to the Chromium brand in `Sec-CH-UA` and `navigator.userAgentData.brands`, and `<major>.0.0.0` as the full version and in the full version list. Other brands keep theirs.
+- A version that is not newer than the engine's reports the engine's own.
+- A page in [mobile version](#mobile-version) reports the profile's version in its Android user agent.
+- The main window gives `ProfileManager` every profile's version when the workspace opens and whenever it changes, as after the profiles dialog or a change from another computer. Loaded pages take it on their next load.
+
 ### Known risk: sign-in in an embedded browser
 
 Some identity providers, Google in particular, refuse to sign in inside an embedded browser. Workarounds: sign in with email and password or an email code, or use [Open in Browser](#opening-pages-in-the-browser) for that site. The pages are set up as Mirante's, so the sites whose sign-in works in Mirante work here too. M3 checks this by hand before more is built.

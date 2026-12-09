@@ -1,6 +1,7 @@
 // Adapted from mirante-core src/web/ProfileManager.cpp.
 #include "web/ProfileManager.h"
 
+#include "web/ChromeVersion.h"
 #include "web/WebPage.h"
 
 #include <QApplication>
@@ -22,6 +23,7 @@
 #include <QWebEngineView>
 #include <QtDebug>
 
+#include <algorithm>
 #include <vector>
 
 namespace mirantepages {
@@ -129,10 +131,18 @@ struct ProfileManager::Private {
     // The test's answer to where a download goes; empty for the dialog.
     std::function<QString(const QString &)> ask;
 
+    // The Chrome major version that each profile reports, by its folder;
+    // absent for the engine's own. See setChromeVersion().
+    QHash<QString, int> chromeVersions;
+    // The user agent of every profile before a Chrome version is applied.
+    QString cleanAgent;
+
     // Sets what every profile of the manager shares.
     void setUp(QWebEngineProfile *profile)
     {
-        profile->setHttpUserAgent(cleanUserAgent(profile->httpUserAgent()));
+        if (cleanAgent.isEmpty())
+            cleanAgent = cleanUserAgent(profile->httpUserAgent());
+        profile->setHttpUserAgent(cleanAgent);
         profile->setDownloadPath(downloadFolder());
         // Chromium's PDF viewer is a plugin, so a PDF is shown in its tab
         // only when plugins are on; otherwise it becomes a download.
@@ -178,6 +188,8 @@ struct ProfileManager::Private {
         profile->setPersistentCookiesPolicy(QWebEngineProfile::ForcePersistentCookies);
         profile->setPersistentPermissionsPolicy(QWebEngineProfile::PersistentPermissionsPolicy::StoreOnDisk);
         setUp(profile);
+        if (const int major = chromeVersions.value(path))
+            applyChromeMajor(profile, cleanAgent, major);
         profiles.insert(path, profile);
         return profile;
     }
@@ -304,6 +316,25 @@ QWebEngineProfile *ProfileManager::profile(const QString &profileId)
     }
     const QString qtName = d->workspace.isEmpty() ? name : d->workspace + QLatin1Char('_') + name;
     return d->profileAt(path, qtName);
+}
+
+void ProfileManager::setChromeVersion(const QString &profileId, int major)
+{
+    const QString path = storagePath(profileId);
+    major = std::max(major, 0);
+    if (d->chromeVersions.value(path) == major)
+        return;
+    if (major > 0)
+        d->chromeVersions.insert(path, major);
+    else
+        d->chromeVersions.remove(path);
+    if (QWebEngineProfile *loaded = d->profiles.value(path))
+        applyChromeMajor(loaded, d->cleanAgent, major);
+}
+
+int ProfileManager::chromeVersion(const QString &profileId) const
+{
+    return d->chromeVersions.value(storagePath(profileId));
 }
 
 void ProfileManager::removeProfile(const QString &profileId)
