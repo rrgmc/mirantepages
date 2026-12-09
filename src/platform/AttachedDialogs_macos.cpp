@@ -9,7 +9,7 @@
 
 namespace mirantepages::platform {
 
-// In AttachedDialogsMac.mm.
+// In AttachedDialogs_macos.mm.
 void attachChildWindow(QWidget *child, QWidget *parent);
 void detachChildWindow(QWidget *child, QWidget *parent);
 
