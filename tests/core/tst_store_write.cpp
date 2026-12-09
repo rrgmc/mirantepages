@@ -240,7 +240,12 @@ void TestStoreWrite::writesEachKindAfterTheDelay()
     QVERIFY(!QFile::exists(path(groupPath(group))));
     QVERIFY(!QFile::exists(path(inboxPath(entry))));
 
-    QTRY_VERIFY_WITH_TIMEOUT(QFile::exists(path(inboxPath(entry))), kTimeout);
+    // The workspace changed last, so its file is written last: a write never
+    // lands before an earlier one. Waiting for an earlier file instead is not
+    // enough on Windows, where a virus scanner can make the last write fail
+    // for a moment, to be tried again five seconds later.
+    QTRY_COMPARE_WITH_TIMEOUT(json(QStringLiteral("workspace.mirantepages")).value(QStringLiteral("name")).toString(),
+                              QStringLiteral("Renamed"), kTimeout);
     QCOMPARE(json(groupPath(group)).value(QStringLiteral("name")).toString(), QStringLiteral("Home"));
     QCOMPARE(json(projectPath(project)).value(QStringLiteral("groupId")).toString(), group);
     const QJsonObject taskJson = json(taskPath(task));
@@ -250,8 +255,6 @@ void TestStoreWrite::writesEachKindAfterTheDelay()
              uid('e', 2));
     // The inbox/ folder is made for the first entry.
     QVERIFY(QFileInfo(path(QStringLiteral("inbox"))).isDir());
-    QCOMPARE(json(QStringLiteral("workspace.mirantepages")).value(QStringLiteral("name")).toString(),
-             QStringLiteral("Renamed"));
     QCOMPARE(json(QStringLiteral("workspace.mirantepages")).value(QStringLiteral("id")).toString(), uid('9', 1));
 
     // Each file is exactly what fileFor() gives.
