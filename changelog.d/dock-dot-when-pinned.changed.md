@@ -1,1 +1,0 @@
-- On macOS, an app kept in the Dock stays there while hidden to the tray, so the Dock still shows that it is running.

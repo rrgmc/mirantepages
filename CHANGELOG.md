@@ -2,6 +2,28 @@
 
 All notable changes to Mirante Pages are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.4.0] - 2026-12-10
+
+### Added
+
+- The Trash's row in the sidebar has a menu with Open and Empty Trash….
+- View > Focus Page (`Ctrl+Shift+B`, `Command+Shift+B` on macOS) moves the keyboard focus into the shown page, a note's editor or preview, or the list of the Inbox, Favorites or the Trash.
+- A web page can reload on its own every few seconds or minutes, while it is loaded: set "Reload: Every" in its Edit dialog.
+- A link opened from another app can go to the Inbox: the "Add to" picker offers the Inbox first.
+- Every page, focus tab groups' too, unloads when the window stays hidden in the tray, minimised or with the app for 5 minutes, to free memory. Settings… changes the delay or turns it off.
+
+### Changed
+
+- On macOS, an app kept in the Dock stays there while hidden to the tray, so the Dock still shows that it is running.
+- The View menu is in groups: the sidebar, where to go, where the keyboard focus goes, then expanding and collapsing all the tree or the selected row. Its Inbox, Favorites and Trash commands read Go to Inbox, Go to Favorites and Go to Trash.
+- The "Add to" picker for links from other apps starts at the Inbox instead of the shown tab group.
+- Show Selected in Sidebar moves from `F3` to `F5`, and Collapse All but Selected moves from `F5` to `F6`.
+
+### Fixed
+
+- The app no longer crashes on macOS when you click in some web pages while another app reads windows through accessibility, such as a window manager or a screen reader.
+- A double-click that collapses a tab group near the end of the sidebar no longer opens the edit dialog of the item that scrolls under the mouse.
+
 ## [1.3.0] - 2026-12-10
 
 ### Added

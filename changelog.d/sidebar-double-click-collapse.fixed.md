@@ -1,1 +1,0 @@
-- A double-click that collapses a tab group near the end of the sidebar no longer opens the edit dialog of the item that scrolls under the mouse.
