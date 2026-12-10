@@ -1747,12 +1747,12 @@ private slots:
                               QStringLiteral("Reload"), QStringLiteral("(Back to Saved)"),
                               QStringLiteral("(Reset Zoom)"), QStringLiteral("Mobile Version"), QStringLiteral("-"),
                               QStringLiteral("Copy Address"), QStringLiteral("(Open in Browser)"),
-                              QStringLiteral("Move to…")}));
+                              QStringLiteral("Move to…"), QStringLiteral("Add to Focus")}));
         // A note has no address.
         QCOMPARE(menuTexts(view, 1),
                  (QStringList{QStringLiteral("Duplicate"), QStringLiteral("Rename…"), QStringLiteral("-"),
                               QStringLiteral("(Copy Address)"), QStringLiteral("(Open in Browser)"),
-                              QStringLiteral("Move to…")}));
+                              QStringLiteral("Move to…"), QStringLiteral("Add to Focus")}));
         QCOMPARE(menuTexts(view, -1), (QStringList{QStringLiteral("New Web Page"), QStringLiteral("New Markdown Note"),
                                                    QStringLiteral("-"), QStringLiteral("(Paste Address)")}));
         view.openTemporaryTab(QUrl(QStringLiteral("https://example.com/a")));
@@ -1775,7 +1775,7 @@ private slots:
                  (QStringList{QStringLiteral("Reload"), QStringLiteral("(Back to Saved)"),
                               QStringLiteral("(Reset Zoom)"), QStringLiteral("Mobile Version"), QStringLiteral("-"),
                               QStringLiteral("Copy Addresses"), QStringLiteral("(Open in Browser)"),
-                              QStringLiteral("Move to…")}));
+                              QStringLiteral("Move to…"), QStringLiteral("Add to Focus")}));
         QCOMPARE(menuTexts(view, 1).first(), QStringLiteral("Duplicate"));
 
         auto *web = heavy(view.viewOf(webId));
