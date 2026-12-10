@@ -450,6 +450,35 @@ struct EntityActions::Private
         }
     }
 
+    // The Inbox entry that holds the item, or nullptr.
+    const InboxEntry *entryOfItem(const QString &itemId) const
+    {
+        for (const InboxEntry *entry : model.inboxEntries()) {
+            if (entry->item.id == itemId)
+                return entry;
+        }
+        return nullptr;
+    }
+
+    // Whether the store would write the file of the item's task or Inbox
+    // entry. Quiet, it does not inform the user, as for what pages report on
+    // their own.
+    bool canChangeItem(const QString &itemId, bool quiet) const
+    {
+        if (const TabGroup *tabGroup = model.tabGroupOfItem(itemId)) {
+            const Task *task = model.taskOfTabGroup(tabGroup->id);
+            if (quiet)
+                return !store || !task || store->canChange(store::taskPath(task->id));
+            return canChange({task});
+        }
+        if (const InboxEntry *entry = entryOfItem(itemId)) {
+            if (quiet)
+                return !store || store->canChange(store::inboxPath(entry->id));
+            return canChange({}, {entry});
+        }
+        return false;
+    }
+
     // Replaces an item of a task or of an Inbox entry.
     void setAnyItem(const Item &item)
     {
@@ -457,13 +486,10 @@ struct EntityActions::Private
             model.setItem(tabGroup->id, item);
             return;
         }
-        for (const InboxEntry *entry : model.inboxEntries()) {
-            if (entry->item.id == item.id) {
-                InboxEntry changed = *entry;
-                changed.item = item;
-                model.setInboxEntry(changed);
-                return;
-            }
+        if (const InboxEntry *entry = entryOfItem(item.id)) {
+            InboxEntry changed = *entry;
+            changed.item = item;
+            model.setInboxEntry(changed);
         }
     }
 
@@ -2239,31 +2265,28 @@ QString EntityActions::duplicateItem(const QString &id)
     return addItem(tabGroup->id, copy, beforeId);
 }
 
+// The item may be in a task or, as a focus tab group's new pages are, in an
+// Inbox entry.
 void EntityActions::setItemConfig(const QString &id, const QJsonObject &config)
 {
-    const Item *item = d->model.item(id);
-    const TabGroup *tabGroup = d->model.tabGroupOfItem(id);
-    if (!item || !tabGroup || item->config == config || !d->canChange({d->model.taskOfTabGroup(tabGroup->id)}))
+    const Item *item = d->model.anyItem(id);
+    if (!item || item->config == config || !d->canChangeItem(id, false))
         return;
     Item changed = *item;
     changed.config = config;
-    d->model.setItem(tabGroup->id, changed);
+    d->setAnyItem(changed);
 }
 
-// Pages report their titles on their own, so a task file that cannot be
-// changed keeps the title without telling the user each time.
+// Pages report their titles on their own, so a file that cannot be changed
+// keeps the title without telling the user each time.
 void EntityActions::setTitleFromPage(const QString &id, const QString &title)
 {
-    const Item *item = d->model.item(id);
-    const TabGroup *tabGroup = d->model.tabGroupOfItem(id);
-    if (!item || !tabGroup || !item->titleFromPage || title.isEmpty() || item->title == title)
-        return;
-    const Task *task = d->model.taskOfTabGroup(tabGroup->id);
-    if (d->store && task && !d->store->canChange(store::taskPath(task->id)))
+    const Item *item = d->model.anyItem(id);
+    if (!item || !item->titleFromPage || title.isEmpty() || item->title == title || !d->canChangeItem(id, true))
         return;
     Item changed = *item;
     changed.title = title;
-    d->model.setItem(tabGroup->id, changed);
+    d->setAnyItem(changed);
 }
 
 void EntityActions::openInBrowser(const QString &tabGroupId)
@@ -2417,9 +2440,8 @@ void EntityActions::removeFromFocus(const QString &focusGroupId, const QStringLi
 
 QString EntityActions::addNewToFocus(const QString &focusGroupId, const QString &kindId, const QString &beforeId)
 {
-    const FocusGroup *group = d->model.focusGroup(focusGroupId);
     const ItemKind *kind = d->kinds.find(kindId);
-    if (!group || !kind || (kindId != webKind && kindId != markdownKind) || !d->canChangeFocus({*group}))
+    if (!kind || (kindId != webKind && kindId != markdownKind))
         return {};
     // As addBlankPage() and newItem() make them.
     const QJsonObject config = kind->newConfig();
@@ -2430,6 +2452,20 @@ QString EntityActions::addNewToFocus(const QString &focusGroupId, const QString 
     } else {
         item = edits::newItem(markdownKind, kind->defaultTitle(config), config);
     }
+    return addItemToFocus(focusGroupId, item, beforeId);
+}
+
+QString EntityActions::addItemToFocus(const QString &focusGroupId, Item item, const QString &beforeId)
+{
+    const FocusGroup *group = d->model.focusGroup(focusGroupId);
+    if (!group)
+        return {};
+    if (item.id.isEmpty())
+        item.id = edits::newId();
+    if (d->model.anyItem(item.id) || !d->canChangeFocus({*group}))
+        return {};
+    if (item.addedAt.isEmpty())
+        item.addedAt = edits::nowUtc();
     InboxEntry entry;
     entry.id = edits::newId();
     entry.item = item;
@@ -2437,6 +2473,21 @@ QString EntityActions::addNewToFocus(const QString &focusGroupId, const QString 
     d->model.setInboxEntry(entry);
     d->model.setFocusGroup(edits::insertFocusItems(*d->model.focusGroup(focusGroupId), {item.id}, beforeId));
     return item.id;
+}
+
+// As addPage() makes the item.
+QString EntityActions::addPageToFocus(const QString &focusGroupId, const QUrl &url, const QString &title,
+                                      const QString &beforeId, const QString &id)
+{
+    const ItemKind *kind = d->kindFor(url);
+    if (!kind)
+        return {};
+    const QJsonObject config = kind->configFromUrl(url);
+    Item item = edits::newItem(kind->id(), title.isEmpty() ? kind->defaultTitle(config) : title, config);
+    item.titleFromPage = true;
+    if (!id.isEmpty())
+        item.id = id;
+    return addItemToFocus(focusGroupId, item, beforeId);
 }
 
 void EntityActions::openFocusGroupInBrowser(const QString &focusGroupId)

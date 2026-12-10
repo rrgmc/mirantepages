@@ -2457,7 +2457,139 @@ private slots:
         actions->setStore(nullptr);
     }
 
+    // A focus tab group shows Inbox items, whose pages save their config
+    // and titles into their entries.
+    void setItemConfigAndTitleOfAnInboxItem()
+    {
+        QSignalSpy tasks(&model, &Model::taskChanged);
+        QSignalSpy entries(&model, &Model::inboxEntryChanged);
+        const QJsonObject config{{QStringLiteral("url"), QStringLiteral("https://example.com/X")},
+                                 {QStringLiteral("zoom"), 1.25}};
+        actions->setItemConfig(entryItem1, config);
+        QCOMPARE(model.anyItem(entryItem1)->config, config);
+        QCOMPARE(model.inboxEntry(entry1)->item.config, config);
+        QCOMPARE(entries.count(), 1);
+        QCOMPARE(entries.at(0).at(0).toString(), entry1);
+        actions->setItemConfig(entryItem1, config);
+        QCOMPARE(entries.count(), 1);
+
+        // Not while titleFromPage is clear.
+        actions->setTitleFromPage(entryItem1, QStringLiteral("Page title"));
+        QCOMPARE(model.anyItem(entryItem1)->title, QStringLiteral("X"));
+        InboxEntry following = *model.inboxEntry(entry1);
+        following.item.titleFromPage = true;
+        model.setInboxEntry(following);
+        actions->setTitleFromPage(entryItem1, QStringLiteral("Page title"));
+        QCOMPARE(model.anyItem(entryItem1)->title, QStringLiteral("Page title"));
+        QVERIFY(model.anyItem(entryItem1)->titleFromPage);
+        QCOMPARE(model.anyItem(entryItem1)->config, config);
+        QCOMPARE(model.inboxEntry(entry1)->suggestedName, QStringLiteral("Research"));
+        QCOMPARE(entries.count(), 3);
+        QCOMPARE(tasks.count(), 0);
+        QCOMPARE(model.inboxEntries().size(), std::size_t(3));
+    }
+
+    // A blank page made by + in a focus tab group saves its first address,
+    // and then follows the page's title.
+    void blankPageInFocusSavesItsFirstAddress()
+    {
+        model.setFocusGroup(focusGroup(focus1, QStringLiteral("Today"), 0, {itemA}));
+        const QString page = actions->addNewToFocus(focus1, QStringLiteral("web"));
+        QVERIFY(!page.isEmpty());
+        const QJsonObject config{{QStringLiteral("url"), QStringLiteral("https://first.example.com/")}};
+        actions->setItemConfig(page, config);
+        QCOMPARE(model.anyItem(page)->config, config);
+        actions->setTitleFromPage(page, QStringLiteral("First"));
+        QCOMPARE(model.anyItem(page)->title, QStringLiteral("First"));
+        QCOMPARE(focusIds(model, focus1), (QStringList{itemA, page}));
+        QVERIFY(informs.isEmpty());
+    }
+
+    // An Inbox file that cannot be changed keeps the item: a saved config
+    // tells the user, a page's title does not.
+    void refusedInboxFileKeepsItsItem()
+    {
+        InboxEntry following = *model.inboxEntry(entry1);
+        following.item.titleFromPage = true;
+        model.setInboxEntry(following);
+        QTemporaryDir folder;
+        QVERIFY(folder.isValid());
+        QVERIFY(writeWorkspace(folder.path(), model));
+        Store store(model);
+        store.setWriteDelay(0);
+        store.setReloadDelay(0);
+        QVERIFY(store.open(folder.path()).opened);
+        actions->setStore(&store);
+        const QString entryFile = store::inboxPath(entry1);
+        QVERIFY(writeFile(folder.filePath(entryFile), "{ not json"));
+        QTRY_VERIFY_WITH_TIMEOUT(hasProblem(store, entryFile), kTimeout);
+
+        actions->setTitleFromPage(entryItem1, QStringLiteral("Page title"));
+        QCOMPARE(model.anyItem(entryItem1)->title, QStringLiteral("X"));
+        QVERIFY(informs.isEmpty());
+        const QJsonObject before = model.anyItem(entryItem1)->config;
+        actions->setItemConfig(entryItem1, {{QStringLiteral("url"), QStringLiteral("https://example.com/new")}});
+        QCOMPARE(model.anyItem(entryItem1)->config, before);
+        QCOMPARE(informs.size(), qsizetype(1));
+        QVERIFY(informs.first().startsWith(QStringLiteral("The Inbox entry X cannot be changed")));
+        actions->setStore(nullptr);
+    }
+
     // Focus tab groups.
+
+    // Pasted, dropped and kept addresses in a focus tab group: a web page
+    // item in a new Inbox entry, made as addPage() makes it, and referenced
+    // before an id or at the end.
+    void addPageToFocus()
+    {
+        model.setFocusGroup(focusGroup(focus1, QStringLiteral("Today"), 0, {itemA, itemB}));
+        const QString id = actions->addPageToFocus(focus1, QUrl(QStringLiteral("https://www.example.org/page")));
+        QVERIFY(!id.isEmpty());
+        QVERIFY(!model.item(id));
+        const Item *page = model.anyItem(id);
+        QVERIFY(page);
+        QCOMPARE(page->kind, QStringLiteral("web"));
+        QCOMPARE(page->config.value(QStringLiteral("url")).toString(), QStringLiteral("https://www.example.org/page"));
+        QCOMPARE(page->title, QStringLiteral("example.org"));
+        QVERIFY(page->titleFromPage);
+        QVERIFY(!page->addedAt.isEmpty());
+        QCOMPARE(model.inboxEntries().size(), std::size_t(4));
+        QCOMPARE(focusIds(model, focus1), (QStringList{itemA, itemB, id}));
+        QCOMPARE(model.focusGroupOfItem(id)->id, focus1);
+        QVERIFY(createdRows.empty());
+
+        // With a title, a place and an id, as Keep passes them.
+        const QString kept = QStringLiteral("e0000000-0000-4000-8000-000000000011");
+        QCOMPARE(actions->addPageToFocus(focus1, QUrl(QStringLiteral("https://example.org/kept")),
+                                         QStringLiteral("Kept"), itemB, kept),
+                 kept);
+        QCOMPARE(focusIds(model, focus1), (QStringList{itemA, kept, itemB, id}));
+        QCOMPARE(model.anyItem(kept)->title, QStringLiteral("Kept"));
+        QVERIFY(model.anyItem(kept)->titleFromPage);
+
+        // An address no kind takes, an unknown focus tab group, an id in use.
+        QVERIFY(actions->addPageToFocus(focus1, QUrl(QStringLiteral("ftp://files.example.org/x"))).isEmpty());
+        QVERIFY(actions->addPageToFocus(focus1, QUrl()).isEmpty());
+        QVERIFY(actions->addPageToFocus(QStringLiteral("unknown"), QUrl(QStringLiteral("https://a.example.org/")))
+                    .isEmpty());
+        QVERIFY(actions->addPageToFocus(focus1, QUrl(QStringLiteral("https://a.example.org/")), QString(), QString(),
+                                        itemC)
+                    .isEmpty());
+        QCOMPARE(model.inboxEntries().size(), std::size_t(5));
+        QCOMPARE(focusIds(model, focus1).size(), qsizetype(4));
+        QCOMPARE(itemIds(model.tabGroup(docsId)), (QStringList{itemA, itemB, itemC}));
+
+        // An item with its own profile, as Keep makes from a page in another
+        // profile.
+        Item item;
+        item.kind = QStringLiteral("web");
+        item.title = QStringLiteral("Work page");
+        item.profile = QStringLiteral("work");
+        const QString own = actions->addItemToFocus(focus1, item);
+        QCOMPARE(focusIds(model, focus1).last(), own);
+        QCOMPARE(model.anyItem(own)->profile, QStringLiteral("work"));
+        QVERIFY(!model.anyItem(own)->addedAt.isEmpty());
+    }
 
     void newEditAndMoveFocusGroups()
     {

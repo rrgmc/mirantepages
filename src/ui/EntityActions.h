@@ -201,9 +201,11 @@ public:
     // A copy right after the item, with a new id and addedAt.
     QString duplicateItem(const QString &id);
     // Replaces an item's config, as its view saves it. Nothing when equal.
+    // The item may be in a task or in an Inbox entry, as a focus tab
+    // group's are.
     void setItemConfig(const QString &id, const QJsonObject &config);
     // Takes the page's title while the item's titleFromPage is set. Nothing
-    // when the title is empty or equal.
+    // when the title is empty or equal. The item may be in an Inbox entry.
     void setTitleFromPage(const QString &id, const QString &title);
     // The tab group's web pages, by their saved addresses, in the browser,
     // with the tab group's name and colour.
@@ -253,6 +255,16 @@ public:
     // "web") or a note ("markdown") in a new Inbox entry, added before
     // beforeId. The new item's id, or empty.
     QString addNewToFocus(const QString &focusGroupId, const QString &kindId, const QString &beforeId = {});
+    // As addItem(), for a focus tab group: the item goes in a new Inbox
+    // entry, and its reference before beforeId, or at the end. Returns the
+    // item's id, or empty for an unknown focus tab group, an id already in
+    // use, or a focus file that cannot be changed.
+    QString addItemToFocus(const QString &focusGroupId, Item item, const QString &beforeId = {});
+    // As addPage(), for a focus tab group: a web page item made from an
+    // address, as pasted, dropped, kept or added from a link, through
+    // addItemToFocus(). Empty when no kind accepts the address.
+    QString addPageToFocus(const QString &focusGroupId, const QUrl &url, const QString &title = {},
+                           const QString &beforeId = {}, const QString &id = {});
     // Open in Browser and Copy All Addresses of a focus tab group's visible items.
     void openFocusGroupInBrowser(const QString &focusGroupId);
     void copyFocusGroupAddresses(const QString &focusGroupId);

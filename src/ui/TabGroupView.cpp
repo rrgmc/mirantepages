@@ -1151,43 +1151,54 @@ struct TabGroupView::Private : TabHost, PageHolder {
     // group, it goes into the opener's home tab group, right of the opener
     // there, and is then added to the focus tab group right of the opener's
     // tab (docs/ui.md#focus). An opener in the Inbox, or none, has no home
-    // tab group to put it in: nothing is added.
+    // tab group: the item goes in a new Inbox entry, as + makes one, and the
+    // focus tab group gets it right of the opener's tab, or at the end.
     void addItemFrom(const QString &opener, const QUrl &url, const QString &title, const QString &profile,
                      const QString &itemId)
     {
         if (!focus()) {
-            addPageItem(tabGroupId, url, title, profile, rightOf(opener), itemId);
+            addPageItem(tabGroupId, false, url, title, profile, rightOf(opener), itemId);
             return;
         }
+        const QString focusBefore = rightOf(opener);
         const TabGroup *home = opener.isEmpty() ? nullptr : model.tabGroupOfItem(opener);
-        if (!home)
+        if (!home) {
+            addPageItem(tabGroupId, true, url, title, profile, focusBefore, itemId);
             return;
+        }
         QString homeBefore;
         for (std::size_t i = 0; i + 1 < home->items.size(); ++i) {
             if (home->items[i].id == opener)
                 homeBefore = home->items[i + 1].id;
         }
-        const QString focusBefore = rightOf(opener);
-        addPageItem(home->id, url, title, profile, homeBefore, itemId);
+        addPageItem(home->id, false, url, title, profile, homeBefore, itemId);
         if (model.anyItem(itemId))
             services.actions.addToFocus(tabGroupId, {itemId}, focusBefore);
     }
 
-    // A web page item for url in the tab group, before beforeId. A page
-    // opened from an item with its own profile is in that profile: the new
-    // item names it, unless it would inherit it.
-    void addPageItem(const QString &targetId, const QUrl &url, const QString &title, const QString &profile,
-                     const QString &beforeId, const QString &itemId)
+    // A web page item for url, before beforeId: in the tab group targetId,
+    // or, with toFocus, in a new Inbox entry referenced by the focus tab
+    // group targetId. A page opened from an item with its own profile is in
+    // that profile: the new item names it, unless it would inherit it.
+    void addPageItem(const QString &targetId, bool toFocus, const QUrl &url, const QString &title,
+                     const QString &profile, const QString &beforeId, const QString &itemId)
     {
-        if (profile.isEmpty() || profile == profiles::ofTabGroup(model, targetId)) {
-            services.actions.addPage(targetId, url, title, beforeId, itemId);
+        const QString inherited = toFocus ? profiles::defaultProfile(model) : profiles::ofTabGroup(model, targetId);
+        if (profile.isEmpty() || profile == inherited) {
+            if (toFocus)
+                services.actions.addPageToFocus(targetId, url, title, beforeId, itemId);
+            else
+                services.actions.addPage(targetId, url, title, beforeId, itemId);
         } else if (const ItemKind *kind = kindFor(url)) {
             const QJsonObject config = kind->configFromUrl(url);
             Item item = edits::newItem(kind->id(), title.isEmpty() ? kind->defaultTitle(config) : title, config);
             item.id = itemId;
             item.titleFromPage = true;
             item.profile = profile;
-            services.actions.addItem(targetId, item, beforeId);
+            if (toFocus)
+                services.actions.addItemToFocus(targetId, item, beforeId);
+            else
+                services.actions.addItem(targetId, item, beforeId);
         }
     }
 
@@ -1272,16 +1283,15 @@ struct TabGroupView::Private : TabHost, PageHolder {
     }
 
     // Dropped or pasted addresses become web page items before the tab at
-    // index. A focus tab group has no command yet that makes an item from an
-    // address in the Inbox and adds it, so there they do nothing.
+    // index. In a focus tab group, each item goes in a new Inbox entry, as +
+    // makes one.
     void addUrls(int index, const QList<QUrl> &urls)
     {
-        if (focus())
-            return;
         const QString before = itemFrom(index);
         QString first;
         for (const QUrl &url : urls) {
-            const QString id = services.actions.addPage(tabGroupId, url, QString(), before);
+            const QString id = focus() ? services.actions.addPageToFocus(tabGroupId, url, QString(), before)
+                                       : services.actions.addPage(tabGroupId, url, QString(), before);
             if (first.isEmpty())
                 first = id;
         }
@@ -1362,15 +1372,12 @@ struct TabGroupView::Private : TabHost, PageHolder {
     //
     // In a focus tab group, an item's tab has Show in Sidebar, which shows
     // its home row, and Close Tab, which removes the reference; it has no
-    // Duplicate, and no Paste Address on the empty strip, since a pasted
-    // address does nothing there. A tab group's item tabs have Add to Focus.
+    // Duplicate. A tab group's item tabs have Add to Focus.
     void fillMenu(QMenu *menu, int index)
     {
         if (index < 0 || index >= strip->count()) {
             menu->addAction(TabGroupView::tr("New Web Page"), q, [this] { q->addBlankPage(); });
             menu->addAction(TabGroupView::tr("New Markdown Note"), q, [this] { q->addMarkdownNote(); });
-            if (focus())
-                return;
             menu->addSeparator();
             menu->addAction(TabGroupView::tr("Paste Address"), q, [this] { q->pasteAddress(); })
                 ->setEnabled(!clipboardAddresses().isEmpty());

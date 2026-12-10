@@ -355,6 +355,13 @@ QStringList tabItems(const TabStrip *strip)
     return ids;
 }
 
+// The ids a focus tab group names, in order.
+QStringList focusIds(const Model &model, const QString &focusGroupId)
+{
+    const FocusGroup *group = model.focusGroup(focusGroupId);
+    return group ? group->items : QStringList();
+}
+
 QStringList itemIds(const TabGroup *tabGroup)
 {
     QStringList ids;
@@ -2277,23 +2284,105 @@ private slots:
         menuTexts(view, 1, QStringLiteral("Show in Sidebar"));
         QCOMPARE(reveal.count(), 1);
         QCOMPARE(reveal.at(0).at(0).toString(), noteId);
-        // No Paste Address: a pasted address does nothing here.
-        QCOMPARE(menuTexts(view, -1), (QStringList{QStringLiteral("New Web Page"), QStringLiteral("New Markdown Note")}));
+        QGuiApplication::clipboard()->clear();
+        QCOMPARE(menuTexts(view, -1), (QStringList{QStringLiteral("New Web Page"), QStringLiteral("New Markdown Note"),
+                                                   QStringLiteral("-"), QStringLiteral("(Paste Address)")}));
         view.strip()->setSelectedIds({webId, noteId});
         const QStringList selection = menuTexts(view, 1);
         QCOMPARE(selection.last(), QStringLiteral("Close 2 Tabs"));
         QVERIFY(!selection.contains(QStringLiteral("Show in Sidebar")));
     }
 
-    // Addresses dropped or pasted on a focus tab group do nothing.
-    void focusDropsDoNothing()
+    // Addresses dropped or pasted on a focus tab group make web page items
+    // in new Inbox entries, referenced where they were let go, or after the
+    // current tab. No tab group changes.
+    void focusAddressesMakeInboxItems()
     {
-        model.setFocusGroup(focusGroup(focusId, {webId}));
+        model.setFocusGroup(focusGroup(focusId, {webId, noteId}));
         TabGroupView view(*services, focusId, TabGroupView::Source::Focus);
-        emit view.strip()->urlsDropped(0, {QUrl(QStringLiteral("https://a.example.com/"))});
+        TabStrip *strip = view.strip();
+        emit strip->urlsDropped(1, {QUrl(QStringLiteral("https://a.example.com/")),
+                                    QUrl(QStringLiteral("ftp://files.example.com/x"))});
         QCOMPARE(itemIds(model.tabGroup(tabGroupId)), (QStringList{webId, noteId, pdfId}));
-        QCOMPARE(model.inboxEntries().size(), std::size_t(0));
-        QCOMPARE(view.strip()->count(), 1);
+        QCOMPARE(model.inboxEntries().size(), std::size_t(1));
+        const Item dropped = model.inboxEntries().front()->item;
+        QCOMPARE(dropped.config, urlConfig(QStringLiteral("https://a.example.com/")));
+        QCOMPARE(dropped.title, QStringLiteral("a.example.com"));
+        QVERIFY(dropped.titleFromPage);
+        QCOMPARE(focusIds(model, focusId), (QStringList{webId, dropped.id, noteId}));
+        QCOMPARE(tabItems(strip), (QStringList{webId, dropped.id, noteId}));
+        QCOMPARE(view.currentItemId(), dropped.id);
+
+        QGuiApplication::clipboard()->setText(QStringLiteral("https://b.example.com/"));
+        QCOMPARE(menuTexts(view, -1).constLast(), QStringLiteral("Paste Address"));
+        view.pasteAddress();
+        QCOMPARE(model.inboxEntries().size(), std::size_t(2));
+        const QStringList ids = focusIds(model, focusId);
+        QCOMPARE(ids.size(), 4);
+        QCOMPARE(ids.at(0), webId);
+        QCOMPARE(ids.at(1), dropped.id);
+        QCOMPARE(ids.at(3), noteId);
+        QCOMPARE(model.anyItem(ids.at(2))->config, urlConfig(QStringLiteral("https://b.example.com/")));
+        QCOMPARE(view.currentItemId(), ids.at(2));
+        QCOMPARE(itemIds(model.tabGroup(tabGroupId)), (QStringList{webId, noteId, pdfId}));
+    }
+
+    // Keep on a page that an Inbox item's page opened, or that no item
+    // opened: the item goes in a new Inbox entry, right of the opener's tab
+    // or at the end, and takes the temporary tab's page. Its context then
+    // writes the Inbox entry.
+    void focusKeepWithoutAHomeGoesToTheInbox()
+    {
+        model.setInboxEntry(inboxEntry());
+        model.setFocusGroup(focusGroup(focusId, {webId, inboxItemId, noteId}));
+        TabGroupView view(*services, focusId, TabGroupView::Source::Focus);
+        TabStrip *strip = view.strip();
+        heavy(view.viewOf(inboxItemId))->context.openTemporaryTab(QUrl(QStringLiteral("https://example.com/kept")));
+        QCOMPARE(view.temporaryCount(), 1);
+        HeavyView *page = heavy(view.currentView());
+        QVERIFY(page);
+        page->context.setPageTitle(QStringLiteral("Kept page"));
+        view.keepCurrent();
+
+        QCOMPARE(view.temporaryCount(), 0);
+        QCOMPARE(itemIds(model.tabGroup(tabGroupId)), (QStringList{webId, noteId, pdfId}));
+        QCOMPARE(model.inboxEntries().size(), std::size_t(2));
+        const QStringList ids = focusIds(model, focusId);
+        QCOMPARE(ids.size(), 4);
+        const QString kept = ids.at(2);
+        QCOMPARE(ids, (QStringList{webId, inboxItemId, kept, noteId}));
+        QVERIFY(!model.item(kept));
+        const Item *item = model.anyItem(kept);
+        QVERIFY(item);
+        QCOMPARE(item->config, urlConfig(QStringLiteral("https://example.com/kept")));
+        QCOMPARE(item->title, QStringLiteral("Kept page"));
+        QVERIFY(item->titleFromPage);
+        QCOMPARE(view.viewOf(kept), page);
+        QCOMPARE(tabItems(strip), ids);
+        QCOMPARE(view.currentItemId(), kept);
+        page->context.setPageTitle(QStringLiteral("Kept page, later"));
+        QCOMPARE(model.anyItem(kept)->title, QStringLiteral("Kept page, later"));
+
+        // Add Link from an Inbox item's page: right of it.
+        heavy(view.viewOf(inboxItemId))->context.addLink(QUrl(QStringLiteral("https://example.com/link")));
+        const QStringList linked = focusIds(model, focusId);
+        QCOMPARE(linked.size(), 5);
+        QCOMPARE(linked.at(1), inboxItemId);
+        QCOMPARE(model.anyItem(linked.at(2))->config, urlConfig(QStringLiteral("https://example.com/link")));
+        QCOMPARE(view.currentItemId(), kept);
+
+        // No opener: at the end.
+        model.setFocusGroup(focusGroup(otherFocusId, {}));
+        TabGroupView empty(*services, otherFocusId, TabGroupView::Source::Focus);
+        empty.openTemporaryTab(QUrl(QStringLiteral("https://example.com/alone")));
+        QPointer<ItemView> alone = empty.currentView();
+        empty.keepCurrent();
+        QCOMPARE(empty.temporaryCount(), 0);
+        const QStringList single = focusIds(model, otherFocusId);
+        QCOMPARE(single.size(), 1);
+        QCOMPARE(model.anyItem(single.at(0))->config, urlConfig(QStringLiteral("https://example.com/alone")));
+        QCOMPARE(empty.viewOf(single.at(0)), alone.data());
+        QCOMPARE(model.inboxEntries().size(), std::size_t(4));
     }
 
     // A dragged tab: the strip ends in the model's order, as the move asked
