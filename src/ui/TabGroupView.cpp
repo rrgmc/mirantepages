@@ -1109,7 +1109,7 @@ struct TabGroupView::Private : TabHost, PageHolder {
     // In a tab group, only a temporary tab closes. An item's tab stays: an
     // item is removed from the sidebar only, so a slip on the tab strip
     // loses nothing. In a focus tab group, closing an item's tab removes the
-    // reference, without a question; the item stays in its home (decision 0055).
+    // reference, without a question; the item stays in its home (decision 0056).
     void closeTab(int index)
     {
         if (index < 0 || index >= strip->count())

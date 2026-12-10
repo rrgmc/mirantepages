@@ -1,6 +1,6 @@
 # M6 Focus: code plan
 
-Focus tab groups hold references to items from any tab group, keep their pages loaded, and close their tabs without a question. See [decision 0055](../decisions/0055-focus-tab-groups-of-item-references.md), [focus](../ui.md#focus) and [the data model](../data-model.md#focus-tab-group). The checks by hand are in [m6-checks.md](m6-checks.md).
+Focus tab groups hold references to items from any tab group, keep their pages loaded, and close their tabs without a question. See [decision 0056](../decisions/0056-focus-tab-groups-of-item-references.md), [focus](../ui.md#focus) and [the data model](../data-model.md#focus-tab-group). The checks by hand are in [m6-checks.md](m6-checks.md).
 
 ## Terms used in this plan
 

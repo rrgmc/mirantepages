@@ -47,7 +47,7 @@ struct TabArea::Private {
     PageOwners owners;              // set in services while the area lives
     bool focusGroupsOpen = false;   // openAllFocusGroups() was called
     Breadcrumb *breadcrumb = nullptr;
-    QHBoxLayout *row = nullptr;   // the leading widget, if any, and the breadcrumb
+    QHBoxLayout *row = nullptr;   // the breadcrumb
     QStackedWidget *pages = nullptr;
     QLabel *emptyLabel = nullptr;
     QHash<QString, QWidget *> views;   // by id: a TabGroupView, the InboxView or the TrashView
@@ -337,12 +337,6 @@ TabArea::~TabArea()
 }
 
 Breadcrumb *TabArea::breadcrumb() const { return d->breadcrumb; }
-
-void TabArea::setLeadingWidget(QWidget *widget)
-{
-    widget->setParent(this);
-    d->row->insertWidget(0, widget, 0, Qt::AlignVCenter);
-}
 
 TabGroupView *TabArea::openTabGroup(const QString &tabGroupId, const QString &itemId)
 {

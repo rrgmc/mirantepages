@@ -117,7 +117,7 @@ Filing an entry adds its item to a tab group, writes the task file, and then del
 
 ## Focus tab group
 
-A focus tab group holds references to items of tab groups, to keep them together and loaded. See [decision 0055](decisions/0055-focus-tab-groups-of-item-references.md) and [focus](ui.md#focus). Each one is its own file.
+A focus tab group holds references to items of tab groups, to keep them together and loaded. See [decision 0056](decisions/0056-focus-tab-groups-of-item-references.md) and [focus](ui.md#focus). Each one is its own file.
 
 | Field | Description |
 |---|---|

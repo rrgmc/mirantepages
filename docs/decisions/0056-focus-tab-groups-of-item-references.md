@@ -1,4 +1,4 @@
-# 0055. Focus tab groups hold references to items
+# 0056. Focus tab groups hold references to items
 
 - Status: Proposed
 - Date: 2026-12-10

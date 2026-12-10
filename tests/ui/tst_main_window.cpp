@@ -15,7 +15,9 @@
 //
 // Then M5's: minimising a window or hiding the app freezes the pages, and
 // showing them thaws them; View > Go To… shows the switcher over the
-// window, and a chosen entry opens its tab group. File > New Workspace…
+// window, and a chosen entry opens its tab group. The toolbar shows and
+// hides the sidebar, opens the switcher and the Inbox, and fills its New
+// menu from the shown tab group. File > New Workspace…
 // makes a folder a workspace with a "Default" group, opens a folder that is
 // already one, and shows on the warning bar why a folder cannot be one.
 //
@@ -41,6 +43,7 @@
 #include "ui/EntityActions.h"
 #include "ui/GroupDialog.h"
 #include "ui/InboxView.h"
+#include "ui/MainToolBar.h"
 #include "ui/MainWindow.h"
 #include "ui/ProfilesDialog.h"
 #include "ui/SettingsDialog.h"
@@ -74,6 +77,7 @@
 #include <QKeySequence>
 #include <QLabel>
 #include <QLocale>
+#include <QLineEdit>
 #include <QMenu>
 #include <QMenuBar>
 #include <QMimeData>
@@ -132,6 +136,7 @@ const QString dataDir = QStringLiteral(MP_TEST_DATA_DIR);
 const QString reviewId = QStringLiteral("d0000000-0000-4000-8000-000000000001");      // Review MR 13500
 const QString releaseNotesId = QStringLiteral("d0000000-0000-4000-8000-000000000002");  // Release notes
 const QString mockupsId = QStringLiteral("d0000000-0000-4000-8000-000000000005");       // Mockups
+const QString goTabGroupId = QStringLiteral("d0000000-0000-4000-8000-000000000003");    // Go 1.25, of a done task
 const QString referencesId = QStringLiteral("d0000000-0000-4000-8000-000000000006");    // References
 const QString reviewTaskId = QStringLiteral("c0000000-0000-4000-8000-000000000001");
 const QString pipelineItemId = QStringLiteral("e0000000-0000-4000-8000-000000000002");
@@ -561,6 +566,57 @@ private slots:
         QCOMPARE(window->currentTab(), reviewId);
     }
 
+    // The picker starts at the shown tab group, else at the sidebar's
+    // current tab group, so Enter adds the link there.
+    void openedPagesStartAtTheShownTabGroup()
+    {
+        openSample();
+        QString offered;
+        window->entityActions()->setExec([&offered](QDialog &dialog) {
+            auto *picker = qobject_cast<DestinationPicker *>(&dialog);
+            if (!picker)
+                return false;
+            offered = picker->chosenId();
+            return true;
+        });
+        const QUrl url(QStringLiteral("https://example.org/one"));
+
+        window->openTabGroup(releaseNotesId);
+        window->addOpenedPages({url});
+        QCOMPARE(offered, releaseNotesId);
+        QCOMPARE(urlsOf(*model, releaseNotesId).constLast(), url.toString());
+
+        window->openInbox();
+        window->sidebar()->reveal(mockupsId);
+        window->addOpenedPages({url});
+        QCOMPARE(offered, mockupsId);
+        QCOMPARE(urlsOf(*model, mockupsId).constLast(), url.toString());
+
+        // An item row stands for its tab group. Adding showed Mockups, so the
+        // Inbox shows again first.
+        window->openInbox();
+        window->sidebar()->setTabGroupsExpanded(reviewTaskId, true);
+        window->sidebar()->reveal(pipelineItemId);
+        QCOMPARE(window->sidebar()->currentId(), pipelineItemId);
+        window->addOpenedPages({url});
+        QCOMPARE(offered, reviewId);
+
+        // A done task's tab group is not offered: the sidebar's row is next,
+        // then the picker's first row.
+        window->openTabGroup(goTabGroupId);
+        QCOMPARE(window->currentTab(), goTabGroupId);
+        window->sidebar()->reveal(mockupsId);
+        window->addOpenedPages({url});
+        QCOMPARE(offered, mockupsId);
+        window->openInbox();
+        window->sidebar()->setShowClosedTasks(true);
+        window->sidebar()->reveal(goTabGroupId);
+        QCOMPARE(window->sidebar()->currentId(), goTabGroupId);
+        window->addOpenedPages({url});
+        QVERIFY(!offered.isEmpty());
+        QVERIFY(offered != goTabGroupId);
+    }
+
     // One tab group shows at a time; the others stay open.
     void openTabGroupShowsIt()
     {
@@ -800,9 +856,9 @@ private slots:
         QCOMPARE(again.size(), QSize(760, 500));
     }
 
-    // View > Sidebar (F4) and the sidebar's « button hide the sidebar; a
-    // » button before the top tabs, or the action again, shows it. Whether it
-    // shows is kept at close, with the width it had.
+    // View > Sidebar (F4), the toolbar's Sidebar button and the sidebar's «
+    // button hide the sidebar; the button or the action again shows it.
+    // Whether it shows is kept at close, with the width it had.
     void sidebarHidesAndShows()
     {
         window->show();
@@ -810,24 +866,30 @@ private slots:
         auto *action = window->findChild<QAction *>(QStringLiteral("showSidebar"));
         QVERIFY(action);
         QCOMPARE(action->shortcut(), QKeySequence(Qt::Key_F4));
-        auto *showButton = window->findChild<QToolButton *>(QStringLiteral("showSidebarButton"));
-        QVERIFY(showButton);
+        auto *toolBar = window->findChild<MainToolBar *>(QStringLiteral("mainToolBar"));
+        QVERIFY(toolBar);
+        QToolButton *button = toolBar->sidebarButton();
         QVERIFY(action->isChecked());
         QVERIFY(window->sidebar()->isVisible());
-        QVERIFY(!showButton->isVisible());
+        QVERIFY(button->isChecked());
         const int width = window->sidebar()->width();
 
         action->trigger();
         QVERIFY(!window->sidebar()->isVisible());
-        QVERIFY(showButton->isVisible());
-        showButton->click();
+        QVERIFY(!button->isChecked());
+        button->click();
         QVERIFY(window->sidebar()->isVisible());
         QVERIFY(action->isChecked());
-        QVERIFY(!showButton->isVisible());
+        QVERIFY(button->isChecked());
+        button->click();
+        QVERIFY(!window->sidebar()->isVisible());
+        QVERIFY(!action->isChecked());
+        button->click();
 
         window->sidebar()->findChild<QToolButton *>(QStringLiteral("hideSidebar"))->click();
         QVERIFY(!window->sidebar()->isVisible());
         QVERIFY(!action->isChecked());
+        QVERIFY(!button->isChecked());
         window->close();
         QVERIFY(!settings->sidebarShown());
 
@@ -835,7 +897,7 @@ private slots:
         again.show();
         QVERIFY(QTest::qWaitForWindowExposed(&again));
         QVERIFY(!again.sidebar()->isVisible());
-        QVERIFY(again.findChild<QToolButton *>(QStringLiteral("showSidebarButton"))->isVisible());
+        QVERIFY(!again.findChild<MainToolBar *>(QStringLiteral("mainToolBar"))->sidebarButton()->isChecked());
         again.findChild<QAction *>(QStringLiteral("showSidebar"))->trigger();
         QVERIFY(again.sidebar()->isVisible());
         QCOMPARE(again.sidebar()->width(), width);
@@ -1758,6 +1820,67 @@ private slots:
         QCOMPARE(goTo->text(), QStringLiteral("&Go To…"));
     }
 
+    // The toolbar's search field opens the switcher, its Inbox button opens
+    // the Inbox and shows its count, and its New menu adds pages to the shown
+    // tab group. See docs/ui.md#toolbar.
+    void toolbarOpensTheSwitcherAndTheInbox()
+    {
+        openSample();
+        window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(window.get()));
+        auto *toolBar = window->findChild<MainToolBar *>(QStringLiteral("mainToolBar"));
+        QVERIFY(toolBar);
+
+        QVERIFY(!window->findChild<Switcher *>());
+        QTest::mouseClick(toolBar->searchField(), Qt::LeftButton);
+        auto *switcher = window->findChild<Switcher *>();
+        QVERIFY(switcher);
+        QVERIFY(switcher->isVisible());
+        switcher->hide();
+
+        QCOMPARE(toolBar->inboxButton()->text(), QStringLiteral("Inbox 2"));
+        toolBar->inboxButton()->click();
+        QCOMPARE(window->currentTab(), kInboxId);
+        model->removeInboxEntry(vectorEntryId);
+        QCOMPARE(toolBar->inboxButton()->text(), QStringLiteral("Inbox 1"));
+        model->removeInboxEntry(groceriesEntryId);
+        QCOMPARE(toolBar->inboxButton()->text(), QStringLiteral("Inbox"));
+    }
+
+    void toolbarNewMenuFollowsTheShownTabGroup()
+    {
+        openSample();
+        auto *toolBar = window->findChild<MainToolBar *>(QStringLiteral("mainToolBar"));
+        QVERIFY(toolBar);
+        QMenu *menu = toolBar->newButton()->menu();
+        QVERIFY(menu);
+        const auto action = [menu](const QString &text) -> QAction * {
+            for (QAction *candidate : menu->actions()) {
+                if (candidate->text() == text)
+                    return candidate;
+            }
+            return nullptr;
+        };
+
+        // Nothing shown: no pages, and the sidebar's current row places the rest.
+        QVERIFY(window->currentTab().isEmpty());
+        window->sidebar()->reveal(workGroupId);
+        emit menu->aboutToShow();
+        QVERIFY(action(QStringLiteral("New Web Page")));
+        QVERIFY(!action(QStringLiteral("New Web Page"))->isEnabled());
+        QVERIFY(!action(QStringLiteral("New Markdown Note"))->isEnabled());
+        QVERIFY(action(QStringLiteral("New Project…"))->isEnabled());
+        QVERIFY(!action(QStringLiteral("New Task…"))->isEnabled());
+        QVERIFY(!action(QStringLiteral("New Tab Group…"))->isEnabled());
+
+        window->openTabGroup(releaseNotesId);
+        emit menu->aboutToShow();
+        QVERIFY(action(QStringLiteral("New Tab Group…"))->isEnabled());
+        const qsizetype before = qsizetype(model->tabGroup(releaseNotesId)->items.size());
+        action(QStringLiteral("New Markdown Note"))->trigger();
+        QCOMPARE(qsizetype(model->tabGroup(releaseNotesId)->items.size()), before + 1);
+    }
+
     void goToShowsTheSwitcherOverTheWindow()
     {
         openSample();
@@ -1866,7 +1989,7 @@ private slots:
         QVERIFY(!window->isMinimized());
     }
 
-    // Focus tab groups (decision 0055).
+    // Focus tab groups (decision 0056).
 
     // Opening a workspace opens a hidden view for each focus tab group, with
     // its tabs; nothing is shown. Another workspace closes them.

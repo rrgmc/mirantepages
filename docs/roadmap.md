@@ -66,7 +66,7 @@ The base of the app, reading a fixed workspace. Nothing is written and there are
 
 ## M6: Focus
 
-Focus tab groups, as [decision 0055](decisions/0055-focus-tab-groups-of-item-references.md) and [focus](ui.md#focus) describe.
+Focus tab groups, as [decision 0056](decisions/0056-focus-tab-groups-of-item-references.md) and [focus](ui.md#focus) describe.
 
 - [x] `Model` and `Store` read and write `focus/<uuid>.json`, keep ids of missing items, and drop an item's ids when it is removed, with Undo.
 - [x] The Focus section in the sidebar: create, edit, delete, reorder, open and expand focus tab groups.
