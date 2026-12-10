@@ -1,0 +1,177 @@
+#include "ui/MainToolBar.h"
+
+#include "core/Model.h"
+#include "ui/LineIcons.h"
+
+#include <QAction>
+#include <QEvent>
+#include <QKeySequence>
+#include <QLineEdit>
+#include <QMenu>
+#include <QMouseEvent>
+#include <QSignalBlocker>
+#include <QSizePolicy>
+#include <QToolButton>
+
+#include <utility>
+
+namespace mirantepages {
+
+namespace {
+
+// "Text (shortcut)", with the shortcut as the system writes it, such as ⌘K
+// on macOS and Ctrl+K elsewhere. Text alone when the system binds no
+// shortcut, as for Preferences on Windows.
+QString withShortcut(const QString &text, const QKeySequence &keys)
+{
+    if (keys.isEmpty())
+        return text;
+    return MainToolBar::tr("%1 (%2)").arg(text, keys.toString(QKeySequence::NativeText));
+}
+
+// A widget that takes the free width, so the search field sits in the
+// middle.
+QWidget *spacer(QWidget *parent)
+{
+    auto *widget = new QWidget(parent);
+    widget->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+    return widget;
+}
+
+} // namespace
+
+struct MainToolBar::Private {
+    const Model &model;
+    QToolButton *sidebar = nullptr;
+    QToolButton *add = nullptr;
+    QToolButton *inbox = nullptr;
+    QToolButton *settings = nullptr;
+    QLineEdit *search = nullptr;
+    std::function<void(QMenu *)> newMenuFiller;
+
+    explicit Private(const Model &model) : model(model) {}
+
+    // The Inbox button shows its number of entries after its name while it
+    // holds any, as the sidebar's Inbox row does.
+    void updateInbox()
+    {
+        const auto count = qsizetype(model.inboxEntries().size());
+        inbox->setText(count > 0 ? MainToolBar::tr("Inbox %1").arg(count) : MainToolBar::tr("Inbox"));
+        inbox->setToolTip(count > 0 ? MainToolBar::tr("Inbox (%1)").arg(count) : MainToolBar::tr("Inbox"));
+    }
+};
+
+MainToolBar::MainToolBar(const Model &model, QWidget *parent)
+    : QToolBar(tr("Toolbar"), parent), d(std::make_unique<Private>(model))
+{
+    setObjectName(QStringLiteral("mainToolBar"));
+    setMovable(false);
+    setFloatable(false);
+    setIconSize(QSize(16, 16));
+    // No menu to hide the toolbar: View > Sidebar is the only thing it holds
+    // that has to stay reachable, and it has its own menu item.
+    setContextMenuPolicy(Qt::PreventContextMenu);
+
+    d->sidebar = new QToolButton(this);
+    d->sidebar->setObjectName(QStringLiteral("toolbarSidebar"));
+    d->sidebar->setIcon(lineIcon(QStringLiteral("sidebar")));
+    d->sidebar->setToolTip(withShortcut(tr("Sidebar"), QKeySequence(Qt::Key_F4)));
+    d->sidebar->setCheckable(true);
+    d->sidebar->setChecked(true);
+    connect(d->sidebar, &QToolButton::toggled, this, &MainToolBar::sidebarToggled);
+    addWidget(d->sidebar);
+
+    // Built each time it opens, from what is shown then.
+    auto *newMenu = new QMenu(this);
+    newMenu->setObjectName(QStringLiteral("toolbarNewMenu"));
+    connect(newMenu, &QMenu::aboutToShow, this, [this, newMenu] {
+        newMenu->clear();
+        if (d->newMenuFiller)
+            d->newMenuFiller(newMenu);
+    });
+    d->add = new QToolButton(this);
+    d->add->setObjectName(QStringLiteral("toolbarNew"));
+    d->add->setIcon(lineIcon(QStringLiteral("add")));
+    d->add->setText(tr("New"));
+    d->add->setToolTip(tr("New…"));
+    d->add->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    d->add->setMenu(newMenu);
+    d->add->setPopupMode(QToolButton::InstantPopup);
+    addWidget(d->add);
+
+    d->inbox = new QToolButton(this);
+    d->inbox->setObjectName(QStringLiteral("toolbarInbox"));
+    d->inbox->setIcon(lineIcon(QStringLiteral("inbox")));
+    d->inbox->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    connect(d->inbox, &QToolButton::clicked, this, &MainToolBar::inboxRequested);
+    addWidget(d->inbox);
+
+    addWidget(spacer(this));
+
+    // Looks like a search field, but only opens the switcher, which has the
+    // real one. It takes no focus, so Tab never stops on it.
+    d->search = new QLineEdit(this);
+    d->search->setObjectName(QStringLiteral("toolbarSearch"));
+    d->search->setReadOnly(true);
+    d->search->setFocusPolicy(Qt::NoFocus);
+    d->search->setCursor(Qt::PointingHandCursor);
+    // No Copy and Select All menu for a field that holds nothing.
+    d->search->setContextMenuPolicy(Qt::PreventContextMenu);
+    d->search->setPlaceholderText(withShortcut(tr("Search tab groups and pages"), QKeySequence(Qt::CTRL | Qt::Key_K)));
+    d->search->setToolTip(withShortcut(tr("Go To…"), QKeySequence(Qt::CTRL | Qt::Key_K)));
+    // The icon is a button of its own, which the event filter does not see.
+    QAction *searchIcon = d->search->addAction(lineIcon(QStringLiteral("search")), QLineEdit::LeadingPosition);
+    connect(searchIcon, &QAction::triggered, this, &MainToolBar::goToRequested);
+    d->search->setMinimumWidth(200);
+    d->search->setMaximumWidth(520);
+    d->search->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    d->search->installEventFilter(this);
+    addWidget(d->search);
+
+    addWidget(spacer(this));
+
+    d->settings = new QToolButton(this);
+    d->settings->setObjectName(QStringLiteral("toolbarSettings"));
+    d->settings->setIcon(lineIcon(QStringLiteral("settings")));
+    d->settings->setToolTip(withShortcut(tr("Settings"), QKeySequence(QKeySequence::Preferences)));
+    connect(d->settings, &QToolButton::clicked, this, &MainToolBar::settingsRequested);
+    addWidget(d->settings);
+
+    connect(&model, &Model::inboxEntryAdded, this, [this] { d->updateInbox(); });
+    connect(&model, &Model::inboxEntryRemoved, this, [this] { d->updateInbox(); });
+    connect(&model, &Model::modelReset, this, [this] { d->updateInbox(); });
+    d->updateInbox();
+}
+
+MainToolBar::~MainToolBar()
+{
+    // The search field outlives d, so its events must not reach it.
+    d->search->removeEventFilter(this);
+}
+
+void MainToolBar::setNewMenuFiller(std::function<void(QMenu *menu)> filler) { d->newMenuFiller = std::move(filler); }
+
+void MainToolBar::setSidebarShown(bool shown)
+{
+    const QSignalBlocker blocker(d->sidebar);
+    d->sidebar->setChecked(shown);
+}
+
+QToolButton *MainToolBar::sidebarButton() const { return d->sidebar; }
+QToolButton *MainToolBar::newButton() const { return d->add; }
+QToolButton *MainToolBar::inboxButton() const { return d->inbox; }
+QToolButton *MainToolBar::settingsButton() const { return d->settings; }
+QLineEdit *MainToolBar::searchField() const { return d->search; }
+
+// A left click on the search field opens the switcher.
+bool MainToolBar::eventFilter(QObject *watched, QEvent *event)
+{
+    if (watched == d->search && event->type() == QEvent::MouseButtonPress
+        && static_cast<QMouseEvent *>(event)->button() == Qt::LeftButton) {
+        emit goToRequested();
+        return true;
+    }
+    return QToolBar::eventFilter(watched, event);
+}
+
+} // namespace mirantepages

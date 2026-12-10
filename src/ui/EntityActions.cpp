@@ -1768,7 +1768,7 @@ QString EntityActions::addPage(const QString &tabGroupId, const QUrl &url, const
     return addItem(tabGroupId, item, beforeId);
 }
 
-QStringList EntityActions::addPagesTo(const QList<QUrl> &urls)
+QStringList EntityActions::addPagesTo(const QList<QUrl> &urls, const QString &preferredTabGroupId)
 {
     QList<QUrl> accepted;
     for (const QUrl &url : urls) {
@@ -1780,6 +1780,8 @@ QStringList EntityActions::addPagesTo(const QList<QUrl> &urls)
     DestinationPicker picker(d->model, DestinationPicker::Mode::TabGroup,
                              d->settings.recentDestinations(d->workspaceDir), d->dialogParent);
     picker.setWindowTitle(tr("Add to"));
+    if (!preferredTabGroupId.isEmpty())
+        picker.choose(preferredTabGroupId);
     QString chosenId;
     bool newTabGroup = false;
     if (!d->pick(picker, &chosenId, &newTabGroup))
