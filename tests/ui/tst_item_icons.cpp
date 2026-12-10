@@ -1,11 +1,12 @@
 // Tests the icons items show (decision 0049): ImageIcons, which copies image
 // files into the workspace's icons/ folder; ItemIcons, which picks an item's
 // own icon, its host's, its page's or its kind's line icon; the item dialog's
-// Icon row and the host icons it changes; the sidebar's item rows; and the
-// page icons check box of Settings.
+// Icon row and the host icons it changes; the sidebar's item rows; a plugin
+// item's plugin icon; and the page icons check box of Settings.
 #include "core/DeviceSettings.h"
 #include "core/Model.h"
 #include "kinds/KindRegistry.h"
+#include "plugins/PluginLibrary.h"
 #include "ui/ImageIcons.h"
 #include "ui/ItemDialog.h"
 #include "ui/ItemIcons.h"
@@ -540,6 +541,49 @@ private slots:
         QTRY_VERIFY(!spy.isEmpty());
         QCOMPARE(image(sidebar.indexOf(jira.id).data(Qt::DecorationRole).value<QIcon>()),
                  image(icons.customIcon(QStringLiteral("logo:jira"))));
+    }
+
+    // Plugins
+
+    // A plugin item without an icon of its own shows its running plugin's
+    // manifest icon; its own icon comes first; a plugin that stops running
+    // gives the kind's line icon again, after changed().
+    void pluginItemTakesItsPluginsIcon()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        DeviceSettings settings(dir.filePath(QStringLiteral("settings.ini")));
+        PluginLibrary library(dir.filePath(QStringLiteral("plugins.d")), settings,
+                              *PluginVersion::parse(QStringLiteral("1.0.0")));
+        library.setEnabled(true);
+        const QString hello = QStringLiteral(MP_TEST_DATA_DIR "/plugins/hello");
+        QCOMPARE(library.addDebugFolder(hello), QString());
+        QFile svg(hello + QStringLiteral("/icon.svg"));
+        QVERIFY(svg.open(QIODevice::ReadOnly));
+        QPixmap expected;
+        QVERIFY(expected.loadFromData(svg.readAll()));
+
+        Item item;
+        item.id = QStringLiteral("i-1");
+        item.kind = QStringLiteral("plugin");
+        item.title = QStringLiteral("Hello");
+        item.config = QJsonObject{{QStringLiteral("plugin"), QStringLiteral("hello")}};
+        Model model;
+        model.reset(data({item}));
+        ItemIcons icons(model, kinds, nullptr);
+        const QImage line = image(lineIcon(QStringLiteral("plugin")));
+        QCOMPARE(image(icons.icon(item)), line);
+
+        icons.setPluginLibrary(&library);
+        QCOMPARE(image(icons.icon(item)), image(QIcon(expected)));
+        Item own = item;
+        own.icon = QStringLiteral("logo:jira");
+        QCOMPARE(image(icons.icon(own)), image(icons.customIcon(own.icon)));
+
+        QSignalSpy spy(&icons, &ItemIcons::changed);
+        library.removeDebugFolder(library.debugFolders().value(0));
+        QTRY_VERIFY(!spy.isEmpty());
+        QCOMPARE(image(icons.icon(item)), line);
     }
 
     // Settings

@@ -16,13 +16,18 @@
 // Focus tab groups: creating, editing, moving and deleting them with Undo;
 // adding and removing references; removals that drop references and Undo
 // that brings them back, in the model and in the files; Add to Focus and the
-// menus of the focus rows; and focus files that cannot be changed.
+// menus of the focus rows; and focus files that cannot be changed. The +
+// menus' choices for each kind, and the workspace's plugin list: added,
+// raised and removed, and left alone while plugins are off, without a
+// store, for the read-only sample and when the workspace file cannot be
+// changed.
 #include "bridge/BrowserOpener.h"
 #include "core/DeviceSettings.h"
 #include "core/Model.h"
 #include "core/Store.h"
 #include "kinds/ItemView.h"
 #include "kinds/KindRegistry.h"
+#include "plugins/PluginLibrary.h"
 #include "ui/DestinationPicker.h"
 #include "ui/EntityActions.h"
 #include "ui/FocusGroupDialog.h"
@@ -3325,6 +3330,206 @@ private slots:
         actions->addFocusMenu(&none, {QStringLiteral("temporary")});
         QVERIFY(none.isEmpty());
         actions->addFocusMenu(nullptr, {itemA});
+    }
+
+    // Choices of the + menus, and the workspace's plugin list.
+
+    void addChoiceMakesEachKindsItem()
+    {
+        const QString web = actions->addChoice(docsId, NewItemChoice{QStringLiteral("web"), QStringLiteral("Web page"),
+                                                                     QIcon(), {}, QString()},
+                                               itemB);
+        QVERIFY(!web.isEmpty());
+        QCOMPARE(model.item(web)->title, QStringLiteral("New Page"));
+        QVERIFY(model.item(web)->titleFromPage);
+        QCOMPARE(itemIds(model.tabGroup(docsId)), (QStringList{itemA, web, itemB, itemC}));
+
+        const QString note = actions->addChoice(docsId, NewItemChoice{QStringLiteral("markdown"),
+                                                                      QStringLiteral("Markdown"), QIcon(), {},
+                                                                      QStringLiteral("Notes")});
+        QCOMPARE(model.item(note)->kind, QStringLiteral("markdown"));
+        QCOMPARE(model.item(note)->title, QStringLiteral("Notes"));
+        QVERIFY(!model.item(note)->titleFromPage);
+
+        const QString plugin = actions->addChoice(docsId, helloChoice());
+        QCOMPARE(model.item(plugin)->kind, QStringLiteral("plugin"));
+        QCOMPARE(model.item(plugin)->title, QStringLiteral("Hello"));
+        QCOMPARE(model.item(plugin)->config, (QJsonObject{{QStringLiteral("plugin"), QStringLiteral("hello")}}));
+        QVERIFY(model.item(plugin)->titleFromPage);
+        QCOMPARE(itemIds(model.tabGroup(docsId)).last(), plugin);
+        // No library: no list.
+        QVERIFY(model.workspace().plugins.empty());
+
+        QVERIFY(actions->addChoice(docsId, NewItemChoice{QStringLiteral("unknown"), {}, QIcon(), {}, {}}).isEmpty());
+        QVERIFY(actions->addChoice(QStringLiteral("unknown"), helloChoice()).isEmpty());
+    }
+
+    // A new plugin item adds the entry once; a newer running version raises
+    // it with its name and updateUrl, an older one does not; Remove asks,
+    // naming the items, and drops it; a new item adds it again.
+    void workspacePluginList()
+    {
+        PluginFixture plugins;
+        QVERIFY(plugins.valid());
+        QTemporaryDir folder;
+        QVERIFY(writeWorkspace(folder.path(), model));
+        Store store(model);
+        store.setWriteDelay(0);
+        QVERIFY(store.open(folder.path()).opened);
+        actions->setStore(&store);
+        actions->setPluginLibrary(&plugins.library);
+
+        const QString first = actions->addChoice(docsId, helloChoice());
+        QVERIFY(!first.isEmpty());
+        QCOMPARE(model.workspace().plugins.size(), std::size_t(1));
+        const WorkspacePlugin &entry = model.workspace().plugins.front();
+        QCOMPARE(entry.id, QStringLiteral("hello"));
+        QCOMPARE(entry.name, QStringLiteral("Hello"));
+        QCOMPARE(entry.version, QStringLiteral("1.0.0"));
+        QCOMPARE(entry.updateUrl, QStringLiteral("https://example.com/hello/"));
+        actions->addChoice(reviewId, helloChoice());
+        QCOMPARE(model.workspace().plugins.size(), std::size_t(1));
+
+        actions->raiseWorkspacePlugin(QStringLiteral("hello"), helloSnapshot(QStringLiteral("0.9.0")));
+        QCOMPARE(model.workspace().plugins.front().version, QStringLiteral("1.0.0"));
+        actions->raiseWorkspacePlugin(QStringLiteral("hello"), helloSnapshot(QStringLiteral("1.0.0")));
+        QCOMPARE(model.workspace().plugins.front().name, QStringLiteral("Hello"));
+        actions->raiseWorkspacePlugin(QStringLiteral("hello"), helloSnapshot(QStringLiteral("1.2.0")));
+        QCOMPARE(model.workspace().plugins.front().version, QStringLiteral("1.2.0"));
+        QCOMPARE(model.workspace().plugins.front().name, QStringLiteral("Hello 1.2.0"));
+        QCOMPARE(model.workspace().plugins.front().updateUrl, QStringLiteral("https://example.com/hello/1.2.0/"));
+        // An id the list does not have is not added by a raise.
+        actions->raiseWorkspacePlugin(QStringLiteral("other"), helloSnapshot(QStringLiteral("2.0.0")));
+        QCOMPARE(model.workspace().plugins.size(), std::size_t(1));
+
+        QCOMPARE(actions->pluginItemCount(QStringLiteral("hello")), 2);
+        answer = false;
+        QVERIFY(!actions->removeWorkspacePlugin(QStringLiteral("hello")));
+        QCOMPARE(questions, QStringList{QStringLiteral("Remove Hello 1.2.0 from this workspace's plugin list? 2 "
+                                                       "item(s) still use it.")});
+        QCOMPARE(model.workspace().plugins.size(), std::size_t(1));
+        answer = true;
+        QVERIFY(actions->removeWorkspacePlugin(QStringLiteral("hello")));
+        QVERIFY(model.workspace().plugins.empty());
+        QVERIFY(!actions->removeWorkspacePlugin(QStringLiteral("hello")));
+        // The items keep their config.
+        QCOMPARE(model.item(first)->config.value(QStringLiteral("plugin")).toString(), QStringLiteral("hello"));
+
+        actions->addChoice(docsId, helloChoice());
+        QCOMPARE(model.workspace().plugins.size(), std::size_t(1));
+        QCOMPARE(model.workspace().plugins.front().version, QStringLiteral("1.0.0"));
+        QVERIFY(informs.isEmpty());
+        actions->setStore(nullptr);
+    }
+
+    // Nothing is written while plugins are off, without a store, or with
+    // the read-only sample; the item is made all the same.
+    void workspacePluginListNotWritten()
+    {
+        PluginFixture plugins;
+        QVERIFY(plugins.valid());
+        actions->setPluginLibrary(&plugins.library);
+        // No store.
+        QVERIFY(!actions->addChoice(docsId, helloChoice()).isEmpty());
+        QVERIFY(model.workspace().plugins.empty());
+
+        QTemporaryDir folder;
+        QVERIFY(writeWorkspace(folder.path(), model));
+        Store store(model);
+        store.setWriteDelay(0);
+        QVERIFY(store.open(folder.path()).opened);
+        actions->setStore(&store);
+        plugins.library.setEnabled(false);
+        QVERIFY(!actions->addChoice(docsId, helloChoice()).isEmpty());
+        QVERIFY(model.workspace().plugins.empty());
+        QVERIFY(!actions->removeWorkspacePlugin(QStringLiteral("hello")));
+        actions->setStore(nullptr);
+
+        plugins.library.setEnabled(true);
+        QTRY_VERIFY(!plugins.library.isReading());
+        const QString sampleReview = QStringLiteral("d0000000-0000-4000-8000-000000000001");
+        Model sample;
+        Store sampleStore(sample);
+        QVERIFY(sampleStore.open(QStringLiteral(":/sample")).opened);
+        EntityActions sampleActions(sample, *settings, kinds, nullptr);
+        sampleActions.setStore(&sampleStore);
+        sampleActions.setPluginLibrary(&plugins.library);
+        QVERIFY(!sampleActions.addChoice(sampleReview, helloChoice()).isEmpty());
+        QVERIFY(sample.workspace().plugins.empty());
+    }
+
+    // A workspace file that cannot be changed keeps its list, quietly when
+    // adding, and Remove says so.
+    void workspacePluginListRefusedFile()
+    {
+        PluginFixture plugins;
+        QVERIFY(plugins.valid());
+        ModelData data = modelData();
+        data.workspace.plugins = {WorkspacePlugin{QStringLiteral("clock"), QStringLiteral("Clock"),
+                                                  QStringLiteral("1.0.0"), QString(), {}}};
+        model.reset(data);
+        QTemporaryDir folder;
+        QVERIFY(writeWorkspace(folder.path(), model));
+        Store store(model);
+        store.setWriteDelay(0);
+        store.setReloadDelay(0);
+        QVERIFY(store.open(folder.path()).opened);
+        actions->setStore(&store);
+        actions->setPluginLibrary(&plugins.library);
+        const QString workspaceFile = store::workspaceFileName();
+        QVERIFY(writeFile(folder.filePath(workspaceFile),
+                          QStringLiteral(R"({"schemaVersion":99,"id":"%1","name":"Newer"})")
+                              .arg(model.workspace().id)
+                              .toUtf8()));
+        QTRY_VERIFY_WITH_TIMEOUT(hasProblem(store, workspaceFile), kTimeout);
+
+        QVERIFY(!actions->addChoice(docsId, helloChoice()).isEmpty());
+        QCOMPARE(model.workspace().plugins.size(), std::size_t(1));
+        QVERIFY(informs.isEmpty());
+        QVERIFY(!actions->removeWorkspacePlugin(QStringLiteral("clock")));
+        QCOMPARE(model.workspace().plugins.size(), std::size_t(1));
+        QVERIFY(questions.isEmpty());
+        QCOMPARE(informs, QStringList{QStringLiteral(
+                              "The workspace file cannot be changed now, so Clock stays in its plugin list.")});
+        actions->setStore(nullptr);
+    }
+
+private:
+    // A library that is on, with the hello plugin from a debugging folder.
+    struct PluginFixture {
+        QTemporaryDir dir;
+        DeviceSettings settings{dir.filePath(QStringLiteral("settings.ini"))};
+        PluginLibrary library{dir.filePath(QStringLiteral("plugins.d")), settings,
+                              *PluginVersion::parse(QStringLiteral("1.0.0"))};
+        bool ok = false;
+
+        PluginFixture()
+        {
+            library.setEnabled(true);
+            ok = dir.isValid() && library.addDebugFolder(QStringLiteral(MP_TEST_DATA_DIR "/plugins/hello")).isEmpty()
+                 && library.find(QStringLiteral("hello")).has_value();
+        }
+        bool valid() const { return ok; }
+    };
+
+    static NewItemChoice helloChoice()
+    {
+        return NewItemChoice{QStringLiteral("plugin"), QStringLiteral("Hello"), QIcon(),
+                             QJsonObject{{QStringLiteral("plugin"), QStringLiteral("hello")}}, QStringLiteral("Hello")};
+    }
+
+    // A running hello at version, named "Hello <version>" past 1.0.0.
+    static PluginSnapshotPtr helloSnapshot(const QString &version)
+    {
+        auto snapshot = std::make_shared<PluginSnapshot>();
+        snapshot->source = PluginSnapshot::Source::Installed;
+        snapshot->manifest.id = QStringLiteral("hello");
+        snapshot->manifest.version = *PluginVersion::parse(version);
+        const bool newer = snapshot->manifest.version > *PluginVersion::parse(QStringLiteral("1.0.0"));
+        snapshot->manifest.name = newer ? QStringLiteral("Hello ") + version : QStringLiteral("Hello");
+        snapshot->manifest.updateUrl = QUrl(newer ? QStringLiteral("https://example.com/hello/%1/").arg(version)
+                                                  : QStringLiteral("https://example.com/hello/"));
+        return snapshot;
     }
 };
 
