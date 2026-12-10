@@ -1025,7 +1025,7 @@ struct TabGroupView::Private : TabHost, PageHolder {
 
     void loadedChanged(ItemView *view, bool loaded)
     {
-        if (loaded)
+        if (loaded && view->holdsPage())
             addToPool(view);
         else if (pool())
             pool()->remove(view);
@@ -1037,7 +1037,7 @@ struct TabGroupView::Private : TabHost, PageHolder {
     void addToPool(ItemView *view)
     {
         ViewPool *viewPool = pool();
-        if (!viewPool || !view->isHeavy() || !view->isLoaded())
+        if (!viewPool || !view->isHeavy() || !view->holdsPage())
             return;
         QPointer<ItemView> guarded(view);
         viewPool->add(view, [guarded] {

@@ -22,7 +22,8 @@ QString actionText(const NewItemChoice &choice)
         return tr("New Web Page");
     if (choice.kindId == QLatin1String("markdown"))
         return tr("New Markdown Note");
-    return choice.name;
+    // A name from a plugin: an & in it is shown, not taken as a shortcut.
+    return QString(choice.name).replace(QLatin1Char('&'), QStringLiteral("&&"));
 }
 
 } // namespace

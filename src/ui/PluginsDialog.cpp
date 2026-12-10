@@ -19,6 +19,7 @@
 #include <QMessageBox>
 #include <QPixmap>
 #include <QPushButton>
+#include <QTextDocument>
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
@@ -211,7 +212,10 @@ struct PluginsDialog::Private {
             row->setText(SourceColumn, debugging ? PluginsDialog::tr("Debugging: %1").arg(QDir::toNativeSeparators(path))
                                                  : PluginsDialog::tr("Installed"));
             row->setText(StateColumn, stateText(each.state));
-            row->setToolTip(StateColumn, pluginStateReason(each));
+            // Reasons quote names from the plugin's files: plain text, as
+            // tooltips would otherwise guess rich text.
+            const QString reason = pluginStateReason(each);
+            row->setToolTip(StateColumn, reason.isEmpty() ? QString() : Qt::convertFromPlainText(reason));
             row->setData(NameColumn, kIdRole, each.id);
             row->setData(NameColumn, kPathRole, path);
             if (each.id == selectedId && path == selectedPath)
@@ -278,7 +282,10 @@ struct PluginsDialog::Private {
             if (!url.isEmpty())
                 return url;
         }
-        return QUrl(use.updateUrl);
+        // From synced data: offered only for an address openUntrustedUrl()
+        // opens.
+        const QUrl url(use.updateUrl);
+        return url.scheme() == QLatin1String("https") && !url.host().isEmpty() ? url : QUrl();
     }
 };
 
@@ -293,8 +300,11 @@ PluginsDialog::PluginsDialog(PluginLibrary &library, EntityActions *actions,
     d->chooseTarget = [this](const QString &suggested) {
         return QFileDialog::getSaveFileName(this, tr("Pack Plugin"), suggested, tr("Plugins (*.mpplugin)"));
     };
+    // Questions name plugins, so they are plain text, never rich text.
     d->confirm = [this](const QString &question) {
-        return QMessageBox::question(this, tr("Plugins"), question) == QMessageBox::Yes;
+        QMessageBox box(QMessageBox::Question, tr("Plugins"), question, QMessageBox::Yes | QMessageBox::No, this);
+        box.setTextFormat(Qt::PlainText);
+        return box.exec() == QMessageBox::Yes;
     };
     d->inform = [this](const QString &text) {
         QMessageBox box(QMessageBox::Information, tr("Plugins"), text, QMessageBox::Ok, this);

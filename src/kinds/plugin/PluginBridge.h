@@ -40,6 +40,9 @@ public:
     // was told. PluginView calls it from
     // configChanged().
     void configChanged();
+    // The page is being dropped: later calls, such as ones still queued on
+    // the channel, are ignored and get no reply.
+    void close() { m_closed = true; }
 
 signals:
     // {"ok": true, "value": …} or {"ok": false, "code": "…", "message": "…"}
@@ -56,6 +59,7 @@ private:
     // The data the page knows: its own last write, or what it last read or
     // was told. configChanged() tells it only of other data.
     std::optional<QJsonObject> m_pageData;
+    bool m_closed = false;
     QElapsedTimer m_clock;                   // the rate's token bucket
     double m_tokens = 0;
 };

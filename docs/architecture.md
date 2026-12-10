@@ -91,7 +91,7 @@ docs/
 | `PluginProfiles` | web | One off-the-record profile per plugin, with its scheme handler and an interceptor that blocks everything outside the plugin; and the profile of Inspect's developer tools. |
 | `PluginPage` | web | A plugin's page: no navigation away, no windows, no permissions, WebRTC limited. |
 | `PluginKind`, `PluginView` | kinds | The Plugin kind, its new-item choices, and its view: the page with the version bar, or a placeholder. |
-| `PluginBridge` | kinds | The one object a plugin page reaches through `QWebChannel`. Checks the rate, method, permission and arguments of each call. |
+| `PluginBridge` | kinds | The one object a plugin page reaches through `QWebChannel`. Checks the rate, method and arguments of each call; phase 2 adds the permission. A dropped page's bridge ignores later calls. |
 | `PluginPlaceholder` | kinds | What a plugin tab shows when its plugin does not run: name, reason and one button. |
 | `NewItemMenu` | ui | Fills the `+` menus with every kind's new-item choices. |
 | `PluginsDialog`, `PluginInstallDialog` | ui | The plugins of this computer and of the workspace; installing, updating, reinstalling or downgrading one. |

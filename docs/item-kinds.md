@@ -113,7 +113,7 @@ Id: `plugin`. Uses no login profile: each plugin has a browser profile of its ow
 - **Title.** The plugin's name, else its id. A new item has `titleFromPage` set, so the page's `setTitle` renames it until the user does.
 - **Icon.** The item's own icon if it has one, else the running plugin's manifest icon, else the kind's line icon, a puzzle piece.
 - **View.** `PluginView`, a heavy view: it starts unloaded and has `load()` and `unload()`, so [staged loading](ui.md#open-tab-groups) and the [memory policy](web-views.md#memory-policy) treat it as a web page. Loaded, it shows the plugin's page in a [plugin profile](web-views.md#plugin-pages), with a `PluginBridge` on a `QWebChannel` for the page's API.
-- **Placeholders.** When the plugin does not run, the tab shows a `PluginPlaceholder` instead: the plugin's name, or its id, a line that says why, and at most one button. A view that shows a placeholder counts as loaded, so staged loading moves on. The item's config stays unchanged. The first reason that applies is shown:
+- **Placeholders.** When the plugin does not run, the tab shows a `PluginPlaceholder` instead: the plugin's name, or its id, a line that says why, and at most one button. A view that shows a placeholder counts as loaded, so staged loading moves on, but it holds no page (`ItemView::holdsPage()` is false), so the pool of hidden pages does not count it. The item's config stays unchanged. The first reason that applies is shown:
 
   | Reason | Text | Button |
   |---|---|---|

@@ -49,6 +49,15 @@ public:
     }
 };
 
+// A kind whose one choice has an & in its name.
+class RenamedKind : public FakePluginKind {
+public:
+    std::vector<NewItemChoice> newItemChoices() const override
+    {
+        return {NewItemChoice{id(), QStringLiteral("R&D board"), QIcon(), QJsonObject(), QStringLiteral("R&D board")}};
+    }
+};
+
 QStringList texts(const QMenu &menu)
 {
     QStringList result;
@@ -140,6 +149,16 @@ private slots:
         QCOMPARE(chosen[0].config.value(QStringLiteral("plugin")).toString(), QStringLiteral("hello"));
         QCOMPARE(chosen[1].kindId, QStringLiteral("markdown"));
         QCOMPARE(chosen[1].title, kinds.find(QStringLiteral("markdown"))->defaultTitle({}));
+    }
+
+    // A plugin's name is shown as written: an & is not a shortcut.
+    void ampersandsShown()
+    {
+        KindRegistry own;
+        own.add(std::make_unique<RenamedKind>());
+        QMenu menu;
+        NewItemMenu::fill(&menu, own, nullptr);
+        QCOMPARE(menu.actions().at(0)->text(), QStringLiteral("R&&D board"));
     }
 
     void nullMenuDoesNothing() { NewItemMenu::fill(nullptr, kinds, nullptr); }

@@ -33,6 +33,10 @@ public:
 
     virtual bool isHeavy() const { return false; }
     virtual bool isLoaded() const { return true; }
+    // Whether a loaded heavy view holds a page now, which the pool of hidden
+    // pages counts and may unload. A plugin tab's placeholder counts as
+    // loaded but holds none. A change emits loadedChanged(isLoaded()).
+    virtual bool holdsPage() const { return isLoaded(); }
     // Makes the page and loads its address: the address of the last unload,
     // else the saved one. loadFinished() follows, once.
     virtual void load() {}

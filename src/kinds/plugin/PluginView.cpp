@@ -56,6 +56,8 @@ struct PluginView::Private {
     // While a page is loaded; all null otherwise. The page is the web
     // view's child, the channel the page's, the bridge the channel's.
     QWebEngineView *webView = nullptr;
+    // Inside load(), which emits loadedChanged(true) itself, last.
+    bool inLoadCall = false;
     PluginPage *page = nullptr;
     QWebChannel *channel = nullptr;
     PluginBridge *bridge = nullptr;
@@ -227,7 +229,8 @@ struct PluginView::Private {
             placeholder->setReason(tr("%1 is not installed on this computer.").arg(name));
             // From synced data, so the address is opened only after asking.
             const QUrl updateUrl(listed->updateUrl);
-            if (!listed->updateUrl.isEmpty() && updateUrl.isValid()) {
+            // Offered only for an address openUntrustedUrl() opens.
+            if (updateUrl.scheme() == QLatin1String("https") && !updateUrl.host().isEmpty()) {
                 placeholder->setAction(tr("Get New Version"), [this, updateUrl] {
                     if (services.openUntrustedUrl)
                         services.openUntrustedUrl(updateUrl);
@@ -285,6 +288,16 @@ struct PluginView::Private {
         loadPending = true;
         page->load(page->entryUrl());
         updateVersionBar();
+        pageHeldChanged();
+    }
+
+    // Whether the view holds a page changed while it stays loaded: the tab
+    // group view puts it in the pool of hidden pages, or takes it out, since
+    // a placeholder takes no memory worth unloading.
+    void pageHeldChanged()
+    {
+        if (loaded && !inLoadCall)
+            emit q->loadedChanged(true);
     }
 
     // Drops the page, its channel and its bridge, later, since a call of
@@ -296,6 +309,7 @@ struct PluginView::Private {
             return;
         QWebEngineView *old = webView;
         QObject::disconnect(page, nullptr, q, nullptr);
+        bridge->close();
         webView = nullptr;
         page = nullptr;
         channel = nullptr;
@@ -304,6 +318,7 @@ struct PluginView::Private {
         stack->removeWidget(old);
         old->hide();
         old->deleteLater();
+        pageHeldChanged();
     }
 
     // load() owes its loadFinished() at once: there is no page to wait for.
@@ -347,12 +362,12 @@ struct PluginView::Private {
         // It stopped running, runs another snapshot, or runs now where the
         // placeholder showed.
         const bool pending = loadPending;
-        dropPage();
         if (now && !q->isVisible()) {
             // Showing the tab loads it.
             becomeUnloaded(pending);
             return;
         }
+        dropPage();
         if (const PluginSnapshotPtr snapshot = now ? snapshotForLoad() : nullptr) {
             makePage(snapshot);
             // Only a load() still waiting is owed a loadFinished().
@@ -366,10 +381,11 @@ struct PluginView::Private {
 
     void becomeUnloaded(bool pending)
     {
+        // Not loaded first, so dropping the page tells nothing of its own.
+        loaded = false;
         dropPage();
         stack->setCurrentWidget(blank);
         versionBar->hide();
-        loaded = false;
         if (pending) {
             loadPending = false;
             emit q->loadFinished();
@@ -410,11 +426,19 @@ PluginView::PluginView(ItemContext &context, const PluginServices &services, QWi
 
 PluginView::~PluginView()
 {
-    // Inspect's window has no parent; the page goes with this view.
+    // Inspect's window has no parent. The page goes before d does, so none
+    // of its signals reaches a connection that uses d.
     delete d->devTools;
+    if (d->page) {
+        QObject::disconnect(d->page, nullptr, this, nullptr);
+        d->bridge->close();
+    }
+    delete d->webView;
 }
 
 bool PluginView::isLoaded() const { return d->loaded; }
+
+bool PluginView::holdsPage() const { return d->loaded && d->webView; }
 
 void PluginView::load()
 {
@@ -428,7 +452,9 @@ void PluginView::load()
     // Reads a debugging folder again.
     const PluginSnapshotPtr snapshot = d->snapshotForLoad();
     if (snapshot) {
+        d->inLoadCall = true;
         d->makePage(snapshot);
+        d->inLoadCall = false;
     } else {
         // The placeholder counts as loaded, so staged loading moves on.
         d->showPlaceholder();

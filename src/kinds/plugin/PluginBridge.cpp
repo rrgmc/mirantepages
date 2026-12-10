@@ -76,6 +76,10 @@ QJsonObject PluginBridge::info() const { return m_info; }
 
 void PluginBridge::call(int id, const QString &method, const QJsonObject &args)
 {
+    // A dropped page acts on nothing, even when its plugin was turned off or
+    // uninstalled just after it sent the call.
+    if (m_closed)
+        return;
     // The rate first, so a page that floods the bridge costs no more checks.
     const double seconds = double(m_clock.nsecsElapsed()) / 1e9;
     m_clock.restart();
@@ -92,7 +96,8 @@ void PluginBridge::call(int id, const QString &method, const QJsonObject &args)
         return;
     }
 
-    // Phase 1's calls need no permission, so the manifest is not asked.
+    // Phase 1's calls need no permission, so the manifest is not asked. Phase
+    // 2 checks fetch and secrets against it here.
 
     const auto badRequest = [&](const QString &message) {
         emit reply(id, failure(QStringLiteral("badRequest"), message));

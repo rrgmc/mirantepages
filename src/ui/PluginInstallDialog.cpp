@@ -105,11 +105,14 @@ PluginInstallDialog::PluginInstallDialog(const InstallCheck &check, QWidget *par
     d->q = this;
     d->check = check;
     d->confirmDowngrade = [this] {
-        return QMessageBox::question(this, tr("Downgrade Plugin"),
-                                     tr("Install the older version %1 of %2? Data that the newer version saved "
-                                        "may not work with it.")
-                                         .arg(d->manifest().version.toString(), d->manifest().name))
-            == QMessageBox::Yes;
+        // The name comes from the file: plain text, never rich text.
+        QMessageBox box(QMessageBox::Question, tr("Downgrade Plugin"),
+                        tr("Install the older version %1 of %2? Data that the newer version saved "
+                           "may not work with it.")
+                            .arg(d->manifest().version.toString(), d->manifest().name),
+                        QMessageBox::Yes | QMessageBox::No, this);
+        box.setTextFormat(Qt::PlainText);
+        return box.exec() == QMessageBox::Yes;
     };
 
     auto *layout = new QVBoxLayout(this);

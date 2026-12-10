@@ -13,6 +13,7 @@
 #include "ui/LineIcons.h"
 #include "ui/Tints.h"
 
+#include <QTextDocument>
 #include <QApplication>
 #include <QColor>
 #include <QFont>
@@ -801,11 +802,14 @@ QVariant SidebarModel::data(const QModelIndex &index, int role) const
         }
         // The whole title, which the narrow sidebar may cut short. An item of
         // an unknown kind also says so.
+        // Plain text, since a page or a plugin sets the title, and a tooltip
+        // would otherwise guess rich text.
         if (role == Qt::ToolTipRole) {
             const QString title = displaynames::itemTitle(*item, kind);
             if (kind)
-                return title;
-            return title + QLatin1Char('\n') + tr("A kind of item this version does not know: %1").arg(item->kind);
+                return Qt::convertFromPlainText(title);
+            return Qt::convertFromPlainText(title + QLatin1Char('\n')
+                                            + tr("A kind of item this version does not know: %1").arg(item->kind));
         }
         return {};
     }

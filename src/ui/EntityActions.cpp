@@ -725,13 +725,20 @@ EntityActions::EntityActions(Model &model, DeviceSettings &settings, const KindR
     : d(std::make_unique<Private>(this, model, settings, kinds, dialogParent))
 {
     d->exec = [](QDialog &dialog) { return dialog.exec() == QDialog::Accepted; };
+    // Questions and messages quote names from synced files, such as a group's
+    // or a plugin's, so they are plain text, never rich text.
     d->confirm = [this](const QString &question) {
-        return QMessageBox::question(d->dialogParent, QGuiApplication::applicationDisplayName(), question)
-            == QMessageBox::Yes;
+        QMessageBox box(QMessageBox::Question, QGuiApplication::applicationDisplayName(), question,
+                        QMessageBox::Yes | QMessageBox::No, d->dialogParent);
+        box.setTextFormat(Qt::PlainText);
+        return box.exec() == QMessageBox::Yes;
     };
     d->modifiers = [] { return QGuiApplication::queryKeyboardModifiers(); };
     d->inform = [this](const QString &text) {
-        QMessageBox::information(d->dialogParent, QGuiApplication::applicationDisplayName(), text);
+        QMessageBox box(QMessageBox::Information, QGuiApplication::applicationDisplayName(), text, QMessageBox::Ok,
+                        d->dialogParent);
+        box.setTextFormat(Qt::PlainText);
+        box.exec();
     };
 }
 

@@ -21,6 +21,7 @@ public:
 
     bool isHeavy() const override { return true; }
     bool isLoaded() const override;
+    bool holdsPage() const override;   // a page, not a placeholder
     void load() override;
     void unload() override;
     void reload() override;

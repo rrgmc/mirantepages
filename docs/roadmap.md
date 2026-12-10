@@ -81,12 +81,12 @@ Focus tab groups, as [decision 0056](decisions/0056-focus-tab-groups-of-item-ref
 
 Plugins that show a page and keep their own data, as the [plugin system research](research/plugin-system.md) and decisions [0067](decisions/0067-plugins-are-pages-in-one-item-kind.md) to [0076](decisions/0076-miniz-and-qtkeychain.md) and [0078](decisions/0078-plugins-are-experimental-and-off-by-default.md) describe. Phase 2, `fetch` and secrets, is a later milestone.
 
-- [ ] "Turn on plugins" in Settings, marked Experimental and off by default; turning it on or off works without a restart.
-- [ ] `mp_plugins` reads and checks manifests, versions and archives from memory, reads debugging folders, and packs them.
-- [ ] Installing, updating, reinstalling, downgrading and uninstalling, into `plugins.d` in the web data folder.
-- [ ] Debugging folders, refused inside a workspace, with Reload, Inspect and Pack.
-- [ ] The workspace's plugin list in `workspace.mirantepages`, written by the app, with the notice bar, the Plugins dialog's workspace section and the version bar.
-- [ ] The `plugin` kind: its entries in every `+` menu, its view and placeholders, and the calls `info`, `data`, `setTitle`, `openInBrowser` and `openHere`.
-- [ ] Plugin pages served from memory, in an off-the-record profile per plugin, with the sandbox of decision 0071 and its tests.
-- [ ] Tests cover the package rules, versions, the library's states, the workspace list, the scheme, the sandbox, the bridge and the dialogs.
+- [x] "Turn on plugins" in Settings, marked Experimental and off by default; turning it on or off works without a restart.
+- [x] `mp_plugins` reads and checks manifests, versions and archives from memory, reads debugging folders, and packs them.
+- [x] Installing, updating, reinstalling, downgrading and uninstalling, into `plugins.d` in the web data folder.
+- [x] Debugging folders, refused inside a workspace, with Reload, Inspect and Pack.
+- [x] The workspace's plugin list in `workspace.mirantepages`, written by the app, with the notice bar, the Plugins dialog's workspace section and the version bar.
+- [x] The `plugin` kind: its entries in every `+` menu, its view and placeholders, and the calls `info`, `data`, `setTitle`, `openInBrowser` and `openHere`.
+- [x] Plugin pages served from memory, in an off-the-record profile per plugin, with the sandbox of decision 0071 and its tests.
+- [x] Tests cover the package rules, versions, the library's states, the workspace list, the scheme, the sandbox, the bridge and the dialogs.
 - [ ] Tested by hand with every check in [m7-checks.md](plans/m7-checks.md). The code plan is [m7-plugins.md](plans/m7-plugins.md).

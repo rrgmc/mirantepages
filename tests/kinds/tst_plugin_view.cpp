@@ -320,17 +320,22 @@ private slots:
         QVERIFY(placeholder->isVisible());
         QCOMPARE(placeholder->reason(), QStringLiteral("bridge-probe is not installed on this computer."));
         QCOMPARE(placeholder->actionText(), QStringLiteral("Plugins…"));
-        // The placeholder stands for the page: the view stays loaded.
+        // The placeholder stands for the page: the view stays loaded, but
+        // holds no page, so the pool of hidden pages lets it go.
         QVERIFY(view.isLoaded());
-        QCOMPARE(loaded.count(), 0);
+        QVERIFY(!view.holdsPage());
+        QCOMPARE(loaded.count(), 1);
+        QCOMPARE(loaded.at(0).at(0).toBool(), true);
 
         // Shown, it loads the page as soon as the plugin runs again.
         QVERIFY(f->library.addDebugFolder(folder).isEmpty());
         PluginPage *page = view.findChild<PluginPage *>();
         QVERIFY(page);
         QVERIFY(!placeholder->isVisible());
+        QVERIFY(view.holdsPage());
         QVERIFY(waitReady(page));
-        QCOMPARE(loaded.count(), 0);
+        QCOMPARE(loaded.count(), 2);
+        QCOMPARE(loaded.at(1).at(0).toBool(), true);
     }
 
     void hiddenPlaceholderUnloadsWhenThePluginRuns()
@@ -586,6 +591,7 @@ private slots:
         QCOMPARE(placeholder->name(), kId);
         QCOMPARE(placeholder->reason(), QStringLiteral("Plugins are turned off in Settings."));
         QCOMPARE(placeholder->actionText(), QStringLiteral("Settings…"));
+        QVERIFY(!view.holdsPage());
         placeholder->trigger();
         QCOMPARE(f->settingsShown, 1);
         QCOMPARE(f->pluginsShown, 0);

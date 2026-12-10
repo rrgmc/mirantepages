@@ -174,6 +174,9 @@ struct MainWindow::Private {
     // The notice of the workspace's plugins waits for the library to finish
     // reading, once per opening of a workspace.
     bool pluginNoticePending = false;
+    // Whether plugins were on at the library's last change: turning them on
+    // with a workspace open shows its notice then.
+    bool pluginsWereOn = false;
     // The update checks, which main() makes and tests may; null without them.
     UpdateChecks *updates = nullptr;
     QAction *checkForUpdatesAction = nullptr;
@@ -1542,7 +1545,14 @@ void MainWindow::setPlugins(PluginLibrary *library)
     if (!library)
         return;
     connect(library, &PluginLibrary::used, d->actions, &EntityActions::raiseWorkspacePlugin);
-    connect(library, &PluginLibrary::changed, this, [this] { d->showPluginNoticeWhenRead(); });
+    d->pluginsWereOn = library->isEnabled();
+    connect(library, &PluginLibrary::changed, this, [this] {
+        const bool on = d->plugins->isEnabled();
+        if (on && !d->pluginsWereOn && !d->workspace.isEmpty())
+            d->pluginNoticePending = true;
+        d->pluginsWereOn = on;
+        d->showPluginNoticeWhenRead();
+    });
     d->updateKnownWorkspaces();
     d->updateWorkspacePlugins();
     d->showPluginNoticeWhenRead();
@@ -1568,7 +1578,9 @@ void MainWindow::openUntrustedUrl(const QUrl &url)
 {
     if (url.scheme() != QStringLiteral("https") || url.host().isEmpty())
         return;
-    const QString question = tr("Open %1 in the browser?").arg(url.host());
+    // The host as it is sent, in ASCII, so a name made of look-alike
+    // letters shows as what it is.
+    const QString question = tr("Open %1 in the browser?").arg(url.host(QUrl::EncodeUnicode));
     if (!d->confirm(question))
         return;
     if (d->web.opener)
