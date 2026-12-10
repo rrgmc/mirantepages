@@ -112,11 +112,11 @@ One tab group shows at a time, or the Inbox or the Trash. There is no row of ope
 
 ### Breadcrumb
 
-The breadcrumb above the item tabs shows where the shown tab group lives: "Work › backend › SW-1234 › Review". The tab group's name is last, in bold, after a dot in its colour. A task with a colour has a small square in it before its title. Its text is a little larger than the window's. The group, project and task are in a medium weight and a muted colour, so the tab group's name stands out, as breadcrumbs on the web and in Fluent show the current page. It follows renames and moves at once.
+The breadcrumb above the item tabs shows where the shown tab group lives: "Work › backend › SW-1234 › Review". The tab group's name is last, in bold, after a dot in its colour, on a pill of that colour. A task with a colour has a small square in it before its title. Its text is a little larger than the window's. The group, project and task are in a medium weight and a muted colour, so the tab group's name stands out, as breadcrumbs on the web and in Fluent show the current page. The breadcrumb sits on a band of the group's colour, so it reads as the top of the tab group's header and not as a second toolbar. It follows renames, moves and colour changes at once. See [decision 0056](decisions/0056-the-breadcrumb-on-a-band-with-a-chip.md).
 
 - A click on the group, project or task selects its row in the sidebar, and shows the sidebar if it is hidden.
 - A click on the tab group's name, or a right click anywhere on the breadcrumb, opens its menu: Show in Sidebar, Open in Browser, Copy All Addresses, Edit Tab Group… and Close.
-- While the Inbox or the Trash shows, the breadcrumb shows its name, and its menu holds Close.
+- While the Inbox or the Trash shows, the breadcrumb shows its name, with no band and no pill, and its menu holds Close.
 
 ## Tabs
 
@@ -250,7 +250,7 @@ Mirante Pages looks like Mirante. Standard controls, such as buttons, menus, lis
 - **The toolbar** keeps the platform's look for its buttons, as tool buttons in a `QToolBar` do in `AppStyle`. Its icons are 16 by 16, as elsewhere.
 - **Tool buttons** outside a toolbar, such as the sidebar buttons and the page toolbar, are flat. A light rounded fill shows when the mouse is over one, and a stronger one while it is pressed or on.
 - **Tabs**, in the item tab strip and the Inbox's view, are rounded fills. The current tab is filled with the highlight colour, the same colour as the sidebar's selected row. Its text, icon and close button take the highlighted text colour. The tab under the mouse has a light grey fill.
-- **The breadcrumb** is a row of flat buttons separated by a muted `›`, in text 15% larger than the window's. The group, project and task are in a medium weight and a muted colour. The tab group's name is bold, in the full text colour, after a dot in its colour, as Chrome's tab groups show it.
+- **The breadcrumb** is a row of flat buttons separated by a muted `›`, in text 15% larger than the window's. The group, project and task are in a medium weight and a muted colour. The tab group's name is bold, in the full text colour, after a dot in its colour, as Chrome's tab groups show it. It sits on a pill of the tab group's colour, drawn as the sidebar's group pills are. The row has a band of the group's colour, 20% mixed into the window colour, a little stronger than the item tab strip's 12%, so the toolbar, the breadcrumb and the tab strip read as three rows.
 - **Tabs start at the left** of every tab bar, on every platform, as in a browser.
 - **Close buttons on tabs**, in the Inbox's view, are on the right. The item tab strip has none. They show on the current tab and on the tab under the mouse only.
 - **The item tab strip** and the page toolbar sit on a light tint of the tab group's group colour, 12% mixed into the window colour, as Mirante's item cell headers do. The tab group's place in the hierarchy shows without reading.

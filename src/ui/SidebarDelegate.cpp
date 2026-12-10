@@ -124,8 +124,8 @@ void paintGroup(QPainter *painter, const QStyleOptionViewItem &opt, const QModel
     const QColor colour = index.data(SidebarModel::GroupColourRole).value<QColor>();
     if (!selected && colour.isValid()) {
         const QColor base = opt.palette.color(QPalette::Base);
-        painter->setPen(QPen(tints::mix(base, colour, 0.6), 1));
-        painter->setBrush(tints::mix(base, colour, 0.28));
+        painter->setPen(QPen(tints::mix(base, colour, tints::pillEdgeStrength), 1));
+        painter->setBrush(tints::mix(base, colour, tints::pillFillStrength));
         painter->drawRoundedRect(pill.adjusted(0.5, 0.5, -0.5, -0.5), height / 2, height / 2);
     }
     painter->setFont(opt.font);

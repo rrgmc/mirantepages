@@ -6,6 +6,8 @@
 #include <QEvent>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QPainter>
+#include <QPaintEvent>
 #include <QToolButton>
 
 namespace mirantepages {
@@ -20,6 +22,8 @@ constexpr qreal fontScale = 1.15;
 // How far the group, project and task are mixed from the window colour
 // towards the text colour: muted, so the shown place stands out.
 constexpr qreal mutedStrength = 0.62;
+// How far the chip reaches past the shown place's button on each side.
+constexpr int chipPadding = 4;
 
 // The text colour of a part: the window's text for the shown place, a muted
 // mix for the places above it and the separators. A button draws its text
@@ -42,7 +46,7 @@ void setTextColour(QWidget *widget, const QPalette &base, bool current)
 Breadcrumb::Breadcrumb(QWidget *parent) : QWidget(parent)
 {
     m_layout = new QHBoxLayout(this);
-    m_layout->setContentsMargins(4, 3, 4, 3);
+    m_layout->setContentsMargins(6, 4, 6 + chipPadding, 4);
     m_layout->setSpacing(0);
     m_layout->addStretch(1);
 }
@@ -59,7 +63,8 @@ void Breadcrumb::setSegments(const QList<Segment> &segments)
         if (i > 0) {
             auto *separator = new QLabel(QStringLiteral("›"), this);
             separator->setObjectName(QStringLiteral("breadcrumbSeparator"));
-            separator->setContentsMargins(2, 0, 2, 0);
+            // The last one leaves room for the chip's padding.
+            separator->setContentsMargins(2, 0, i == segments.size() - 1 ? 2 + chipPadding : 2, 0);
             m_layout->insertWidget(m_layout->count() - 1, separator);
             m_parts << separator;
         }
@@ -77,6 +82,68 @@ void Breadcrumb::setSegments(const QList<Segment> &segments)
         m_parts << button;
     }
     applyLook();
+}
+
+void Breadcrumb::setBandColour(const QColor &colour)
+{
+    if (colour == m_band)
+        return;
+    m_band = colour;
+    applyBand();
+    applyLook();
+}
+
+QColor Breadcrumb::bandColour() const { return m_band; }
+
+void Breadcrumb::setChipColour(const QColor &colour)
+{
+    if (colour == m_chip)
+        return;
+    m_chip = colour;
+    update();
+}
+
+QColor Breadcrumb::chipColour() const { return m_chip; }
+
+// The shown place's button, a pixel in from the bar's top and bottom, and a
+// little wider than it.
+QRect Breadcrumb::chipRect() const
+{
+    if (!m_chip.isValid() || m_buttons.isEmpty())
+        return {};
+    return m_buttons.last()->geometry().adjusted(-chipPadding, 1, chipPadding, -1);
+}
+
+// The band is mixed into the application's window colour, so it is set
+// again when that palette changes. Without a band, the bar takes its
+// parent's palette and draws no background, as before.
+void Breadcrumb::applyBand()
+{
+    if (m_band.isValid()) {
+        tints::tintHeader(this, tints::breadcrumbStrength, m_band);
+        return;
+    }
+    setAutoFillBackground(false);
+    setPalette(QPalette());
+}
+
+// The chip, under the shown place's button, which draws no background of
+// its own until the mouse is over it. It is a pill as the sidebar's group
+// headings draw it, mixed into the band.
+void Breadcrumb::paintEvent(QPaintEvent *event)
+{
+    QWidget::paintEvent(event);
+    const QRect rect = chipRect();
+    if (rect.isEmpty())
+        return;
+    const QColor base = palette().color(QPalette::Window);
+    QPainter painter(this);
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setPen(QPen(tints::mix(base, m_chip, tints::pillEdgeStrength), 1));
+    painter.setBrush(tints::mix(base, m_chip, tints::pillFillStrength));
+    const QRectF shape = QRectF(rect).adjusted(0.5, 0.5, -0.5, -0.5);
+    const qreal radius = shape.height() / 2;
+    painter.drawRoundedRect(shape, radius, radius);
 }
 
 // Larger text than the window's. The places above the shown one are in a
@@ -109,7 +176,10 @@ void Breadcrumb::applyLook()
 
 void Breadcrumb::changeEvent(QEvent *event)
 {
-    // A child's own palette or font does not reach here, so this does not loop.
+    // A child's own palette or font does not reach here, and the band sets
+    // its palette only on a change of the application's, so this does not loop.
+    if (event->type() == QEvent::ApplicationPaletteChange)
+        applyBand();
     if (event->type() == QEvent::ApplicationPaletteChange || event->type() == QEvent::PaletteChange
         || event->type() == QEvent::FontChange)
         applyLook();
