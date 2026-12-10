@@ -1,6 +1,6 @@
 # Plugin system
 
-- Status: Research. Its decisions are recorded, as Proposed, in decisions 0067 to 0076, listed in [decisions](#decisions).
+- Status: Research. Its decisions are recorded, as Proposed, in decisions 0067 to 0076 and 0078, listed in [decisions](#decisions).
 - Date: 2026-12-10
 
 This document describes a plugin system for Mirante Pages in enough detail to implement it. Part 1 is the design: what a plugin is and how it is kept safe. Part 2 is the implementation: classes, files, protocols, settings, build changes, tests, and the checks that end the first phase.
@@ -136,9 +136,20 @@ The archive is untrusted input. The whole plugin is refused, with the first rule
 
 Folder entries (names ending in `/`) are allowed and skipped.
 
+## Turning plugins on
+
+Plugins are experimental, and **off by default** on each computer. A device setting turns them on; it is not synced, as installs are not.
+
+- **Settings** has a **Plugins** group, marked "Experimental". It holds "Turn on plugins", off by default, a line that says "Plugins are experimental. They may change, or be removed, in a later version.", and **Plugins…**, enabled only while plugins are on.
+- **While off,** the app reads no plugin, makes no plugin profile, and serves nothing under `mirante-plugin`. The `+` menu has no plugin entries, the Plugins dialog cannot be opened, the workspace's plugin notice is not shown, and the workspace's plugin list is not written. Items of the `plugin` kind stay in the sidebar and their tab groups, with their config unchanged, and their tabs show the placeholder "Plugins are turned off in Settings." with **Settings…**. The `plugin` kind is still registered, so these items load and save as any other.
+- **Turning them on** reads the installed plugins and the debugging folders at once, and the placeholders of runnable plugins turn into pages when their tabs are shown. No restart is needed.
+- **Turning them off** unloads every plugin page at once and shows the placeholder in its tab. Profiles already made stay until the app quits, unused.
+
+The setting stays until the plugin system is no longer experimental, which a later decision records.
+
 ## Installing
 
-The Plugins dialog lists the plugins of this computer. It is opened from Settings and from a plugin tab's placeholder.
+The Plugins dialog lists the plugins of this computer. It is opened from Settings and from a plugin tab's placeholder, while plugins are on.
 
 - **Install Plugin…** asks for a `.mpplugin` file, reads and checks it, and shows the install dialog: the plugin's name, id, version, the action from [versions](#versions), its `updateUrl`, and the hosts and permissions it asks for. A file that breaks a rule shows the reason and cannot be installed. Confirming copies the file's bytes, as read, to `<web data folder>/plugins.d/<id>.mpplugin` through `QSaveFile`.
 - **Get New Version** opens the plugin's `updateUrl` in the browser, for a plugin that has one.
@@ -213,6 +224,7 @@ Id: `plugin`. Uses no login profile: each plugin has a browser profile of its ow
 
   | Reason | Placeholder text |
   |---|---|
+  | Turned off | "Plugins are turned off in Settings.", with **Settings…** instead of **Plugins…**. It comes before every other reason. |
   | Not installed | "Notes board is not installed on this computer.", with the name from the [workspace's list](#the-workspaces-plugin-list), else the id, and **Get New Version** when the entry has an `updateUrl` |
   | Refused | The rule the installed file or debugging folder breaks, as after an app update that changes a rule |
   | Duplicate | "Two debugging folders have this plugin's id." |
@@ -394,7 +406,7 @@ A plugin that lists the messages a user marked "for later" in a chat service, su
 
 ## Phases
 
-1. **Pages.** The package and its rules, versions, installing and uninstalling, debugging folders, Inspect and Pack, the workspace's plugin list and its notice, the `plugin` kind and its view with the version bar, serving, the sandbox, and the calls `info`, `data`, `setTitle`, `openInBrowser` and `openHere`. A plugin can show and keep its own data, but reach nothing outside.
+1. **Pages.** The setting that turns plugins on, off by default; the package and its rules, versions, installing and uninstalling, debugging folders, Inspect and Pack, the workspace's plugin list and its notice, the `plugin` kind and its view with the version bar, serving, the sandbox, and the calls `info`, `data`, `setTitle`, `openInBrowser` and `openHere`. A plugin can show and keep its own data, but reach nothing outside.
 2. **Network.** `fetch` and `secrets`, with QtKeychain.
 3. **Later, if a plugin needs it.** `addItems`; a badge on the tab and sidebar row; plugins that run with no tab open; opening a `.mpplugin` file from the system to install it.
 
@@ -546,10 +558,12 @@ With `mz_zip_writer_init_heap`, `mz_zip_writer_add_mem_ex_v2` (passing a fixed `
 New methods of `DeviceSettings`, so the ini-file constructor of tests keeps working and `tst_device_settings` covers them:
 
 ```
+plugins/enabled                                             bool, false when missing
 plugins/debugFolders                                        JSON array of absolute folder paths
 plugins/secretNames/<workspace id>/<plugin id>              JSON array of secret names, phase 2
 ```
 
+- `pluginsEnabled()`, `setPluginsEnabled()`.
 - `debugPluginFolders()`, `setDebugPluginFolders()`.
 - Phase 2: `pluginSecretNames(workspaceId, pluginId)`, `setPluginSecretNames(…)`, and `pluginSecretWorkspaces(pluginId)` for Forget Secrets across workspaces. A workspace id that is not a plain name is hashed into the key, as `ProfileManager` does for folders.
 
@@ -596,7 +610,12 @@ class PluginLibrary : public QObject {
 public:
     // folder: <web data folder>/plugins.d, made when the first plugin is installed.
     PluginLibrary(QString folder, DeviceSettings &settings, QObject *parent = nullptr);
-    void load();                                   // reads plugins.d and the debugging folders, at startup
+    // Off: drops every snapshot, so nothing runs, find() gives nothing and
+    // workspaceUses() is empty; emits changed(). On: reads plugins.d and the
+    // debugging folders. main.cpp calls it with the
+    // setting at start, and Settings when the user changes it.
+    void setEnabled(bool on);
+    bool isEnabled() const;
 
     std::vector<PluginEntry> all() const;          // sorted by name
     std::optional<PluginEntry> find(const QString &id) const;
@@ -635,7 +654,7 @@ signals:
 };
 ```
 
-- **Reading.** `load()` reads every `.mpplugin` file in `plugins.d` on the thread pool with `QtConcurrent::run`, and applies the results on the main thread, so large archives do not stall the start. Views of plugins not read yet show "loading" until `changed()`.
+- **Reading.** `setEnabled(true)` reads every `.mpplugin` file in `plugins.d` on the thread pool with `QtConcurrent::run`, and applies the results on the main thread, so large archives do not stall the start. Views of plugins not read yet show "loading" until `changed()`.
 - **Installing.** `install()` writes the bytes that `check()` read through `QSaveFile` to `plugins.d/<id>.mpplugin`, replaces the entry's installed snapshot with the one checked, and emits `changed()`. A debugging folder of the same id still wins.
 - **States.** Computed in `refresh()` from the installed snapshots, the debugging folders and the known workspaces. A debugging folder replaces an installed plugin of its id. Two debugging folders with one id are `Duplicate`. A debugging folder whose canonical path is a known workspace's canonical path, or inside one, is `InsideWorkspace`. "Not installed" is not a state: `find()` gives nothing.
 - **The workspace's list.** `workspaceUses()` compares each valid entry's version, parsed with `PluginVersion`, with the version that runs here; an entry whose version does not parse counts as Installed when the plugin is installed. `install()` emits `used()` for the installed plugin, so an open workspace that lists it is raised.
@@ -739,7 +758,7 @@ public:
 };
 ```
 
-`PluginServices` is a struct of pointers that `main.cpp` fills and tests may leave null: `PluginLibrary *library`, `PluginProfiles *profiles`, `PluginNetwork *network`, `PluginSecrets *secrets`, and a callback `std::function<void()> showPlugins` that `MainWindow` fills, since `mp_kinds` does not link `mp_ui`. With a null library the kind offers no choices and every view is a "not installed" placeholder.
+`PluginServices` is a struct of pointers that `main.cpp` fills and tests may leave null: `PluginLibrary *library`, `PluginProfiles *profiles`, `PluginNetwork *network`, `PluginSecrets *secrets`, and callbacks `std::function<void()> showPlugins` and `showSettings` that `MainWindow` fills, since `mp_kinds` does not link `mp_ui`. With a null library the kind offers no choices and every view is a "not installed" placeholder. With plugins off, `newItemChoices()` returns none, so the kind is not offered for new items.
 
 ### Changes to the kind interface
 
@@ -785,7 +804,8 @@ public:
 - On `library.changed()`: if this plugin no longer runs, or its snapshot differs from the one loaded, unload and show the placeholder for the new state, or load again if the tab is shown and the plugin runs. A plugin that starts running while its placeholder shows loads when the tab is shown, as any unloaded tab does.
 - The version bar: shown when `library.newerInWorkspace(id)` gives a version, updated on `library.changed()`. **Get New Version** opens the running manifest's `updateUrl` through `ItemContext::openInBrowser()`.
 - The "not installed" placeholder takes the name and `updateUrl` from the library's `workspaceUses()`, and opens that address only when it is `https`, after showing its host.
-- The placeholder reuses `ItemPlaceholder`'s look: the item's title, the plugin's id, the reason, and **Plugins…**, which calls `showPlugins`.
+- While `library.isEnabled()` is false, `load()` shows the "turned off" placeholder whatever the plugin's state, and `library.changed()` after `setEnabled(false)` unloads a loaded page into it.
+- The placeholder reuses `ItemPlaceholder`'s look: the item's title, the plugin's id, the reason, and **Plugins…**, which calls `showPlugins`, or, when plugins are off, **Settings…**, which calls `showSettings`.
 - The tab menu's Inspect, for debugging folders, opens `page->setDevToolsPage()` in a top-level `QWebEngineView` window that the view owns.
 
 ### PluginBridge and the wire protocol
@@ -838,7 +858,7 @@ The script is the API's only documentation for plugin authors besides `docs/plug
 
 ### PluginsDialog
 
-Opened from Settings (a **Plugins…** button in a new "Plugins" row) and from placeholders. A list with one row per `PluginEntry`: icon, name, id, version, source (installed, or "Debugging: <folder>"), and state with its reason. Buttons for the selected row: **Get New Version** (when it has an `updateUrl`), **Uninstall** (installed plugins), **Forget Secrets** (phase 2), **Show in Folder**, **Pack…** (debugging folders). Above the list: **Install Plugin…**. Below it: **Add Debugging Folder…** and **Remove Debugging Folder**. A second list, "Used by this workspace", has one row per entry of `library.workspaceUses()`: name, id, the workspace's version and the state here, with **Get New Version** and **Remove from Workspace**. It updates on `library.changed()`.
+Opened from Settings (the **Plugins…** button of the Plugins group) and from placeholders, only while plugins are on; turning them off closes it. A list with one row per `PluginEntry`: icon, name, id, version, source (installed, or "Debugging: <folder>"), and state with its reason. Buttons for the selected row: **Get New Version** (when it has an `updateUrl`), **Uninstall** (installed plugins), **Forget Secrets** (phase 2), **Show in Folder**, **Pack…** (debugging folders). Above the list: **Install Plugin…**. Below it: **Add Debugging Folder…** and **Remove Debugging Folder**. A second list, "Used by this workspace", has one row per entry of `library.workspaceUses()`: name, id, the workspace's version and the state here, with **Get New Version** and **Remove from Workspace**. It updates on `library.changed()`.
 
 ### PluginInstallDialog
 
@@ -851,12 +871,13 @@ Built from an `InstallCheck`. It shows the plugin's name, id and version; the ac
 - Every label that shows a plugin's name, version, reason or a title from `setTitle` sets `Qt::PlainText`, as [trust](#what-the-design-does) asks.
 - `MainWindow` calls `library.setKnownWorkspaces()` when a workspace opens and when the recent list changes, and `library.setWorkspacePlugins()` when a workspace opens and when the model's workspace changes.
 - **Writing the list.** `EntityActions` gets `addWorkspacePlugin(snapshot)`, called when it makes an item from a plugin's `NewItemChoice`; `raiseWorkspacePlugin(snapshot)`, connected to `library.used()`, which writes only when the entry exists and the running version is newer; and `removeWorkspacePlugin(id)` for the dialog. Each reads `model.workspace()`, changes the one entry, and calls `model.setWorkspace()`, as host icons do, after `store->canChange(store::workspaceFileName())`; when the file cannot be changed, it does nothing and says nothing, except for Remove, which informs.
-- **The notice.** After a workspace opens and its plugins are loaded, `MainWindow` shows a bar, as the other bars of the main window, when `workspaceUses()` has any Not installed or Older entry. It names them by their entries' names, offers **Plugins…**, and is not shown again until the next workspace opens.
+- **Settings.** The dialog gains a **Plugins** group after the browser extension, its title followed by "Experimental" in the secondary text colour. It holds the check box "Turn on plugins", the line about experimental plugins, and **Plugins…**, enabled while the box is on. Changing the box calls `settings.setPluginsEnabled()` and `library.setEnabled()` at once.
+- **The notice.** Only while plugins are on. After a workspace opens and its plugins are loaded, `MainWindow` shows a bar, as the other bars of the main window, when `workspaceUses()` has any Not installed or Older entry. It names them by their entries' names, offers **Plugins…**, and is not shown again until the next workspace opens.
 
 ## main.cpp
 
 1. `plugins::registerScheme()` before `QApplication`.
-2. After `DeviceSettings` and the web data folder: `PluginLibrary pluginLibrary(webDataFolder + "/plugins.d", settings); pluginLibrary.load(); PluginProfiles pluginProfiles(pluginLibrary);` and, in phase 2, `PluginNetwork` and `PluginSecrets`.
+2. After `DeviceSettings` and the web data folder: `PluginLibrary pluginLibrary(webDataFolder + "/plugins.d", settings); pluginLibrary.setEnabled(settings.pluginsEnabled()); PluginProfiles pluginProfiles(pluginLibrary);`. The profiles are made on first use, so none is made while plugins are off. `plugins::registerScheme()` runs in either case: it must come before `QApplication`, and an unused scheme costs nothing. In phase 2, also `PluginNetwork` and `PluginSecrets`.
 3. `registerKinds(kinds, PluginServices{…})`.
 4. Hand the library to `MainWindow` for the dialogs and the known workspaces.
 
@@ -883,12 +904,12 @@ One executable per file, as the repository does. Test data lives in `tests/data/
 | plugins | `tst_plugin_folder.cpp` | Reads like the archive; hidden files skipped; a link refused; the same files as its packed archive. |
 | plugins | `tst_plugin_packer.cpp` | Packing twice gives identical bytes; the result reads back with the folder's files; a folder that breaks a rule is not packed and the target is untouched. |
 | plugins | `tst_plugin_library.cpp` | `load()` reads installed files; a file whose name is not its id is refused; `check()` gives Install, Update, Reinstall and Downgrade by version; `install()` writes the bytes checked and the entry runs; a file changed after `check()` is installed as checked; a refused file cannot be installed and nothing is written; `uninstall()` removes the file; a debugging folder replaces an installed plugin and two with one id are `Duplicate`; a debugging folder inside a known workspace is `InsideWorkspace`, also through a symbolic link, and runs again once outside; `snapshotForLoad()` reads a debugging folder again; non-`.mpplugin` files ignored; `workspaceUses()` gives Installed, Not installed and Older, and a debugging folder counts as installed; `newerInWorkspace()`; `install()` and `noteUsed()` emit `used()`. |
-| core | `tst_device_settings.cpp` | The debugging-folder methods, and in phase 2 the secret-name methods. |
+| core | `tst_device_settings.cpp` | `pluginsEnabled()` is false when missing and round-trips; the debugging-folder methods, and in phase 2 the secret-name methods. |
 | core | `tst_entities.cpp` | `plugins` round-trips; bad and duplicate entries are kept unchanged after the good ones; unknown fields of an entry kept; an empty list is not written. |
 | ui | `tst_entity_actions.cpp` | A new plugin item adds the entry once; a newer running version raises it, with name and `updateUrl`; an older one leaves it; Remove drops it and a new item adds it again; a workspace file that cannot be changed is left as it is and the item is still made. |
 | web | `tst_plugin_scheme.cpp` | Serves entry for `/`, files by path, MIME types, `404` for missing files, other plugins' hosts and percent-encoded `..` paths, the API scripts at `/_mirante/`, the policy header on every reply; `fetch()` of the plugin's own file works; a page of module scripts built by Vite loads, which decides `CorsEnabled`. Needs a `QApplication` and the scheme registered in the test's `main`. |
 | web | `tst_plugin_page.cpp` | A page cannot load an `https` image (the interceptor blocks it, checked with a page that reports `onerror`); cannot open a WebSocket to another host; a dedicated worker's `fetch` to another host is blocked; no service worker registers; `eval` and an inline script are refused; has no `RTCPeerConnection`, and whether a new frame's `contentWindow` has one is recorded; whether `<link rel="preconnect">` and `dns-prefetch` reach the interceptor is recorded; cannot navigate away; `window.open` gives `null`; a download is cancelled; a permission request is denied. |
-| kinds | `tst_plugin_kind.cpp` | Choices list running plugins only; config and title of a choice; no address accepted; a null library gives no choices and a placeholder view. |
+| kinds | `tst_plugin_kind.cpp` | Choices list running plugins only; config and title of a choice; no address accepted; a null library gives no choices and a placeholder view; a library that is off gives no choices, and its views show the "turned off" placeholder; turning it off unloads a loaded page, and turning it on lets a shown tab load. |
 | kinds | `tst_plugin_view.cpp` | Load shows the page and emits `loadFinished` once; unload drops it; a plugin that stops running unloads and shows its placeholder; installing a new version reloads a shown tab; `data.set` from the page updates `data` and `pluginVersion` through `FakeItemContext`; a config change from outside reaches the page as `dataChanged` and the page's own write does not; a newer version in the workspace's list shows the bar and an equal, older or invalid one does not; `data.set` calls `noteUsed()`; `info.savedByVersion` is the item's `pluginVersion`; the "not installed" placeholder shows the list's name; `setTitle`, `openInBrowser`, `openHere` reach the context; bad URLs and unknown methods reject with their codes; the rate limit rejects. These use a small plugin in `tests/data/plugins/bridge-probe/` whose page runs the calls and reports results through `document.title` or a `QWebChannel` test object. |
 | web (2) | `tst_plugin_network.cpp` | With a local `QTcpServer` speaking HTTPS through a test certificate, or with the request checks tested apart from the network: host check, redirect to another host refused, forbidden headers, size limit, timeout, queueing of 4. |
 | web (2) | `tst_plugin_secrets.cpp` | Behind a fake key store interface, so CI needs no key store: names and limits, per workspace and plugin, Forget Secrets drops all across workspaces. |
@@ -900,6 +921,8 @@ Automated: every test above for phase 1 passes on macOS, Windows and Linux in CI
 
 By hand, on each system, with a plugin made for the check (`tests/data/plugins/hello/`: a page that shows `app.info`, a counter kept in `data`, a field that sets the title, and two links using `openInBrowser` and `openHere`), and a second instance started with `--settings` and `--web-data` on the same workspace as the second computer:
 
+- [ ] On a fresh settings file, Settings shows the Plugins group marked Experimental, with "Turn on plugins" off and **Plugins…** disabled; the `+` menu has no plugin entries. Turning it on enables **Plugins…** without a restart.
+- [ ] With a plugin tab open, turning plugins off shows "Plugins are turned off in Settings." in the tab, and its **Settings…** opens Settings; the item keeps its counter, and turning plugins on again brings the page back.
 - [ ] Added as a debugging folder on the first instance: it shows **Debugging** in the Plugins dialog, appears in the `+` menu, and opens in a tab.
 - [ ] A debugging folder inside the workspace folder, or reached through a symbolic link into it, is refused with "inside a workspace folder".
 - [ ] The counter survives closing and reopening the tab group and restarting the app.
@@ -928,3 +951,4 @@ The records of this design, as Proposed:
 8. [0074](../decisions/0074-plugin-secrets-in-the-system-key-store.md): plugin secrets are kept in the system's key store, per workspace and plugin.
 9. [0075](../decisions/0075-kinds-offer-several-new-item-choices.md): an item kind can offer several entries for new items.
 10. [0076](../decisions/0076-miniz-and-qtkeychain.md): miniz for zip files, and QtKeychain for secrets.
+11. [0078](../decisions/0078-plugins-are-experimental-and-off-by-default.md): plugins are experimental, and off by default behind a setting.
