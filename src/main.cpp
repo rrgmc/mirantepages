@@ -7,6 +7,7 @@
 #include "core/Store.h"
 #include "host/ExtensionNames.h"
 #include "kinds/KindRegistry.h"
+#include "platform/AccessibilityGuard.h"
 #include "platform/AppIcon.h"
 #include "platform/AttachedDialogs.h"
 #include "platform/CurrentDesktop.h"
@@ -69,6 +70,9 @@ int main(int argc, char *argv[])
     // window.
     mirantepages::platform::installDialogScreens();
     mirantepages::platform::installDialogsOnOwnersDesktop();
+    // On macOS, a web page's table cell without its table no longer crashes
+    // Qt's accessibility bridge.
+    mirantepages::platform::installAccessibilityGuard();
 
     QCommandLineParser parser;
     parser.addHelpOption();

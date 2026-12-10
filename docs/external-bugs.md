@@ -1,0 +1,39 @@
+# Bugs in external libraries
+
+This document lists bugs found in the libraries and tools that the app uses, such as Qt, Qt WebEngine, Chromium, QHotkey or the systems' own frameworks. Each entry says how the bug shows, its cause, what the app does about it, and how to tell when it is fixed. It is written so that a later crash or odd behaviour can be found here by searching for a function name, an error message or a symptom.
+
+Bugs of a web site, which the app does not work around, are in the known site problems of [web views](web-views.md#known-site-problems) instead ([decision 0062](decisions/0062-no-workarounds-for-one-site.md)).
+
+## Adding an entry
+
+Add a section under [Entries](#entries), newest first, with these parts:
+
+- **Found.** The date, the app's version, the library's version and the system.
+- **Symptom.** What the user sees, in their words.
+- **Signature.** The text to search for: the crash's top frames, an error message, a log line. Copy names exactly.
+- **Cause.** What goes wrong, with the file and lines of the library's source.
+- **Upstream.** The bug report, the fix and the first version that has it. Write "Not reported" if there is none yet.
+- **In the app.** The workaround and where its code is, or "None".
+- **Remove when.** What to check after upgrading the library before the workaround can go.
+
+## Entries
+
+### Qt: crash in macOS accessibility on a web table cell without its table
+
+- **Found.** 2026-12-10, Mirante Pages 1.2.0, Qt 6.10.3 and Qt WebEngine 6.10.3, macOS 27.2.1, Apple silicon.
+- **Symptom.** The app quits at once when the user clicks in a web page. macOS shows its crash report. It happens rarely, and only while another app reads windows through accessibility, such as a window manager, a clipboard or password tool, or a screen reader. The page probably changed a table or grid at that moment; this is not proven.
+- **Signature.** `EXC_BAD_ACCESS (SIGSEGV)`, `KERN_INVALID_ADDRESS at 0x0000000000000000`, on the main thread (`CrBrowserMain`). The top frames are three in `libqcocoa.dylib`, then AppKit's `-[NSAccessibilityAttributeAccessorInfo getAttributeValue:forObject:]`, `accessibilityPresenterProcessIdentifier` and `NSAccessibilityPostNotificationForObservedElementWithUserInfo`, then `QtWebEngineCore`. Qt's binaries have no symbols. The three `libqcocoa.dylib` frames are `-[QMacAccessibilityElement initWithId:role:]`, `+[QMacAccessibilityElement elementWithId:]` and `-[QMacAccessibilityElement accessibilityParent]`. In Qt 6.10.3's arm64 build their offsets are `0x865ac`, `0x86e48` and `0x88404`.
+- **Cause.** After a change on the page, Chromium posts an accessibility notification. AppKit asks Qt for the parent of the element, and Qt makes the element of the parent, which is a table cell. In `initWithId:role:` (`src/plugins/platforms/cocoa/qcocoaaccessibilityelement.mm`, lines 127 to 134 in 6.10.3), Qt reads the cell's table without checking it:
+
+  ```objc
+  QAccessibleInterface *table = cell->table();
+  Q_ASSERT(table);
+  QAccessibleTableInterface *tableInterface = table->tableInterface();
+  ```
+
+  `Q_ASSERT` does nothing in a release build. The machine code shows the crash on the last line: `table()` returned null, and Qt read address 0. Qt WebEngine's cell (`src/core/browser_accessibility_qt.cpp`, `BrowserAccessibilityInterface::table()`) only claims to be a cell when it finds its table's node, so the null is that node's Qt interface. That interface is probably missing because the page was removing or rebuilding the table; this is not proven. Qt's `dev` branch had the same code in December 2026.
+
+  The code after these lines has a second weakness of the same kind. It indexes the table element's rows and the row's cells with the cell's row and column, also checked only by `Q_ASSERT`. A position outside the table, such as the -1 that a collapsed cell or a pending relayout reports, throws `NSRangeException` and the app aborts. Qt's `dev` branch skips a position of -1, but Qt 6.10.3 does not. This second crash has not been seen in the app.
+- **Upstream.** Not reported. No matching Qt bug report was found in December 2026.
+- **In the app.** `src/platform/AccessibilityGuard_macos.cpp` replaces `+[QMacAccessibilityElement elementWithId:]` with a function that returns no element for a table cell whose `table()` is null or whose position is outside its table, and calls Qt's for every other element. It checks what Qt's code checks, in the same order. While a cell is in that state, an element Qt made for it earlier is not returned either. `main.cpp` installs it after the `QApplication` exists. `tests/platform/tst_accessibility_guard_macos.cpp` reproduces both crashes with fake cells and a fake table. See [decision 0066](decisions/0066-guard-qt-accessibility-on-macos.md).
+- **Remove when.** Qt checks `table` for null, and the cell's row and column against the table, in `initWithId:role:` in a release build. After upgrading Qt, read that function. If the guard can no longer find the method, it logs "Qt's QMacAccessibilityElement has changed" and does nothing; read the function then too.
