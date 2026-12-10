@@ -9,14 +9,15 @@ Mirante Pages is a personal desktop app that keeps web pages organised by work, 
 | [Overview](overview.md) | Vision, scope, non-goals, stack and answered questions |
 | [Data model](data-model.md) | Entities, fields, files on disk and sync |
 | [User interface](ui.md) | Main window, sidebar, open tab groups, tabs, Inbox |
-| [Item kinds](item-kinds.md) | Web page, Markdown, and how to add a kind |
-| [Web views](web-views.md) | Login profiles, memory, page behaviour, opening in the browser |
+| [Item kinds](item-kinds.md) | Web page, Markdown, Plugin, and how to add a kind |
+| [Web views](web-views.md) | Login profiles, memory, page behaviour, plugin pages and their sandbox, opening in the browser |
+| [Writing plugins](plugins.md) | For plugin authors: the package, the manifest, versions, the API, debugging folders and packing |
 | [Browser extension](browser-extension.md) | The Chrome extension, the native messaging host and the protocol |
 | [Architecture](architecture.md) | Source layout, main classes, what is copied from Mirante, build and tests |
 | [Roadmap](roadmap.md) | Milestones with acceptance criteria |
 | [Bugs in external libraries](external-bugs.md) | Bugs found in Qt and other libraries, their workarounds and when to remove them |
 | [Decisions](decisions/README.md) | Records of design decisions and their reasons |
-| [Research: plugin system](research/plugin-system.md) | A possible plugin system: plugins as web pages in zip files, installed on each computer, with only a list of the plugins each workspace uses synced. Proposed in decisions 0067 to 0076 and 0078, off by default. |
+| [Research: plugin system](research/plugin-system.md) | The plugin system's design: plugins as web pages in zip files, installed on each computer, with only a list of the plugins each workspace uses synced. Phase 1 is built, experimental and off by default. Proposed in decisions 0067 to 0076 and 0078. |
 
 ## Glossary
 
@@ -34,7 +35,11 @@ Mirante Pages is a personal desktop app that keeps web pages organised by work, 
 
 **Item.** One entry of a tab group, shown as one tab. Each item has a kind.
 
-**Item kind.** What an item is and how its tab shows it. The first kinds are [Web page](item-kinds.md#web-page) and [Markdown](item-kinds.md#markdown).
+**Item kind.** What an item is and how its tab shows it. The kinds are [Web page](item-kinds.md#web-page), [Markdown](item-kinds.md#markdown) and [Plugin](item-kinds.md#plugin).
+
+**Plugin.** A web page in a `.mpplugin` zip file, installed on each computer, that a [plugin item](item-kinds.md#plugin) shows in its tab. Sync carries no plugin code, only the list of the plugins a workspace uses and each item's data. Experimental, and off by default. See [writing plugins](plugins.md).
+
+**Debugging folder.** A local folder that holds a plugin's files unpacked, used in place of an installed plugin while the plugin is written. It must be outside every workspace folder. See [debugging folders](plugins.md#debugging-folders).
 
 **Saved address.** The address a Web page item keeps. Browsing inside the tab does not change it. See [decision 0007](decisions/0007-saved-address-changes-only-on-request.md).
 

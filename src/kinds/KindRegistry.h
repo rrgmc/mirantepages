@@ -9,6 +9,8 @@
 
 namespace mirantepages {
 
+struct PluginServices;
+
 // Maps a kind id to its ItemKind.
 class KindRegistry {
 public:
@@ -21,6 +23,10 @@ private:
     std::vector<std::unique_ptr<ItemKind>> kinds;
 };
 
-void registerKinds(KindRegistry &registry);   // src/kinds/registerKinds.cpp: web, then markdown
+// src/kinds/registerKinds.cpp: web, markdown, then plugin. The first passes
+// empty PluginServices: the plugin kind then offers no new items, and its
+// views show placeholders.
+void registerKinds(KindRegistry &registry);
+void registerKinds(KindRegistry &registry, const PluginServices &plugins);
 
 } // namespace mirantepages

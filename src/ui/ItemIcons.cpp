@@ -3,6 +3,7 @@
 #include "core/Model.h"
 #include "kinds/ItemKind.h"
 #include "kinds/KindRegistry.h"
+#include "plugins/PluginLibrary.h"
 #include "ui/BrandIcons.h"
 #include "ui/ImageIcons.h"
 #include "ui/LineIcons.h"
@@ -10,6 +11,7 @@
 
 #include <QApplication>
 #include <QEvent>
+#include <QPixmap>
 #include <QTimer>
 
 namespace mirantepages {
@@ -18,8 +20,45 @@ namespace {
 
 const QString kLogo = QStringLiteral("logo:");
 const QString kImage = QStringLiteral("image:");
+const QString kPluginKind = QStringLiteral("plugin");
 
 } // namespace
+
+// The running plugin's manifest icon, decoded once per plugin.
+QIcon ItemIcons::pluginIcon(const QString &id) const
+{
+    if (!m_plugins || id.isEmpty())
+        return {};
+    const auto it = m_pluginIcons.constFind(id);
+    if (it != m_pluginIcons.constEnd())
+        return it.value();
+    QIcon icon;
+    const std::optional<PluginEntry> entry = m_plugins->find(id);
+    if (entry && entry->state == PluginState::Runs && entry->snapshot && !entry->snapshot->iconData.isEmpty()) {
+        QPixmap pixmap;
+        if (pixmap.loadFromData(entry->snapshot->iconData))
+            icon = QIcon(pixmap);
+    }
+    m_pluginIcons.insert(id, icon);
+    return icon;
+}
+
+void ItemIcons::setPluginLibrary(PluginLibrary *library)
+{
+    if (m_plugins == library)
+        return;
+    if (m_plugins)
+        disconnect(m_plugins, nullptr, this, nullptr);
+    m_plugins = library;
+    m_pluginIcons.clear();
+    if (m_plugins) {
+        connect(m_plugins, &PluginLibrary::changed, this, [this] {
+            m_pluginIcons.clear();
+            scheduleChanged();
+        });
+    }
+    scheduleChanged();
+}
 
 ItemIcons::ItemIcons(const Model &model, const KindRegistry &kinds, IconCache *pageIcons, QObject *parent)
     : QObject(parent), m_model(model), m_kinds(kinds), m_pageIcons(pageIcons), m_images(new ImageIcons(this))
@@ -81,6 +120,11 @@ QIcon ItemIcons::icon(const Item &item, const QUrl &address, const QIcon &loaded
     QIcon custom = customIcon(item.icon);
     if (!custom.isNull())
         return custom;
+    if (m_plugins && item.kind == kPluginKind) {
+        const QIcon plugin = pluginIcon(item.config.value(QStringLiteral("plugin")).toString());
+        if (!plugin.isNull())
+            return plugin;
+    }
     const ItemKind *kind = m_kinds.find(item.kind);
     const QUrl url = !address.isEmpty() ? address : kind ? QUrl(kind->address(item.config)) : QUrl();
     custom = customIcon(m_model.workspace().hostIcon(url.host()));

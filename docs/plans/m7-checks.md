@@ -28,6 +28,7 @@ Run each on macOS, Windows and Linux, in a release build, with a workspace opene
 - [ ] Pack writes `hello.mpplugin` where chosen.
 - [ ] Making the first `hello` item adds `hello` to `plugins` in `workspace.mirantepages`.
 - [ ] On the second instance, with plugins on and `hello` not installed, opening the workspace shows the bar naming it, once. The Plugins dialog lists it under "Used by this workspace" as Not installed. Its tab shows "Hello is not installed on this computer." with **Get New Version**, which shows the address's host before opening it.
+- [ ] On the second instance with plugins off, opening the workspace shows no bar; turning plugins on in Settings then shows it, once.
 - [ ] **Install Plugin…** with `hello.mpplugin` on the second instance says **Install**, and the tab turns into the page. Changing the counter on one instance updates the open page on the other without reloading it.
 - [ ] Packing version 1.1.0 and installing it on the first instance says **Update from 1.0.0 to 1.1.0**, and raises the list's version. The second instance shows the bar on its next opening of the workspace, and the version bar on the plugin's tab with **Get New Version**; the page still runs.
 - [ ] Installing 1.1.0 on the second instance removes both bars. Installing the same file again says **Reinstall**; installing 1.0.0 says **Downgrade** and asks again.

@@ -9,7 +9,7 @@ Group
 └─ Project
    └─ Task
       └─ Tab group
-         └─ Item       (web page, Markdown, ...)
+         └─ Item       (web page, Markdown, plugin, ...)
 
 Inbox                  (outside the hierarchy; items not yet filed)
 Focus tab group        (outside the hierarchy; references to items)
@@ -71,10 +71,10 @@ Moving a tab group to another task moves it from one task file to the other. The
 | Field | Description |
 |---|---|
 | `id` | UUID |
-| `kind` | The [item kind](item-kinds.md) id, such as `web` or `markdown` |
+| `kind` | The [item kind](item-kinds.md) id: `web`, `markdown` or `plugin` |
 | `title` | Display name, shown on the tab and in the sidebar |
 | `titleFromPage` | Optional, written only when true. The title follows the page's own title until the user renames the item. |
-| `config` | Object with the kind's fields, such as `url` for a web page or `text` for Markdown |
+| `config` | Object with the kind's fields, such as `url` for a web page, `text` for Markdown, or `plugin` and `data` for a [plugin](#plugin-items) |
 | `profile` | Optional. Replaces the tab group's or group's profile. Offered only for kinds that show web pages. |
 | `addedAt` | When the item was created, as an ISO 8601 UTC string |
 | `source` | Optional. `extension` when the browser extension created it. |
@@ -152,6 +152,32 @@ A profile is a named set of web logins. The list is kept in `workspace.mirantepa
 
 Logins themselves stay on each computer. See [web views](web-views.md#profiles) and [decision 0008](decisions/0008-profiles-as-in-mirante.md).
 
+## Plugins in the workspace
+
+Plugins are installed on each computer and never synced ([decision 0068](decisions/0068-plugins-installed-on-each-computer.md)). The workspace keeps only a list of the plugins it uses, so a computer can tell, when the workspace opens, which of them it lacks or has in an older version. The list is in `workspace.mirantepages`, under `plugins`:
+
+```json
+"plugins": [
+  {"id": "notes-board", "name": "Notes board", "version": "1.3.0", "updateUrl": "https://example.com/notes-board/"}
+]
+```
+
+| Field | Rule |
+|---|---|
+| `id` | The plugin's id: matches `^[a-z0-9][a-z0-9-]{0,63}$`. Unique in the list. |
+| `name` | The plugin's name: a string of 1 to 80 characters after trimming. |
+| `version` | The newest version of the plugin used with this workspace on any computer: a string of 1 to 64 characters. The plugins library compares it as a [SemVer version](plugins.md#versions). |
+| `updateUrl` | Optional. A string: where to get a new version. |
+
+- **Entries kept as they are.** At most 64 entries are used. An entry that breaks a rule, repeats an id, or comes after the 64th is skipped, and kept unchanged after the usable ones when the file is written, as entries of `profiles` are. Unknown fields of an entry are kept. `plugins` is written only when the list has an entry, usable or not.
+- **Who writes it.** The app, never a plugin's page. An entry is **added** when an item of a plugin is made in the workspace and the list has none for it; it takes the running plugin's name, version and `updateUrl`. It is **raised** when this computer runs a newer version than the entry's: when a page of the plugin saves `data`, or when the plugin is installed or updated while the workspace is open. `version` is never lowered. It is **removed** only by hand, with Remove from Workspace in the Plugins dialog. Each change is applied to the list as read at that moment, so a change from another computer is not undone.
+- **Not written** while plugins are off, in the sample workspace, in a read-only workspace, or while the workspace file cannot be changed. The item still works.
+- **Synced, so untrusted.** The list holds no code. An entry never installs, runs or grants anything. Its names are shown as plain text, and its `updateUrl` opens only when it is `https`, after the app shows its host.
+
+### Plugin items
+
+An item of the `plugin` kind keeps, in its `config`, the plugin's id in `plugin`, the version that last saved its data in `pluginVersion`, and the plugin's own data for that item in `data`, at most 256 KB. See [the plugin kind](item-kinds.md#plugin). `data` is synced with the task file; plugins must treat it as untrusted input ([writing plugins](plugins.md#data-is-untrusted-input)). An item of a plugin that is not installed on this computer keeps its config unchanged.
+
 ## Trash
 
 A project or task with a `trashedAt` value is in the trash, as in Mirante. A project in the trash takes its tasks with it. Emptying the trash deletes the files. Tab groups and items do not go to the trash. Removing one asks for confirmation, unless Shift is held, and then shows an Undo bar. See [decision 0016](decisions/0016-closing-a-tab-removes-the-item-after-confirmation.md).
@@ -160,7 +186,7 @@ A project or task with a `trashedAt` value is in the trash, as in Mirante. A pro
 
 ```
 <workspace folder>/
-  workspace.mirantepages      id, name, profiles, default profile, host icons
+  workspace.mirantepages      id, name, profiles, default profile, host icons, plugins
   groups/<uuid>.json
   projects/<uuid>.json
   tasks/<uuid>.json           the task, its tab groups and their items
@@ -190,6 +216,10 @@ Settings that belong to one computer are kept with `QSettings`, outside the work
 - how many pages load at once when a tab group opens, and the hidden page limit of the [memory policy](web-views.md#memory-policy);
 - whether the pages' own icons show, on by default;
 - the recent destinations of the destination picker and the extension's picker, per workspace, at most eight.
-- whether the user unregistered the extension's native messaging host, so the app does not register it again at start.
+- whether the user unregistered the extension's native messaging host, so the app does not register it again at start;
+- whether plugins are on, `plugins/enabled`, false when missing ([decision 0078](decisions/0078-plugins-are-experimental-and-off-by-default.md));
+- the plugins' [debugging folders](plugins.md#debugging-folders), `plugins/debugFolders`, a list of absolute paths in the order added.
 
 Web logins and the page cache are kept in the app's local data folder, under `profiles/<workspace id>/p-<profile id>`, never in the workspace.
+
+Installed plugins are kept beside them, in `profiles/plugins.d` of the app's local data folder, one file per plugin named `<plugin id>.mpplugin`. Only the app writes there: installing copies the chosen file's bytes, as read and checked, through `QSaveFile`, and the folder is made with the first install. A file whose name is not its manifest's id followed by `.mpplugin` is refused. The `profiles` folder is the web data folder: a second instance started with `--web-data <folder>` keeps its plugins in `<folder>/plugins.d`, as a second computer would. A workspace id never holds a `.`, so `plugins.d` cannot collide with a workspace's folder of profiles. See [web views](web-views.md#plugin-pages).

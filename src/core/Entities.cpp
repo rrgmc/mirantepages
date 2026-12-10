@@ -4,6 +4,7 @@
 #include <QCoreApplication>
 #include <QJsonArray>
 #include <QJsonValue>
+#include <QRegularExpression>
 #include <QSet>
 
 #include <cmath>
@@ -224,6 +225,60 @@ QJsonObject Profile::toJson() const
     }, extra);
 }
 
+namespace {
+
+// The rules of one entry of the workspace's plugin list. The id rule is the
+// manifest's; mp_core does not link mp_plugins, so it has its own copy here.
+// See docs/research/plugin-system.md#the-workspaces-plugin-list.
+constexpr qsizetype kMaxWorkspacePlugins = 64;
+
+std::optional<WorkspacePlugin> workspacePluginFromJson(const QJsonValue &value)
+{
+    if (!value.isObject())
+        return std::nullopt;
+    const QJsonObject json = value.toObject();
+    static const QRegularExpression idRule(QStringLiteral("^[a-z0-9][a-z0-9-]{0,63}$"));
+    const QJsonValue id = json.value(kId);
+    if (!id.isString() || !idRule.match(id.toString()).hasMatch())
+        return std::nullopt;
+    const QJsonValue name = json.value(QStringLiteral("name"));
+    if (!name.isString())
+        return std::nullopt;
+    const qsizetype nameLength = name.toString().trimmed().size();
+    if (nameLength < 1 || nameLength > 80)
+        return std::nullopt;
+    const QJsonValue version = json.value(QStringLiteral("version"));
+    if (!version.isString() || version.toString().isEmpty() || version.toString().size() > 64)
+        return std::nullopt;
+    const QJsonValue updateUrl = json.value(QStringLiteral("updateUrl"));
+    if (!updateUrl.isUndefined() && !updateUrl.isString())
+        return std::nullopt;
+
+    WorkspacePlugin plugin;
+    plugin.id = id.toString();
+    plugin.name = name.toString();
+    plugin.version = version.toString();
+    plugin.updateUrl = updateUrl.toString();
+    plugin.extra = json;
+    for (const QString &key : {kId, QStringLiteral("name"), QStringLiteral("version"), QStringLiteral("updateUrl")})
+        plugin.extra.remove(key);
+    return plugin;
+}
+
+} // namespace
+
+QJsonObject WorkspacePlugin::toJson() const
+{
+    QJsonObject json{
+        {kId, id},
+        {QStringLiteral("name"), name},
+        {QStringLiteral("version"), version},
+    };
+    if (!updateUrl.isEmpty())
+        json.insert(QStringLiteral("updateUrl"), updateUrl);
+    return withExtra(json, extra);
+}
+
 std::optional<WorkspaceInfo> WorkspaceInfo::fromJson(const QJsonObject &json, QString *error)
 {
     Reader r(json);
@@ -251,6 +306,23 @@ std::optional<WorkspaceInfo> WorkspaceInfo::fromJson(const QJsonObject &json, QS
     }
     r.string(QStringLiteral("defaultProfile"), &info.defaultProfile);
     r.object(QStringLiteral("hostIcons"), &info.hostIcons);
+    // As with profiles, an entry that breaks a rule, repeats an id or comes
+    // after the 64th is kept in otherPlugins and written back unchanged. A
+    // value that is not an array stays in extra.
+    if (const auto value = r.take(QStringLiteral("plugins"), [](const QJsonValue &v) { return v.isArray(); })) {
+        QSet<QString> seen;
+        const QJsonArray array = value->toArray();
+        for (const QJsonValue &element : array) {
+            auto plugin = workspacePluginFromJson(element);
+            if (!plugin || seen.contains(plugin->id)
+                || qsizetype(info.plugins.size()) >= kMaxWorkspacePlugins) {
+                info.otherPlugins.append(element);
+                continue;
+            }
+            seen.insert(plugin->id);
+            info.plugins.push_back(std::move(*plugin));
+        }
+    }
     info.extra = r.extra();
     return info;
 }
@@ -268,6 +340,12 @@ QJsonObject WorkspaceInfo::toJson() const
     };
     if (!hostIcons.isEmpty())
         json.insert(QStringLiteral("hostIcons"), hostIcons);
+    if (!plugins.empty() || !otherPlugins.isEmpty()) {
+        QJsonArray allPlugins = listToJson(plugins);
+        for (const QJsonValue &other : otherPlugins)
+            allPlugins.append(other);
+        json.insert(QStringLiteral("plugins"), allPlugins);
+    }
     return withExtra(json, extra);
 }
 
@@ -521,6 +599,8 @@ QJsonObject FocusGroup::toJson() const
 // toJson() writes every field and extra, so equal JSON means equal values.
 bool operator==(const Profile &a, const Profile &b) { return a.toJson() == b.toJson(); }
 bool operator!=(const Profile &a, const Profile &b) { return !(a == b); }
+bool operator==(const WorkspacePlugin &a, const WorkspacePlugin &b) { return a.toJson() == b.toJson(); }
+bool operator!=(const WorkspacePlugin &a, const WorkspacePlugin &b) { return !(a == b); }
 bool operator==(const WorkspaceInfo &a, const WorkspaceInfo &b) { return a.toJson() == b.toJson(); }
 bool operator!=(const WorkspaceInfo &a, const WorkspaceInfo &b) { return !(a == b); }
 bool operator==(const Group &a, const Group &b) { return a.toJson() == b.toJson(); }

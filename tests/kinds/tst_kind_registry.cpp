@@ -1,10 +1,12 @@
 // Tests KindRegistry and the kinds that registerKinds() adds: their order,
 // ids, names, icons and addresses, the members the item dialog uses
 // (acceptsUrl, configFromUrl, newConfig, defaultTitle, usesProfile), the
-// mobile version, the view keys, the views that createView() makes, and an unknown id.
+// new-item choices, the mobile version, the view keys, the views that
+// createView() makes, and an unknown id.
 #include "kinds/ItemKind.h"
 #include "kinds/KindRegistry.h"
 #include "kinds/markdown/MarkdownView.h"
+#include "kinds/plugin/PluginServices.h"
 #include "kinds/web/WebView.h"
 
 #include "../support/WebTestMain.h"
@@ -47,16 +49,63 @@ private slots:
         QCOMPARE(registry.find(QStringLiteral("web")), nullptr);
     }
 
-    void webThenMarkdown()
+    void webThenMarkdownThenPlugin()
     {
         KindRegistry registry;
         registerKinds(registry);
         const std::vector<const ItemKind *> kinds = registry.all();
-        QCOMPARE(kinds.size(), size_t(2));
+        QCOMPARE(kinds.size(), size_t(3));
         QCOMPARE(kinds[0]->id(), QStringLiteral("web"));
         QCOMPARE(kinds[1]->id(), QStringLiteral("markdown"));
+        QCOMPARE(kinds[2]->id(), QStringLiteral("plugin"));
         QCOMPARE(registry.find(QStringLiteral("web")), kinds[0]);
         QCOMPARE(registry.find(QStringLiteral("markdown")), kinds[1]);
+        QCOMPARE(registry.find(QStringLiteral("plugin")), kinds[2]);
+    }
+
+    // The overload with services adds the same kinds in the same order.
+    void overloadAddsPluginAfterMarkdown()
+    {
+        KindRegistry registry;
+        registerKinds(registry, PluginServices{});
+        const std::vector<const ItemKind *> kinds = registry.all();
+        QCOMPARE(kinds.size(), size_t(3));
+        QCOMPARE(kinds[0]->id(), QStringLiteral("web"));
+        QCOMPARE(kinds[1]->id(), QStringLiteral("markdown"));
+        QCOMPARE(kinds[2]->id(), QStringLiteral("plugin"));
+    }
+
+    // Web page and Markdown keep the default: one choice from name(),
+    // newConfig() and defaultTitle(). The plugin kind offers nothing
+    // without a library.
+    void newItemChoices()
+    {
+        KindRegistry registry;
+        registerKinds(registry);
+
+        const std::vector<NewItemChoice> web = registry.find(QStringLiteral("web"))->newItemChoices();
+        QCOMPARE(web.size(), size_t(1));
+        QCOMPARE(web[0].kindId, QStringLiteral("web"));
+        QCOMPARE(web[0].name, QStringLiteral("Web page"));
+        QVERIFY(web[0].icon.isNull());
+        QCOMPARE(web[0].config, QJsonObject());
+        QCOMPARE(web[0].title, QString());
+
+        const std::vector<NewItemChoice> markdown = registry.find(QStringLiteral("markdown"))->newItemChoices();
+        QCOMPARE(markdown.size(), size_t(1));
+        QCOMPARE(markdown[0].kindId, QStringLiteral("markdown"));
+        QCOMPARE(markdown[0].name, QStringLiteral("Markdown"));
+        QVERIFY(markdown[0].icon.isNull());
+        QCOMPARE(markdown[0].config, QJsonObject());
+        QCOMPARE(markdown[0].title, QStringLiteral("Notes"));
+
+        QVERIFY(registry.find(QStringLiteral("plugin"))->newItemChoices().empty());
+
+        // A kind of a later build gets the default too.
+        const std::vector<NewItemChoice> fake = FakeKind().newItemChoices();
+        QCOMPARE(fake.size(), size_t(1));
+        QCOMPARE(fake[0].kindId, QStringLiteral("pdf"));
+        QCOMPARE(fake[0].name, QStringLiteral("PDF"));
     }
 
     void namesAndIcons()
@@ -249,9 +298,9 @@ private slots:
         registry.add(std::make_unique<FakeKind>());
         registry.add(nullptr);
         const std::vector<const ItemKind *> kinds = registry.all();
-        QCOMPARE(kinds.size(), size_t(3));
-        QCOMPARE(kinds[2]->id(), QStringLiteral("pdf"));
-        QCOMPARE(registry.find(QStringLiteral("pdf")), kinds[2]);
+        QCOMPARE(kinds.size(), size_t(4));
+        QCOMPARE(kinds[3]->id(), QStringLiteral("pdf"));
+        QCOMPARE(registry.find(QStringLiteral("pdf")), kinds[3]);
     }
 };
 

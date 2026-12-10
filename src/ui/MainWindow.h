@@ -25,6 +25,7 @@ class EntityActions;
 class ExtensionServer;
 class KindRegistry;
 class Model;
+class PluginLibrary;
 class Sidebar;
 class Store;
 class TabArea;
@@ -91,6 +92,20 @@ public:
     // Without it, as in most tests, the menu item is disabled. See
     // docs/ui.md#updates.
     void setUpdateChecks(UpdateChecks *updates);
+    // The plugins of this computer, for Settings, the Plugins dialog, the
+    // workspace's plugin list, plugin icons and the notice bar. Set once,
+    // as setExtension(); it must outlive the window. Without it, as in most
+    // tests, Settings has no Plugins group. See docs/plans/m7-plugins.md.
+    void setPlugins(PluginLibrary *library);
+    // Settings…, and the Plugins dialog: one, not modal, raised when open.
+    // The plugin kind's placeholders call them through main.cpp. The
+    // Plugins dialog opens only while plugins are on.
+    void showSettings();
+    void showPlugins();
+    // Opens an address that came from synced data, such as a workspace
+    // entry's updateUrl, in the browser: only https, and only after the
+    // user agrees to its host.
+    void openUntrustedUrl(const QUrl &url);
     // Shows the window, restoring it if minimised, raises and activates it.
     // A hidden app comes back from the tray with the windows hidden with it.
     // An open modal dialog comes to the front too.

@@ -2,6 +2,7 @@
 #pragma once
 
 #include "core/Entities.h"
+#include "plugins/PluginSnapshot.h"
 #include "ui/SidebarModel.h"
 
 #include <QHash>
@@ -26,7 +27,9 @@ class ItemIcons;
 class ItemView;
 class KindRegistry;
 class Model;
+class PluginLibrary;
 class Store;
+struct NewItemChoice;
 
 // Every command that creates, edits, moves or deletes an entity, shared by
 // the sidebar menus, the + button, the menu bar, drops, the Inbox and the
@@ -80,6 +83,9 @@ public:
     // Back to Saved in the sidebar; null when it has none. Unset, the
     // default, finds none, and the sidebar menus leave both commands out.
     void setItemViews(std::function<ItemView *(const QString &itemId)> viewOf);
+    // The plugins of this computer, for the workspace's plugin list. Null,
+    // the default, writes no list. It must outlive this object.
+    void setPluginLibrary(PluginLibrary *library);
 
     // Creating. Each returns the new id, or empty if cancelled or the parent
     // is unknown. The new entity comes last among its siblings, and
@@ -212,12 +218,23 @@ public:
     // titleFromPage set, as + and Ctrl+T make. Its view saves the first
     // address loaded in it. See decision 0026.
     QString addBlankPage(const QString &tabGroupId, const QString &beforeId = {});
+    // A new item from a kind's choice of the + menus, before beforeId, as
+    // addItem() places it: a web choice as addBlankPage() makes it, any
+    // other with the choice's config and title. A plugin item has
+    // titleFromPage set, so the page's setTitle names it until the user
+    // renames it, and its plugin is added to the workspace's plugin list
+    // when the list has no entry for it. The new id, or empty.
+    QString addChoice(const QString &tabGroupId, const NewItemChoice &choice, const QString &beforeId = {});
     // A copy right after the item, with a new id and addedAt.
     QString duplicateItem(const QString &id);
     // Replaces an item's config, as its view saves it. Nothing when equal.
     // The item may be in a task or in an Inbox entry, as a focus tab
     // group's are.
     void setItemConfig(const QString &id, const QJsonObject &config);
+    // Whether setItemConfig() would write now, without telling the user:
+    // the item exists, its file can be changed, and the workspace is not
+    // read-only. See ItemContext::canUpdateConfig().
+    bool canSetItemConfig(const QString &id) const;
     // Takes the page's title while the item's titleFromPage is set. Nothing
     // when the title is empty or equal. The item may be in an Inbox entry.
     void setTitleFromPage(const QString &id, const QString &title);
@@ -236,6 +253,24 @@ public:
     void copyAllAddresses(const QString &tabGroupId);
     // The same for several tab groups, one after the other.
     void copyAllAddressesOf(const QStringList &tabGroupIds);
+
+    // The workspace's plugin list. See
+    // docs/research/plugin-system.md#who-writes-it. The list is written only
+    // while the library is on, with a store that is not read-only, and when
+    // the workspace file can be changed now.
+    //
+    // Connected to PluginLibrary::used(): raises the entry of id to the
+    // running version, name and updateUrl, when the list has the entry and
+    // the running version is newer. The version never goes down. Says
+    // nothing when the file cannot be changed.
+    void raiseWorkspacePlugin(const QString &id, const PluginSnapshotPtr &running);
+    // Remove from Workspace in the Plugins dialog: asks, saying how many
+    // items use the plugin, then drops its entry. Informs the user when the
+    // list cannot be written. Whether it was removed.
+    bool removeWorkspacePlugin(const QString &id);
+    // The items of the workspace, in tasks and in the Inbox, that use the
+    // plugin id.
+    int pluginItemCount(const QString &id) const;
 
     // Favorites. See docs/ui.md#favorites.
     //

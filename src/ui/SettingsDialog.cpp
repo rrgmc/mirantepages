@@ -6,7 +6,9 @@
 #include "platform/base/AppFolders.h"
 #include "platform/Shortcuts.h"
 #include "platform/base/HostRegistration.h"
+#include "plugins/PluginLibrary.h"
 #include "ui/InstallExtensionDialog.h"
+#include "ui/PluginsDialog.h"
 
 #include <QCoreApplication>
 
@@ -85,6 +87,14 @@ struct SettingsDialog::Private {
     QLabel *reloadExtension = nullptr;
     QLabel *otherServer = nullptr;
     QPushButton *installButton = nullptr;
+
+    // The Plugins section; all null without the library.
+    PluginLibrary *plugins = nullptr;
+    QCheckBox *pluginsEnabled = nullptr;
+    QPushButton *pluginsButton = nullptr;
+    EntityActions *pluginActions = nullptr;
+    std::function<void(const QUrl &)> openUntrustedUrl;
+    std::function<void(QDialog &)> pluginsExec = [](QDialog &dialog) { dialog.exec(); };
 
     bool hasExtension() const { return registration && server; }
     // Only the instance that serves the extension changes the registration,
@@ -214,6 +224,56 @@ struct SettingsDialog::Private {
         return box;
     }
 
+    // The experimental plugins. The box acts at once, as Register does, and
+    // Cancel does not undo it: Plugins… in the same section needs plugins
+    // on, and Settings is modal.
+    QGroupBox *buildPlugins()
+    {
+        auto *box = new QGroupBox(q);
+        box->setObjectName(QStringLiteral("pluginsSection"));
+
+        auto *title = new QLabel(SettingsDialog::tr("Plugins"), box);
+        title->setObjectName(QStringLiteral("pluginsTitle"));
+        QFont bold = title->font();
+        bold.setBold(true);
+        title->setFont(bold);
+        auto *experimental = new QLabel(SettingsDialog::tr("Experimental"), box);
+        experimental->setObjectName(QStringLiteral("pluginsExperimental"));
+        experimental->setForegroundRole(QPalette::PlaceholderText);
+        auto *titleRow = new QHBoxLayout;
+        titleRow->addWidget(title);
+        titleRow->addWidget(experimental);
+        titleRow->addStretch(1);
+
+        pluginsEnabled = new QCheckBox(SettingsDialog::tr("Turn on plugins"), box);
+        pluginsEnabled->setObjectName(QStringLiteral("pluginsEnabled"));
+        pluginsEnabled->setChecked(settings->pluginsEnabled());
+        // An explanation, so a tooltip, as the other options have.
+        pluginsEnabled->setToolTip(
+            SettingsDialog::tr("Plugins are experimental. They may change, or be removed, in a later version."));
+
+        pluginsButton = new QPushButton(SettingsDialog::tr("Plugins…"), box);
+        pluginsButton->setObjectName(QStringLiteral("showPlugins"));
+        pluginsButton->setAutoDefault(false);
+        pluginsButton->setEnabled(pluginsEnabled->isChecked());
+        auto *buttonRow = new QHBoxLayout;
+        buttonRow->addWidget(pluginsButton);
+        buttonRow->addStretch(1);
+
+        QObject::connect(pluginsEnabled, &QCheckBox::toggled, q, [this](bool on) {
+            settings->setPluginsEnabled(on);
+            plugins->setEnabled(on);
+            pluginsButton->setEnabled(on);
+        });
+        QObject::connect(pluginsButton, &QPushButton::clicked, q, &SettingsDialog::showPlugins);
+
+        auto *layout = new QVBoxLayout(box);
+        layout->addLayout(titleRow);
+        layout->addWidget(pluginsEnabled);
+        layout->addLayout(buttonRow);
+        return box;
+    }
+
     void updateHost()
     {
         using State = platform::HostRegistration::State;
@@ -267,13 +327,14 @@ struct SettingsDialog::Private {
 };
 
 SettingsDialog::SettingsDialog(DeviceSettings &settings, QWidget *parent, platform::HostRegistration *registration,
-                               ExtensionServer *server)
+                               ExtensionServer *server, PluginLibrary *plugins)
     : QDialog(parent), d(std::make_unique<Private>())
 {
     d->q = this;
     d->settings = &settings;
     d->registration = registration;
     d->server = server;
+    d->plugins = plugins;
     setWindowTitle(tr("Settings"));
 
     d->loadAtOnce = new QSpinBox(this);
@@ -336,6 +397,8 @@ SettingsDialog::SettingsDialog(DeviceSettings &settings, QWidget *parent, platfo
     layout->addWidget(d->buildWindow());
     if (d->hasExtension())
         layout->addWidget(d->buildExtension());
+    if (d->plugins)
+        layout->addWidget(d->buildPlugins());
     layout->addStretch(1);
     layout->addWidget(buttons);
 
@@ -427,6 +490,31 @@ void SettingsDialog::accept()
     if (d->closeToTray->isEnabled())
         d->settings->setCloseToTray(closeToTray());
     QDialog::accept();
+}
+
+void SettingsDialog::setPluginActions(EntityActions *actions) { d->pluginActions = actions; }
+
+void SettingsDialog::setOpenUntrustedUrl(std::function<void(const QUrl &)> open)
+{
+    d->openUntrustedUrl = std::move(open);
+}
+
+void SettingsDialog::setPluginsExec(std::function<void(QDialog &)> exec) { d->pluginsExec = std::move(exec); }
+
+bool SettingsDialog::pluginsEnabled() const { return d->pluginsEnabled && d->pluginsEnabled->isChecked(); }
+
+void SettingsDialog::setPluginsEnabled(bool on)
+{
+    if (d->pluginsEnabled)
+        d->pluginsEnabled->setChecked(on);
+}
+
+void SettingsDialog::showPlugins()
+{
+    if (!d->plugins || !d->pluginsEnabled->isChecked() || !d->plugins->isEnabled())
+        return;
+    PluginsDialog dialog(*d->plugins, d->pluginActions, d->openUntrustedUrl, this);
+    d->pluginsExec(dialog);
 }
 
 QString SettingsDialog::hostStateText() const { return d->hostState ? d->hostState->text() : QString(); }

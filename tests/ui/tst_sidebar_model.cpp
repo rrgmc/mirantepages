@@ -13,6 +13,7 @@
 #include "ui/SidebarModel.h"
 #include "ui/Tints.h"
 
+#include <QTextDocumentFragment>
 #include <QAbstractItemModelTester>
 #include <QApplication>
 #include <QFont>
@@ -518,8 +519,10 @@ void TestSidebarModel::unknownKindIcon()
     QCOMPARE(iconImage(f.at(video).data(Qt::DecorationRole).value<QIcon>()), unknown);
     QCOMPARE(iconImage(f.at(kInboxId).data(Qt::DecorationRole).value<QIcon>()),
              iconImage(lineIcon(QStringLiteral("inbox"))));
-    // The tooltip shows the title, and says the kind is unknown.
-    const QString tip = f.at(video).data(Qt::ToolTipRole).toString();
+    // The tooltip shows the title, and says the kind is unknown, as plain
+    // text made into rich text, so a title is never read as markup.
+    const QString tip =
+        QTextDocumentFragment::fromHtml(f.at(video).data(Qt::ToolTipRole).toString()).toPlainText();
     QVERIFY(tip.startsWith(f.at(video).data(Qt::DisplayRole).toString() + QLatin1Char('\n')));
     QVERIFY(tip.contains(QStringLiteral("video")));
 }

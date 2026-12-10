@@ -1,6 +1,9 @@
 // Adapted from mirante-core src/main.cpp.
 #include "Version.h"
 #include "bridge/BrowserOpener.h"
+#include "kinds/plugin/PluginServices.h"
+#include "plugins/PluginLibrary.h"
+#include "plugins/PluginVersion.h"
 #include "bridge/ExtensionServer.h"
 #include "core/DeviceSettings.h"
 #include "core/Model.h"
@@ -21,6 +24,8 @@
 #include "ui/UpdateChecks.h"
 #include "web/IconCache.h"
 #include "web/PageUnloader.h"
+#include "web/PluginProfiles.h"
+#include "web/PluginScheme.h"
 #include "web/ProfileManager.h"
 #include "web/SingleInstance.h"
 #include "web/ViewPool.h"
@@ -32,6 +37,7 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QMessageBox>
+#include <QPointer>
 #include <QStandardPaths>
 #include <QUrl>
 
@@ -56,6 +62,9 @@ int main(int argc, char *argv[])
 {
     // Qt WebEngine asks for shared OpenGL contexts, set before the application.
     QCoreApplication::setAttribute(Qt::AA_ShareOpenGLContexts);
+    // The plugins' scheme must be registered before the application, also
+    // while plugins are off; an unused scheme costs nothing.
+    mirantepages::plugins::registerScheme();
     QApplication app(argc, argv);
     QApplication::setApplicationName(QStringLiteral(MP_APP_NAME));
     QApplication::setOrganizationName(QStringLiteral(MP_ORGANISATION));
@@ -172,8 +181,37 @@ int main(int argc, char *argv[])
     mirantepages::DeviceSettings &settings = *ownedSettings;
     // Light or dark, as chosen in Settings, before any window shows.
     QGuiApplication::styleHints()->setColorScheme(settings.appearance());
+    // The plugins of this computer, in plugins.d of the web data folder,
+    // read now when plugins are on. The library and the profiles are made
+    // before the views and the window, so they outlive every plugin page.
+    // Pages are served the snapshot their view loaded, never one read per
+    // request. See docs/plans/m7-plugins.md#5-wiring-by-the-coordinator.
+    mirantepages::PluginLibrary pluginLibrary(webDataFolder + QStringLiteral("/plugins.d"), settings,
+                                              *mirantepages::PluginVersion::parse(QStringLiteral(MP_VERSION)));
+    pluginLibrary.setEnabled(settings.pluginsEnabled());
+    mirantepages::PluginProfiles pluginProfiles(
+        [&pluginLibrary](const QString &id) { return pluginLibrary.served(id); });
+
+    // The kinds are made before the window, so the plugin kind's callbacks
+    // reach it through a pointer set once it exists.
+    QPointer<mirantepages::MainWindow> mainWindow;
+    mirantepages::PluginServices pluginServices;
+    pluginServices.library = &pluginLibrary;
+    pluginServices.profiles = &pluginProfiles;
+    pluginServices.showPlugins = [&mainWindow] {
+        if (mainWindow)
+            mainWindow->showPlugins();
+    };
+    pluginServices.showSettings = [&mainWindow] {
+        if (mainWindow)
+            mainWindow->showSettings();
+    };
+    pluginServices.openUntrustedUrl = [&mainWindow](const QUrl &url) {
+        if (mainWindow)
+            mainWindow->openUntrustedUrl(url);
+    };
     mirantepages::KindRegistry kinds;
-    mirantepages::registerKinds(kinds);
+    mirantepages::registerKinds(kinds, pluginServices);
 
     // The services of pages outlive the window, and with it every page that
     // uses them, so they are made before it.
@@ -227,8 +265,10 @@ int main(int argc, char *argv[])
     mirantepages::UpdateChecks updates(settings, std::move(updateOptions));
 
     mirantepages::MainWindow window(model, store, settings, kinds, web);
+    mainWindow = &window;
     window.setExtension(&server, &registration);
     window.setUpdateChecks(&updates);
+    window.setPlugins(&pluginLibrary);
     // Pending writes reach the disk before the app quits.
     QObject::connect(&app, &QCoreApplication::aboutToQuit, &store, &mirantepages::Store::flush);
     // The folder given with --workspace, else the last workspace used on this

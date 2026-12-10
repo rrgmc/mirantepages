@@ -1,0 +1,9 @@
+{
+  "manifestVersion": 1,
+  "id": "bridge-probe",
+  "name": "Bridge Probe",
+  "version": "1.0.0",
+  "updateUrl": "https://example.com/bridge-probe/",
+  "entry": "index.html",
+  "icon": "icon.png"
+}

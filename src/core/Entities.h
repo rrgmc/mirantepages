@@ -30,6 +30,16 @@ struct Profile {
     QJsonObject toJson() const;
 };
 
+// One entry of the workspace's plugin list: a plugin the workspace uses, with
+// the newest version used with it on any computer. Checked only as text here;
+// mp_plugins compares the versions. See
+// docs/research/plugin-system.md#the-workspaces-plugin-list.
+struct WorkspacePlugin {
+    QString id, name, version, updateUrl;   // updateUrl may be empty
+    QJsonObject extra;                      // unknown fields of the entry
+    QJsonObject toJson() const;
+};
+
 // workspace.mirantepages, without schemaVersion.
 struct WorkspaceInfo {
     QString id;
@@ -43,6 +53,13 @@ struct WorkspaceInfo {
     // Host name in lower case -> icon, such as "logo:jira"; written only
     // when not empty. Values are kept as stored. See docs/data-model.md#icons.
     QJsonObject hostIcons;
+    // The plugins the workspace uses, in stored order; bad or duplicate
+    // entries, and those after the 64th, skipped. Written only when either
+    // list is not empty.
+    std::vector<WorkspacePlugin> plugins;
+    // The skipped entries of "plugins", written after the usable ones,
+    // unchanged.
+    QJsonArray otherPlugins;
     QJsonObject extra;
     // The icon of host, matched ignoring case; empty when none or not a string.
     QString hostIcon(const QString &host) const;
@@ -149,6 +166,8 @@ std::optional<TaskState> taskStateFromString(const QString &text);
 // Equal when their JSON is equal.
 bool operator==(const Profile &a, const Profile &b);
 bool operator!=(const Profile &a, const Profile &b);
+bool operator==(const WorkspacePlugin &a, const WorkspacePlugin &b);
+bool operator!=(const WorkspacePlugin &a, const WorkspacePlugin &b);
 bool operator==(const WorkspaceInfo &a, const WorkspaceInfo &b);
 bool operator!=(const WorkspaceInfo &a, const WorkspaceInfo &b);
 bool operator==(const Group &a, const Group &b);

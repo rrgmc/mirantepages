@@ -1,16 +1,20 @@
 #pragma once
 
 #include <QDialog>
+#include <QUrl>
 
 class QKeySequence;
 class QResizeEvent;
 
+#include <functional>
 #include <memory>
 
 namespace mirantepages {
 
 class DeviceSettings;
+class EntityActions;
 class ExtensionServer;
+class PluginLibrary;
 namespace platform {
 class HostRegistration;
 }
@@ -20,16 +24,32 @@ class HostRegistration;
 // the appearance, the global hotkey, the tray and starting at sign-in, the
 // daily check for updates, and,
 // when given the registration and the server, the browser extension. See docs/ui.md#settings
-// and docs/plans/m4-browser-extension.md#settings.
+// and docs/plans/m4-browser-extension.md#settings. With the plugin library,
+// the experimental plugins (docs/research/plugin-system.md#turning-plugins-on).
 class SettingsDialog : public QDialog {
     Q_OBJECT
 public:
     // registration and server may be null, as in tests of the page counts;
     // the extension's section is shown only with both. They must outlive
     // the dialog.
+    // plugins may be null, as in most tests; the Plugins section is shown
+    // only with it. It must outlive the dialog.
     explicit SettingsDialog(DeviceSettings &settings, QWidget *parent = nullptr,
-                            platform::HostRegistration *registration = nullptr, ExtensionServer *server = nullptr);
+                            platform::HostRegistration *registration = nullptr, ExtensionServer *server = nullptr,
+                            PluginLibrary *plugins = nullptr);
     ~SettingsDialog() override;
+
+    // The Plugins section. "Turn on plugins" acts at once, not on OK, as
+    // Register and Unregister do: it writes the setting and turns the
+    // library on or off. Plugins… opens the Plugins dialog over Settings,
+    // with these, which the window sets.
+    void setPluginActions(EntityActions *actions);
+    void setOpenUntrustedUrl(std::function<void(const QUrl &)> open);
+    // Runs the Plugins dialog. The default calls exec(); tests record it.
+    void setPluginsExec(std::function<void(QDialog &dialog)> exec);
+    bool pluginsEnabled() const;   // the box; false without the section
+    void setPluginsEnabled(bool on);   // as a click on the box
+    void showPlugins();                // Plugins…; nothing while the box is off
     int loadAtOnce() const;
     int hiddenPageLimit() const;
     void setLoadAtOnce(int pages);         // for tests

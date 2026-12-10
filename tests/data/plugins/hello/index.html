@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hello</title>
+<link rel="stylesheet" href="style.css">
+<!-- No inline script: the content security policy forbids it. -->
+<script src="/_mirante/api.js"></script>
+<script src="app.js" defer></script>
+</head>
+<body>
+<h1>Hello</h1>
+
+<section>
+<h2>app.info</h2>
+<pre id="info">Connecting…</pre>
+</section>
+
+<section>
+<h2>Counter, kept in data</h2>
+<p>Count: <span id="count">0</span></p>
+<button id="add" type="button">Add One</button>
+<button id="reset" type="button">Reset</button>
+</section>
+
+<section>
+<h2>Title</h2>
+<input id="title" type="text" placeholder="A title for this tab">
+<button id="set-title" type="button">Set Title</button>
+</section>
+
+<section>
+<h2>Links</h2>
+<p><a id="open-in-browser" href="#">Open example.com in the browser</a></p>
+<p><a id="open-here" href="#">Open example.com in a tab here</a></p>
+<p><a href="https://example.com/">A plain link to example.com, which must do nothing</a></p>
+</section>
+
+<p id="status"></p>
+</body>
+</html>

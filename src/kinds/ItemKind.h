@@ -2,15 +2,28 @@
 
 #include "kinds/ItemView.h"
 
+#include <QIcon>
 #include <QJsonObject>
 #include <QJsonValue>
 #include <QString>
 #include <QStringList>
 #include <QUrl>
 
+#include <vector>
+
 namespace mirantepages {
 
 class ItemContext;
+
+// One entry a kind offers in the + menus and the new-item dialogs. See
+// decision 0075.
+struct NewItemChoice {
+    QString kindId;        // the kind that makes the item
+    QString name;          // shown in the menu
+    QIcon icon;            // null: the kind's line icon
+    QJsonObject config;    // the new item's config
+    QString title;         // the new item's title
+};
 
 // What an item is and how its tab shows it. See docs/item-kinds.md.
 class ItemKind {
@@ -32,6 +45,15 @@ public:
     // A title for a new item. Web: the host of config.url, without "www.".
     // Markdown: "Notes", through tr().
     virtual QString defaultTitle(const QJsonObject &config) const = 0;
+    // The entries this kind adds to the + menus and the new-item dialogs.
+    // The default is one entry: id(), name(), a null icon, newConfig() and
+    // defaultTitle(newConfig()). A kind that returns none is not offered for
+    // new items, as the plugin kind while plugins are off.
+    virtual std::vector<NewItemChoice> newItemChoices() const
+    {
+        const QJsonObject config = newConfig();
+        return {NewItemChoice{id(), name(), QIcon(), config, defaultTitle(config)}};
+    }
 
     // The members below have defaults for the fake kinds of tests. Both real
     // kinds override them.

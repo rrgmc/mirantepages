@@ -111,6 +111,15 @@ public:
     QString skippedUpdate() const;
     void setSkippedUpdate(const QString &version);
 
+    // Plugins. See docs/research/plugin-system.md#turning-plugins-on and
+    // decision 0078.
+    // Whether plugins are on: false by default, and when missing.
+    bool pluginsEnabled() const;
+    void setPluginsEnabled(bool on);
+    // The debugging folders, as added: absolute paths, in the order added.
+    QStringList debugPluginFolders() const;
+    void setDebugPluginFolders(const QStringList &dirs);
+
 private:
     struct Private;
     std::unique_ptr<Private> d;

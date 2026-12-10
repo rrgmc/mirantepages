@@ -22,7 +22,8 @@ project(mirantepages
     VERSION ${MP_VERSION}
     DESCRIPTION "Keeps web pages organised by work, and opens them as tabs"
     HOMEPAGE_URL "https://github.com/rrgmc/mirantepages"
-    LANGUAGES CXX)
+    # C for miniz, in third_party/miniz.
+    LANGUAGES C CXX)
 
 # C++20, which shared::update_check asks of what links it. See decision 0051.
 set(CMAKE_CXX_STANDARD 20)
@@ -65,8 +66,8 @@ endif()
 
 # A Qt module is added in the milestone that first uses it (decision 0024).
 # M3 adds WebEngineWidgets for the pages, and Network for the single
-# instance's local server.
-find_package(Qt6 6.10 REQUIRED COMPONENTS Core Gui Widgets Svg Test Network WebEngineWidgets)
+# instance's local server. M7 adds WebChannel for the plugins' API.
+find_package(Qt6 6.10 REQUIRED COMPONENTS Core Gui Widgets Svg Test Network WebEngineWidgets WebChannel)
 qt_standard_project_setup()
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
@@ -85,6 +86,8 @@ enable_testing()
 
 configure_file(cmake/Version.h.in "${CMAKE_CURRENT_BINARY_DIR}/generated/Version.h" @ONLY)
 
+# miniz, which plugins read and write zip archives with.
+add_subdirectory(third_party/miniz)
 add_subdirectory(src)
 add_subdirectory(host)
 

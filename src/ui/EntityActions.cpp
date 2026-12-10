@@ -10,6 +10,7 @@
 #include "core/Store.h"
 #include "kinds/ItemView.h"
 #include "kinds/KindRegistry.h"
+#include "plugins/PluginLibrary.h"
 #include "ui/DestinationPicker.h"
 #include "ui/DisplayNames.h"
 #include "ui/FocusGroupDialog.h"
@@ -39,6 +40,26 @@ namespace {
 
 const QString webKind = QStringLiteral("web");
 const QString markdownKind = QStringLiteral("markdown");
+const QString pluginKind = QStringLiteral("plugin");
+
+// The workspace's plugin list keeps at most this many entries; more are
+// kept as others on the next read (Entities.cpp).
+constexpr std::size_t kMaxWorkspacePlugins = 64;
+
+// The plugin an item of the plugin kind uses: config.plugin.
+QString pluginOf(const Item &item)
+{
+    return item.kind == pluginKind ? item.config.value(QStringLiteral("plugin")).toString() : QString();
+}
+
+WorkspacePlugin workspacePluginFrom(const PluginSnapshot &running, WorkspacePlugin entry = {})
+{
+    entry.id = running.manifest.id;
+    entry.name = running.manifest.name;
+    entry.version = running.manifest.version.toString();
+    entry.updateUrl = running.manifest.updateUrl.toString();
+    return entry;
+}
 
 template <typename T>
 std::vector<T> copies(const std::vector<const T *> &entries)
@@ -202,6 +223,7 @@ struct EntityActions::Private
     const Store *store = nullptr;
     BrowserOpener *opener = nullptr;
     ItemIcons *itemIcons = nullptr;
+    PluginLibrary *plugins = nullptr;
     std::function<ItemView *(const QString &)> itemView;
     Removal removal;
 
@@ -298,6 +320,39 @@ struct EntityActions::Private
         }
         model.setWorkspace(workspace);
         return true;
+    }
+
+    // Whether the workspace's plugin list may be written at all: plugins on,
+    // and a store that writes. A store without a writer allows every
+    // change, so its read-only state, as the sample's, is asked first.
+    bool writesPluginList() const
+    {
+        return plugins && plugins->isEnabled() && store && !store->isReadOnly();
+    }
+
+    bool canWritePluginList() const
+    {
+        return writesPluginList() && store->canChange(store::workspaceFileName());
+    }
+
+    // Adds the running plugin id to the list when it has no entry. Quiet:
+    // the item is made anyway.
+    void addWorkspacePlugin(const QString &id)
+    {
+        if (!canWritePluginList())
+            return;
+        const std::optional<PluginEntry> entry = plugins->find(id);
+        if (!entry || entry->state != PluginState::Runs || !entry->snapshot)
+            return;
+        WorkspaceInfo workspace = model.workspace();
+        if (workspace.plugins.size() >= kMaxWorkspacePlugins)
+            return;
+        for (const WorkspacePlugin &plugin : workspace.plugins) {
+            if (plugin.id == id)
+                return;
+        }
+        workspace.plugins.push_back(workspacePluginFrom(*entry->snapshot));
+        model.setWorkspace(workspace);
     }
 
     // Whether the store would write a change to each task and Inbox entry.
@@ -670,13 +725,20 @@ EntityActions::EntityActions(Model &model, DeviceSettings &settings, const KindR
     : d(std::make_unique<Private>(this, model, settings, kinds, dialogParent))
 {
     d->exec = [](QDialog &dialog) { return dialog.exec() == QDialog::Accepted; };
+    // Questions and messages quote names from synced files, such as a group's
+    // or a plugin's, so they are plain text, never rich text.
     d->confirm = [this](const QString &question) {
-        return QMessageBox::question(d->dialogParent, QGuiApplication::applicationDisplayName(), question)
-            == QMessageBox::Yes;
+        QMessageBox box(QMessageBox::Question, QGuiApplication::applicationDisplayName(), question,
+                        QMessageBox::Yes | QMessageBox::No, d->dialogParent);
+        box.setTextFormat(Qt::PlainText);
+        return box.exec() == QMessageBox::Yes;
     };
     d->modifiers = [] { return QGuiApplication::queryKeyboardModifiers(); };
     d->inform = [this](const QString &text) {
-        QMessageBox::information(d->dialogParent, QGuiApplication::applicationDisplayName(), text);
+        QMessageBox box(QMessageBox::Information, QGuiApplication::applicationDisplayName(), text, QMessageBox::Ok,
+                        d->dialogParent);
+        box.setTextFormat(Qt::PlainText);
+        box.exec();
     };
 }
 
@@ -701,6 +763,8 @@ void EntityActions::setInform(std::function<void(const QString &text)> inform) {
 void EntityActions::setSavePending(std::function<void()> savePending) { d->savePending = std::move(savePending); }
 
 void EntityActions::setStore(const Store *store) { d->store = store; }
+
+void EntityActions::setPluginLibrary(PluginLibrary *library) { d->plugins = library; }
 
 // Creating.
 
@@ -2387,6 +2451,22 @@ QString EntityActions::addBlankPage(const QString &tabGroupId, const QString &be
     return addItem(tabGroupId, item, beforeId);
 }
 
+QString EntityActions::addChoice(const QString &tabGroupId, const NewItemChoice &choice, const QString &beforeId)
+{
+    if (choice.kindId == webKind)
+        return addBlankPage(tabGroupId, beforeId);
+    const ItemKind *kind = d->kinds.find(choice.kindId);
+    if (!kind)
+        return {};
+    const QString title = choice.title.isEmpty() ? kind->defaultTitle(choice.config) : choice.title;
+    Item item = edits::newItem(kind->id(), title, choice.config);
+    item.titleFromPage = choice.kindId == pluginKind;
+    const QString id = addItem(tabGroupId, item, beforeId);
+    if (!id.isEmpty() && choice.kindId == pluginKind)
+        d->addWorkspacePlugin(pluginOf(item));
+    return id;
+}
+
 QString EntityActions::duplicateItem(const QString &id)
 {
     const Item *item = d->model.item(id);
@@ -2419,6 +2499,13 @@ void EntityActions::setItemConfig(const QString &id, const QJsonObject &config)
     Item changed = *item;
     changed.config = config;
     d->setAnyItem(changed);
+}
+
+bool EntityActions::canSetItemConfig(const QString &id) const
+{
+    if (!d->model.anyItem(id) || (d->store && d->store->isReadOnly()))
+        return false;
+    return d->canChangeItem(id, true);
 }
 
 // Pages report their titles on their own, so a file that cannot be changed
@@ -2701,6 +2788,78 @@ void EntityActions::copyFocusGroupAddresses(const QString &focusGroupId)
         lines << url.toString();
     if (!lines.isEmpty())
         QGuiApplication::clipboard()->setText(lines.join(QLatin1Char('\n')));
+}
+
+// The workspace's plugin list.
+
+void EntityActions::raiseWorkspacePlugin(const QString &id, const PluginSnapshotPtr &running)
+{
+    if (!running || !running->error.isEmpty() || running->manifest.id != id || !d->canWritePluginList())
+        return;
+    WorkspaceInfo workspace = d->model.workspace();
+    for (WorkspacePlugin &plugin : workspace.plugins) {
+        if (plugin.id != id)
+            continue;
+        // An entry whose version does not parse takes the running one.
+        const std::optional<PluginVersion> listed = PluginVersion::parse(plugin.version);
+        if (listed && !(running->manifest.version > *listed))
+            return;
+        plugin = workspacePluginFrom(*running, plugin);
+        d->model.setWorkspace(workspace);
+        return;
+    }
+}
+
+bool EntityActions::removeWorkspacePlugin(const QString &id)
+{
+    const std::vector<WorkspacePlugin> &current = d->model.workspace().plugins;
+    const auto it = std::find_if(current.begin(), current.end(),
+                                 [&id](const WorkspacePlugin &plugin) { return plugin.id == id; });
+    if (it == current.end())
+        return false;
+    const QString name = it->name;
+    if (!d->writesPluginList()) {
+        d->inform(tr("This workspace's plugin list cannot be changed."));
+        return false;
+    }
+    if (!d->store->canChange(store::workspaceFileName())) {
+        d->inform(tr("The workspace file cannot be changed now, so %1 stays in its plugin list.").arg(name));
+        return false;
+    }
+    const int count = pluginItemCount(id);
+    const QString question = count > 0
+        ? tr("Remove %1 from this workspace's plugin list? %n item(s) still use it.", nullptr, count).arg(name)
+        : tr("Remove %1 from this workspace's plugin list?").arg(name);
+    if (!d->confirm(question))
+        return false;
+    // The list as it is now, which may have changed while the question was
+    // open.
+    WorkspaceInfo workspace = d->model.workspace();
+    const auto removed = std::remove_if(workspace.plugins.begin(), workspace.plugins.end(),
+                                        [&id](const WorkspacePlugin &plugin) { return plugin.id == id; });
+    if (removed == workspace.plugins.end())
+        return false;
+    workspace.plugins.erase(removed, workspace.plugins.end());
+    d->model.setWorkspace(workspace);
+    return true;
+}
+
+int EntityActions::pluginItemCount(const QString &id) const
+{
+    int count = 0;
+    for (const Task *task : d->model.tasks()) {
+        for (const TabGroup &tabGroup : task->tabGroups) {
+            for (const Item &item : tabGroup.items) {
+                if (pluginOf(item) == id)
+                    ++count;
+            }
+        }
+    }
+    for (const InboxEntry *entry : d->model.inboxEntries()) {
+        if (pluginOf(entry->item) == id)
+            ++count;
+    }
+    return count;
 }
 
 // Favorites.
