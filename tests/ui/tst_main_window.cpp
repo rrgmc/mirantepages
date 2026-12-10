@@ -1964,8 +1964,8 @@ private slots:
     }
 
     // A task chosen in the switcher shows a hidden sidebar, selects the task
-    // with its parents expanded, and opens nothing. A done task turns on
-    // Show Closed Tasks.
+    // with its parents expanded, and opens nothing. A done task, or a tab
+    // group of one, turns on Show Done and Archived Tasks.
     void switcherFocusesTheChosenTask()
     {
         openSample();
@@ -2001,6 +2001,20 @@ private slots:
         QVERIFY(sidebar->showClosedTasks());
         QVERIFY(window->findChild<QAction *>(QStringLiteral("showClosedTasks"))->isChecked());
         QCOMPARE(sidebar->currentId(), redesignTaskId);
+
+        // So does a tab group of a done task.
+        Task doneReview = *model->task(reviewTaskId);
+        doneReview.state = TaskState::Done;
+        model->setTask(doneReview);
+        sidebar->setShowClosedTasks(false);
+        QVERIFY(!sidebar->model()->indexOf(releaseNotesId).isValid());
+        SwitcherEntry tabGroup;
+        tabGroup.kind = SwitcherEntry::Kind::TabGroup;
+        tabGroup.id = releaseNotesId;
+        tabGroup.tabGroupId = releaseNotesId;
+        emit switcher->activated(tabGroup);
+        QVERIFY(sidebar->showClosedTasks());
+        QCOMPARE(sidebar->currentId(), releaseNotesId);
     }
 
     // The New Workspace action, with the folder and the name answered by the

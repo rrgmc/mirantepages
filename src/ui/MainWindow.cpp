@@ -508,13 +508,14 @@ struct MainWindow::Private {
             // for the extension's openInApp.
             QObject::connect(switcher, &Switcher::activated, q, [this](const SwitcherEntry &entry) {
                 if (entry.kind == SwitcherEntry::Kind::Task) {
-                    focusTaskInSidebar(entry.id);
+                    focusTaskInSidebar(entry);
                     raiseWindow(q);
                     return;
                 }
                 q->openTabGroup(entry.tabGroupId, entry.kind == SwitcherEntry::Kind::Item ? entry.id : QString());
                 // The chosen row shows in the sidebar, with its parents
                 // expanded, even while the sidebar is hidden.
+                showClosedTaskOf(entry);
                 sidebar->reveal(entry.id);
                 raiseWindow(q);
             });
@@ -524,20 +525,27 @@ struct MainWindow::Private {
         switcher->popup(q);
     }
 
+    // Turns on Show Done and Archived Tasks when the switcher's entry is a
+    // done or archived task, or in one, so its row can be seen.
+    void showClosedTaskOf(const SwitcherEntry &entry)
+    {
+        const Task *task = entry.kind == SwitcherEntry::Kind::Task ? model.task(entry.id)
+                                                                   : model.taskOfTabGroup(entry.tabGroupId);
+        if (task && task->isClosed() && !sidebar->showClosedTasks())
+            sidebar->setShowClosedTasks(true);
+    }
+
     // A task chosen in the switcher: the sidebar shows, with the task
     // selected and its parents expanded, and the tree takes the focus.
-    // Nothing opens. A done or archived task turns on Show Closed Tasks, so
-    // its row can be seen.
-    void focusTaskInSidebar(const QString &taskId)
+    // Nothing opens.
+    void focusTaskInSidebar(const SwitcherEntry &entry)
     {
-        const Task *task = model.task(taskId);
-        if (!task)
+        if (!model.task(entry.id))
             return;
         if (!sidebar->isVisibleTo(q))
             showSidebar(true);
-        if (task->isClosed() && !sidebar->showClosedTasks())
-            sidebar->setShowClosedTasks(true);
-        sidebar->reveal(taskId);
+        showClosedTaskOf(entry);
+        sidebar->reveal(entry.id);
         sidebar->focusTree();
     }
 

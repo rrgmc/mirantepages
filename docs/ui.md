@@ -228,9 +228,9 @@ For a web page with an address, a check box under it reads **Use for every page 
 
 ## Switcher
 
-`Ctrl+K`, or View > Go To…, opens a switcher over the main window. It finds tasks and tab groups by name, and items by title or address, across the workspace. Choosing a tab group opens it. Choosing an item opens its tab group at that tab. The window comes to the front. The chosen tab group or item is selected in the sidebar, with its parents expanded, so it can be seen.
+`Ctrl+K`, or View > Go To…, opens a switcher over the main window. It finds tasks and tab groups by name, and items by title or address, across the workspace. Choosing a tab group opens it. Choosing an item opens its tab group at that tab. The window comes to the front. The chosen tab group or item is selected in the sidebar, with its parents expanded, so it can be seen. One of a done or archived task turns on Show Done and Archived Tasks first.
 
-- Choosing a task opens nothing. The sidebar shows, if it was hidden, with the task selected and its parents expanded, and the tree takes the keyboard focus. A done or archived task turns on Show Closed Tasks, so its row can be seen.
+- Choosing a task opens nothing. The sidebar shows, if it was hidden, with the task selected and its parents expanded, and the tree takes the keyboard focus. A done or archived task turns on Show Done and Archived Tasks, so its row can be seen.
 - The list holds every task, tab group and item except those in the trash, each task just before its tab groups. Done and archived tasks, with their tab groups and items, are dimmed and come after the others.
 - Each row shows its kind, the name or title, with the matched letters in bold, and where it is, such as "Work › backend › SW-1234". A task shows its colour square or the task marker, as in the sidebar.
 - Equal matches list tasks first, then tab groups, then items.

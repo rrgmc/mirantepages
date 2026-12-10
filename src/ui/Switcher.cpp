@@ -2,6 +2,7 @@
 #include "ui/Switcher.h"
 
 #include "core/FuzzyMatch.h"
+#include "core/GroupColours.h"
 #include "core/Model.h"
 #include "core/Sorting.h"
 #include "kinds/ItemKind.h"
@@ -9,7 +10,6 @@
 #include "ui/ColourDot.h"
 #include "ui/DisplayNames.h"
 #include "ui/ItemIcons.h"
-#include "core/GroupColours.h"
 #include "ui/LineIcons.h"
 #include "ui/SidebarDelegate.h"
 #include "ui/Tints.h"
