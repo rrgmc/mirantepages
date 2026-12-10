@@ -69,6 +69,12 @@ public:
             services.actions.setItemConfig(id, config);
     }
 
+    bool canUpdateConfig() const override
+    {
+        const QString id = itemId();
+        return !id.isEmpty() && services.actions.canSetItemConfig(id);
+    }
+
     void setPageTitle(const QString &title) override
     {
         const QString id = itemId();

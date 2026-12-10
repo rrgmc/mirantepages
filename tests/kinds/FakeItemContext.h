@@ -32,6 +32,7 @@ public:
     QList<QUrl> temporaryTabs;
     int newWindows = 0;
     bool addsLinks = true;
+    bool canUpdate = true;
     QList<QUrl> addedLinks;
     std::function<void(QWebEngineNewWindowRequest &)> onNewWindow;
 
@@ -47,6 +48,7 @@ public:
         updates << config;
     }
 
+    bool canUpdateConfig() const override { return canUpdate; }
     void setPageTitle(const QString &title) override { titles << title; }
     void setPageIcon(const QIcon &icon) override { icons << icon; }
     QWebEngineProfile *profile() const override { return webProfile; }

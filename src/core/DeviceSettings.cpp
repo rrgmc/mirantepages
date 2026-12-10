@@ -50,6 +50,8 @@ const QString appearanceKey = QStringLiteral("window/appearance");
 const QString updatesEnabledKey = QStringLiteral("updates/enabled");
 const QString updatesLastCheckKey = QStringLiteral("updates/lastCheck");
 const QString updatesSkippedKey = QStringLiteral("updates/skippedVersion");
+const QString pluginsEnabledKey = QStringLiteral("plugins/enabled");
+const QString pluginsDebugFoldersKey = QStringLiteral("plugins/debugFolders");
 
 const QString currentKey = QStringLiteral("current");
 const QString tabGroupKey = QStringLiteral("tabGroup");
@@ -395,6 +397,29 @@ void DeviceSettings::setSkippedUpdate(const QString &version)
         d->settings->remove(updatesSkippedKey);
     else
         d->settings->setValue(updatesSkippedKey, version);
+}
+
+bool DeviceSettings::pluginsEnabled() const { return d->settings->value(pluginsEnabledKey, false).toBool(); }
+
+void DeviceSettings::setPluginsEnabled(bool on)
+{
+    if (on)
+        d->settings->setValue(pluginsEnabledKey, true);
+    else
+        d->settings->remove(pluginsEnabledKey);
+}
+
+QStringList DeviceSettings::debugPluginFolders() const
+{
+    return d->settings->value(pluginsDebugFoldersKey).toStringList();
+}
+
+void DeviceSettings::setDebugPluginFolders(const QStringList &dirs)
+{
+    if (dirs.isEmpty())
+        d->settings->remove(pluginsDebugFoldersKey);
+    else
+        d->settings->setValue(pluginsDebugFoldersKey, dirs);
 }
 
 } // namespace mirantepages

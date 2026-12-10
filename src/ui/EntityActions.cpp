@@ -2421,6 +2421,13 @@ void EntityActions::setItemConfig(const QString &id, const QJsonObject &config)
     d->setAnyItem(changed);
 }
 
+bool EntityActions::canSetItemConfig(const QString &id) const
+{
+    if (!d->model.anyItem(id) || (d->store && d->store->isReadOnly()))
+        return false;
+    return d->canChangeItem(id, true);
+}
+
 // Pages report their titles on their own, so a file that cannot be changed
 // keeps the title without telling the user each time.
 void EntityActions::setTitleFromPage(const QString &id, const QString &title)

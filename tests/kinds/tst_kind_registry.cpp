@@ -47,16 +47,18 @@ private slots:
         QCOMPARE(registry.find(QStringLiteral("web")), nullptr);
     }
 
-    void webThenMarkdown()
+    void webThenMarkdownThenPlugin()
     {
         KindRegistry registry;
         registerKinds(registry);
         const std::vector<const ItemKind *> kinds = registry.all();
-        QCOMPARE(kinds.size(), size_t(2));
+        QCOMPARE(kinds.size(), size_t(3));
         QCOMPARE(kinds[0]->id(), QStringLiteral("web"));
         QCOMPARE(kinds[1]->id(), QStringLiteral("markdown"));
+        QCOMPARE(kinds[2]->id(), QStringLiteral("plugin"));
         QCOMPARE(registry.find(QStringLiteral("web")), kinds[0]);
         QCOMPARE(registry.find(QStringLiteral("markdown")), kinds[1]);
+        QCOMPARE(registry.find(QStringLiteral("plugin")), kinds[2]);
     }
 
     void namesAndIcons()
@@ -249,9 +251,9 @@ private slots:
         registry.add(std::make_unique<FakeKind>());
         registry.add(nullptr);
         const std::vector<const ItemKind *> kinds = registry.all();
-        QCOMPARE(kinds.size(), size_t(3));
-        QCOMPARE(kinds[2]->id(), QStringLiteral("pdf"));
-        QCOMPARE(registry.find(QStringLiteral("pdf")), kinds[2]);
+        QCOMPARE(kinds.size(), size_t(4));
+        QCOMPARE(kinds[3]->id(), QStringLiteral("pdf"));
+        QCOMPARE(registry.find(QStringLiteral("pdf")), kinds[3]);
     }
 };
 

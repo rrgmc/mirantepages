@@ -218,6 +218,10 @@ public:
     // The item may be in a task or in an Inbox entry, as a focus tab
     // group's are.
     void setItemConfig(const QString &id, const QJsonObject &config);
+    // Whether setItemConfig() would write now, without telling the user:
+    // the item exists, its file can be changed, and the workspace is not
+    // read-only. See ItemContext::canUpdateConfig().
+    bool canSetItemConfig(const QString &id) const;
     // Takes the page's title while the item's titleFromPage is set. Nothing
     // when the title is empty or equal. The item may be in an Inbox entry.
     void setTitleFromPage(const QString &id, const QString &title);

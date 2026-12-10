@@ -3,6 +3,7 @@
 #include <QUrl>
 #include <QWidget>
 
+class QMenu;
 class QWebEngineNewWindowRequest;
 
 namespace mirantepages {
@@ -71,6 +72,10 @@ public:
     virtual void backToSaved() {}
     // Reloads a loaded page. An unloaded one loads afresh when shown.
     virtual void reload() {}
+    // Adds this view's own actions to its tab's menu, for one tab. The tab
+    // group view calls it when it builds the menu; a plugin from a debugging
+    // folder adds Inspect. The default adds none.
+    virtual void fillTabMenu(QMenu *menu) { (void)menu; }
 
     // Writes edits not saved yet, such as a note's last typing, through
     // ItemContext::updateConfig() now. The window calls it before it saves

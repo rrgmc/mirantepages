@@ -224,6 +224,9 @@ QJsonObject Profile::toJson() const
     }, extra);
 }
 
+// Part B fills this in.
+QJsonObject WorkspacePlugin::toJson() const { return extra; }
+
 std::optional<WorkspaceInfo> WorkspaceInfo::fromJson(const QJsonObject &json, QString *error)
 {
     Reader r(json);
@@ -521,6 +524,8 @@ QJsonObject FocusGroup::toJson() const
 // toJson() writes every field and extra, so equal JSON means equal values.
 bool operator==(const Profile &a, const Profile &b) { return a.toJson() == b.toJson(); }
 bool operator!=(const Profile &a, const Profile &b) { return !(a == b); }
+bool operator==(const WorkspacePlugin &a, const WorkspacePlugin &b) { return a.toJson() == b.toJson(); }
+bool operator!=(const WorkspacePlugin &a, const WorkspacePlugin &b) { return !(a == b); }
 bool operator==(const WorkspaceInfo &a, const WorkspaceInfo &b) { return a.toJson() == b.toJson(); }
 bool operator!=(const WorkspaceInfo &a, const WorkspaceInfo &b) { return !(a == b); }
 bool operator==(const Group &a, const Group &b) { return a.toJson() == b.toJson(); }

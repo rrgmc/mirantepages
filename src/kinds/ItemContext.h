@@ -33,6 +33,10 @@ public:
     // such as the saved address, the zoom or a note's text. Nothing happens
     // when it is equal, or for a temporary tab.
     virtual void updateConfig(const QJsonObject &config) = 0;
+    // Whether updateConfig() would be written now, without telling the user:
+    // false while the item's task file cannot be changed, or in a read-only
+    // workspace. A plugin's data.set replies "unavailable" then.
+    virtual bool canUpdateConfig() const { return true; }
 
     // The page's own title, after a load. The item takes it while its
     // titleFromPage is set; a temporary tab shows it.

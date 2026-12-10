@@ -2,6 +2,7 @@
 
 #include "kinds/KindRegistry.h"
 #include "kinds/markdown/MarkdownKind.h"
+#include "kinds/plugin/PluginKind.h"
 #include "kinds/web/WebKind.h"
 
 #include <memory>
@@ -22,4 +23,5 @@ inline void registerLightKinds(mirantepages::KindRegistry &registry)
 {
     registry.add(std::make_unique<LightWebKind>());
     registry.add(std::make_unique<mirantepages::MarkdownKind>());
+    registry.add(std::make_unique<mirantepages::PluginKind>(mirantepages::PluginServices{}));
 }
