@@ -6,6 +6,7 @@ import { findSendChoices, type ChoiceKind, type SendChoices } from "../lib/choos
 import { byId, el, prefersDark } from "../lib/dom";
 import { TREE_CACHE_KEY, ask, isStatusChanged, type StatusInfo } from "../lib/messages";
 import { chromeColourHex, type Destinations, type Target } from "../lib/protocol";
+import { heldText, savedNote, savedPlaces, uniqueUrls, type SavedPlaces } from "../lib/saved";
 import { moveIndex, sentMessage, statusProblem, versionNote } from "../lib/statusText";
 import { isDestinations, pathText, recentTabGroups, searchTabGroups, type TabGroupEntry } from "../lib/tree";
 
@@ -17,6 +18,9 @@ const state = {
   destinations: null as Destinations | null,
   status: null as StatusInfo | null,
   fetchedTree: false,
+  /** Where the pages of every choice are saved already; empty until the app answers. */
+  saved: new Map() as SavedPlaces,
+  fetchedSaved: false,
   collapsed: new Set<string>(),
   busy: false,
 };
@@ -47,6 +51,8 @@ function drawChoices(): void {
       onchange: () => {
         state.kind = choice.kind;
         drawSkipped();
+        drawSaved();
+        drawDestinations();
       },
     });
     box.append(el("label", { class: "choice" }, [input, choice.label]));
@@ -66,6 +72,33 @@ function drawSkipped(): void {
     note.textContent = `${choice.skipped} ${choice.skipped === 1 ? "tab is" : "tabs are"} not a web page and will be skipped.`;
     note.hidden = false;
   }
+}
+
+// ---- Pages already saved
+
+/** Asks the app once where the pages of every choice are saved. Without an answer, nothing is said. */
+async function fetchSaved(): Promise<void> {
+  if (state.fetchedSaved || !state.choices) return;
+  state.fetchedSaved = true;
+  const urls = uniqueUrls(state.choices.choices.flatMap((choice) => choice.items));
+  if (urls.length === 0) return;
+  const response = await ask(chrome.runtime, { kind: "findPages", urls });
+  if (!response.ok) {
+    // An app before findPages answers unknownType; a dropped connection asks again on reconnect.
+    if (response.code !== "unknownType") state.fetchedSaved = false;
+    return;
+  }
+  state.saved = savedPlaces(urls, response.found);
+  drawSaved();
+  drawDestinations();
+}
+
+function drawSaved(): void {
+  const note = byId("saved");
+  const choice = currentChoice();
+  const text = choice ? savedNote(choice.items, state.saved) : null;
+  note.hidden = !text;
+  note.textContent = text ?? "";
 }
 
 // ---- The connection
@@ -100,6 +133,7 @@ function setStatus(status: StatusInfo): void {
   state.status = status;
   drawStatus();
   if (status.state === "connected" && (before !== "connected" || !state.fetchedTree)) void fetchTree();
+  if (status.state === "connected") void fetchSaved();
 }
 
 async function startApp(): Promise<void> {
@@ -146,19 +180,23 @@ function dot(colour: string): HTMLElement {
 }
 
 function tabGroupRow(entry: TabGroupEntry, showPath: boolean, depth = 0): HTMLElement {
+  const choice = currentChoice();
+  const held = choice ? heldText(choice.items, state.saved, entry.id) : null;
+  const title = `${pathText(entry.path)} › ${entry.name}`;
   return el(
     "button",
     {
       type: "button",
       class: "row",
       style: depth ? `padding-left:${6 + depth * 14}px` : undefined,
-      title: `${pathText(entry.path)} › ${entry.name}`,
+      title: held ? `${title} (${held})` : title,
       onclick: () => void send({ tabGroupId: entry.id }, entry.name),
     },
     [
       dot(entry.colour),
       el("span", { class: "name", text: entry.name }),
       showPath ? el("span", { class: "path", text: pathText(entry.path) }) : null,
+      held ? el("span", { class: "held", text: held }) : null,
     ],
   );
 }
@@ -343,6 +381,7 @@ async function init(): Promise<void> {
   state.choices = choices;
   if (choices) state.kind = choices.defaultKind;
   drawChoices();
+  drawSaved();
   search.focus();
   await refreshStatus();
   if (!state.fetchedTree) void fetchTree();
