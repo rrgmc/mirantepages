@@ -26,7 +26,7 @@ public:
 
 // Hands an item's page from one tab group view to another, so it moves
 // without a reload: its history, scroll position and form state stay. See
-// docs/ui.md#focus and decision 0055.
+// docs/ui.md#focus and decision 0056.
 //
 // An item has at most one page. Its owner is the view of the focus tab group
 // of its visible reference, if there is one, else the view of its home tab

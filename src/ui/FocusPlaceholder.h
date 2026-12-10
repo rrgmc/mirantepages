@@ -10,7 +10,7 @@ namespace mirantepages {
 
 // What a tab group shows in the tab of an item whose page is in a focus tab
 // group: "Open in Focus › Name" and a Show in Focus button, centred. The
-// tab keeps the item's title and icon. See docs/ui.md#focus and decision 0055.
+// tab keeps the item's title and icon. See docs/ui.md#focus and decision 0056.
 class FocusPlaceholder : public QWidget {
     Q_OBJECT
 public:
