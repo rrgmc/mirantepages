@@ -267,6 +267,11 @@ public:
     // addItemToFocus(). Empty when no kind accepts the address.
     QString addPageToFocus(const QString &focusGroupId, const QUrl &url, const QString &title = {},
                            const QString &beforeId = {}, const QString &id = {});
+    // Whether the store would write a change to the focus tab group's file.
+    // When it cannot, informs the user, as a refused command does, and says
+    // false. A command that changes another file first, as Keep in a focus
+    // tab group changes the home task, asks this before it.
+    bool canChangeFocusGroup(const QString &focusGroupId) const;
     // Open in Browser and Copy All Addresses of a focus tab group's visible items.
     void openFocusGroupInBrowser(const QString &focusGroupId);
     void copyFocusGroupAddresses(const QString &focusGroupId);

@@ -3018,13 +3018,19 @@ private slots:
         QVERIFY(model.task(loginId));
         QCOMPARE(model.inboxEntries().size(), std::size_t(3));
 
+        // Asked before a command that changes another file first.
+        QVERIFY(!actions->canChangeFocusGroup(focus1));
+        QCOMPARE(informs, QStringList(11, refused));
+        QVERIFY(actions->canChangeFocusGroup(focus2));
+        QVERIFY(!actions->canChangeFocusGroup(QStringLiteral("unknown")));
+
         // Other focus tab groups, and items no refused file names, still
         // take commands.
         actions->addToFocus(focus2, {itemB});
         actions->removeItem(itemC);
         QCOMPARE(focusIds(model, focus2), (QStringList{itemD, itemB}));
         QVERIFY(!model.item(itemC));
-        QCOMPARE(informs.size(), qsizetype(10));
+        QCOMPARE(informs.size(), qsizetype(11));
         actions->setStore(nullptr);
     }
 

@@ -2501,6 +2501,12 @@ QString EntityActions::addPageToFocus(const QString &focusGroupId, const QUrl &u
     return addItemToFocus(focusGroupId, item, beforeId);
 }
 
+bool EntityActions::canChangeFocusGroup(const QString &focusGroupId) const
+{
+    const FocusGroup *group = d->model.focusGroup(focusGroupId);
+    return group && d->canChangeFocus({*group});
+}
+
 void EntityActions::openFocusGroupInBrowser(const QString &focusGroupId)
 {
     const FocusGroup *group = d->model.focusGroup(focusGroupId);

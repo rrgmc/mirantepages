@@ -1197,6 +1197,11 @@ struct TabGroupView::Private : TabHost, PageHolder {
             addPageItem(tabGroupId, true, url, title, profile, focusBefore, itemId);
             return;
         }
+        // Both files are checked before either changes: the focus file
+        // here, the home task's by addPage() or addItem(), which change
+        // nothing when it is refused. The temporary tab then stays.
+        if (!services.actions.canChangeFocusGroup(tabGroupId))
+            return;
         QString homeBefore;
         for (std::size_t i = 0; i + 1 < home->items.size(); ++i) {
             if (home->items[i].id == opener)

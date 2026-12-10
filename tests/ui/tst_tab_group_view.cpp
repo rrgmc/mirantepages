@@ -24,6 +24,7 @@
 #include "core/DeviceSettings.h"
 #include "core/Model.h"
 #include "core/Profiles.h"
+#include "core/Store.h"
 #include "kinds/ItemContext.h"
 #include "kinds/KindRegistry.h"
 #include "ui/EntityActions.h"
@@ -40,6 +41,9 @@
 #include <QAction>
 #include <QApplication>
 #include <QClipboard>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
 #include <QImage>
 #include <QLabel>
 #include <QMenu>
@@ -370,6 +374,32 @@ QStringList itemIds(const TabGroup *tabGroup)
             ids << item.id;
     }
     return ids;
+}
+
+bool writeFile(const QString &path, const QByteArray &content)
+{
+    QDir().mkpath(QFileInfo(path).path());
+    QFile file(path);
+    return file.open(QIODevice::WriteOnly) && file.write(content) == content.size();
+}
+
+// Writes every file of the model into dir, as a workspace.
+bool writeWorkspace(const QString &dir, const Model &model)
+{
+    for (const auto &[relPath, json] : store::serialise(model)) {
+        if (!writeFile(QDir(dir).filePath(relPath), store::toBytes(json)))
+            return false;
+    }
+    return true;
+}
+
+bool hasProblem(const Store &store, const QString &file)
+{
+    for (const LoadProblem &problem : store.problems()) {
+        if (problem.file == file)
+            return true;
+    }
+    return false;
 }
 
 QPalette darkPalette()
@@ -2285,6 +2315,44 @@ private slots:
         QCOMPARE(ids.at(0), webId);
         QCOMPARE(ids.at(2), noteId);
         QCOMPARE(model.item(ids.at(1))->config, urlConfig(QStringLiteral("https://example.com/kept")));
+    }
+
+    // Keep and Add Link in a focus tab group change the opener's home task
+    // and the focus file. When the focus file cannot be changed, neither
+    // changes, the user is told, and the temporary tab stays.
+    void focusKeepRefusedByTheFocusFile()
+    {
+        model.setFocusGroup(focusGroup(focusId, {noteId, webId}));
+        QTemporaryDir folder;
+        QVERIFY(folder.isValid());
+        QVERIFY(writeWorkspace(folder.path(), model));
+        Store store(model);
+        store.setWriteDelay(0);
+        store.setReloadDelay(0);
+        QVERIFY(store.open(folder.path()).opened);
+        QStringList informs;
+        actions->setStore(&store);
+        actions->setInform([&informs](const QString &text) { informs << text; });
+        const QString focusFile = store::focusPath(focusId);
+        QVERIFY(writeFile(folder.filePath(focusFile),
+                          QStringLiteral(R"({"schemaVersion":99,"id":"%1","name":"Focus work"})").arg(focusId).toUtf8()));
+        QTRY_VERIFY_WITH_TIMEOUT(hasProblem(store, focusFile), 10000);
+        QCOMPARE(focusIds(model, focusId), (QStringList{noteId, webId}));
+
+        TabGroupView view(*services, focusId, TabGroupView::Source::Focus);
+        HeavyView *web = heavy(view.viewOf(webId));
+        web->context.openTemporaryTab(QUrl(QStringLiteral("https://example.com/kept")));
+        QPointer<ItemView> page = view.currentView();
+        view.keepCurrent();
+        web->context.addLink(QUrl(QStringLiteral("https://example.com/link")));
+        QCOMPARE(informs, QStringList(2, QStringLiteral("The focus tab group Focus work cannot be changed: its file "
+                                                        "could not be read or was written by a newer version.")));
+        QCOMPARE(itemIds(model.tabGroup(tabGroupId)), (QStringList{webId, noteId, pdfId}));
+        QCOMPARE(focusIds(model, focusId), (QStringList{noteId, webId}));
+        QCOMPARE(view.temporaryCount(), 1);
+        QCOMPARE(view.currentView(), page.data());
+        actions->setStore(nullptr);
+        actions->setInform([](const QString &) {});
     }
 
     void focusTabMenus()
