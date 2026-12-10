@@ -173,11 +173,10 @@ struct Sidebar::Private {
                                           : sidebarModel->indexOfFocusItem(row.focusGroupId, row.id);
     }
 
-    // The context menu of rows. FocusItem rows go to their own filler, with
-    // their focus tab group.
-    // M6: EntityActions' fillRowsMenu() gains a focusGroupId overload in
-    // another branch; MainWindow sets the FocusRowsMenuFiller to it once both
-    // are merged. Until then the RowsMenuFiller fills it without the id.
+    // The context menu of rows. FocusItem rows go to the FocusRowsMenuFiller,
+    // with their focus tab group, which MainWindow sets to EntityActions'
+    // fillRowsMenu(); without it, the RowsMenuFiller fills them without the
+    // focus tab group's id.
     bool fillMenu(QMenu *menu, SidebarModel::Kind rowKind, const QStringList &rowIds,
                   const QString &focusGroupId) const
     {
