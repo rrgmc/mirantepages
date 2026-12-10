@@ -412,6 +412,8 @@ A plugin that lists the messages a user marked "for later" in a chat service, su
 
 # Part 2: Implementation
 
+The phase 1 code plan, [m7-plugins.md](../plans/m7-plugins.md), refines this part after reading the code it touches; where they differ, the plan wins, and it lists the differences.
+
 This part follows the repository's rules in [CLAUDE.md](../../CLAUDE.md): one branch and worktree per piece of work, decision records before the code, docs updated in the same commit as behaviour, a changelog fragment, `task test` passing on the three systems, and platform code only in `src/platform/`. None of the code below differs per system except where noted.
 
 ## Source layout
