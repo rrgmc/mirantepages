@@ -162,13 +162,13 @@ private slots:
         QVERIFY(!page.isMobile());
         page.setMobile(true);
         QVERIFY(page.isMobile());
-        QCOMPARE(page.scripts().find(QStringLiteral("mirantepages-mobile")).size(), 1);
+        QCOMPARE(page.scripts().find(QStringLiteral("mirantepages-identity")).size(), 1);
         QVERIFY(!page.settings()->testAttribute(QWebEngineSettings::ShowScrollBars));
         page.setMobile(true);
-        QCOMPARE(page.scripts().find(QStringLiteral("mirantepages-mobile")).size(), 1);
+        QCOMPARE(page.scripts().find(QStringLiteral("mirantepages-identity")).size(), 1);
         page.setMobile(false);
         QVERIFY(!page.isMobile());
-        QVERIFY(page.scripts().find(QStringLiteral("mirantepages-mobile")).isEmpty());
+        QVERIFY(page.scripts().find(QStringLiteral("mirantepages-identity")).isEmpty());
         QVERIFY(page.settings()->testAttribute(QWebEngineSettings::ShowScrollBars));
     }
 

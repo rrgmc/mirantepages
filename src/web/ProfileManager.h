@@ -18,8 +18,7 @@ namespace mirantepages {
 //
 // Every profile is persistent (ForcePersistentCookies), has Chromium's user
 // agent without its QtWebEngine part, and asks where to save a download,
-// starting in the system's download folder. A profile may report a newer
-// Chrome version (setChromeVersion()).
+// starting in the system's download folder.
 //
 // A profile must outlive every page that uses it, so the manager is destroyed
 // after all web views. A profile that the manager releases, after
@@ -71,16 +70,6 @@ public:
     // An empty id means "default". An id that is not a plain name does
     // nothing.
     void clearProfile(const QString &profileId);
-
-    // Makes the profile with this id, in the current workspace, report this
-    // Chrome major version in its user agent and client hints, now if it is
-    // loaded and else when it is made. A version that is not newer than the
-    // engine's, such as 0, reports the engine's own. Loaded pages take it
-    // on their next load. The main window sets it from each profile's
-    // chromeVersion. See docs/web-views.md#reported-chrome-version.
-    void setChromeVersion(const QString &profileId, int major);
-    // The version set for the profile, or 0.
-    int chromeVersion(const QString &profileId) const;
     bool isClearing(const QString &profileId) const;
 
     // Asks where to save a download, given the suggested full path in the

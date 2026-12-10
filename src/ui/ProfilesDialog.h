@@ -9,13 +9,11 @@
 
 #include <functional>
 #include <memory>
-#include <optional>
 
 namespace mirantepages {
 
 // Profiles > Manage Profiles…: the workspace's profiles, with Add…,
-// Rename…, Settings…, Delete…, Set as Default and Clear Data…. Settings…
-// opens the ProfileSettingsDialog. A new profile gets a
+// Rename…, Delete…, Set as Default and Clear Data…. A new profile gets a
 // UUID. The last profile cannot be deleted; deleting the default makes the
 // first remaining one the default. Clear Data… asks first, then runs at
 // once, since it changes only this computer. See docs/ui.md#profiles.
@@ -42,15 +40,9 @@ public:
     // dialog; tests answer. Empty cancels.
     void setAskName(std::function<QString(const QString &title, const QString &current)> ask);
 
-    // Edits a profile's settings, as Settings… does: the edited profile, or
-    // nothing if cancelled. The default shows the ProfileSettingsDialog;
-    // tests answer.
-    void setEditSettings(std::function<std::optional<Profile>(const Profile &profile)> edit);
-
     // The commands, for tests: each acts on the profile with this id.
     QString addProfile();   // the new id, or empty if cancelled
     void renameProfile(const QString &id);
-    void editSettings(const QString &id);
     void deleteProfile(const QString &id);
     void setDefault(const QString &id);
     void clearData(const QString &id);

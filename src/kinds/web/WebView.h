@@ -64,6 +64,7 @@ public:
     QAbstractButton *backToSavedButton() const;
     double zoom() const;
     bool isMobile() const;
+    bool reportsNewerChrome() const;
 
 private:
     struct Private;

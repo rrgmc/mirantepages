@@ -6,11 +6,13 @@
 #include "kinds/web/AddressField.h"
 #include "kinds/web/BusyIndicators.h"
 #include "kinds/web/FindBar.h"
+#include "web/ChromeVersion.h"
 #include "web/MobileMode.h"
 #include "web/PageArea.h"
 #include "web/WebPage.h"
 
 #include <QAction>
+#include <QDate>
 #include <QHBoxLayout>
 #include <QJsonObject>
 #include <QKeySequence>
@@ -126,6 +128,7 @@ struct WebView::Private {
     QString lastTitle;          // the page's title at the last unload
     double zoom = 1.0;
     bool mobile = false;        // the site's mobile version
+    bool newerChrome = false;   // reports a newer Chrome version
     bool loading = false;       // the page is loading
     bool loadPending = false;   // load() still owes its loadFinished()
 
@@ -263,7 +266,7 @@ struct WebView::Private {
 
         WebPage *page = area->page();
         page->setZoomFactor(zoom);
-        applyMobile();
+        applyIdentity();
         QObject::connect(page, &WebPage::newTabRequested, q,
                          [this](QWebEngineNewWindowRequest &request) { context.openNewWindow(request); });
         QObject::connect(page, &WebPage::browserRequested, q,
@@ -428,21 +431,25 @@ struct WebView::Private {
         }
     }
 
-    // Puts the page in the mobile or desktop version, before its next load.
-    void applyMobile()
+    // Puts the page in the mobile or desktop version, and makes it report a
+    // newer Chrome version or the engine's, before its next load.
+    void applyIdentity()
     {
         area->page()->setMobile(mobile);
+        area->page()->setChromeMajor(newerChrome ? estimatedStableChromeMajor(QDate::currentDate()) : 0);
         area->setColumnWidth(mobile ? mobileColumnWidth(zoom) : 0);
     }
 
-    // Switches the version, and reloads a page that has an address so the
-    // site sends the other version. An unloaded view only keeps the value.
-    void setMobile(bool value)
+    // Switches the version or the reported Chrome version, and reloads a
+    // page that has an address so the site sees the change. An unloaded
+    // view only keeps the values.
+    void setIdentity(bool mobileValue, bool newerChromeValue)
     {
-        mobile = value;
+        mobile = mobileValue;
+        newerChrome = newerChromeValue;
         if (!area)
             return;
-        applyMobile();
+        applyIdentity();
         // A first load that has not reached the page yet has nothing to
         // reload: load its address again instead.
         const QUrl url = currentUrl();
@@ -536,6 +543,7 @@ WebView::WebView(ItemContext &context, QWidget *parent)
     d->q = this;
     d->zoom = zoomOf(context.config());
     d->mobile = showsMobileVersion(context.config());
+    d->newerChrome = mirantepages::reportsNewerChrome(context.config());
     d->build();
     d->updateToolbar();
 }
@@ -550,15 +558,17 @@ WebView::~WebView()
 QWidget *WebView::toolbar() const { return d->toolbar; }
 
 // A new saved address changes only the buttons; a new zoom applies; a new
-// version reloads the page.
+// version or reported Chrome version reloads the page.
 void WebView::configChanged()
 {
     const QJsonObject config = d->context.config();
     const double zoom = zoomOf(config);
     if (!sameZoom(zoom, d->zoom))
         d->applyZoom(zoom);
-    if (const bool mobile = showsMobileVersion(config); mobile != d->mobile)
-        d->setMobile(mobile);
+    const bool mobile = showsMobileVersion(config);
+    const bool newerChrome = mirantepages::reportsNewerChrome(config);
+    if (mobile != d->mobile || newerChrome != d->newerChrome)
+        d->setIdentity(mobile, newerChrome);
     d->updateToolbar();
 }
 
@@ -661,6 +671,8 @@ QAbstractButton *WebView::backToSavedButton() const { return d->backToSaved; }
 double WebView::zoom() const { return d->zoom; }
 
 bool WebView::isMobile() const { return d->mobile; }
+
+bool WebView::reportsNewerChrome() const { return d->newerChrome; }
 
 bool sameAddress(const QUrl &a, const QUrl &b) { return comparable(a) == comparable(b); }
 

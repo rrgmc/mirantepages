@@ -170,10 +170,11 @@ public:
     QString defaultTitle(const QJsonObject &config) const override { return QUrl(address(config)).host(); }
     bool usesProfile() const override { return true; }
     bool hasMobileVersion() const override { return true; }
+    bool hasNewerChrome() const override { return true; }
     bool hasZoom() const override { return true; }
     QStringList viewKeys() const override
     {
-        return {QStringLiteral("url"), QStringLiteral("zoom"), QStringLiteral("mobile")};
+        return {QStringLiteral("url"), QStringLiteral("zoom"), QStringLiteral("mobile"), QStringLiteral("newerChrome")};
     }
     ItemView *createView(ItemContext &context) const override { return new HeavyView(context); }
 };
@@ -1785,7 +1786,8 @@ private slots:
         QCOMPARE(menuTexts(view, 0),
                  (QStringList{QStringLiteral("Duplicate"), QStringLiteral("Rename…"), QStringLiteral("-"),
                               QStringLiteral("Reload"), QStringLiteral("(Back to Saved)"),
-                              QStringLiteral("(Rename to Page Title)"), QStringLiteral("(Reset Zoom)"), QStringLiteral("Mobile Version"), QStringLiteral("-"),
+                              QStringLiteral("(Rename to Page Title)"), QStringLiteral("(Reset Zoom)"), QStringLiteral("Mobile Version"),
+                              QStringLiteral("Report Newer Chrome Version"), QStringLiteral("-"),
                               QStringLiteral("Copy Address"), QStringLiteral("(Open in Browser)"),
                               QStringLiteral("Move to…"), QStringLiteral("Add to Focus")}));
         // A note has no address.
@@ -1837,9 +1839,9 @@ private slots:
         QCOMPARE(menuTexts(view, 2),
                  (QStringList{QStringLiteral("Reload"), QStringLiteral("(Back to Saved)"),
                               QStringLiteral("(Rename to Page Titles)"), QStringLiteral("(Reset Zoom)"),
-                              QStringLiteral("Mobile Version"), QStringLiteral("-"), QStringLiteral("Copy Addresses"),
-                              QStringLiteral("(Open in Browser)"), QStringLiteral("Move to…"),
-                              QStringLiteral("Add to Focus")}));
+                              QStringLiteral("Mobile Version"), QStringLiteral("Report Newer Chrome Version"),
+                              QStringLiteral("-"), QStringLiteral("Copy Addresses"), QStringLiteral("(Open in Browser)"),
+                              QStringLiteral("Move to…"), QStringLiteral("Add to Focus")}));
         QCOMPARE(menuTexts(view, 1).first(), QStringLiteral("Duplicate"));
 
         auto *web = heavy(view.viewOf(webId));
@@ -1916,6 +1918,50 @@ private slots:
         QVERIFY(!model.item(secondWebId)->config.contains(QStringLiteral("mobile")));
 
         // The views follow the config without being made again.
+        QCOMPARE(view.viewOf(webId), webView);
+    }
+
+    // Report Newer Chrome Version is for web page items, not for notes or
+    // temporary tabs. It is checked when every selected web page item
+    // reports it, and choosing it sets all of them to the opposite.
+    void newerChromeFromTheMenu()
+    {
+        const QString secondWebId = QStringLiteral("e0000000-0000-4000-8000-0000000000ac");
+        TabGroup changed = tabGroup();
+        changed.items.push_back(makeItem(secondWebId, QStringLiteral("web"), QStringLiteral("Second"),
+                                         urlConfig(QStringLiteral("https://example.com/second"))));
+        model.setTabGroup(taskId, changed);
+
+        const QString entry = QStringLiteral("Report Newer Chrome Version");
+        const QString checked = entry + QStringLiteral(" ✓");
+        TabGroupView view(*services, tabGroupId);
+        QWidget *webView = view.viewOf(webId);
+        TabStrip *strip = view.strip();
+        const int webIndex = strip->indexOfItem(webId);
+        const int secondIndex = strip->indexOfItem(secondWebId);
+        QVERIFY(!menuTexts(view, strip->indexOfItem(noteId)).contains(entry));
+        view.openTemporaryTab(QUrl(QStringLiteral("https://example.com/a")));
+        QVERIFY(!menuTexts(view, strip->count() - 1).contains(entry));
+
+        menuTexts(view, webIndex, entry);
+        QCOMPARE(model.item(webId)->config.value(QStringLiteral("newerChrome")), QJsonValue(true));
+        QCOMPARE(model.item(webId)->config.value(QStringLiteral("url")).toString(),
+                 QStringLiteral("https://gitlab.com/mr/13500"));
+        QVERIFY(menuTexts(view, webIndex).contains(checked));
+        QVERIFY(!model.item(secondWebId)->config.contains(QStringLiteral("newerChrome")));
+
+        // Some of the selection reports it: choosing it sets all of them.
+        strip->setSelectedIds({webId, noteId, secondWebId});
+        QVERIFY(menuTexts(view, secondIndex).contains(entry));
+        menuTexts(view, secondIndex, entry);
+        QVERIFY(model.item(secondWebId)->config.value(QStringLiteral("newerChrome")).toBool());
+        QVERIFY(!model.item(noteId)->config.contains(QStringLiteral("newerChrome")));
+
+        // All of them report it: choosing it removes the key from each.
+        menuTexts(view, secondIndex, entry);
+        QVERIFY(!model.item(webId)->config.contains(QStringLiteral("newerChrome")));
+        QVERIFY(!model.item(secondWebId)->config.contains(QStringLiteral("newerChrome")));
+
         QCOMPARE(view.viewOf(webId), webView);
     }
 
@@ -2442,7 +2488,8 @@ private slots:
         QCOMPARE(menuTexts(view, 0),
                  (QStringList{QStringLiteral("Show in Sidebar"), QStringLiteral("Rename…"), QStringLiteral("-"),
                               QStringLiteral("Reload"), QStringLiteral("(Back to Saved)"), QStringLiteral("(Rename to Page Title)"),
-                              QStringLiteral("(Reset Zoom)"), QStringLiteral("Mobile Version"), QStringLiteral("-"),
+                              QStringLiteral("(Reset Zoom)"), QStringLiteral("Mobile Version"),
+                              QStringLiteral("Report Newer Chrome Version"), QStringLiteral("-"),
                               QStringLiteral("Copy Address"), QStringLiteral("(Open in Browser)"),
                               QStringLiteral("Move to…"), QStringLiteral("-"), QStringLiteral("Close Tab")}));
         menuTexts(view, 1, QStringLiteral("Show in Sidebar"));
