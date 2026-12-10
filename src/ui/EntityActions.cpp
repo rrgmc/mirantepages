@@ -1304,6 +1304,59 @@ void EntityActions::emptyTrash()
     d->dropFromFocus(itemIds);
 }
 
+void EntityActions::removeTrashed(const QStringList &projectIds, const QStringList &taskIds)
+{
+    QStringList projects;
+    QStringList tasks;
+    for (const QString &id : projectIds) {
+        const Project *project = d->model.project(id);
+        if (project && project->isTrashed() && !projects.contains(id))
+            projects << id;
+    }
+    for (const QString &id : taskIds) {
+        const Task *task = d->model.task(id);
+        if (task && d->model.taskInTrash(id) && !projects.contains(task->projectId) && !tasks.contains(id))
+            tasks << id;
+    }
+    if (projects.size() + tasks.size() == 1) {
+        if (projects.isEmpty())
+            removeTask(tasks.first());
+        else
+            removeProject(projects.first());
+        return;
+    }
+    if (projects.isEmpty() && tasks.isEmpty())
+        return;
+
+    // Every task that goes: the chosen ones and those of the chosen projects.
+    std::vector<const Task *> gone;
+    for (const QString &id : std::as_const(projects)) {
+        for (const Task *task : d->model.tasksOfProject(id))
+            gone.push_back(task);
+    }
+    for (const QString &id : std::as_const(tasks))
+        gone.push_back(d->model.task(id));
+    const int taskCount = static_cast<int>(gone.size());
+    QString what;
+    if (projects.isEmpty())
+        what = tasksText(taskCount);
+    else if (taskCount == 0)
+        what = projectsText(static_cast<int>(projects.size()));
+    else
+        what = tr("%1 and %2").arg(projectsText(static_cast<int>(projects.size())), tasksText(taskCount));
+    const QStringList itemIds = Private::itemIdsOf(gone);
+    if (!d->canDropFromFocus(itemIds, gone))
+        return;
+    if (!d->confirm(tr("Permanently delete %1?").arg(what)))
+        return;
+    for (const QString &id : std::as_const(tasks))
+        d->model.removeTask(id);
+    for (const QString &id : std::as_const(projects))
+        d->model.removeProject(id);
+    // After the task files, as for every removal. No Undo, as for the tasks.
+    d->dropFromFocus(itemIds);
+}
+
 // Deleting.
 
 void EntityActions::removeGroup(const QString &id)
@@ -2114,17 +2167,44 @@ void EntityActions::fillRowsMenu(QMenu *menu, SidebarModel::Kind kind, const QSt
 
 void EntityActions::fillTrashMenu(QMenu *menu, SidebarModel::Kind kind, const QString &id)
 {
+    // Typed lists: {} alone would pick this overload again.
+    const QStringList none;
+    if (kind == SidebarModel::Kind::Project)
+        fillTrashMenu(menu, QStringList{id}, none);
+    else if (kind == SidebarModel::Kind::Task)
+        fillTrashMenu(menu, none, QStringList{id});
+    else
+        fillTrashMenu(menu, none, none);
+}
+
+void EntityActions::fillTrashMenu(QMenu *menu, const QStringList &projectIds, const QStringList &taskIds)
+{
     if (!menu)
         return;
-    if (kind == SidebarModel::Kind::Project && d->model.project(id)) {
-        menu->addAction(tr("Restore"), this, [this, id] { restoreProject(id); });
-        menu->addSeparator();
-        menu->addAction(tr("Delete Permanently…"), this, [this, id] { removeProject(id); });
-    } else if (kind == SidebarModel::Kind::Task && d->model.task(id)) {
-        menu->addAction(tr("Restore"), this, [this, id] { restoreTask(id); });
-        menu->addSeparator();
-        menu->addAction(tr("Delete Permanently…"), this, [this, id] { removeTask(id); });
+    QStringList projects;
+    QStringList tasks;
+    for (const QString &id : projectIds) {
+        if (d->model.project(id))
+            projects << id;
     }
+    for (const QString &id : taskIds) {
+        if (d->model.task(id))
+            tasks << id;
+    }
+    if (!projects.isEmpty() || !tasks.isEmpty()) {
+        menu->addAction(tr("Restore"), this, [this, projects, tasks] {
+            for (const QString &id : projects)
+                restoreProject(id);
+            for (const QString &id : tasks)
+                restoreTask(id);
+        });
+        menu->addSeparator();
+        menu->addAction(tr("Delete Permanently…"), this,
+                        [this, projects, tasks] { removeTrashed(projects, tasks); });
+        menu->addSeparator();
+    }
+    QAction *empty = menu->addAction(tr("Empty Trash…"), this, [this] { emptyTrash(); });
+    empty->setEnabled(trashedProjectCount() > 0 || trashedTaskCount() > 0);
 }
 
 void EntityActions::fillAddMenu(QMenu *menu, SidebarModel::Kind selectedKind, const QString &selectedId)

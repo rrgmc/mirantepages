@@ -1,0 +1,1 @@
+- The Trash list selects several rows, so Restore and Delete Permanently… act on all of them, and its right-click menu holds Empty Trash…. Details…, or a double-click, shows what a trashed project or task held, with its pages' titles and addresses, without restoring it.

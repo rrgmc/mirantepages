@@ -132,6 +132,12 @@ public:
     void restoreProject(const QString &id);
     void restoreTask(const QString &id);
     void emptyTrash();   // one confirmation naming the counts; nothing when empty
+    // Deletes for good the projects and tasks chosen in the Trash list. One
+    // project or one task asks as removeProject() or removeTask() do; more
+    // get one confirmation naming the counts, such as "Permanently delete 2
+    // projects and 5 tasks?". Tasks of a chosen project go with it. Ids not
+    // in the trash are skipped.
+    void removeTrashed(const QStringList &projectIds, const QStringList &taskIds);
     int trashedProjectCount() const;
     int trashedTaskCount() const;   // counts the tasks of trashed projects too
 
@@ -299,6 +305,10 @@ public:
     // they share. One id fills fillMenu()'s. See decision 0040.
     void fillRowsMenu(QMenu *menu, SidebarModel::Kind kind, const QStringList &ids,
                       const QString &focusGroupId = {});
+    // The menu of the Trash list: Restore and Delete Permanently… for the
+    // chosen projects and tasks, when there are any, then Empty Trash…,
+    // enabled while the trash holds something.
+    void fillTrashMenu(QMenu *menu, const QStringList &projectIds, const QStringList &taskIds);
     void fillTrashMenu(QMenu *menu, SidebarModel::Kind kind, const QString &id);
     void fillAddMenu(QMenu *menu, SidebarModel::Kind selectedKind, const QString &selectedId);
 

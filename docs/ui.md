@@ -207,10 +207,13 @@ Projects and tasks deleted from the sidebar go to the trash first. See [decision
 
 - A **Trash** row after the Inbox in the sidebar shows the number of projects and tasks in the trash. It shows only while the trash holds something. Opening it shows the trash in the page area, like the Inbox.
 - The list holds the projects in the trash, each with its tasks, then the tasks in the trash whose project is not, with where each was, such as "Work › backend", and when it was deleted.
-- **Restore** puts the selected project or task back in its place. Restoring a task whose project is in the trash restores the project too, with all its tasks.
-- **Delete Permanently…** deletes the selected project or task for good, after a confirmation.
+- **Several rows** can be selected, with `Ctrl+click` (`Command+click` on macOS) and `Shift+click`. Restore and Delete Permanently… act on all of them. A task whose project is selected too goes with its project.
+- **Restore** puts the selected projects and tasks back in their place. Restoring a task whose project is in the trash restores the project too, with all its tasks.
+- **Delete Permanently…** deletes the selected projects and tasks for good, after a confirmation. One project or task is named, such as "Delete project backend and its 2 tasks?"; several get one question with the counts, such as "Permanently delete 1 project and 4 tasks?".
+- **Details…**, a double-click or `Enter` on a row opens a window with what it held, as text that can be selected and copied: its name, where it was and when it was deleted, then its tasks, tab groups and pages. Each page shows its title and address, and a note its first line. No page is loaded.
+- **The right-click menu** holds Details… for one row, Restore and Delete Permanently… for the selected rows, and Empty Trash…. A right click on a row outside the selection selects that row alone; one on the empty space under the rows offers Empty Trash… alone.
 - **Empty Trash…** deletes everything in the trash for good, after one confirmation that names the counts, such as "Permanently delete 1 project and 6 tasks in the trash?". It is disabled when the trash is empty.
-- Nothing opens from the trash. Projects and tasks in the trash are left out of the sidebar tree, the destination picker and the project and task lists of dialogs. Tab groups of a task in the trash close.
+- No page opens from the trash. Projects and tasks in the trash are left out of the sidebar tree, the destination picker and the project and task lists of dialogs. Tab groups of a task in the trash close.
 
 ## Focus
 
