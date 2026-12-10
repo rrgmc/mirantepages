@@ -1,0 +1,1 @@
+- Go To… (Ctrl+K) also finds tasks. Choosing one selects it in the sidebar and gives the sidebar the keyboard focus.

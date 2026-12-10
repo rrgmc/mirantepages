@@ -72,7 +72,7 @@ docs/
 | `HostRegistration` | platform | Writes and removes the host's manifest for Chrome, and on Windows its registry key. |
 | `BrowserOpener` | bridge | Opens addresses in the browser: through `ExtensionServer` when the extension is connected, else with `QDesktopServices::openUrl()`. |
 | `PageFreezer` | web | Freezes the pages of minimised windows, and of every window while the app is hidden. |
-| `Switcher` | ui | The `Ctrl+K` switcher over tab groups, focus tab groups and items. |
+| `Switcher` | ui | The `Ctrl+K` switcher over tasks, tab groups, focus tab groups and items. |
 | `UpdateChecks` | ui | Asks whether a newer version is out, through `shared::update_check`, at start, every hour and from Help > Check for Updates…, and keeps its state in the device settings. |
 | `UpdateBar` | ui | Tells of a newer version, with Download, What's New and Skip This Version. |
 | `InstallExtensionDialog` | ui | Settings > Install the Extension…: the steps, the folder of the packaged extension, Show Folder and Copy Address. |

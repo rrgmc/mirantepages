@@ -2,6 +2,7 @@
 #include "ui/Switcher.h"
 
 #include "core/FuzzyMatch.h"
+#include "core/GroupColours.h"
 #include "core/Model.h"
 #include "core/Sorting.h"
 #include "kinds/ItemKind.h"
@@ -10,6 +11,7 @@
 #include "ui/DisplayNames.h"
 #include "ui/ItemIcons.h"
 #include "ui/LineIcons.h"
+#include "ui/SidebarDelegate.h"
 #include "ui/Tints.h"
 
 #include <QApplication>
@@ -62,6 +64,8 @@ enum Role {
 QString kindName(SwitcherEntry::Kind kind)
 {
     switch (kind) {
+    case SwitcherEntry::Kind::Task:
+        return Switcher::tr("Task");
     case SwitcherEntry::Kind::TabGroup:
     case SwitcherEntry::Kind::FocusGroup:
         return Switcher::tr("Tab group");
@@ -69,6 +73,22 @@ QString kindName(SwitcherEntry::Kind kind)
         return Switcher::tr("Item");
     }
     return QString();
+}
+
+// The order of kinds at equal scores: tasks, then tab groups and focus tab
+// groups, then items.
+int kindRank(SwitcherEntry::Kind kind)
+{
+    switch (kind) {
+    case SwitcherEntry::Kind::Task:
+        return 0;
+    case SwitcherEntry::Kind::TabGroup:
+    case SwitcherEntry::Kind::FocusGroup:
+        return 1;
+    case SwitcherEntry::Kind::Item:
+        break;
+    }
+    return 2;
 }
 
 struct Ranked {
@@ -113,10 +133,8 @@ std::vector<Ranked> rankWithMatches(const std::vector<SwitcherEntry> &entries, c
             return a.match.score > b.match.score;
         if (a.entry.closed != b.entry.closed)
             return !a.entry.closed;
-        const bool aItem = a.entry.kind == SwitcherEntry::Kind::Item;
-        const bool bItem = b.entry.kind == SwitcherEntry::Kind::Item;
-        if (aItem != bItem)
-            return !aItem;
+        if (kindRank(a.entry.kind) != kindRank(b.entry.kind))
+            return kindRank(a.entry.kind) < kindRank(b.entry.kind);
         const int byLabel = QString::compare(a.entry.label, b.entry.label, Qt::CaseInsensitive);
         if (byLabel != 0)
             return byLabel < 0;
@@ -175,7 +193,8 @@ public:
             painter->setOpacity(kClosedOpacity);
         QRect rect = opt.rect.adjusted(kRowPadding, 0, -kRowPadding, 0);
 
-        // The icon: a tab group's colour dot, or an item's kind icon.
+        // The icon: a task's marker, a tab group's colour dot, or an item's
+        // icon.
         const QIcon icon = index.data(Qt::DecorationRole).value<QIcon>();
         if (!icon.isNull()) {
             const QIcon::Mode mode = selected && isColourDot(icon) ? QIcon::Selected : QIcon::Normal;
@@ -189,7 +208,8 @@ public:
         small.setPointSizeF(small.pointSizeF() * 0.85);
         const QFontMetrics smallMetrics(small);
         int tagWidth = 0;
-        for (SwitcherEntry::Kind kind : {SwitcherEntry::Kind::TabGroup, SwitcherEntry::Kind::Item})
+        for (SwitcherEntry::Kind kind :
+             {SwitcherEntry::Kind::Task, SwitcherEntry::Kind::TabGroup, SwitcherEntry::Kind::Item})
             tagWidth = std::max(tagWidth, smallMetrics.horizontalAdvance(kindName(kind)));
         painter->setFont(small);
         painter->setPen(dim);
@@ -305,6 +325,13 @@ void Switcher::Private::watch(QWidget *window)
 
 QIcon Switcher::Private::iconOf(const SwitcherEntry &entry) const
 {
+    // As in the sidebar: a square in the task's colour, else the task marker.
+    if (entry.kind == SwitcherEntry::Kind::Task) {
+        const Task *task = model->task(entry.id);
+        if (task && groupcolours::isValid(task->colour))
+            return colourSquare(QColor(task->colour));
+        return SidebarDelegate::taskMarker();
+    }
     if (entry.kind == SwitcherEntry::Kind::TabGroup) {
         const TabGroup *tabGroup = model->tabGroup(entry.id);
         return tabGroup ? colourDot(tints::tabGroupColour(tabGroup->colour, q->palette())) : QIcon();
@@ -424,7 +451,7 @@ Switcher::Switcher(const Model &model, const KindRegistry &kinds, QWidget *paren
     setBackgroundRole(QPalette::Base);
 
     d->edit = new QLineEdit(this);
-    d->edit->setPlaceholderText(tr("Go to a tab group or a page…"));
+    d->edit->setPlaceholderText(tr("Go to a task, a tab group or a page…"));
     d->edit->setFrame(false);
 
     d->list = new QListWidget(this);
@@ -513,6 +540,14 @@ std::vector<SwitcherEntry> Switcher::candidates(const Model &model, const KindRe
         for (const Project *project : sorting::sortedProjects(model.projectsOfGroup(group->id))) {
             for (const Task *task : sorting::sortedTasks(model.tasksOfProject(project->id), true)) {
                 const bool closed = task->isClosed();
+                SwitcherEntry taskEntry;
+                taskEntry.kind = SwitcherEntry::Kind::Task;
+                taskEntry.id = task->id;
+                taskEntry.label = task->title;
+                taskEntry.detail = group->name + separator + project->name;
+                taskEntry.closed = closed;
+                entries.push_back(std::move(taskEntry));
+
                 for (const TabGroup &tabGroup : task->tabGroups) {
                     const QString name = displaynames::tabGroupName(tabGroup);
                     SwitcherEntry entry;

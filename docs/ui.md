@@ -4,7 +4,7 @@
 
 ```
 ┌──────────────────────────────────────────────────────────────────────────┐
-│ ▤ + New ▾ ⌂ Inbox 3      [ Search tab groups and pages (Ctrl+K) ]      ⚙ │  toolbar
+│ ▤ + New ▾ ⌂ Inbox 3    [ Search tasks, tab groups and pages (Ctrl+K) ] ⚙ │  toolbar
 ├───────────────┬──────────────────────────────────────────────────────────┤
 │ Workspace     │ Work › backend › SW-1234 › ● Review                      │  breadcrumb
 │ ▸ Inbox (3)   ├──────────────────────────────────────────────────────────┤
@@ -256,10 +256,12 @@ For a web page with an address, a check box under it reads **Use for every page 
 
 ## Switcher
 
-`Ctrl+K`, or View > Go To…, opens a switcher over the main window. It finds tab groups and focus tab groups by name, and items by title or address, across the workspace. Choosing a tab group or a focus tab group opens it. Choosing an item opens its tab group at that tab. The window comes to the front. The chosen tab group, focus tab group or item is selected in the sidebar, with its parents expanded, so it can be seen.
+`Ctrl+K`, or View > Go To…, opens a switcher over the main window. It finds tasks, tab groups and focus tab groups by name, and items by title or address, across the workspace. Choosing a tab group or a focus tab group opens it. Choosing an item opens its tab group at that tab. The window comes to the front. The chosen tab group, focus tab group or item is selected in the sidebar, with its parents expanded, so it can be seen. One of a done or archived task turns on Show Done and Archived Tasks first.
 
-- The list holds the focus tab groups first, then every tab group and item except those in the trash. Those of done and archived tasks are dimmed and come after the others.
-- Each row shows the name or title, with the matched letters in bold, and where it is, such as "Work › backend › SW-1234", or "Focus" for a focus tab group.
+- Choosing a task opens nothing. The sidebar shows, if it was hidden, with the task selected and its parents expanded, and the tree takes the keyboard focus. A done or archived task turns on Show Done and Archived Tasks, so its row can be seen.
+- The list holds the focus tab groups first, then every task, tab group and item except those in the trash, each task just before its tab groups. Done and archived tasks, with their tab groups and items, are dimmed and come after the others.
+- Each row shows its kind, the name or title, with the matched letters in bold, and where it is, such as "Work › backend › SW-1234", or "Focus" for a focus tab group. A task shows its colour square or the task marker, as in the sidebar.
+- Equal matches list tasks first, then tab groups and focus tab groups, then items.
 - Up and Down move the selection, `Enter` or a click chooses, and `Escape` closes the switcher.
 - The selected row is filled with the highlight colour, with its text in the highlighted text colour, as the sidebar's selected row, on every system.
 

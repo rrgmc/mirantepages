@@ -146,9 +146,11 @@ void paintGroup(QPainter *painter, const QStyleOptionViewItem &opt, const QModel
 SidebarDelegate::SidebarDelegate(QObject *parent)
     : QStyledItemDelegate(parent),
       m_projectMarker(new MarkerIconEngine(markerColour(), true)),
-      m_taskMarker(new MarkerIconEngine(markerColour(), false))
+      m_taskMarker(taskMarker())
 {
 }
+
+QIcon SidebarDelegate::taskMarker() { return QIcon(new MarkerIconEngine(markerColour(), false)); }
 
 // The count's place at the right of the row, as high as the row. Empty for a
 // row without a count.
