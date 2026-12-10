@@ -85,7 +85,7 @@ void addToFocus(const QString &focusGroupId, const QStringList &itemIds, const Q
 void removeFromFocus(const QString &focusGroupId, const QStringList &itemIds);   // no question, no Undo
 // + in a focus tab group: a web page item, without address, in a new Inbox
 // entry, added before beforeId. The new item's id.
-QString addBlankPageToFocus(const QString &focusGroupId, const QString &beforeId = {});
+QString addNewToFocus(const QString &focusGroupId, const QString &kindId, const QString &beforeId = {});
 // Adds "Add to Focus ▸" with its focus tab groups and "New Focus Tab Group…".
 void addFocusMenu(QMenu *menu, const QStringList &itemIds);
 ```
@@ -149,7 +149,7 @@ public:
 
 | Test | Checks |
 |---|---|
-| `ui/tst_entity_actions` | add to focus at the end and before an id; moving from another focus tab group; removing from focus; removing an item drops its id and Undo restores both files; same for an Inbox entry and a tab group; Empty Trash drops ids; delete focus tab group and Undo; `addBlankPageToFocus` makes an Inbox entry and a reference; refused writes change nothing |
+| `ui/tst_entity_actions` | add to focus at the end and before an id; moving from another focus tab group; removing from focus; removing an item drops its id and Undo restores both files; same for an Inbox entry and a tab group; Empty Trash drops ids; delete focus tab group and Undo; `addNewToFocus` makes an Inbox entry and a reference; refused writes change nothing |
 | `ui/tst_dialogs` | `FocusGroupDialog`: name required; colour chosen; OK and Cancel |
 
 ## B. Sidebar
@@ -186,7 +186,7 @@ public:
 - **Pool.** Views of a `Focus` view are never added to the pool. A view moved into a focus tab group is removed from the pool; one moved home is added, as a view made there would be.
 - **Loading.** `startLoading()` starts the loader without waiting for `showEvent`. The `full()` test does not apply to a focus view, since its pages do not count.
 - **Close.** In `Focus`, tabs have close buttons. `Ctrl+W`, a middle click, the button, Close Tab, and Close N Tabs on a selection call `removeFromFocus()`; temporary tabs close as now.
-- **`+` and `Ctrl+T`** call `addBlankPageToFocus()`. The `+` menu's New Markdown Note makes a note in the Inbox the same way.
+- **`+` and `Ctrl+T`** call `addNewToFocus()`. The `+` menu's New Markdown Note makes a note in the Inbox the same way.
 - **Menus.** The tab menu and selection menu of a `TabGroup` view get `addFocusMenu()`. A `Focus` view's tab menu has Show in Sidebar and Close Tab, and keeps Reload, Back to Saved, Reset Zoom, Mobile Version, Copy Address, Open in Browser, Rename…, Move to… (moves the home). It drops Duplicate.
 - **Drops on the strip.** In `Focus`, a dropped address or link makes an item in the Inbox and adds it, as `+` does; dragging tabs reorders with `addToFocus()`.
 
