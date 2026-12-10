@@ -85,6 +85,8 @@ qsizetype centralHeader(const QByteArray &bytes, const QByteArray &name)
             return at;
     }
     qFatal("no central header for %s", name.constData());
+    // MSVC does not know that qFatal() never returns.
+    Q_UNREACHABLE_RETURN(-1);
 }
 
 void put16(QByteArray &bytes, qsizetype at, quint16 value) { qToLittleEndian(value, bytes.data() + at); }

@@ -214,8 +214,8 @@ struct PluginsDialog::Private {
             row->setText(StateColumn, stateText(each.state));
             // Reasons quote names from the plugin's files: plain text, as
             // tooltips would otherwise guess rich text.
-            const QString reason = pluginStateReason(each);
-            row->setToolTip(StateColumn, reason.isEmpty() ? QString() : Qt::convertFromPlainText(reason));
+            const QString why = pluginStateReason(each);
+            row->setToolTip(StateColumn, why.isEmpty() ? QString() : Qt::convertFromPlainText(why));
             row->setData(NameColumn, kIdRole, each.id);
             row->setData(NameColumn, kPathRole, path);
             if (each.id == selectedId && path == selectedPath)
