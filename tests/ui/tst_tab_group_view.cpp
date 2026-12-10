@@ -2148,8 +2148,8 @@ private slots:
         QVERIFY(view.viewOf(webId));
     }
 
-    // Focus tab groups. EntityActions' focus commands are not called for
-    // their effect here: the model is changed directly instead.
+    // Focus tab groups. The views call the real EntityActions, whose effect
+    // on the model is checked where a test acts through the view.
 
     // The tabs are the visible references, in their order: an id of no item
     // gives no tab, an item of the Inbox has one, and the item of a trashed
@@ -2273,48 +2273,69 @@ private slots:
         QTRY_COMPARE(removed.count(), 1);
     }
 
-    // Its tabs have close buttons. Closing an item's tab asks nothing and
-    // removes nothing from the workspace; the strip shows what the model
-    // says. A temporary tab closes as in a tab group.
+    // Its tabs have close buttons. Closing an item's tab, with its button,
+    // Close Tab or Ctrl+W on the selected tabs, removes its reference, asks
+    // nothing and removes nothing from the workspace. A temporary tab
+    // closes as in a tab group.
     void focusTabsClose()
     {
-        model.setFocusGroup(focusGroup(focusId, {webId, noteId}));
+        model.setFocusGroup(focusGroup(focusId, {webId, noteId, pdfId}));
         TabGroupView view(*services, focusId, TabGroupView::Source::Focus);
         TabStrip *strip = view.strip();
         QVERIFY(strip->isClosable());
         QSignalSpy undo(actions.get(), &EntityActions::undoOffered);
+
+        // The close button.
         emit strip->closeRequested(0);
-        strip->setSelectedIds({webId, noteId});
+        QCOMPARE(focusIds(model, focusId), (QStringList{noteId, pdfId}));
+        QCOMPARE(tabItems(strip), (QStringList{noteId, pdfId}));
+        // Close Tab in the tab's menu.
+        menuTexts(view, 1, QStringLiteral("Close Tab"));
+        QCOMPARE(focusIds(model, focusId), QStringList{noteId});
+        QCOMPARE(tabItems(strip), QStringList{noteId});
+        // Ctrl+W on the selected tabs.
+        model.setFocusGroup(focusGroup(focusId, {webId, noteId, pdfId}));
+        view.setCurrentItem(webId);
+        strip->setSelectedIds({webId, pdfId});
+        QCOMPARE(strip->selectedIds(), (QStringList{webId, pdfId}));
         view.closeCurrent();
+        QCOMPARE(focusIds(model, focusId), QStringList{noteId});
+        QCOMPARE(tabItems(strip), QStringList{noteId});
+
         QVERIFY(questions.isEmpty());
         QCOMPARE(undo.count(), 0);
         QCOMPARE(itemIds(model.tabGroup(tabGroupId)), (QStringList{webId, noteId, pdfId}));
-        QStringList shown;
-        for (const Item *item : model.focusItems(focusId))
-            shown << item->id;
-        QCOMPARE(tabItems(strip), shown);
 
-        view.setCurrentItem(webId);
         view.openTemporaryTab(QUrl(QStringLiteral("https://example.com/a")));
         QCOMPARE(view.temporaryCount(), 1);
         emit strip->closeRequested(strip->count() - 1);
         QCOMPARE(view.temporaryCount(), 0);
+        QCOMPARE(focusIds(model, focusId), QStringList{noteId});
     }
 
     // Keep in a focus tab group puts the new item in the opener's home, right
-    // of the opener there. Adding it to the focus tab group is EntityActions'.
+    // of the opener there, and adds it to the focus tab group right of the
+    // opener's tab. The temporary tab becomes the item's tab, with its page.
     void focusKeepGoesToTheOpenersHome()
     {
-        model.setFocusGroup(focusGroup(focusId, {noteId, webId}));
+        model.setFocusGroup(focusGroup(focusId, {webId, noteId}));
         TabGroupView view(*services, focusId, TabGroupView::Source::Focus);
         heavy(view.viewOf(webId))->context.openTemporaryTab(QUrl(QStringLiteral("https://example.com/kept")));
         QCOMPARE(view.temporaryCount(), 1);
+        QPointer<ItemView> page = view.currentView();
+        QVERIFY(page);
         view.keepCurrent();
         const QStringList ids = itemIds(model.tabGroup(tabGroupId));
         QCOMPARE(ids.size(), 4);
-        QCOMPARE(ids.at(0), webId);
-        QCOMPARE(ids.at(2), noteId);
-        QCOMPARE(model.item(ids.at(1))->config, urlConfig(QStringLiteral("https://example.com/kept")));
+        const QString kept = ids.at(1);
+        QCOMPARE(ids, (QStringList{webId, kept, noteId, pdfId}));
+        QCOMPARE(model.item(kept)->config, urlConfig(QStringLiteral("https://example.com/kept")));
+        QCOMPARE(focusIds(model, focusId), (QStringList{webId, kept, noteId}));
+        QCOMPARE(model.focusGroupOfItem(kept)->id, focusId);
+        QCOMPARE(view.temporaryCount(), 0);
+        QCOMPARE(tabItems(view.strip()), (QStringList{webId, kept, noteId}));
+        QCOMPARE(view.viewOf(kept), page.data());
+        QCOMPARE(view.currentItemId(), kept);
     }
 
     // Keep and Add Link in a focus tab group change the opener's home task
@@ -2470,8 +2491,7 @@ private slots:
         QCOMPARE(model.inboxEntries().size(), std::size_t(4));
     }
 
-    // A dragged tab: the strip ends in the model's order, as the move asked
-    // of EntityActions left it.
+    // A dragged tab reorders the references, and the strip follows the model.
     void focusReorderFollowsTheModel()
     {
         model.setFocusGroup(focusGroup(focusId, {webId, noteId, pdfId}));
@@ -2480,10 +2500,13 @@ private slots:
         view.resize(800, 400);
         view.show();
         dragTab(strip, 0, 2);
-        QStringList shown;
-        for (const Item *item : model.focusItems(focusId))
-            shown << item->id;
-        QCOMPARE(tabItems(strip), shown);
+        QCOMPARE(focusIds(model, focusId), (QStringList{noteId, pdfId, webId}));
+        QCOMPARE(tabItems(strip), (QStringList{noteId, pdfId, webId}));
+        dragTab(strip, 2, 0);
+        QCOMPARE(focusIds(model, focusId), (QStringList{webId, noteId, pdfId}));
+        QCOMPARE(tabItems(strip), (QStringList{webId, noteId, pdfId}));
+        // The home tab group keeps its order.
+        QCOMPARE(itemIds(model.tabGroup(tabGroupId)), (QStringList{webId, noteId, pdfId}));
     }
 
     // In a tab group, an item in a focus tab group shows a placeholder in
