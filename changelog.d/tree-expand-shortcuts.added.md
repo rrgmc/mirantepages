@@ -1,0 +1,9 @@
+- `F7` expands and `F8` collapses the sidebar, as its header buttons do.
+- `F5` collapses the sidebar except the selected row and its parents, in two steps: tasks, then projects.
+- `F3` shows the selected row in the sidebar, expanding its parents.
+- The switcher (`Ctrl+K`) now selects the chosen tab group or item in the sidebar.
+- `Shift+F7` and `Shift+F8` expand and collapse everything under the selected sidebar row.
+- `Ctrl+Shift+E` (`Command+Shift+E` on macOS) moves the focus to the sidebar, and `Escape` there moves it back to the page.
+- `Alt+Up` and `Alt+Down` (`Option` on macOS) move the selected sidebar rows up and down.
+- `Ctrl+D` (`Command+D` on macOS) in the sidebar marks the selected tasks done, or active again.
+- Show Done and Archived Tasks has the key `Ctrl+Shift+H` (`Command+Shift+H` on macOS).

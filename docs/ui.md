@@ -38,6 +38,16 @@ The File menu opens and makes workspaces.
 
 - **Hide and show** the sidebar with View > Sidebar (`F4`), or with the `«` button at the right of its header. While it is hidden, a `»` button before the breadcrumb brings it back, with the width it had. Whether it shows is kept on this computer.
 - Each level can be collapsed. The state is kept on this computer.
+- **Expand and collapse from the keyboard**, with View menu commands that work from anywhere in the main window:
+  - **Expand All** (`F7`) and **Collapse All** (`F8`) do what the header's buttons do, in two steps each. Expanding opens the projects, then the tasks. Collapsing closes the tasks, then the projects.
+  - **Collapse All but Selected** (`F5`) collapses in the same two steps, but keeps the selected row and its parents open. The first press closes the other tasks and the other tab groups of the selected row's task. The second press closes the other projects. With no selected row, it keeps the row of what the page area shows.
+  - **Show Selected in Sidebar** (`F3`) shows the sidebar if it is hidden, expands the selected row's parents and scrolls to it. With no selected row, it shows and selects the row of what the page area shows.
+  - **Expand Selected Row** (`Shift+F7`) opens the selected row, its parents and every row under it. **Collapse Selected Row** (`Shift+F8`) closes the rows under the selected row; when none of them is open, it closes the row itself. With no selected row, both use the row of what the page area shows.
+  - **Focus Sidebar** (`Ctrl+Shift+E`, `Command+Shift+E` on macOS) shows the sidebar if it is hidden and moves the keyboard focus to it. With no selected row, it selects the row of what the page area shows, else the first row. `Escape` in the sidebar moves the focus back to the shown page.
+  - **Show Done and Archived Tasks** has the key `Ctrl+Shift+H` (`Command+Shift+H` on macOS).
+- **Keys on the selected rows**, while the sidebar has the focus:
+  - `Alt+Up` and `Alt+Down` (`Option+Up` and `Option+Down` on macOS) move the selected rows, or the current row, before the row of their kind above them or after the row below them. The rows must share a parent. Moving across parents is done by dragging or by the Move commands.
+  - `Ctrl+D` (`Command+D` on macOS) marks the tasks of the selected rows done. When they are all done or archived, it marks them active. When done tasks are hidden, the selection moves to the next task, else the one before, else the project.
 - Done and archived tasks are hidden. A filter button shows them, dimmed.
 - **Open a tab group**: click it, or select it and press `Enter`. It shows in the main window, in place of what was shown.
 - **Select several rows of one kind**: `Ctrl+click` (`Command+click` on macOS) adds a row to the selection or takes it out, `Shift+click` adds the rows from the last one clicked to the one clicked now. Selecting a row of another kind starts a new selection with it, and a range keeps only the rows of the clicked row's kind. The Inbox and the Trash are selected alone. A click with `Ctrl` or `Shift` opens nothing. Collapsing a row takes the rows under it out of the selection. See [decision 0040](decisions/0040-select-several-sidebar-rows-of-one-kind.md).
@@ -227,7 +237,7 @@ For a web page with an address, a check box under it reads **Use for every page 
 
 ## Switcher
 
-`Ctrl+K`, or View > Go To…, opens a switcher over the main window. It finds tab groups and focus tab groups by name, and items by title or address, across the workspace. Choosing a tab group or a focus tab group opens it. Choosing an item opens its tab group at that tab. The window comes to the front.
+`Ctrl+K`, or View > Go To…, opens a switcher over the main window. It finds tab groups and focus tab groups by name, and items by title or address, across the workspace. Choosing a tab group or a focus tab group opens it. Choosing an item opens its tab group at that tab. The window comes to the front. The chosen tab group, focus tab group or item is selected in the sidebar, with its parents expanded, so it can be seen.
 
 - The list holds the focus tab groups first, then every tab group and item except those in the trash. Those of done and archived tasks are dimmed and come after the others.
 - Each row shows the name or title, with the matched letters in bold, and where it is, such as "Work › backend › SW-1234", or "Focus" for a focus tab group.

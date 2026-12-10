@@ -71,19 +71,33 @@ QToolButton *headerButton(QWidget *parent, const QString &objectName, const QStr
 }
 
 // The keys on the tree that act on its rows: Delete, and Backspace on macOS,
-// remove the selected rows; F2 edits the current row. When the row takes the key, the filter
+// remove the selected rows; F2 edits the current row; Alt+Up and Alt+Down
+// move the selected rows; Ctrl+D marks their tasks done or active; Escape
+// sends the focus to the page. When the row takes the key, the filter
 // accepts its ShortcutOverride, so a menu shortcut on the same key does not
 // take it while the tree has the focus.
 class KeyFilter : public QObject {
 public:
     // Whether the rows take the key; it acts on them only if act is true.
-    using Handler = std::function<bool(int key, bool act)>;
+    using Handler = std::function<bool(int key, Qt::KeyboardModifiers modifiers, bool act)>;
 
     KeyFilter(QObject *parent, Handler handler) : QObject(parent), handler(std::move(handler)) {}
 
     static bool isRowKey(const QKeyEvent *event)
     {
-        if (event->modifiers() & ~(Qt::KeypadModifier | Qt::ShiftModifier))
+        const Qt::KeyboardModifiers modifiers = event->modifiers() & ~Qt::KeypadModifier;
+        switch (event->key()) {
+        case Qt::Key_Up:
+        case Qt::Key_Down:
+            return modifiers == Qt::AltModifier;
+        case Qt::Key_D:
+            return modifiers == Qt::ControlModifier;
+        case Qt::Key_Escape:
+            return modifiers == Qt::NoModifier;
+        default:
+            break;
+        }
+        if (modifiers & ~Qt::ShiftModifier)
             return false;
         switch (event->key()) {
         case Qt::Key_Delete:
@@ -103,7 +117,7 @@ protected:
             auto *key = static_cast<QKeyEvent *>(event);
             if (isRowKey(key)) {
                 const bool act = event->type() == QEvent::KeyPress;
-                if (handler(key->key(), act)) {
+                if (handler(key->key(), key->modifiers() & ~Qt::KeypadModifier, act)) {
                     event->accept();
                     return true;
                 }
@@ -312,6 +326,109 @@ struct Sidebar::Private {
         }
     }
 
+    // The row F3 and F5 act on: the current row, else the open item's row,
+    // else the open tab group's, Inbox's or Trash's.
+    QModelIndex focusedRow() const
+    {
+        if (tree->currentIndex().isValid())
+            return tree->currentIndex();
+        QModelIndex index = openItemId.isEmpty() ? QModelIndex() : sidebarModel->indexOf(openItemId);
+        if (!index.isValid() && !openId.isEmpty())
+            index = sidebarModel->indexOf(openId);
+        return index;
+    }
+
+    // Alt+Up and Alt+Down: the selected rows, else the current one, move
+    // past the sibling of their kind before the first or after the last of
+    // them. They must share a parent. Whether they can move; they move only
+    // if act is true.
+    bool moveRows(Sidebar *sidebar, int step, bool act)
+    {
+        QModelIndexList rows = selectedRows();
+        if (rows.isEmpty() && tree->currentIndex().isValid())
+            rows = {tree->currentIndex()};
+        if (rows.isEmpty())
+            return false;
+        const SidebarModel::Kind k = kind(rows.first());
+        if (k == SidebarModel::Kind::Inbox || k == SidebarModel::Kind::Trash || k == SidebarModel::Kind::Focus)
+            return false;
+        const QModelIndex parent = rows.first().parent();
+        for (const QModelIndex &row : std::as_const(rows)) {
+            if (row.parent() != parent)
+                return false;
+        }
+        QModelIndexList siblings;
+        for (int row = 0; row < sidebarModel->rowCount(parent); ++row) {
+            const QModelIndex index = sidebarModel->index(row, 0, parent);
+            if (kind(index) == k)
+                siblings << index;
+        }
+        const qsizetype first = siblings.indexOf(rows.first());
+        const qsizetype last = siblings.indexOf(rows.last());
+        if (first < 0 || last < 0)
+            return false;
+        QString beforeId;
+        if (step < 0) {
+            if (first == 0)
+                return false;
+            beforeId = id(siblings.at(first - 1));
+        } else {
+            if (last + 1 >= siblings.size())
+                return false;
+            if (last + 2 < siblings.size())
+                beforeId = id(siblings.at(last + 2));
+        }
+        if (!act)
+            return true;
+        const QString parentId = parent.isValid() ? id(parent) : QString();
+        const QStringList moved = ids(rows);
+        for (const QString &movedId : moved)
+            emit sidebar->moveRequested(k, movedId, parentId, beforeId);
+        if (tree->currentIndex().isValid())
+            tree->scrollTo(tree->currentIndex());
+        return true;
+    }
+
+    // Ctrl+D: the tasks of the selected rows, else of the current row, become
+    // done, or active when they all are done or archived already. A task
+    // that the filter then hides gives the selection to its next sibling,
+    // else the one before, else its parent.
+    bool toggleDone(Sidebar *sidebar, bool act)
+    {
+        QModelIndexList rows = selectedRows();
+        if (rows.isEmpty() && tree->currentIndex().isValid())
+            rows = {tree->currentIndex()};
+        QStringList taskIds;
+        bool allClosed = true;
+        QModelIndex firstTask;
+        for (const QModelIndex &row : std::as_const(rows)) {
+            const QString taskId = row.data(SidebarModel::TaskIdRole).toString();
+            if (taskId.isEmpty() || taskIds.contains(taskId))
+                continue;
+            taskIds << taskId;
+            allClosed = allClosed && row.data(SidebarModel::ClosedRole).toBool();
+            if (!firstTask.isValid())
+                firstTask = sidebarModel->indexOf(taskId);
+        }
+        if (taskIds.isEmpty())
+            return false;
+        if (!act)
+            return true;
+        QString neighbourId;
+        if (firstTask.isValid()) {
+            QModelIndex neighbour = firstTask.siblingAtRow(firstTask.row() + 1);
+            if (!neighbour.isValid() || taskIds.contains(id(neighbour)))
+                neighbour = firstTask.siblingAtRow(firstTask.row() - 1);
+            if (!neighbour.isValid() || taskIds.contains(id(neighbour)))
+                neighbour = firstTask.parent();
+            neighbourId = id(neighbour);
+        }
+        emit sidebar->tasksDoneRequested(taskIds, !allClosed);
+        if (!sidebarModel->indexOf(taskIds.first()).isValid() && !neighbourId.isEmpty())
+            sidebar->reveal(neighbourId);
+        return true;
+    }
+
     // Whether some entry of the given kind that has contents is open.
     bool anyExpanded(SidebarModel::Kind wanted)
     {
@@ -504,7 +621,20 @@ Sidebar::Sidebar(const Model &model, const KindRegistry &kinds, QWidget *parent)
     // F2 acts on the current row, and Delete on the selected rows, unless
     // they are the Inbox, the Trash or the Focus heading. F2 on a FocusItem
     // row edits its item; Delete takes the rows out of their focus tab group.
-    d->keyFilter = new KeyFilter(d->tree, [this](int key, bool act) {
+    d->keyFilter = new KeyFilter(d->tree, [this](int key, Qt::KeyboardModifiers, bool act) {
+        switch (key) {
+        case Qt::Key_Up:
+        case Qt::Key_Down:
+            return d->moveRows(this, key == Qt::Key_Up ? -1 : 1, act);
+        case Qt::Key_D:
+            return d->toggleDone(this, act);
+        case Qt::Key_Escape:
+            if (act)
+                emit pageFocusRequested();
+            return true;
+        default:
+            break;
+        }
         QModelIndexList rows;
         if (key != Qt::Key_F2)
             rows = d->selectedRows();
@@ -582,6 +712,101 @@ void Sidebar::collapseAll()
         return;
     }
     d->forEach(Kind::Project, {}, [this](const QModelIndex &project) { d->tree->collapse(project); });
+}
+
+// Like Collapse All, in two steps, but the focused row and its parents stay
+// open. While a task off its path is open, or a tab group of its task, the
+// first press closes those; then the projects off its path.
+void Sidebar::collapseAllButFocused()
+{
+    using Kind = SidebarModel::Kind;
+    const QModelIndex focused = d->focusedRow();
+    QSet<QModelIndex> path;
+    QModelIndex task;
+    for (QModelIndex up = focused; up.isValid(); up = up.parent()) {
+        path.insert(up);
+        if (d->kind(up) == Kind::Task)
+            task = up;
+    }
+    for (QModelIndex up = focused.parent(); up.isValid(); up = up.parent())
+        d->tree->expand(up);
+
+    std::vector<QModelIndex> open;
+    const auto collect = [&](const QModelIndex &index) {
+        if (!path.contains(index) && d->sidebarModel->rowCount(index) > 0 && d->tree->isExpanded(index))
+            open.push_back(index);
+    };
+    d->forEach(Kind::Task, {}, collect);
+    if (task.isValid())
+        d->forEach(Kind::TabGroup, task, collect);
+    if (open.empty())
+        d->forEach(Kind::Project, {}, collect);
+    for (const QModelIndex &index : open)
+        d->tree->collapse(index);
+    if (focused.isValid())
+        d->tree->scrollTo(focused);
+}
+
+// Shift+F7: the focused row and every row under it open, with its parents.
+// Shift+F8: the rows under it close; when none was open, the row itself.
+void Sidebar::setFocusedSubtreeExpanded(bool expand)
+{
+    const QModelIndex focused = d->focusedRow();
+    if (!focused.isValid())
+        return;
+    std::vector<QModelIndex> under;
+    const std::function<void(const QModelIndex &)> collect = [&](const QModelIndex &parent) {
+        for (int row = 0; row < d->sidebarModel->rowCount(parent); ++row) {
+            const QModelIndex index = d->sidebarModel->index(row, 0, parent);
+            if (d->sidebarModel->rowCount(index) > 0) {
+                under.push_back(index);
+                collect(index);
+            }
+        }
+    };
+    collect(focused);
+    if (expand) {
+        for (QModelIndex up = focused.parent(); up.isValid(); up = up.parent())
+            d->tree->expand(up);
+        d->tree->expand(focused);
+        for (const QModelIndex &index : under)
+            d->tree->expand(index);
+    } else {
+        bool closed = false;
+        for (auto it = under.rbegin(); it != under.rend(); ++it) {
+            if (d->tree->isExpanded(*it)) {
+                d->tree->collapse(*it);
+                closed = true;
+            }
+        }
+        if (!closed)
+            d->tree->collapse(focused);
+    }
+    d->tree->scrollTo(focused);
+}
+
+// Ctrl+Shift+E: the tree takes the focus, with the focused row current, else
+// the first row.
+void Sidebar::focusTree()
+{
+    if (!d->tree->currentIndex().isValid()) {
+        QModelIndex row = d->focusedRow();
+        if (row.isValid())
+            reveal(d->id(row));
+        else if (d->sidebarModel->rowCount() > 0)
+            d->tree->selectionModel()->setCurrentIndex(d->sidebarModel->index(0, 0),
+                                                       QItemSelectionModel::ClearAndSelect);
+    }
+    d->tree->setFocus(Qt::ShortcutFocusReason);
+    if (d->tree->currentIndex().isValid())
+        d->tree->scrollTo(d->tree->currentIndex());
+}
+
+void Sidebar::revealFocused()
+{
+    const QModelIndex focused = d->focusedRow();
+    if (focused.isValid())
+        reveal(d->id(focused));
 }
 
 void Sidebar::collapseOtherTasks(const QString &taskId)

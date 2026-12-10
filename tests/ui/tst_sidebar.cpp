@@ -560,6 +560,72 @@ private slots:
         QCOMPARE(f.tree()->currentIndex(), f.at(pipeline));
     }
 
+    // F5: like Collapse All in two steps, tasks then projects, but the path
+    // to the current row stays open, and the first step also closes the
+    // other tab groups of its task.
+    void collapseAllButFocused()
+    {
+        Fixture f;
+        const QString notes = QStringLiteral("tg-notes");
+        Task login = *f.model.task(fixLogin);
+        login.tabGroups.push_back(
+            tabGroup(notes, QStringLiteral("Notes"), {item(QStringLiteral("i-notes"), QStringLiteral("Notes"))}));
+        f.model.setTask(login);
+        f.sidebar->setTabGroupsExpanded(fixLogin, true);
+        f.show(hotel);
+        f.sidebar->reveal(pipeline);
+        f.sidebar->collapseAll();
+        f.sidebar->collapseAll();
+        f.tree()->expand(f.at(fixLogin));
+        f.tree()->expand(f.at(holidays));
+        f.tree()->expand(f.at(home));
+        QVERIFY(!f.expanded(backend));
+
+        f.sidebar->collapseAllButFocused();
+        QVERIFY(f.expanded(backend));
+        QVERIFY(f.expanded(fixLogin));
+        QVERIFY(f.expanded(reviewMr));
+        QVERIFY(!f.expanded(notes));
+        QVERIFY(!f.expanded(holidays));
+        QVERIFY(f.expanded(home));
+        QCOMPARE(f.tree()->currentIndex(), f.at(pipeline));
+
+        f.sidebar->collapseAllButFocused();
+        QVERIFY(f.expanded(backend));
+        QVERIFY(f.expanded(reviewMr));
+        QVERIFY(!f.expanded(home));
+        QVERIFY(f.expanded(personal));
+
+        // With no current row, the open row is kept.
+        f.tree()->selectionModel()->clear();
+        f.tree()->setCurrentIndex({});
+        f.sidebar->setOpen(flights, hotel);
+        f.sidebar->collapseAllButFocused();
+        QVERIFY(f.expanded(home));
+        QVERIFY(f.expanded(holidays));
+        QVERIFY(f.expanded(flights));
+        QVERIFY(!f.expanded(fixLogin));
+    }
+
+    // F3: reveals the current row, else the open row.
+    void revealFocused()
+    {
+        Fixture f;
+        f.sidebar->reveal(pipeline);
+        f.sidebar->collapseAll();
+        f.sidebar->collapseAll();
+        f.sidebar->revealFocused();
+        QVERIFY(f.expanded(reviewMr));
+        QCOMPARE(f.tree()->currentIndex(), f.at(pipeline));
+
+        f.tree()->selectionModel()->clear();
+        f.tree()->setCurrentIndex({});
+        f.sidebar->setOpen(flights, hotel);
+        f.sidebar->revealFocused();
+        QVERIFY(f.expanded(flights));
+        QCOMPARE(f.tree()->currentIndex(), f.at(hotel));
+    }
+
     // The open item's row takes the tint, else its tab group's, else the
     // nearest row a collapsed row leaves in sight. It follows rows that open
     // and close.
@@ -854,6 +920,129 @@ private slots:
         }
         QCOMPARE(remove.count(), 3);
         QCOMPARE(edit.count(), 1);
+    }
+
+    // Alt+Up and Alt+Down move the selected rows past the sibling of their
+    // kind before or after them, as a drop would.
+    void moveKeys()
+    {
+        Fixture f;
+        QSignalSpy move(f.sidebar.get(), &Sidebar::moveRequested);
+        using Kind = SidebarModel::Kind;
+        f.tree()->setCurrentIndex(f.at(personal));
+        QTest::keyClick(f.tree(), Qt::Key_Up, Qt::AltModifier);
+        QCOMPARE(move.count(), 1);
+        QCOMPARE(move.at(0).at(0).value<Kind>(), Kind::Group);
+        QCOMPARE(move.at(0).at(1).toString(), personal);
+        QCOMPARE(move.at(0).at(3).toString(), work);
+        // Not past the Inbox, which is not a group; not past the end.
+        QTest::keyClick(f.tree(), Qt::Key_Down, Qt::AltModifier);
+        QCOMPARE(move.count(), 1);
+        f.tree()->setCurrentIndex(f.at(work));
+        QTest::keyClick(f.tree(), Qt::Key_Up, Qt::AltModifier);
+        QCOMPARE(move.count(), 1);
+
+        // The last but one moves to the end.
+        Task login = *f.model.task(fixLogin);
+        login.tabGroups.front().items.push_back(item(QStringLiteral("i-third"), QStringLiteral("Third")));
+        f.model.setTask(login);
+        f.show(mrPage);
+        f.tree()->setCurrentIndex(f.at(pipeline));
+        QTest::keyClick(f.tree(), Qt::Key_Down, Qt::AltModifier);
+        QCOMPARE(move.count(), 2);
+        QCOMPARE(move.at(1).at(0).value<Kind>(), Kind::Item);
+        QCOMPARE(move.at(1).at(1).toString(), pipeline);
+        QCOMPARE(move.at(1).at(2).toString(), reviewMr);
+        QCOMPARE(move.at(1).at(3).toString(), QString());
+        // The first goes before the one after next.
+        f.tree()->setCurrentIndex(f.at(mrPage));
+        QTest::keyClick(f.tree(), Qt::Key_Down, Qt::AltModifier);
+        QCOMPARE(move.count(), 3);
+        QCOMPARE(move.at(2).at(3).toString(), QStringLiteral("i-third"));
+        // Nothing for the Inbox.
+        f.tree()->setCurrentIndex(f.at(kInboxId));
+        QTest::keyClick(f.tree(), Qt::Key_Down, Qt::AltModifier);
+        QCOMPARE(move.count(), 3);
+    }
+
+    // Ctrl+D marks the row's task done, or active when it is closed. A task
+    // the filter then hides gives the selection to a neighbour.
+    void doneKey()
+    {
+        Fixture f;
+        QObject::connect(f.sidebar.get(), &Sidebar::tasksDoneRequested, [&f](const QStringList &ids, bool done) {
+            for (const QString &id : ids) {
+                Task t = *f.model.task(id);
+                t.state = done ? TaskState::Done : TaskState::Active;
+                f.model.setTask(t);
+            }
+        });
+        QSignalSpy done(f.sidebar.get(), &Sidebar::tasksDoneRequested);
+        f.show(pipeline);
+        f.tree()->setCurrentIndex(f.at(pipeline));
+        QTest::keyClick(f.tree(), Qt::Key_D, Qt::ControlModifier);
+        QCOMPARE(done.count(), 1);
+        QCOMPARE(done.at(0).at(0).toStringList(), QStringList{fixLogin});
+        QVERIFY(done.at(0).at(1).toBool());
+        QVERIFY(!f.at(fixLogin).isValid());
+        QCOMPARE(f.sidebar->currentId(), backend);
+
+        // Shown again, a closed task becomes active.
+        f.sidebar->setShowClosedTasks(true);
+        f.tree()->setCurrentIndex(f.at(upgradeGo));
+        QTest::keyClick(f.tree(), Qt::Key_D, Qt::ControlModifier);
+        QCOMPARE(done.count(), 2);
+        QCOMPARE(done.at(1).at(0).toStringList(), QStringList{upgradeGo});
+        QVERIFY(!done.at(1).at(1).toBool());
+
+        // Nothing for rows without a task.
+        f.tree()->setCurrentIndex(f.at(work));
+        QTest::keyClick(f.tree(), Qt::Key_D, Qt::ControlModifier);
+        QCOMPARE(done.count(), 2);
+    }
+
+    void escapeAsksForThePage()
+    {
+        Fixture f;
+        QSignalSpy page(f.sidebar.get(), &Sidebar::pageFocusRequested);
+        f.tree()->setCurrentIndex(f.at(work));
+        QTest::keyClick(f.tree(), Qt::Key_Escape);
+        QCOMPARE(page.count(), 1);
+    }
+
+    // Shift+F7 opens the row and everything under it; Shift+F8 closes what
+    // is under it, then the row itself.
+    void subtreeExpansion()
+    {
+        Fixture f;
+        f.tree()->setCurrentIndex(f.at(backend));
+        f.tree()->collapse(f.at(work));
+        f.sidebar->setFocusedSubtreeExpanded(true);
+        QVERIFY(f.expanded(work));
+        QVERIFY(f.expanded(fixLogin));
+        QVERIFY(f.expanded(reviewMr));
+        QVERIFY(!f.expanded(holidays));
+
+        f.sidebar->setFocusedSubtreeExpanded(false);
+        QVERIFY(f.expanded(backend));
+        QVERIFY(!f.expanded(fixLogin));
+        QVERIFY(!f.expanded(reviewMr));
+        f.sidebar->setFocusedSubtreeExpanded(false);
+        QVERIFY(!f.expanded(backend));
+    }
+
+    // The tree takes the focus with the open row current, else the first.
+    void focusTree()
+    {
+        Fixture f;
+        f.sidebar->focusTree();
+        QCOMPARE(f.tree()->currentIndex(), f.sidebar->model()->index(0, 0));
+
+        Fixture g;
+        g.sidebar->setOpen(flights, hotel);
+        g.sidebar->focusTree();
+        QCOMPARE(g.tree()->currentIndex(), g.at(hotel));
+        QVERIFY(g.expanded(flights));
     }
 
     // A plain double-click on an item asks for its edit once, after the
