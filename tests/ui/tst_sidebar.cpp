@@ -560,7 +560,7 @@ private slots:
         QCOMPARE(f.tree()->currentIndex(), f.at(pipeline));
     }
 
-    // F5: like Collapse All in two steps, tasks then projects, but the path
+    // F6: like Collapse All in two steps, tasks then projects, but the path
     // to the current row stays open, and the first step also closes the
     // other tab groups of its task.
     void collapseAllButFocused()
@@ -607,7 +607,7 @@ private slots:
         QVERIFY(!f.expanded(fixLogin));
     }
 
-    // F3: reveals the current row, else the open row.
+    // F5: reveals the current row, else the open row.
     void revealFocused()
     {
         Fixture f;
