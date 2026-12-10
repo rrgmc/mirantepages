@@ -3,7 +3,9 @@
 ## Main window
 
 ```
-┌───────────────┬──────────────────────────────────────────────────────────┐
+┌──────────────────────────────────────────────────────────────────────────┐
+│ ▤ + New ▾ ⌂ Inbox 3      [ Search tab groups and pages (Ctrl+K) ]      ⚙ │  toolbar
+├───────────────┬──────────────────────────────────────────────────────────┤
 │ Workspace     │ Work › backend › SW-1234 › ● Review                      │  breadcrumb
 │ ▸ Inbox (3)   ├──────────────────────────────────────────────────────────┤
 │ ▾ Work        │ [MR !13500 ×] [Jira SW-1234 ×] [Notes ×] [+]             │  items as tabs
@@ -16,6 +18,7 @@
 └───────────────┴──────────────────────────────────────────────────────────┘
 ```
 
+- **Toolbar**, across the top: Sidebar, New, Inbox, a search field for [Go To…](#switcher) and Settings. See [the toolbar](#toolbar).
 - **Sidebar**, on the left: a row of buttons, the Inbox, the [Trash](#trash) while it holds something, then groups, projects, tasks and tab groups as a tree. A tab group shows its colour dot and its number of items. The workspace's name is in the window title.
 - **Breadcrumb**: where the shown tab group lives, its group, project and task, then its name with a dot in its colour. See [the breadcrumb](#breadcrumb). It shows "Inbox" or "Trash" while one of them is shown.
 - **Item tab strip**: the items of the shown tab group, as tabs, in their order. See [tabs](#tabs).
@@ -34,9 +37,21 @@ The File menu opens and makes workspaces.
 - **Show Workspace Folder** opens the open workspace's folder in Explorer, Finder or the desktop's file manager. It is disabled for the sample workspace, which is built into the app and has no folder.
 - Until a workspace is made or opened, the app shows the sample workspace that is built into it. The sample is read-only: changes to it are not saved.
 
+## Toolbar
+
+The toolbar runs across the top of the window, above the sidebar and the page area. See [decision 0055](decisions/0055-a-toolbar-across-the-top-of-the-window.md).
+
+- **Sidebar** shows or hides the sidebar, as View > Sidebar (`F4`) does. It is checked while the sidebar shows.
+- **New ▾** opens a menu: New Web Page and New Markdown Note add to the shown tab group, and are disabled when none shows. Then New Group…, New Project…, New Task… and New Tab Group…, as in the sidebar's `+` menu. They are placed by the shown tab group, else by the sidebar's current row.
+- **Inbox** opens the Inbox. While it holds entries, their number follows its name, such as "Inbox 3".
+- **The search field**, in the middle, opens the [switcher](#switcher) when clicked, as `Ctrl+K` does. Typing happens in the switcher. The field takes no keyboard focus.
+- **Settings** opens [Settings](#settings).
+
+New and Inbox show their names beside their icons. Sidebar and Settings show only an icon, with the name and its shortcut in a tooltip. The toolbar cannot be moved or hidden.
+
 ## Sidebar
 
-- **Hide and show** the sidebar with View > Sidebar (`F4`), or with the `«` button at the right of its header. While it is hidden, a `»` button before the breadcrumb brings it back, with the width it had. Whether it shows is kept on this computer.
+- **Hide and show** the sidebar with View > Sidebar (`F4`), the toolbar's Sidebar button, or the `«` button at the right of its header. The sidebar comes back with the width it had. Whether it shows is kept on this computer.
 - Each level can be collapsed. The state is kept on this computer.
 - **Expand and collapse from the keyboard**, with View menu commands that work from anywhere in the main window:
   - **Expand All** (`F7`) and **Collapse All** (`F8`) do what the header's buttons do, in two steps each. Expanding opens the projects, then the tasks. Collapsing closes the tasks, then the projects.
@@ -175,6 +190,7 @@ A Markdown tab has an Edit and Preview switch instead. See [Markdown](item-kinds
 Mirante Pages is offered as a browser: on macOS in apps such as Choosy, on Windows in Default apps, and on Linux as a web browser. See [decision 0042](decisions/0042-open-links-as-a-browser.md).
 
 - A link opened in Mirante Pages brings the window to the front and opens the [destination picker](#destination-picker), titled "Add to".
+- The picker starts at the shown tab group, else at the tab group of the sidebar's current row, a tab group or one of its items, so `Enter` adds the link there. Any other destination can still be chosen. A tab group the picker does not offer, such as one of a done task, is passed over; with neither, the picker starts at its first row.
 - The tab group chosen gets a web page item for each link, at its end, and shows the first one. "New tab group in this task…" asks for a name first.
 - Cancelling adds nothing.
 - Only `http` and `https` links are taken.
@@ -231,6 +247,7 @@ Profiles > Manage Profiles… lists the profiles, as in Mirante: add, rename, de
 
 Mirante Pages looks like Mirante. Standard controls, such as buttons, menus, lists and dialogs, keep the platform's own look. A few controls are drawn by the app itself, the same way on every platform, so the app looks calm on macOS as well as on Windows and Linux. The code is Mirante's `AppStyle`, a `QProxyStyle` around the platform style, copied with its rules. No style sheets are used for these controls. See [decision 0022](decisions/0022-mirante-look.md).
 
+- **The toolbar** keeps the platform's look for its buttons, as tool buttons in a `QToolBar` do in `AppStyle`. Its icons are 16 by 16, as elsewhere.
 - **Tool buttons** outside a toolbar, such as the sidebar buttons and the page toolbar, are flat. A light rounded fill shows when the mouse is over one, and a stronger one while it is pressed or on.
 - **Tabs**, in the item tab strip and the Inbox's view, are rounded fills. The current tab is filled with the highlight colour, the same colour as the sidebar's selected row. Its text, icon and close button take the highlighted text colour. The tab under the mouse has a light grey fill.
 - **The breadcrumb** is a row of flat buttons separated by a muted `›`, in text 15% larger than the window's. The group, project and task are in a medium weight and a muted colour. The tab group's name is bold, in the full text colour, after a dot in its colour, as Chrome's tab groups show it.

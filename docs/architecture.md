@@ -19,7 +19,7 @@ src/
     web/       the Web page kind
     markdown/  the Markdown kind
   web/         ProfileManager, ChromeVersion, WebPage, PageArea, MobileMode, LoginDialog, ViewPool, SingleInstance, IconCache, PageFreezer
-  ui/          AppStyle, SidebarDelegate, MainWindow, Sidebar, TabArea, Breadcrumb, TabGroupView, TabStrip, InboxView, dialogs, Switcher, InstallExtensionDialog, OpenedAddresses, ItemIcons, ImageIcons, BrandIcons, LogoPicker
+  ui/          AppStyle, SidebarDelegate, MainWindow, MainToolBar, Sidebar, TabArea, Breadcrumb, TabGroupView, TabStrip, InboxView, dialogs, Switcher, InstallExtensionDialog, OpenedAddresses, ItemIcons, ImageIcons, BrandIcons, LogoPicker
   bridge/      BrowserOpener, ExtensionServer (QLocalServer) and ProtocolHandler
   host/        the native messaging host's code, as a library: framing, HostRelay, StdioChannel
   platform/    code that differs per system: attached dialogs, dialog screens, the window icon, the tray, the global hotkey, starting at sign-in
@@ -49,6 +49,7 @@ docs/
 | `IconCache` | web | Pages' icons by host, in the app's local data folder. |
 | `WebView`, `MarkdownView` | kinds | The views of the two kinds, made through `ItemKind::createView()`. |
 | `MainWindow` | ui | Sidebar, a `TabArea`, and the warning, conflict, Undo and update bars. Saves and restores what each workspace shows. |
+| `MainToolBar` | ui | The toolbar across the top: Sidebar, New, Inbox, the search field that opens the switcher, and Settings. |
 | `TabArea` | ui | The breadcrumb and the shown tab group, Inbox or Trash, with the open ones kept out of sight, and the tab shortcuts. |
 | `Breadcrumb` | ui | The shown tab group's group, project, task and name, as flat buttons. |
 | `TabLoader` | ui | Staged loading of an opened tab group's pages. |

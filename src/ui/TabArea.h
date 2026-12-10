@@ -38,10 +38,6 @@ public:
     ~TabArea() override;
 
     Breadcrumb *breadcrumb() const;
-    // Puts widget before the breadcrumb, such as the main window's button
-    // that shows a hidden sidebar. The area takes it.
-    void setLeadingWidget(QWidget *widget);
-
     // Shows the tab group, opening it if it is not open yet, and selects
     // itemId if given. nullptr for an unknown tab group, or one whose task
     // is in the trash.
