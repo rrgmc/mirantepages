@@ -119,7 +119,9 @@ public:
     void moveTabGroupsTo(const QStringList &ids);
     void moveItemTo(const QString &id);       // "Move to…": the picker; recorded as a recent destination
     // "Move to…" on several tabs: one picker, then each item goes to the end
-    // of the tab group chosen, in the order given.
+    // of the tab group chosen, in the order given. An item of an Inbox
+    // entry, as a focus tab group's tab may be, is filed there, keeping its
+    // id; when all are, this is fileEntriesTo() on their entries.
     void moveItemsTo(const QStringList &ids);
 
     // The trash. Trashing sets trashedAt without asking; restoring clears it.

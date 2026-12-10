@@ -1430,7 +1430,9 @@ struct TabGroupView::Private : TabHost, PageHolder {
             menu->addAction(TabGroupView::tr("Keep"), q, [this, id] { keep(strip->indexOfItem(id)); });
             menu->addSeparator();
         } else if (focus()) {
-            menu->addAction(TabGroupView::tr("Show in Sidebar"), q, [this, id] { emit q->revealRequested(id); });
+            // Its home row; an Inbox entry's item has none in the sidebar.
+            menu->addAction(TabGroupView::tr("Show in Sidebar"), q, [this, id] { emit q->revealRequested(id); })
+                ->setEnabled(model.tabGroupOfItem(id) != nullptr);
             menu->addAction(TabGroupView::tr("Rename…"), q, [this, id] { services.actions.editItem(id); });
             menu->addSeparator();
         } else {
@@ -1443,7 +1445,8 @@ struct TabGroupView::Private : TabHost, PageHolder {
         menu->addAction(openInBrowserText(), q, [this, id] { openInBrowser(id); })
             ->setEnabled(hasAddress && services.web.opener);
         if (!TabStrip::isTemporaryId(id)) {
-            // Moves the item's home; in a focus tab group its tab stays.
+            // Moves the item's home, or files its Inbox entry, keeping its
+            // id; in a focus tab group its tab stays.
             menu->addAction(TabGroupView::tr("Move to…"), q, [this, id] { services.actions.moveItemTo(id); });
             if (!focus()) {
                 services.actions.addFocusMenu(menu, {id});
@@ -1535,8 +1538,9 @@ struct TabGroupView::Private : TabHost, PageHolder {
 
     // The menu of several selected tabs. Commands that make sense for one
     // tab only, such as Rename, are left out; Move to… moves the items, and
-    // leaves the temporary tabs, which only close. In a tab group, Add to
-    // Focus adds the items.
+    // files those of Inbox entries, to one tab group, and leaves the
+    // temporary tabs, which only close. In a tab group, Add to Focus adds
+    // the items.
     void fillSelectionMenu(QMenu *menu, const QStringList &ids)
     {
         QStringList items;

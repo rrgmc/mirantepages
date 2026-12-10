@@ -202,7 +202,8 @@ Focus tab groups gather items from anywhere in the workspace, to work on them to
 - **Close**, in the breadcrumb's menu, hides the focus tab group and shows the empty state. Its pages stay loaded.
 - **Delete Focus Tab Group…** asks first, then shows the Undo bar. No item is removed.
 - **Edit Focus Tab Group…** renames and recolours it, with the tab group's swatches.
-- **Show in Sidebar**, in the breadcrumb's menu and the tab's menu, selects the item's row in its home.
+- **Show in Sidebar**, in the breadcrumb's menu and the tab's menu, selects the item's row in its home. It is disabled for an item in the Inbox, which has no row.
+- **Move to…**, in the tab's menu, moves the item to another tab group. An item in the Inbox is filed there, as the Inbox's Move to… files it; it keeps its id, so its tab stays. On several selected tabs, one destination takes them all, Inbox items and others.
 - The switcher finds focus tab groups by name. Its item rows open the item in its home tab group.
 - The browser extension does not list focus tab groups yet.
 

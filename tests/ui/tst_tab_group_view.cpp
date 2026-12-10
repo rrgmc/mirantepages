@@ -27,6 +27,7 @@
 #include "core/Store.h"
 #include "kinds/ItemContext.h"
 #include "kinds/KindRegistry.h"
+#include "ui/DestinationPicker.h"
 #include "ui/EntityActions.h"
 #include "ui/FocusPlaceholder.h"
 #include "ui/ItemPlaceholder.h"
@@ -2397,6 +2398,39 @@ private slots:
         const QStringList selection = menuTexts(view, 1);
         QCOMPARE(selection.last(), QStringLiteral("Close 2 Tabs"));
         QVERIFY(!selection.contains(QStringLiteral("Show in Sidebar")));
+    }
+
+    // Move to… on an Inbox item's tab files its entry in the tab group
+    // chosen; the item keeps its id, so its tab stays, with its page. Show
+    // in Sidebar has no row to show for it.
+    void focusMoveToFilesAnInboxItem()
+    {
+        model.setInboxEntry(inboxEntry());
+        model.setFocusGroup(focusGroup(focusId, {webId, inboxItemId}));
+        TabGroupView view(*services, focusId, TabGroupView::Source::Focus);
+        QPointer<ItemView> page = view.viewOf(inboxItemId);
+        QVERIFY(page);
+        QStringList menu = menuTexts(view, 1);
+        QVERIFY(menu.contains(QStringLiteral("(Show in Sidebar)")));
+        QVERIFY(menu.contains(QStringLiteral("Move to…")));
+        QVERIFY(menuTexts(view, 0).contains(QStringLiteral("Show in Sidebar")));
+
+        actions->setExec([](QDialog &dialog) {
+            auto *picker = qobject_cast<DestinationPicker *>(&dialog);
+            if (!picker)
+                return false;
+            picker->choose(otherTabGroupId);
+            return true;
+        });
+        menuTexts(view, 1, QStringLiteral("Move to…"));
+        actions->setExec([](QDialog &) { return false; });
+        QVERIFY(model.inboxEntries().empty());
+        QCOMPARE(itemIds(model.tabGroup(otherTabGroupId)), QStringList{inboxItemId});
+        QCOMPARE(focusIds(model, focusId), (QStringList{webId, inboxItemId}));
+        QCOMPARE(tabItems(view.strip()), (QStringList{webId, inboxItemId}));
+        QCOMPARE(view.viewOf(inboxItemId), page.data());
+        // Filed, it has a row to show.
+        QVERIFY(menuTexts(view, 1).contains(QStringLiteral("Show in Sidebar")));
     }
 
     // Addresses dropped or pasted on a focus tab group make web page items

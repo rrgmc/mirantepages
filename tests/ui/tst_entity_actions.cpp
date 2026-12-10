@@ -1111,6 +1111,40 @@ private slots:
         QCOMPARE(itemIds(model.tabGroup(reviewId)), (QStringList{itemD, itemA}));
     }
 
+    // Move to… on a focus tab group's tabs: items of Inbox entries are
+    // filed, keeping their ids, so their references stay. Only Inbox items
+    // file as the Inbox's Move to… does; mixed with filed items, one picker
+    // takes all of them, in the order given.
+    void moveItemsToFilesInboxItems()
+    {
+        model.setFocusGroup(focusGroup(focus1, QStringLiteral("Today"), 0, {entryItem1, itemD, entryItem3}));
+        expect<DestinationPicker>([](DestinationPicker &picker) {
+            picker.choose(specId);
+            return true;
+        });
+        actions->moveItemTo(entryItem3);
+        QCOMPARE(itemIds(model.tabGroup(specId)), (QStringList{itemE, entryItem3}));
+        QVERIFY(!model.inboxEntry(entry3));
+
+        QStringList shown;
+        expect<DestinationPicker>([&shown](DestinationPicker &picker) {
+            shown = picker.shownIds();
+            picker.choose(reviewId);
+            return true;
+        });
+        actions->moveItemsTo({entryItem1, itemA});
+        // The Inbox item may go to the filed item's own tab group.
+        QVERIFY(shown.contains(docsId));
+        QCOMPARE(itemIds(model.tabGroup(reviewId)), (QStringList{itemD, entryItem1, itemA}));
+        QCOMPARE(itemIds(model.tabGroup(docsId)), (QStringList{itemB, itemC}));
+        QVERIFY(!model.inboxEntry(entry1));
+        QVERIFY(model.inboxEntry(entry2));
+        QCOMPARE(focusIds(model, focus1), (QStringList{entryItem1, itemD, entryItem3}));
+        QCOMPARE(model.focusGroupOfItem(entryItem1)->id, focus1);
+        QCOMPARE(settings->recentDestinations(workspaceDir).first(), reviewId);
+        QVERIFY(informs.isEmpty());
+    }
+
     // Several rows of one kind, as selected in the sidebar (decision 0040).
 
     void removeRowsOfEachKind()

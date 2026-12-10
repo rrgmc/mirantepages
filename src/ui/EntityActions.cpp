@@ -1135,25 +1135,34 @@ void EntityActions::moveItemTo(const QString &id) { moveItemsTo({id}); }
 void EntityActions::moveItemsTo(const QStringList &ids)
 {
     // The tab groups the items are in; the picker leaves the tab group out
-    // when they all are in one.
+    // when they all are in one. Items of Inbox entries, as a focus tab
+    // group's tabs may be, are filed: their entries go to the tab group
+    // chosen, with the item ids kept.
     QSet<QString> from;
+    QStringList entryIds;
     for (const QString &id : ids) {
         if (const TabGroup *tabGroup = d->model.tabGroupOfItem(id))
             from.insert(tabGroup->id);
+        else if (const InboxEntry *entry = d->entryOfItem(id); entry && !entryIds.contains(entry->id))
+            entryIds << entry->id;
     }
-    if (from.isEmpty())
+    // Only Inbox items: filed as the Inbox's Move to… files them.
+    if (from.isEmpty()) {
+        if (!entryIds.isEmpty())
+            fileEntriesTo(entryIds);
         return;
+    }
     DestinationPicker picker(d->model, DestinationPicker::Mode::TabGroup,
                              d->settings.recentDestinations(d->workspaceDir), d->dialogParent);
-    if (from.size() == 1)
+    if (from.size() == 1 && entryIds.isEmpty())
         picker.setExcluded(*from.begin());
     QString chosenId;
     bool newTabGroup = false;
     if (!d->pick(picker, &chosenId, &newTabGroup))
         return;
     // The destination may have gone, closed or gone to the trash while the
-    // picker was open. Every task is checked once, before a new tab group is
-    // made and before any item moves.
+    // picker was open. Every task and Inbox entry is checked once, before a
+    // new tab group is made and before any item moves.
     const Task *task = newTabGroup ? d->model.task(chosenId) : d->model.taskOfTabGroup(chosenId);
     if (!d->isDestination(task))
         return;
@@ -1164,17 +1173,22 @@ void EntityActions::moveItemsTo(const QStringList &ids)
         if (source && std::find(tasks.begin(), tasks.end(), source) == tasks.end())
             tasks.push_back(source);
     }
-    if (!d->canChange(tasks))
+    if (!d->canChange(tasks, d->entries(entryIds)))
         return;
     const QString destination = newTabGroup ? this->newTabGroup(chosenId) : chosenId;
     if (destination.isEmpty() || !d->model.tabGroup(destination))
         return;
+    // In the order given, each at the end.
     bool moved = false;
     for (const QString &each : ids) {
-        if (!d->model.item(each))
+        if (d->model.item(each)) {
+            moveItem(each, destination, QString());
+        } else if (const InboxEntry *entry = d->entryOfItem(each)) {
+            fileEntries({entry->id}, destination);
+        } else {
             continue;
-        moveItem(each, destination, QString());
-        // moveItem() may have refused it.
+        }
+        // moveItem() and fileEntries() may have refused it.
         moved = moved || d->model.tabGroupOfItem(each) == d->model.tabGroup(destination);
     }
     if (moved)
