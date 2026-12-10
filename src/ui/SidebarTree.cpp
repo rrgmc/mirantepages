@@ -57,9 +57,20 @@ SidebarModel::Kind kindOf(const QModelIndex &index)
     return SidebarModel::Kind(index.data(SidebarModel::KindRole).toInt());
 }
 
+// Whether two rows are of one kind for the selection: FocusItem rows are only
+// when they are in the same focus tab group.
+bool sameKind(const QModelIndex &a, const QModelIndex &b)
+{
+    if (kindOf(a) != kindOf(b))
+        return false;
+    return kindOf(a) != SidebarModel::Kind::FocusItem
+        || a.data(SidebarModel::FocusGroupIdRole) == b.data(SidebarModel::FocusGroupIdRole);
+}
+
 // Keeps the selection to shown rows of one kind, the kind of the row the
 // view acts on, so the view's own record of a Shift range holds only those
-// rows. A row of another kind starts a new selection.
+// rows. A row of another kind, or a FocusItem row of another focus tab group,
+// starts a new selection.
 class OneKindSelectionModel : public QItemSelectionModel {
 public:
     OneKindSelectionModel(QAbstractItemModel *model, const SidebarTree *tree)
@@ -80,16 +91,15 @@ public:
         QModelIndex anchor = tree->selectionTarget();
         if (!anchor.isValid() || ((command & Clear) && !indexes.contains(anchor)))
             anchor = indexes.first();
-        const SidebarModel::Kind wanted = kindOf(anchor);
         QItemSelection kept;
         for (const QModelIndex &index : indexes) {
-            if (kindOf(index) == wanted && tree->isShown(index))
+            if (sameKind(index, anchor) && tree->isShown(index))
                 kept.select(index, index);
         }
         if (!(command & Clear)) {
             const QModelIndexList selected = selectedIndexes();
             if (std::any_of(selected.begin(), selected.end(),
-                            [wanted](const QModelIndex &index) { return kindOf(index) != wanted; }))
+                            [&anchor](const QModelIndex &index) { return !sameKind(index, anchor); }))
                 command |= Clear;
         }
         QItemSelectionModel::select(kept, command);
@@ -160,9 +170,11 @@ void SidebarTree::drawTabGroupRail(QPainter *painter, const QStyleOptionViewItem
 {
     const auto kind = SidebarModel::Kind(index.data(SidebarModel::KindRole).toInt());
     QModelIndex tabGroup;
-    if (kind == SidebarModel::Kind::TabGroup && isExpanded(index) && model()->rowCount(index) > 0)
+    // Focus tab groups and their rows have the same rail.
+    const bool group = kind == SidebarModel::Kind::TabGroup || kind == SidebarModel::Kind::FocusGroup;
+    if (group && isExpanded(index) && model()->rowCount(index) > 0)
         tabGroup = index;
-    else if (kind == SidebarModel::Kind::Item)
+    else if (kind == SidebarModel::Kind::Item || kind == SidebarModel::Kind::FocusItem)
         tabGroup = index.parent();
     if (!tabGroup.isValid())
         return;
@@ -174,7 +186,7 @@ void SidebarTree::drawTabGroupRail(QPainter *painter, const QStyleOptionViewItem
     const QRect &row = option.rect;
     qreal top = row.top();
     qreal bottom = row.bottom() + 1;
-    if (kind == SidebarModel::Kind::TabGroup)
+    if (group)
         top = dot.bottom() + railGap;
     else if (index.row() == model()->rowCount(tabGroup) - 1)
         bottom = row.center().y() + 1 + option.fontMetrics.height() / 2.0 - railEnd;

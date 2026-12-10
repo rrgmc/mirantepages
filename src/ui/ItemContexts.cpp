@@ -29,11 +29,15 @@ const QString webKind = QStringLiteral("web");
 // Keep turns a temporary tab into an item without making its view again:
 // adoptTemporaryView() finds this object as the view's child named
 // "mirantepagesItemContext" and sets its dynamic property "itemId", and the
-// context reads and writes the item from then on.
+// context reads and writes the item from then on. setViewHost() finds it the
+// same way when a page moves to another tab group view.
+//
+// The item is found with Model::anyItem(), so a focus tab group's tab of an
+// Inbox entry's item reads it too.
 class TabContext : public QObject, public ItemContext {
 public:
     TabContext(PageServices &services, TabHost &host, const QString &itemId, const QUrl &url, const QString &profileId)
-        : services(services), host(host), url(url), profileId(profileId)
+        : services(services), host(&host), url(url), profileId(profileId)
     {
         setObjectName(QStringLiteral("mirantepagesItemContext"));
         setProperty("itemId", itemId);
@@ -45,6 +49,8 @@ public:
         setParent(value);
     }
 
+    void setHost(TabHost &value) { host = &value; }
+
     QString itemId() const override { return property("itemId").toString(); }
 
     QJsonObject config() const override
@@ -52,7 +58,7 @@ public:
         const QString id = itemId();
         if (id.isEmpty())
             return {{QStringLiteral("url"), url.toString()}};
-        const Item *item = services.model.item(id);
+        const Item *item = services.model.anyItem(id);
         return item ? item->config : QJsonObject();
     }
 
@@ -68,7 +74,7 @@ public:
         const QString id = itemId();
         if (id.isEmpty()) {
             if (view)
-                host.setTabTitle(view, title);
+                host->setTabTitle(view, title);
             return;
         }
         services.actions.setTitleFromPage(id, title);
@@ -80,7 +86,7 @@ public:
             return;
         if (services.web.icons)
             services.web.icons->store(view->currentUrl().host(), icon);
-        host.setTabIcon(view, icon);
+        host->setTabIcon(view, icon);
     }
 
     QWebEngineProfile *profile() const override
@@ -105,26 +111,26 @@ public:
     void openTemporaryTab(const QUrl &address) override
     {
         if (view)
-            host.openTemporaryTab(view, address);
+            host->openTemporaryTab(view, address);
     }
 
     void openNewWindow(QWebEngineNewWindowRequest &request) override
     {
         if (view)
-            host.openNewWindow(view, request);
+            host->openNewWindow(view, request);
     }
 
-    bool canAddLink() const override { return host.canAddLink(); }
+    bool canAddLink() const override { return host->canAddLink(); }
 
     void addLink(const QUrl &address) override
     {
         if (view)
-            host.addLink(view, address);
+            host->addLink(view, address);
     }
 
 private:
     PageServices &services;
-    TabHost &host;
+    TabHost *host;            // never null; see setViewHost()
     const QUrl url;           // a temporary tab's first address
     const QString profileId;  // a temporary tab's profile
     QPointer<ItemView> view;
@@ -146,7 +152,7 @@ ItemView *makeView(const ItemKind &kind, TabContext *context)
 
 ItemView *createItemView(PageServices &services, const QString &itemId, TabHost &host)
 {
-    const Item *item = services.model.item(itemId);
+    const Item *item = services.model.anyItem(itemId);
     if (!item)
         return nullptr;
     const ItemKind *kind = services.kinds.find(item->kind);
@@ -162,6 +168,16 @@ ItemView *createTemporaryView(PageServices &services, const QUrl &url, const QSt
     if (!kind)
         return nullptr;
     return makeView(*kind, new TabContext(services, host, QString(), url, profileId));
+}
+
+// The context is found by its name, then checked to be a TabContext.
+void setViewHost(ItemView *view, TabHost &host)
+{
+    if (!view)
+        return;
+    QObject *child = view->findChild<QObject *>(QStringLiteral("mirantepagesItemContext"), Qt::FindDirectChildrenOnly);
+    if (auto *context = dynamic_cast<TabContext *>(child))
+        context->setHost(host);
 }
 
 void adoptTemporaryView(ItemView *view, const QString &itemId)

@@ -8,7 +8,7 @@
 
 namespace mirantepages {
 
-// Draws the sidebar's rows: group pills, the markers of projects and tasks,
+// Draws the sidebar's rows: group pills, the muted Focus heading, the markers of projects and tasks,
 // closed tasks dimmed, counts at the right.
 class SidebarDelegate : public QStyledItemDelegate {
     Q_OBJECT

@@ -2,7 +2,8 @@
 //
 // Tests loading a workspace folder: the sample, from the source tree and as
 // :/sample; each case of tests/data/problems; conflict copies; the folders
-// that open() refuses; an empty folder; and Store's open() and close().
+// that open() refuses; an empty folder; Store's open() and close(); and the
+// focus/ folder.
 #include "core/Model.h"
 #include "core/Store.h"
 
@@ -124,6 +125,8 @@ private slots:
     void openSampleFromResources();
     void newerIsRefused();
     void notAWorkspaceIsRefused();
+    void focusFolder();
+    void newerFocusFileIsRefused();
 };
 
 void TestStoreLoad::sampleLoads()
@@ -507,6 +510,73 @@ void TestStoreLoad::notAWorkspaceIsRefused()
     QCOMPARE(spy.count(), 0);
     QCOMPARE(store.dir(), kSample);
     checkSampleCounts(model);
+}
+
+// Focus tab groups are read from focus/, with no parent to check: an id that
+// matches no item is kept. A file that cannot be used is a problem, and a
+// conflict copy is listed and not read.
+void TestStoreLoad::focusFolder()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    writeFile(dir.path(), QStringLiteral("workspace.mirantepages"),
+              QStringLiteral(R"({ "schemaVersion": 1, "id": "%1", "name": "Focus" })").arg(uid('9', 1)).toUtf8());
+    writeFile(dir.path(), QStringLiteral("inbox/%1.json").arg(uid('f', 1)),
+              QStringLiteral(R"({ "schemaVersion": 1, "id": "%1", "item": { "id": "%2", "kind": "web" } })")
+                  .arg(uid('f', 1), uid('e', 1)).toUtf8());
+    const QString focus = QStringLiteral("focus/%1.json").arg(uid('7', 1));
+    writeFile(dir.path(), focus,
+              QStringLiteral(R"({ "schemaVersion": 1, "id": "%1", "name": "Release week", "colour": "red",
+                  "order": 2, "items": [ "%2", "%3" ] })")
+                  .arg(uid('7', 1), uid('e', 1), uid('e', 9)).toUtf8());
+    const QString noId = QStringLiteral("focus/%1.json").arg(uid('7', 2));
+    writeFile(dir.path(), noId, QByteArrayLiteral("{ \"schemaVersion\": 1, \"items\": [] }"));
+    const QString copy = QStringLiteral("focus/%1 (conflicted copy).json").arg(uid('7', 1));
+    writeFile(dir.path(), copy,
+              QStringLiteral(R"({ "schemaVersion": 1, "id": "%1", "name": "Theirs" })").arg(uid('7', 1)).toUtf8());
+
+    QCOMPARE(store::focusPath(uid('7', 1)), focus);
+    Model model;
+    const LoadResult result = store::load(dir.path(), model);
+    QCOMPARE(filesOf(result.problems), QStringList{noId});
+    QVERIFY(result.problems[0].message.contains(QStringLiteral("\"id\"")));
+    QCOMPARE(result.conflictCopies, QStringList{copy});
+    QCOMPARE(store::conflictCopies(dir.path()), QStringList{copy});
+
+    QCOMPARE(model.focusGroups().size(), std::size_t(1));
+    const FocusGroup *group = model.focusGroup(uid('7', 1));
+    QVERIFY(group);
+    QCOMPARE(group->name, QStringLiteral("Release week"));
+    QCOMPARE(group->colour, QStringLiteral("red"));
+    QCOMPARE(group->order, 2);
+    QCOMPARE(group->items, (QStringList{uid('e', 1), uid('e', 9)}));
+    QVERIFY(!group->extra.contains(QStringLiteral("schemaVersion")));
+    QCOMPARE(model.focusGroupOfItem(uid('e', 1)), group);
+    QCOMPARE(model.focusItems(uid('7', 1)).size(), std::size_t(1));
+
+    // serialise() writes it back, with its schemaVersion.
+    const std::map<QString, QJsonObject> files = store::serialise(model);
+    QVERIFY(files.count(focus) == 1);
+    QCOMPARE(files.at(focus).value(QStringLiteral("schemaVersion")).toInt(), 1);
+    QCOMPARE(files.at(focus).value(QStringLiteral("items")).toArray().size(), 2);
+}
+
+void TestStoreLoad::newerFocusFileIsRefused()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    writeFile(dir.path(), QStringLiteral("workspace.mirantepages"),
+              QStringLiteral(R"({ "schemaVersion": 1, "id": "%1", "name": "Focus" })").arg(uid('9', 1)).toUtf8());
+    const QString focus = QStringLiteral("focus/%1.json").arg(uid('7', 1));
+    writeFile(dir.path(), focus,
+              QStringLiteral(R"({ "schemaVersion": 2, "id": "%1" })").arg(uid('7', 1)).toUtf8());
+    QCOMPARE(store::newerFiles(dir.path()), QStringList{focus});
+
+    Model model;
+    Store store(model);
+    const LoadResult result = store.open(dir.path());
+    QVERIFY(!result.opened);
+    QVERIFY2(result.error.contains(focus), qPrintable(result.error));
 }
 
 QTEST_GUILESS_MAIN(TestStoreLoad)

@@ -35,7 +35,10 @@ namespace mirantepages {
 // sidebar item row (dragdata::makeRow), to drop on a sidebar tab group; the
 // tabs it passed go back first. Tabs have no close button, so a slip of the
 // mouse removes nothing; a middle click asks for closeRequested(), which
-// closes a temporary tab only. A temporary tab shows a Keep button. A plain
+// closes a temporary tab only. A focus tab group's strip is closable
+// (setClosable()): its tabs have close buttons, which ask for
+// closeRequested() too. A temporary tab shows a Keep button, on the side
+// opposite the close button. A plain
 // double-click on a tab asks for editRequested(), once the button is let go.
 // Links dropped on the strip, or pasted with Ctrl+V while it has focus, are
 // reported with the index they go to. A click on a tab gives the strip focus.
@@ -60,6 +63,11 @@ public:
     bool isTemporary(int index) const;
     static QString temporaryId();                // a new "temporary:<n>"
     static bool isTemporaryId(const QString &id);
+    // Close buttons on every tab, which ask for closeRequested(), as in a
+    // focus tab group, whose tabs close by removing their references. Off by
+    // default.
+    void setClosable(bool closable);
+    bool isClosable() const;
     // Shows or hides the Keep button of a temporary tab. TabGroupView calls it
     // when it adds one, and when Keep makes it an item's tab.
     void setKeepButton(int index, bool shown);

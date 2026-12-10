@@ -2,6 +2,7 @@
 #include "core/Model.h"
 
 #include "core/Edits.h"
+#include "core/Sorting.h"
 
 #include <QHash>
 #include <QSet>
@@ -87,12 +88,66 @@ struct Model::Private
     std::map<QString, Project> projects;
     std::map<QString, Task> tasks;
     std::map<QString, InboxEntry> inbox;
+    std::map<QString, FocusGroup> focusGroups;
     QHash<QString, QString> taskIdOfTabGroup;   // tab group id to the id of the task that holds it
     QHash<QString, QString> taskIdOfItem;       // item id to the id of the task that holds it
+    QHash<QString, QString> entryIdOfItem;      // item id to the id of the Inbox entry that holds it
+    // Item id to the ids of the focus tab groups that name it, by order.
+    QHash<QString, QStringList> focusGroupIdsOfItem;
 
     void setProfiles()
     {
         profiles = workspace.profiles.empty() ? defaultProfiles() : workspace.profiles;
+    }
+
+    // The Inbox entry with the item, the first by id, or nullptr.
+    const InboxEntry *findEntryOfItem(const QString &itemId) const
+    {
+        for (const auto &[id, entry] : inbox) {
+            if (entry.item.id == itemId)
+                return &entry;
+        }
+        return nullptr;
+    }
+
+    // Maps the item of entry to it. When another entry holds the same item,
+    // the first holder keeps it, unless takeOver is true.
+    void indexEntry(const InboxEntry &entry, bool takeOver)
+    {
+        if (takeOver || !entryIdOfItem.contains(entry.item.id))
+            entryIdOfItem.insert(entry.item.id, entry.id);
+    }
+
+    // Removes the item of old, a value of the entry entryId that is gone or
+    // replaced, from the index, unless it is keep. An id still mapped to the
+    // entry is mapped to another entry in inbox that holds it, or dropped.
+    void unindexEntry(const QString &entryId, const InboxEntry &old, const QString &keep = {})
+    {
+        const auto it = entryIdOfItem.find(old.item.id);
+        if (old.item.id == keep || it == entryIdOfItem.end() || it.value() != entryId)
+            return;
+        entryIdOfItem.erase(it);
+        if (const InboxEntry *other = findEntryOfItem(old.item.id))
+            entryIdOfItem.insert(old.item.id, other->id);
+    }
+
+    // Rebuilds focusGroupIdsOfItem from focusGroups.
+    void indexFocusGroups()
+    {
+        focusGroupIdsOfItem.clear();
+        std::vector<const FocusGroup *> sorted;
+        sorted.reserve(focusGroups.size());
+        for (const auto &entry : focusGroups)
+            sorted.push_back(&entry.second);
+        std::sort(sorted.begin(), sorted.end(),
+                  [](const FocusGroup *a, const FocusGroup *b) { return sorting::focusGroupBefore(*a, *b); });
+        for (const FocusGroup *group : sorted) {
+            for (const QString &itemId : group->items) {
+                QStringList &ids = focusGroupIdsOfItem[itemId];
+                if (!ids.contains(group->id))
+                    ids.append(group->id);
+            }
+        }
     }
 
     // Maps each tab group and item of task to the task. When another task
@@ -173,8 +228,15 @@ void Model::reset(ModelData data)
         const QString id = entry.id;
         fresh->inbox.try_emplace(id, std::move(entry));
     }
+    for (FocusGroup &group : data.focusGroups) {
+        const QString id = group.id;
+        fresh->focusGroups.try_emplace(id, std::move(group));
+    }
     for (const auto &entry : fresh->tasks)
         fresh->indexTask(entry.second, false);
+    for (const auto &entry : fresh->inbox)
+        fresh->indexEntry(entry.second, false);
+    fresh->indexFocusGroups();
     d = std::move(fresh);
     emit modelReset();
 }
@@ -187,6 +249,18 @@ const Group *Model::group(const QString &id) const { return find(d->groups, id);
 const Project *Model::project(const QString &id) const { return find(d->projects, id); }
 const Task *Model::task(const QString &id) const { return find(d->tasks, id); }
 const InboxEntry *Model::inboxEntry(const QString &id) const { return find(d->inbox, id); }
+const FocusGroup *Model::focusGroup(const QString &id) const { return find(d->focusGroups, id); }
+
+const Item *Model::anyItem(const QString &id) const
+{
+    if (const Item *found = item(id))
+        return found;
+    const auto it = d->entryIdOfItem.constFind(id);
+    if (it == d->entryIdOfItem.constEnd())
+        return nullptr;
+    const InboxEntry *entry = inboxEntry(it.value());
+    return entry ? &entry->item : nullptr;
+}
 
 const TabGroup *Model::tabGroup(const QString &id) const
 {
@@ -254,6 +328,56 @@ std::vector<const InboxEntry *> Model::inboxEntries() const
     std::stable_sort(result.begin(), result.end(), [](const InboxEntry *a, const InboxEntry *b) {
         return a->item.addedAt < b->item.addedAt;
     });
+    return result;
+}
+
+std::vector<const FocusGroup *> Model::focusGroups() const
+{
+    std::vector<const FocusGroup *> result;
+    result.reserve(d->focusGroups.size());
+    for (const auto &entry : d->focusGroups)
+        result.push_back(&entry.second);
+    std::sort(result.begin(), result.end(),
+              [](const FocusGroup *a, const FocusGroup *b) { return sorting::focusGroupBefore(*a, *b); });
+    return result;
+}
+
+// The first focus tab group in order that names the item wins, whether or
+// not the item shows: a hidden item hides every reference to it.
+const FocusGroup *Model::focusGroupOfItem(const QString &itemId) const
+{
+    const auto it = d->focusGroupIdsOfItem.constFind(itemId);
+    if (it == d->focusGroupIdsOfItem.constEnd() || it.value().isEmpty() || !anyItem(itemId))
+        return nullptr;
+    const auto taskIt = d->taskIdOfItem.constFind(itemId);
+    if (taskIt != d->taskIdOfItem.constEnd() && taskInTrash(taskIt.value()))
+        return nullptr;
+    return focusGroup(it.value().constFirst());
+}
+
+std::vector<const Item *> Model::focusItems(const QString &focusGroupId) const
+{
+    std::vector<const Item *> result;
+    const FocusGroup *group = focusGroup(focusGroupId);
+    if (!group)
+        return result;
+    QSet<QString> seen;
+    for (const QString &itemId : group->items) {
+        if (seen.contains(itemId) || focusGroupOfItem(itemId) != group)
+            continue;
+        seen.insert(itemId);
+        result.push_back(anyItem(itemId));
+    }
+    return result;
+}
+
+std::vector<const FocusGroup *> Model::focusGroupsNaming(const QString &itemId) const
+{
+    std::vector<const FocusGroup *> result;
+    for (const QString &id : d->focusGroupIdsOfItem.value(itemId)) {
+        if (const FocusGroup *group = focusGroup(id))
+            result.push_back(group);
+    }
     return result;
 }
 
@@ -370,14 +494,35 @@ void Model::setInboxEntry(const InboxEntry &entry)
         return;
     const auto it = d->inbox.find(entry.id);
     if (it == d->inbox.end()) {
-        d->inbox.emplace(entry.id, entry);
+        d->indexEntry(d->inbox.emplace(entry.id, entry).first->second, true);
         emit inboxEntryAdded(entry.id);
         return;
     }
     if (it->second == entry)
         return;
-    it->second = entry;
+    const InboxEntry old = std::exchange(it->second, entry);
+    d->unindexEntry(entry.id, old, entry.item.id);
+    d->indexEntry(it->second, true);
     emit inboxEntryChanged(entry.id);
+}
+
+void Model::setFocusGroup(const FocusGroup &group)
+{
+    if (group.id.isEmpty())
+        return;
+    const QString id = group.id;
+    const auto it = d->focusGroups.find(id);
+    if (it == d->focusGroups.end()) {
+        d->focusGroups.emplace(id, group);
+        d->indexFocusGroups();
+        emit focusGroupAdded(id);
+        return;
+    }
+    if (it->second == group)
+        return;
+    it->second = group;
+    d->indexFocusGroups();
+    emit focusGroupChanged(id);
 }
 
 // Each remover copies the id first, because the caller may pass the id of the
@@ -430,9 +575,23 @@ void Model::removeTask(const QString &taskId)
 void Model::removeInboxEntry(const QString &entryId)
 {
     const QString id = entryId;
-    if (d->inbox.erase(id) == 0)
+    const auto it = d->inbox.find(id);
+    if (it == d->inbox.end())
         return;
+    // Erased first, so unindexing maps a shared item to another entry only.
+    const InboxEntry removed = std::move(it->second);
+    d->inbox.erase(it);
+    d->unindexEntry(id, removed);
     emit inboxEntryRemoved(id);
+}
+
+void Model::removeFocusGroup(const QString &focusGroupId)
+{
+    const QString id = focusGroupId;
+    if (d->focusGroups.erase(id) == 0)
+        return;
+    d->indexFocusGroups();
+    emit focusGroupRemoved(id);
 }
 
 std::vector<const Project *> Model::projects() const

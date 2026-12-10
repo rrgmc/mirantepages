@@ -55,6 +55,11 @@ QString thingOf(const Store::Conflict &conflict, const Model &model)
     } else if (folder == QLatin1String("inbox")) {
         if (const InboxEntry *entry = model.inboxEntry(id))
             return ConflictBar::tr("Inbox entry %1").arg(displaynames::itemTitle(entry->item, nullptr));
+    } else if (folder == QLatin1String("focus")) {
+        if (const FocusGroup *focusGroup = model.focusGroup(id)) {
+            return ConflictBar::tr("focus tab group %1")
+                .arg(focusGroup->name.isEmpty() ? ConflictBar::tr("Untitled") : focusGroup->name);
+        }
     }
     return file;
 }

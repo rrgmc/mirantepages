@@ -1,12 +1,13 @@
 // Tests TrashView on a model built by hand: trashed projects with all their
 // tasks, then trashed tasks whose project is not trashed, in the sidebar's
-// order; the columns; the list following model changes; and which buttons
-// are enabled. The buttons' effect on the model is EntityActions' and is
+// order; the columns; the list following model changes; which buttons are
+// enabled; several selected rows; and the details of a row. The buttons' effect on the model is EntityActions' and is
 // tested there.
 #include "core/DeviceSettings.h"
 #include "core/Model.h"
 #include "kinds/KindRegistry.h"
 #include "ui/EntityActions.h"
+#include "ui/TrashDetails.h"
 #include "ui/TrashView.h"
 
 #include <QDateTime>
@@ -297,6 +298,101 @@ private slots:
         TrashView view(model, *actions);
         QVERIFY(view.shownIds().isEmpty());
         QVERIFY(!button(view, QStringLiteral("trashEmpty"))->isEnabled());
+    }
+
+    // Several rows: the buttons act on all of them. A task whose project is
+    // selected too goes with the project.
+    void severalRows()
+    {
+        TrashView view(model, *actions);
+        QCOMPARE(listOf(view)->selectionMode(), QAbstractItemView::ExtendedSelection);
+        for (const QString &id : {roofId, paintId, buttonId})
+            rowOf(view, id)->setSelected(true);
+        QVERIFY(button(view, QStringLiteral("trashRestore"))->isEnabled());
+        button(view, QStringLiteral("trashRestore"))->click();
+        QVERIFY(!model.task(roofId)->isTrashed());
+        QVERIFY(!model.task(paintId)->isTrashed());
+        QVERIFY(!model.task(buttonId)->isTrashed());
+
+        QStringList questions;
+        actions->setConfirm([&questions](const QString &question) {
+            questions << question;
+            return true;
+        });
+        model.reset(modelData());
+        for (const QString &id : {backendId, deployId, roofId, paintId})
+            rowOf(view, id)->setSelected(true);
+        button(view, QStringLiteral("trashDelete"))->click();
+        QCOMPARE(questions, QStringList{QStringLiteral("Permanently delete 1 project and 4 tasks?")});
+        QVERIFY(!model.project(backendId));
+        QVERIFY(!model.task(deployId));
+        QVERIFY(!model.task(roofId));
+        QVERIFY(!model.task(paintId));
+        QVERIFY(model.project(gardenId));
+
+        // One project, with one of its tasks: asked as for the project alone.
+        questions.clear();
+        model.reset(modelData());
+        rowOf(view, backendId)->setSelected(true);
+        rowOf(view, deployId)->setSelected(true);
+        button(view, QStringLiteral("trashDelete"))->click();
+        QCOMPARE(questions, QStringList{QStringLiteral("Delete project backend and its 2 tasks?")});
+        actions->setConfirm([](const QString &) { return false; });
+    }
+
+    // What a row held, as text, in a dialog that opens on a double-click,
+    // Enter or Details….
+    void details()
+    {
+        ModelData data = modelData();
+        for (Task &t : data.tasks) {
+            if (t.id != deployId)
+                continue;
+            TabGroup tabGroup;
+            tabGroup.id = QStringLiteral("d0000000-0000-4000-8000-000000000001");
+            tabGroup.name = QStringLiteral("Release");
+            Item page;
+            page.id = QStringLiteral("e0000000-0000-4000-8000-000000000001");
+            page.kind = QStringLiteral("web");
+            page.title = QStringLiteral("Pipeline");
+            page.config = QJsonObject{{QStringLiteral("url"), QStringLiteral("https://ci.example.com/42")}};
+            Item note;
+            note.id = QStringLiteral("e0000000-0000-4000-8000-000000000002");
+            note.kind = QStringLiteral("markdown");
+            note.title = QStringLiteral("Notes");
+            note.config = QJsonObject{{QStringLiteral("text"), QStringLiteral("Check the logs\nthen roll back")}};
+            tabGroup.items = {page, note};
+            t.tabGroups = {tabGroup};
+        }
+        model.reset(data);
+
+        const QString task = trashDetailsText(model, deployId);
+        QVERIFY(task.startsWith(QStringLiteral("Task: Deploy\nWas in: Work › backend\nDeleted: ")));
+        QVERIFY(task.contains(QStringLiteral("Release (2 pages)")));
+        QVERIFY(task.contains(QStringLiteral("• Pipeline — https://ci.example.com/42")));
+        QVERIFY(task.contains(QStringLiteral("• Notes — Check the logs")));
+        QVERIFY(!task.contains(QStringLiteral("roll back")));
+
+        const QString project = trashDetailsText(model, backendId);
+        QVERIFY(project.startsWith(QStringLiteral("Project: backend\nWas in: Work\nDeleted: ")));
+        QVERIFY(project.contains(QStringLiteral("2 tasks")));
+        QVERIFY(project.contains(QStringLiteral("Task: Deploy")));
+        QVERIFY(project.contains(QStringLiteral("Task: Fix login\n    No tab groups")));
+        QVERIFY(trashDetailsText(model, QStringLiteral("unknown")).isEmpty());
+
+        TrashView view(model, *actions);
+        view.showDetails(deployId);
+        auto *dialog = view.findChild<TrashDetailsDialog *>(QStringLiteral("trashDetails"));
+        QVERIFY(dialog);
+        QCOMPARE(dialog->text(), task);
+        QCOMPARE(dialog->windowTitle(), QStringLiteral("Details of Deploy"));
+        delete dialog;
+
+        emit listOf(view)->itemActivated(rowOf(view, backendId), 0);
+        dialog = view.findChild<TrashDetailsDialog *>(QStringLiteral("trashDetails"));
+        QVERIFY(dialog);
+        QCOMPARE(dialog->text(), project);
+        delete dialog;
     }
 };
 

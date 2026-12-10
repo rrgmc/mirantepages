@@ -1,4 +1,4 @@
-# 0056. The breadcrumb on a band, with a chip on the shown tab group
+# 0057. The breadcrumb on a band, with a chip on the shown tab group
 
 - Status: Proposed
 - Date: 2026-12-10
@@ -11,6 +11,7 @@ The breadcrumb of [decision 0038](0038-one-shown-tab-group-with-a-breadcrumb.md)
 
 - The breadcrumb's row sits on a band of the group's colour, 20% mixed into the window colour, as the item tab strip's tint is at 12%. The breadcrumb becomes the top of the tab group's header, and the edge of the band divides it from the toolbar.
 - The tab group's name sits on a pill of its own colour: a light fill and a thin edge in a stronger tint, as the sidebar draws its group headings. The strengths are shared in `tints::pillFillStrength` and `tints::pillEdgeStrength`.
+- A focus tab group's band and pill are both in its own colour, as its item tab strip's tint is.
 - The Inbox and the Trash have no band and no pill.
 
 ## Alternatives

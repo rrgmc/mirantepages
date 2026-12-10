@@ -4,7 +4,8 @@
 // file after the delay, flush and close write at once, removals delete files,
 // writes keep the order of the model's signals, the sample is read-only,
 // files that cannot be read or that a newer version wrote are never written
-// over, and failed writes are problems that are tried again.
+// over, failed writes are problems that are tried again, and focus tab
+// groups are written to focus/.
 #include "core/FileWriter.h"
 #include "core/Model.h"
 #include "core/Store.h"
@@ -36,6 +37,7 @@ QString groupPath(const QString &id) { return QStringLiteral("groups/%1.json").a
 QString projectPath(const QString &id) { return QStringLiteral("projects/%1.json").arg(id); }
 QString taskPath(const QString &id) { return QStringLiteral("tasks/%1.json").arg(id); }
 QString inboxPath(const QString &id) { return QStringLiteral("inbox/%1.json").arg(id); }
+QString focusPath(const QString &id) { return QStringLiteral("focus/%1.json").arg(id); }
 
 QByteArray readFile(const QString &path)
 {
@@ -107,6 +109,15 @@ InboxEntry makeEntry(const QString &id, const QString &itemId)
     return entry;
 }
 
+FocusGroup makeFocusGroup(const QString &id, const QStringList &items)
+{
+    FocusGroup group;
+    group.id = id;
+    group.name = QStringLiteral("Focus ") + id;
+    group.items = items;
+    return group;
+}
+
 QStringList pathsOf(const QSignalSpy &spy)
 {
     QStringList paths;
@@ -159,6 +170,8 @@ private slots:
     void failedMoveWriteHoldsBackTheSource();
     void failedFilingWriteKeepsTheEntry();
     void fileForAndSerialise();
+    void focusGroupsWritten();
+    void removingAnItemWritesItsTaskBeforeTheFocusGroup();
 
 private:
     std::unique_ptr<QTemporaryDir> m_dir;
@@ -704,8 +717,10 @@ void TestStoreWrite::fileForAndSerialise()
     Store store(model);
     open(store);
     model.setInboxEntry(makeEntry(uid('f', 1), uid('e', 1)));
+    model.setFocusGroup(makeFocusGroup(uid('7', 1), {uid('e', 1)}));
 
     QVERIFY(!store::fileFor(model, taskPath(uid('c', 9))));
+    QVERIFY(!store::fileFor(model, focusPath(uid('7', 9))));
     QVERIFY(!store::fileFor(model, QStringLiteral("other/x.json")));
     QVERIFY(!store::fileFor(model, QStringLiteral("tasks/")));
     QVERIFY(!store::fileFor(model, QStringLiteral("workspace (copy).mirantepages")));
@@ -717,8 +732,73 @@ void TestStoreWrite::fileForAndSerialise()
         paths << file;
         QCOMPARE(content, *store::fileFor(model, file));
     }
-    QCOMPARE(paths, (QStringList{groupPath(uid('a', 1)), inboxPath(uid('f', 1)), projectPath(uid('b', 1)),
-                                 taskPath(uid('c', 1)), QStringLiteral("workspace.mirantepages")}));
+    QCOMPARE(paths, (QStringList{focusPath(uid('7', 1)), groupPath(uid('a', 1)), inboxPath(uid('f', 1)),
+                                 projectPath(uid('b', 1)), taskPath(uid('c', 1)),
+                                 QStringLiteral("workspace.mirantepages")}));
+}
+
+// A focus tab group is written to focus/<id>.json, with schemaVersion 1,
+// changed and deleted like the other files. Its folder is made for the first.
+void TestStoreWrite::focusGroupsWritten()
+{
+    Model model;
+    Store store(model);
+    open(store);
+    const QString id = uid('7', 1);
+    QVERIFY(!QFileInfo::exists(path(QStringLiteral("focus"))));
+
+    model.setFocusGroup(makeFocusGroup(id, {uid('e', 1), uid('e', 2)}));
+    QTRY_VERIFY_WITH_TIMEOUT(QFile::exists(path(focusPath(id))), kTimeout);
+    store.flush();
+    const QJsonObject written = json(focusPath(id));
+    QCOMPARE(written.value(QStringLiteral("schemaVersion")).toInt(), 1);
+    QCOMPARE(written.value(QStringLiteral("name")).toString(), QStringLiteral("Focus ") + id);
+    QCOMPARE(written.value(QStringLiteral("items")).toArray(), (QJsonArray{uid('e', 1), uid('e', 2)}));
+    QCOMPARE(readFile(path(focusPath(id))), store::toBytes(*store::fileFor(model, focusPath(id))));
+
+    FocusGroup changed = *model.focusGroup(id);
+    changed.items.removeFirst();
+    changed.colour = QStringLiteral("blue");
+    model.setFocusGroup(changed);
+    store.flush();
+    QCOMPARE(json(focusPath(id)).value(QStringLiteral("items")).toArray(), QJsonArray{uid('e', 2)});
+    QCOMPARE(json(focusPath(id)).value(QStringLiteral("colour")).toString(), QStringLiteral("blue"));
+
+    model.removeFocusGroup(id);
+    store.flush();
+    QVERIFY(!QFile::exists(path(focusPath(id))));
+    QVERIFY(store.problems().empty());
+}
+
+// Removing an item drops its id from the focus tab groups in the same
+// command, after the item: the task file is written first.
+void TestStoreWrite::removingAnItemWritesItsTaskBeforeTheFocusGroup()
+{
+    Model model;
+    Store store(model);
+    store.setWriteDelay(60000);
+    QVERIFY(store.open(m_dir->path()).opened);
+    Task task = *model.task(uid('c', 1));
+    task.tabGroups.push_back(makeTabGroup(uid('d', 1), uid('e', 1)));
+    model.setTask(task);
+    model.setFocusGroup(makeFocusGroup(uid('7', 1), {uid('e', 1)}));
+    store.flush();
+
+    auto *writer = store.findChild<FileWriter *>();
+    QVERIFY(writer);
+    QSignalSpy written(writer, &FileWriter::written);
+
+    // The focus tab group was changed, so its file is pending.
+    FocusGroup renamed = *model.focusGroup(uid('7', 1));
+    renamed.name = QStringLiteral("Renamed");
+    model.setFocusGroup(renamed);
+    model.removeItem(uid('e', 1));
+    renamed.items.clear();
+    model.setFocusGroup(renamed);
+    store.flush();
+
+    QCOMPARE(pathsOf(written), (QStringList{taskPath(uid('c', 1)), focusPath(uid('7', 1))}));
+    QVERIFY(json(focusPath(uid('7', 1))).value(QStringLiteral("items")).toArray().isEmpty());
 }
 
 QTEST_GUILESS_MAIN(TestStoreWrite)

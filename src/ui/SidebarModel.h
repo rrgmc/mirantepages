@@ -17,6 +17,8 @@ class Model;
 inline const QString kInboxId = QStringLiteral("inbox");
 // The id of the Trash row in the sidebar and of the Trash view.
 inline const QString kTrashId = QStringLiteral("trash");
+// The id of the Focus heading row in the sidebar. See docs/ui.md#focus.
+inline const QString kFocusId = QStringLiteral("focus");
 
 // The sidebar's tree: the Inbox first, then the Trash while it holds
 // something, then groups, projects, tasks, tab groups and items. See
@@ -31,7 +33,10 @@ inline const QString kTrashId = QStringLiteral("trash");
 class SidebarModel : public QAbstractItemModel {
     Q_OBJECT
 public:
-    enum class Kind { Inbox, Trash, Group, Project, Task, TabGroup, Item };
+    // Focus is the heading of the focus tab groups; FocusGroup a focus tab
+    // group; FocusItem a visible reference in one, whose IdRole is the item's
+    // id, so indexOf() keeps finding the item's home row.
+    enum class Kind { Inbox, Trash, Group, Project, Task, TabGroup, Item, Focus, FocusGroup, FocusItem };
     Q_ENUM(Kind)
     enum Role {
         KindRole = Qt::UserRole + 1,  // Kind, as int
@@ -42,6 +47,7 @@ public:
         CountRole,                    // Inbox: entries; Trash: projects and tasks; tab groups: items; else no value
         ClosedRole,                   // true for a done or archived task and every row under it
         TabGroupColourRole,           // tab groups: QColor, the colour of their dot
+        FocusGroupIdRole,             // focus tab groups and their FocusItem rows
     };
     SidebarModel(const Model &model, const KindRegistry &kinds, QObject *parent = nullptr);
     ~SidebarModel() override;
@@ -51,6 +57,8 @@ public:
     void setShowClosedTasks(bool show);   // resets the model
     bool showClosedTasks() const;
     QModelIndex indexOf(const QString &id) const;   // invalid if not shown
+    // The FocusItem row of itemId under the focus tab group; invalid if not shown.
+    QModelIndex indexOfFocusItem(const QString &focusGroupId, const QString &itemId) const;
     // Sorts indexes from the top of the tree down, whether their parents are
     // expanded or not.
     static void sortInTreeOrder(QModelIndexList &indexes);
@@ -75,6 +83,9 @@ signals:
     void moveRequested(mirantepages::SidebarModel::Kind kind, const QString &id, const QString &parentId,
                        const QString &beforeId);
     void fileRequested(const QStringList &entryIds, const QString &tabGroupId, const QString &beforeId);
+    // Item rows, tabs or FocusItem rows dropped on a focus tab group, before
+    // beforeId (an item id; empty for the end).
+    void addToFocusRequested(const QStringList &itemIds, const QString &focusGroupId, const QString &beforeId);
 
 private:
     void itemIconsChanged();

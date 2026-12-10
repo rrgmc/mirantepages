@@ -17,7 +17,7 @@ namespace mirantepages {
 // The path of the shown tab group, above its item tabs: its group, project
 // and task, then the tab group with its colour dot, as
 // "Work › backend › SW-1234 › Review". The Inbox and the Trash show their
-// own name. Each segment is a flat button; the area decides what a click
+// own name. A focus tab group shows "Focus › Name" (setFocusPath()). Each segment is a flat button; the area decides what a click
 // does. The text is larger than the window's; the places above the shown
 // one are muted. The bar sits on a band of the group's colour, and the shown
 // place on a chip of the tab group's colour. See docs/ui.md#breadcrumb.
@@ -35,6 +35,9 @@ public:
     // The last segment is the shown place, in bold and the full text
     // colour. None empties the bar.
     void setSegments(const QList<Segment> &segments);
+    // A focus tab group: a muted "Focus", whose segment's id is kFocusId,
+    // then its name in bold after a dot in its colour, with the id given.
+    void setFocusPath(const QString &id, const QString &name, const QColor &colour);
     QList<Segment> segments() const;
     QStringList texts() const;
     QToolButton *button(int index) const;   // nullptr if out of range

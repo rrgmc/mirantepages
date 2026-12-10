@@ -4,6 +4,7 @@
 #include "core/Sorting.h"
 #include "ui/EntityActions.h"
 #include "ui/SidebarModel.h"
+#include "ui/TrashDetails.h"
 
 #include <QDateTime>
 #include <QHBoxLayout>
@@ -127,15 +128,21 @@ struct TrashView::Private {
         return nullptr;
     }
 
-    QTreeWidgetItem *selectedRow() const
+    // The selected projects and tasks, in the list's order. A task whose
+    // project is selected too is left out: it goes with its project.
+    void selected(QStringList *projectIds, QStringList *taskIds) const
     {
-        const QList<QTreeWidgetItem *> rows = list->selectedItems();
-        return rows.isEmpty() ? nullptr : rows.front();
+        for (QTreeWidgetItemIterator it(list, QTreeWidgetItemIterator::Selected); *it; ++it) {
+            if (kindOf(*it) == SidebarModel::Kind::Project)
+                *projectIds << idOf(*it);
+            else if (!((*it)->parent() && (*it)->parent()->isSelected()))
+                *taskIds << idOf(*it);
+        }
     }
 
     void updateButtons()
     {
-        const bool selected = selectedRow() != nullptr;
+        const bool selected = !list->selectedItems().isEmpty();
         restore->setEnabled(selected);
         remove->setEnabled(selected);
         empty->setEnabled(list->topLevelItemCount() > 0);
@@ -143,26 +150,31 @@ struct TrashView::Private {
 
     void restoreSelected()
     {
-        const QTreeWidgetItem *row = selectedRow();
-        if (!row)
-            return;
-        const QString id = idOf(row);
-        if (kindOf(row) == SidebarModel::Kind::Project)
+        QStringList projectIds;
+        QStringList taskIds;
+        selected(&projectIds, &taskIds);
+        for (const QString &id : std::as_const(projectIds))
             actions.restoreProject(id);
-        else
+        for (const QString &id : std::as_const(taskIds))
             actions.restoreTask(id);
     }
 
     void removeSelected()
     {
-        const QTreeWidgetItem *row = selectedRow();
+        QStringList projectIds;
+        QStringList taskIds;
+        selected(&projectIds, &taskIds);
+        actions.removeTrashed(projectIds, taskIds);
+    }
+
+    // Shows what the row held, as text, in a window of its own.
+    void showDetails(QWidget *parent, const QTreeWidgetItem *row)
+    {
         if (!row)
             return;
-        const QString id = idOf(row);
-        if (kindOf(row) == SidebarModel::Kind::Project)
-            actions.removeProject(id);
-        else
-            actions.removeTask(id);
+        auto *dialog = new TrashDetailsDialog(model, idOf(row), parent);
+        dialog->setAttribute(Qt::WA_DeleteOnClose);
+        dialog->open();
     }
 };
 
@@ -174,7 +186,7 @@ TrashView::TrashView(const Model &model, EntityActions &actions, QWidget *parent
     d->list->setColumnCount(ColumnCount);
     d->list->setHeaderLabels({tr("Name"), tr("Where"), tr("Deleted")});
     d->list->setUniformRowHeights(true);
-    d->list->setSelectionMode(QAbstractItemView::SingleSelection);
+    d->list->setSelectionMode(QAbstractItemView::ExtendedSelection);
     d->list->setEditTriggers(QAbstractItemView::NoEditTriggers);
     d->list->setContextMenuPolicy(Qt::CustomContextMenu);
     d->list->header()->setStretchLastSection(false);
@@ -195,15 +207,31 @@ TrashView::TrashView(const Model &model, EntityActions &actions, QWidget *parent
     connect(d->empty, &QPushButton::clicked, this, [this] { d->actions.emptyTrash(); });
 
     connect(d->list, &QTreeWidget::itemSelectionChanged, this, [this] { d->updateButtons(); });
+    // The menu acts on the selected rows; a right click on a row outside
+    // the selection selects that row alone first, and one on the empty space
+    // clears the selection. Empty Trash… is always there.
     connect(d->list, &QWidget::customContextMenuRequested, this, [this](const QPoint &pos) {
-        const QTreeWidgetItem *row = d->list->itemAt(pos);
+        QTreeWidgetItem *row = d->list->itemAt(pos);
         if (!row)
-            return;
+            d->list->clearSelection();
+        else if (!row->isSelected())
+            d->list->setCurrentItem(row);
         QMenu menu(this);
-        d->actions.fillTrashMenu(&menu, kindOf(row), idOf(row));
-        if (!menu.isEmpty())
-            menu.exec(d->list->viewport()->mapToGlobal(pos));
+        menu.setObjectName(QStringLiteral("trashMenu"));
+        const QList<QTreeWidgetItem *> rows = d->list->selectedItems();
+        if (rows.size() == 1) {
+            QTreeWidgetItem *one = rows.front();
+            menu.addAction(tr("Details…"), this, [this, one] { d->showDetails(this, one); });
+            menu.addSeparator();
+        }
+        QStringList projectIds;
+        QStringList taskIds;
+        d->selected(&projectIds, &taskIds);
+        d->actions.fillTrashMenu(&menu, projectIds, taskIds);
+        menu.exec(d->list->viewport()->mapToGlobal(pos));
     });
+    connect(d->list, &QTreeWidget::itemActivated, this,
+            [this](QTreeWidgetItem *row) { d->showDetails(this, row); });
 
     auto *buttons = new QHBoxLayout;
     buttons->addWidget(d->restore);
@@ -237,6 +265,11 @@ QStringList TrashView::shownIds() const
     for (QTreeWidgetItemIterator it(d->list); *it; ++it)
         ids.append(idOf(*it));
     return ids;
+}
+
+void TrashView::showDetails(const QString &id)
+{
+    d->showDetails(this, d->find(id));
 }
 
 void TrashView::select(const QString &id)

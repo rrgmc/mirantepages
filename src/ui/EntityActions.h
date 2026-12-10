@@ -61,8 +61,11 @@ public:
     void setSavePending(std::function<void()> savePending);
     // The store, asked through Store::canChange() before a command that
     // changes two files: moving a tab group or an item to another task,
-    // filing Inbox entries, and making a tab group from them. When either
-    // file cannot be changed, the command does nothing and informs the user.
+    // filing Inbox entries, and making a tab group from them; and before a
+    // command that changes focus tab groups: adding and removing references,
+    // deleting one, and removals and deletions whose items focus tab groups
+    // name, which then check the removed entities' files too. When a file
+    // cannot be changed, the command does nothing and informs the user.
     // Null, the default, allows every command. It must outlive this object.
     void setStore(const Store *store);
     // Opens pages for Open in Browser on a tab group. Null, the default,
@@ -117,7 +120,9 @@ public:
     void moveTabGroupsTo(const QStringList &ids);
     void moveItemTo(const QString &id);       // "Move to…": the picker; recorded as a recent destination
     // "Move to…" on several tabs: one picker, then each item goes to the end
-    // of the tab group chosen, in the order given.
+    // of the tab group chosen, in the order given. An item of an Inbox
+    // entry, as a focus tab group's tab may be, is filed there, keeping its
+    // id; when all are, this is fileEntriesTo() on their entries.
     void moveItemsTo(const QStringList &ids);
 
     // The trash. Trashing sets trashedAt without asking; restoring clears it.
@@ -127,11 +132,18 @@ public:
     void restoreProject(const QString &id);
     void restoreTask(const QString &id);
     void emptyTrash();   // one confirmation naming the counts; nothing when empty
+    // Deletes for good the projects and tasks chosen in the Trash list. One
+    // project or one task asks as removeProject() or removeTask() do; more
+    // get one confirmation naming the counts, such as "Permanently delete 2
+    // projects and 5 tasks?". Tasks of a chosen project go with it. Ids not
+    // in the trash are skipped.
+    void removeTrashed(const QStringList &projectIds, const QStringList &taskIds);
     int trashedProjectCount() const;
     int trashedTaskCount() const;   // counts the tasks of trashed projects too
 
     // Deleting for good, after a confirmation naming what goes with it, such
-    // as "Delete group Work, its 2 projects and 5 tasks?".
+    // as "Delete group Work, its 2 projects and 5 tasks?". The items' ids
+    // leave every focus tab group, as with emptyTrash(); trashing keeps them.
     void removeGroup(const QString &id);
     void removeProject(const QString &id);
     void removeTask(const QString &id);
@@ -150,10 +162,13 @@ public:
     // the count, unless Shift is held, and one Undo for all of them.
     void removeItems(const QStringList &ids);
     // What Delete on a sidebar row does: trash a project or task, or delete
-    // it for good with Shift; remove the others as above.
-    void removeRow(SidebarModel::Kind kind, const QString &id);
+    // it for good with Shift; remove the others as above. A FocusItem row
+    // leaves focusGroupId, the row's FocusGroupIdRole; empty is the focus
+    // tab group that shows the item.
+    void removeRow(SidebarModel::Kind kind, const QString &id, const QString &focusGroupId = {});
     // What Delete does on several selected rows of one kind: as above, with
-    // one question for all of them. See decision 0040.
+    // one question for all of them. See decision 0040. FocusItem rows each
+    // leave the focus tab group that shows them.
     void removeRows(SidebarModel::Kind kind, const QStringList &ids);
 
     // The Inbox. Filing adds the entries' items to the tab group, in the
@@ -196,9 +211,11 @@ public:
     // A copy right after the item, with a new id and addedAt.
     QString duplicateItem(const QString &id);
     // Replaces an item's config, as its view saves it. Nothing when equal.
+    // The item may be in a task or in an Inbox entry, as a focus tab
+    // group's are.
     void setItemConfig(const QString &id, const QJsonObject &config);
     // Takes the page's title while the item's titleFromPage is set. Nothing
-    // when the title is empty or equal.
+    // when the title is empty or equal. The item may be in an Inbox entry.
     void setTitleFromPage(const QString &id, const QString &title);
     // Rename to Page Title: each item of titles, by id, takes its title
     // there, its page's title, once. titleFromPage stays as it is. Nothing
@@ -226,15 +243,72 @@ public:
 
     // Undoes the last removal still offered: puts the tab group, the items or
     // the Inbox entries back where they were, if their task or tab group is
-    // still there. Each new removal replaces the one offered.
+    // still there, or the deleted focus tab groups. Each new removal replaces
+    // the one offered.
+    //
+    // Removing tab groups, items or Inbox entries drops their items' ids from
+    // every focus tab group in the same command; Undo puts them back after
+    // the items: a focus tab group not changed since as it was, else with
+    // each id back before the next one it kept.
     void undo();
 
+    // Focus tab groups. See docs/ui.md#focus and decision 0056.
+    //
+    // The focus tab group dialog, then a new one last in order. Its id, or
+    // empty when cancelled.
+    QString newFocusGroup();
+    void editFocusGroup(const QString &id);
+    // Asks unless Shift is held, then offers Undo. No item is removed.
+    void deleteFocusGroup(const QString &id);
+    // A sidebar drop: before beforeId, a focus tab group's id; empty is the end.
+    void moveFocusGroup(const QString &id, const QString &beforeId);
+    // Adds the items before beforeId (an item id), or at the end. An item in
+    // another focus tab group leaves it; one already in this one moves to
+    // the place. Ids of no item, and temporary tab ids, are ignored.
+    void addToFocus(const QString &focusGroupId, const QStringList &itemIds, const QString &beforeId = {});
+    // Closing focus tabs: no question, no Undo. The items stay in their homes.
+    // Each of the items focusGroupId names leaves it and every other focus
+    // tab group that names it too, so its tab does not reappear there.
+    void removeFromFocus(const QString &focusGroupId, const QStringList &itemIds);
+    // + and Ctrl+T in a focus tab group: a blank web page item (kindId
+    // "web") or a note ("markdown") in a new Inbox entry, added before
+    // beforeId. The new item's id, or empty.
+    QString addNewToFocus(const QString &focusGroupId, const QString &kindId, const QString &beforeId = {});
+    // As addItem(), for a focus tab group: the item goes in a new Inbox
+    // entry, and its reference before beforeId, or at the end. Returns the
+    // item's id, or empty for an unknown focus tab group, an id already in
+    // use, or a focus file that cannot be changed.
+    QString addItemToFocus(const QString &focusGroupId, Item item, const QString &beforeId = {});
+    // As addPage(), for a focus tab group: a web page item made from an
+    // address, as pasted, dropped, kept or added from a link, through
+    // addItemToFocus(). Empty when no kind accepts the address.
+    QString addPageToFocus(const QString &focusGroupId, const QUrl &url, const QString &title = {},
+                           const QString &beforeId = {}, const QString &id = {});
+    // Whether the store would write a change to the focus tab group's file.
+    // When it cannot, informs the user, as a refused command does, and says
+    // false. A command that changes another file first, as Keep in a focus
+    // tab group changes the home task, asks this before it.
+    bool canChangeFocusGroup(const QString &focusGroupId) const;
+    // Open in Browser and Copy All Addresses of a focus tab group's visible items.
+    void openFocusGroupInBrowser(const QString &focusGroupId);
+    void copyFocusGroupAddresses(const QString &focusGroupId);
+    // Adds "Add to Focus ▸": the focus tab groups, a separator and "New
+    // Focus Tab Group…", which adds the items to the new one. Nothing for
+    // no items.
+    void addFocusMenu(QMenu *menu, const QStringList &itemIds);
+
     // The commands of a sidebar row, a TrashView row and the + button. See
-    // docs/plans/m2-editing-and-sync.md#menus.
-    void fillMenu(QMenu *menu, SidebarModel::Kind kind, const QString &id);
+    // docs/plans/m2-editing-and-sync.md#menus. focusGroupId is a FocusItem
+    // row's FocusGroupIdRole, as for removeRow().
+    void fillMenu(QMenu *menu, SidebarModel::Kind kind, const QString &id, const QString &focusGroupId = {});
     // The menu of several selected sidebar rows of one kind: the commands
     // they share. One id fills fillMenu()'s. See decision 0040.
-    void fillRowsMenu(QMenu *menu, SidebarModel::Kind kind, const QStringList &ids);
+    void fillRowsMenu(QMenu *menu, SidebarModel::Kind kind, const QStringList &ids,
+                      const QString &focusGroupId = {});
+    // The menu of the Trash list: Restore and Delete Permanently… for the
+    // chosen projects and tasks, when there are any, then Empty Trash…,
+    // enabled while the trash holds something.
+    void fillTrashMenu(QMenu *menu, const QStringList &projectIds, const QStringList &taskIds);
     void fillTrashMenu(QMenu *menu, SidebarModel::Kind kind, const QString &id);
     void fillAddMenu(QMenu *menu, SidebarModel::Kind selectedKind, const QString &selectedId);
 
@@ -246,6 +320,10 @@ signals:
     // "Open" in a menu.
     void openTabGroupRequested(const QString &tabGroupId, const QString &itemId);
     void openInboxRequested();
+    // "Open" on a focus tab group or one of its items; itemId may be empty.
+    void openFocusGroupRequested(const QString &focusGroupId, const QString &itemId);
+    // "Show in Sidebar" on an item of a focus tab group: its home row.
+    void revealRequested(const QString &id);
     // "Collapse Other Tasks" in a task's menu.
     void collapseOtherTasksRequested(const QString &taskId);
     // "Expand Tab Groups" (expanded true) or "Collapse Tab Groups" in a task's menu.
