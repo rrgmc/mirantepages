@@ -7,7 +7,10 @@
 // Also the profile choice of the group, tab group and item dialogs.
 // The item dialog runs on fake kinds, so it does not depend on the web kind.
 // Then the browser extension's section of the settings dialog: the host's
-// state, Register and Unregister, and the extension's state.
+// state, Register and Unregister, and the extension's state. Then the plugin
+// install dialog's actions, its downgrade question, the hosts and
+// permissions an update changes, and a check with an error; and the
+// settings dialog's Plugins section.
 #include "../support/TestRegistry.h"
 #include "Version.h"
 #include "bridge/ExtensionServer.h"
@@ -16,10 +19,12 @@
 #include "core/Model.h"
 #include "kinds/KindRegistry.h"
 #include "platform/base/HostRegistration.h"
+#include "plugins/PluginLibrary.h"
 #include "ui/ColourChooser.h"
 #include "ui/FocusGroupDialog.h"
 #include "ui/GroupDialog.h"
 #include "ui/ItemDialog.h"
+#include "ui/PluginInstallDialog.h"
 #include "ui/ProfileChooser.h"
 #include "ui/ProjectDialog.h"
 #include "ui/SettingsDialog.h"
@@ -269,6 +274,11 @@ private slots:
     void settingsListening();
     void settingsConnected();
     void settingsTextsFit();
+    void pluginInstallActions();
+    void pluginInstallDowngradeAsks();
+    void pluginInstallMarksChanges();
+    void pluginInstallError();
+    void settingsPlugins();
 
 private:
     Model model;
@@ -1445,6 +1455,190 @@ void TestDialogs::settingsTextsFit()
     dialog.registerHost();
     QVERIFY(!dialog.findChild<QLabel *>(QStringLiteral("hostError"))->isHidden());
     verifyFits("error");
+}
+
+namespace {
+
+// A checked plugin made by hand, as PluginLibrary::check() gives it.
+InstallCheck pluginCheck(const QString &version, InstallCheck::Action action, const QString &installed = {},
+                         const QStringList &hosts = {}, const QStringList &permissions = {})
+{
+    auto snapshot = std::make_shared<PluginSnapshot>();
+    snapshot->manifest.manifestVersion = 1;
+    snapshot->manifest.id = QStringLiteral("notes-board");
+    snapshot->manifest.name = QStringLiteral("Notes <b>board</b>");
+    snapshot->manifest.entry = QStringLiteral("index.html");
+    snapshot->manifest.version = *PluginVersion::parse(version);
+    snapshot->manifest.updateUrl = QUrl(QStringLiteral("https://example.com/notes-board/"));
+    snapshot->manifest.hosts = hosts;
+    snapshot->manifest.permissions = permissions;
+    InstallCheck check;
+    check.snapshot = snapshot;
+    check.action = action;
+    if (!installed.isEmpty())
+        check.installedVersion = PluginVersion::parse(installed);
+    return check;
+}
+
+QPushButton *confirmButton(const QDialog &dialog) { return dialog.findChild<QPushButton *>(QStringLiteral("confirm")); }
+
+} // namespace
+
+void TestDialogs::pluginInstallActions()
+{
+    using Action = InstallCheck::Action;
+    PluginInstallDialog install(pluginCheck(QStringLiteral("1.3.0"), Action::Install));
+    QCOMPARE(install.actionText(), QStringLiteral("Install"));
+    QVERIFY(confirmButton(install));
+    QCOMPARE(confirmButton(install)->text(), QStringLiteral("Install"));
+    PluginInstallDialog update(pluginCheck(QStringLiteral("1.3.0"), Action::Update, QStringLiteral("1.2.0")));
+    QCOMPARE(update.actionText(), QStringLiteral("Update from 1.2.0 to 1.3.0"));
+    QCOMPARE(confirmButton(update)->text(), QStringLiteral("Update from 1.2.0 to 1.3.0"));
+    PluginInstallDialog reinstall(pluginCheck(QStringLiteral("1.3.0"), Action::Reinstall, QStringLiteral("1.3.0")));
+    QCOMPARE(reinstall.actionText(), QStringLiteral("Reinstall 1.3.0"));
+    PluginInstallDialog downgrade(pluginCheck(QStringLiteral("1.2.0"), Action::Downgrade, QStringLiteral("1.3.0")));
+    QCOMPARE(downgrade.actionText(), QStringLiteral("Downgrade from 1.3.0 to 1.2.0"));
+
+    // The texts from the file are plain text.
+    auto *name = install.findChild<QLabel *>(QStringLiteral("pluginName"));
+    QVERIFY(name);
+    QCOMPARE(name->textFormat(), Qt::PlainText);
+    QCOMPARE(name->text(), QStringLiteral("Notes <b>board</b>"));
+    QCOMPARE(install.findChild<QLabel *>(QStringLiteral("pluginId"))->text(), QStringLiteral("notes-board"));
+    QCOMPARE(install.findChild<QLabel *>(QStringLiteral("pluginVersion"))->text(), QStringLiteral("1.3.0"));
+    QCOMPARE(install.findChild<QLabel *>(QStringLiteral("pluginUpdateUrl"))->text(),
+             QStringLiteral("https://example.com/notes-board/"));
+    QCOMPARE(install.hostLines(), QStringList{QStringLiteral("None")});
+
+    install.accept();
+    QCOMPARE(install.result(), int(QDialog::Accepted));
+}
+
+void TestDialogs::pluginInstallDowngradeAsks()
+{
+    PluginInstallDialog dialog(pluginCheck(QStringLiteral("1.2.0"), InstallCheck::Action::Downgrade,
+                                           QStringLiteral("1.3.0")));
+    int asked = 0;
+    bool answer = false;
+    dialog.setDowngradeConfirmer([&] {
+        ++asked;
+        return answer;
+    });
+    dialog.accept();
+    QCOMPARE(asked, 1);
+    QCOMPARE(dialog.result(), int(QDialog::Rejected));
+    answer = true;
+    dialog.accept();
+    QCOMPARE(asked, 2);
+    QCOMPARE(dialog.result(), int(QDialog::Accepted));
+
+    // Other actions do not ask.
+    PluginInstallDialog update(pluginCheck(QStringLiteral("1.3.0"), InstallCheck::Action::Update,
+                                           QStringLiteral("1.2.0")));
+    update.setDowngradeConfirmer([&] {
+        ++asked;
+        return false;
+    });
+    update.accept();
+    QCOMPARE(asked, 2);
+    QCOMPARE(update.result(), int(QDialog::Accepted));
+}
+
+void TestDialogs::pluginInstallMarksChanges()
+{
+    PluginInstallDialog dialog(pluginCheck(QStringLiteral("1.3.0"), InstallCheck::Action::Update,
+                                           QStringLiteral("1.2.0"),
+                                           {QStringLiteral("api.example.com"), QStringLiteral("cdn.example.com")},
+                                           {QStringLiteral("fetch")}));
+    // Without the installed snapshot, nothing is marked.
+    QCOMPARE(dialog.hostLines(), (QStringList{QStringLiteral("api.example.com"), QStringLiteral("cdn.example.com")}));
+    auto installed = std::make_shared<PluginSnapshot>();
+    installed->manifest.id = QStringLiteral("notes-board");
+    installed->manifest.version = *PluginVersion::parse(QStringLiteral("1.2.0"));
+    installed->manifest.hosts = {QStringLiteral("api.example.com"), QStringLiteral("old.example.com")};
+    installed->manifest.permissions = {QStringLiteral("secrets")};
+    dialog.setInstalled(installed);
+    QCOMPARE(dialog.hostLines(),
+             (QStringList{QStringLiteral("api.example.com"), QStringLiteral("cdn.example.com (new)"),
+                          QStringLiteral("old.example.com (removed)")}));
+    QCOMPARE(dialog.permissionLines(),
+             (QStringList{QStringLiteral("fetch (new)"), QStringLiteral("secrets (removed)")}));
+}
+
+void TestDialogs::pluginInstallError()
+{
+    InstallCheck check = pluginCheck(QStringLiteral("1.0.0"), InstallCheck::Action::Install);
+    check.error = QStringLiteral("The manifest's <i>id</i> is missing.");
+    PluginInstallDialog dialog(check);
+    QVERIFY(dialog.actionText().isEmpty());
+    QVERIFY(!confirmButton(dialog));
+    auto *error = dialog.findChild<QLabel *>(QStringLiteral("pluginError"));
+    QVERIFY(error);
+    QCOMPARE(error->textFormat(), Qt::PlainText);
+    QCOMPARE(error->text(), check.error);
+    QVERIFY(!dialog.findChild<QLabel *>(QStringLiteral("pluginName")));
+    auto *buttons = dialog.findChild<QDialogButtonBox *>();
+    QVERIFY(buttons);
+    QVERIFY(buttons->button(QDialogButtonBox::Close));
+    dialog.accept();
+    QCOMPARE(dialog.result(), int(QDialog::Rejected));
+}
+
+void TestDialogs::settingsPlugins()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    DeviceSettings settings(dir.filePath(QStringLiteral("settings.ini")));
+    PluginLibrary library(dir.filePath(QStringLiteral("plugins.d")), settings,
+                          *PluginVersion::parse(QStringLiteral("1.0.0")));
+
+    SettingsDialog without(settings);
+    QVERIFY(!without.findChild<QGroupBox *>(QStringLiteral("pluginsSection")));
+    QVERIFY(!without.pluginsEnabled());
+
+    SettingsDialog dialog(settings, nullptr, nullptr, nullptr, &library);
+    auto *section = dialog.findChild<QGroupBox *>(QStringLiteral("pluginsSection"));
+    QVERIFY(section);
+    auto *title = section->findChild<QLabel *>(QStringLiteral("pluginsTitle"));
+    QVERIFY(title);
+    QCOMPARE(title->text(), QStringLiteral("Plugins"));
+    QVERIFY(title->font().bold());
+    auto *experimental = section->findChild<QLabel *>(QStringLiteral("pluginsExperimental"));
+    QVERIFY(experimental);
+    QCOMPARE(experimental->text(), QStringLiteral("Experimental"));
+    QCOMPARE(experimental->foregroundRole(), QPalette::PlaceholderText);
+    QCOMPARE(section->findChild<QLabel *>(QStringLiteral("pluginsNote"))->text(),
+             QStringLiteral("Plugins are experimental. They may change, or be removed, in a later version."));
+
+    // Off by default; Plugins… follows the box.
+    auto *button = section->findChild<QPushButton *>(QStringLiteral("showPlugins"));
+    QVERIFY(button);
+    QVERIFY(!dialog.pluginsEnabled());
+    QVERIFY(!button->isEnabled());
+    int shown = 0;
+    dialog.setPluginsExec([&shown, &dialog](QDialog &plugins) {
+        ++shown;
+        QCOMPARE(plugins.parentWidget(), &dialog);
+    });
+    dialog.showPlugins();
+    QCOMPARE(shown, 0);
+
+    // The box acts at once, before OK, and Cancel keeps it.
+    dialog.setPluginsEnabled(true);
+    QVERIFY(button->isEnabled());
+    QVERIFY(library.isEnabled());
+    QVERIFY(settings.pluginsEnabled());
+    button->click();
+    QCOMPARE(shown, 1);
+    dialog.reject();
+    QVERIFY(settings.pluginsEnabled());
+
+    SettingsDialog again(settings, nullptr, nullptr, nullptr, &library);
+    QVERIFY(again.pluginsEnabled());
+    again.setPluginsEnabled(false);
+    QVERIFY(!library.isEnabled());
+    QVERIFY(!settings.pluginsEnabled());
+    QVERIFY(!again.findChild<QPushButton *>(QStringLiteral("showPlugins"))->isEnabled());
 }
 
 QTEST_MAIN(TestDialogs)

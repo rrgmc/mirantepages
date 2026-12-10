@@ -18,6 +18,10 @@
 // reorder, its loading outside the view pool; and in a tab group, the
 // placeholder of an item in a focus tab group. tst_page_owners tests the
 // handoff of pages between the two.
+//
+// Then the kinds' choices of M7: addChoice() makes the tab current, the +
+// menus list a plugin-like kind's choices, a focus view refuses them, and a
+// view's own actions show in its tab's menu.
 #include "../support/WebTestMain.h"
 
 #include "bridge/BrowserOpener.h"
@@ -192,6 +196,46 @@ public:
     QString defaultTitle(const QJsonObject &) const override { return QStringLiteral("Notes"); }
     QStringList viewKeys() const override { return {QStringLiteral("text")}; }
     ItemView *createView(ItemContext &context) const override { return new LightView(context); }
+};
+
+// A plugin page's view: its tab menu gains Inspect.
+class PluginLikeView : public ItemView {
+    Q_OBJECT
+public:
+    void fillTabMenu(QMenu *menu) override { menu->addAction(QStringLiteral("Inspect"), this, [this] { ++inspected; }); }
+    int inspected = 0;
+};
+
+// A kind like the plugin kind: one choice per "running plugin" while
+// offered is set, none otherwise, so the other tests' menus stay as they are.
+class FakePluginKind : public ItemKind {
+public:
+    static inline bool offered = false;
+
+    QString id() const override { return QStringLiteral("plugin"); }
+    QString name() const override { return QStringLiteral("Plugin"); }
+    QString iconName() const override { return QStringLiteral("plugin"); }
+    QString address(const QJsonObject &) const override { return {}; }
+    bool acceptsUrl(const QUrl &) const override { return false; }
+    QJsonObject configFromUrl(const QUrl &) const override { return {}; }
+    QJsonObject newConfig() const override { return {}; }
+    QString defaultTitle(const QJsonObject &config) const override
+    {
+        return config.value(QStringLiteral("plugin")).toString();
+    }
+    std::vector<NewItemChoice> newItemChoices() const override
+    {
+        if (!offered)
+            return {};
+        return {clockChoice()};
+    }
+    ItemView *createView(ItemContext &) const override { return new PluginLikeView; }
+
+    static NewItemChoice clockChoice()
+    {
+        return NewItemChoice{QStringLiteral("plugin"), QStringLiteral("Clock"), QIcon(),
+                             QJsonObject{{QStringLiteral("plugin"), QStringLiteral("clock")}}, QStringLiteral("Clock")};
+    }
 };
 
 HeavyView *heavy(ItemView *view) { return qobject_cast<HeavyView *>(view); }
@@ -549,6 +593,7 @@ private slots:
     {
         kinds.add(std::make_unique<FakeWebKind>());
         kinds.add(std::make_unique<FakeNoteKind>());
+        kinds.add(std::make_unique<FakePluginKind>());
         originalPalette = QApplication::palette();
         settings = std::make_unique<DeviceSettings>(dir.filePath(QStringLiteral("settings.ini")));
         actions = std::make_unique<EntityActions>(model, *settings, kinds, nullptr);
@@ -563,6 +608,7 @@ private slots:
 
     void init()
     {
+        FakePluginKind::offered = false;
         model.reset(modelData());
         questions.clear();
         modifiers = Qt::NoModifier;
@@ -2835,6 +2881,89 @@ private slots:
         model.setFocusGroup(focusGroup(focusId, {pageId(3), pageId(4), pageId(5), pageId(6), pageId(7)}));
         QVERIFY(heavy(focus.viewOf(pageId(7)))->loaded);
         home.reset();
+    }
+
+    // The kinds' choices (NewItemMenu).
+
+    void addChoiceMakesTheTabCurrent()
+    {
+        TabGroupView view(*services, tabGroupId);
+        QVERIFY(!view.isFocus());
+        view.addChoice(FakePluginKind::clockChoice());
+        const QString clock = view.currentItemId();
+        QCOMPARE(tabItems(view.strip()), (QStringList{webId, noteId, pdfId, clock}));
+        QCOMPARE(model.item(clock)->kind, QStringLiteral("plugin"));
+        QCOMPARE(model.item(clock)->title, QStringLiteral("Clock"));
+        QVERIFY(model.item(clock)->titleFromPage);
+
+        view.addChoice(NewItemChoice{QStringLiteral("markdown"), QStringLiteral("Markdown"), QIcon(), {},
+                                     QStringLiteral("Notes")});
+        const QString note = view.currentItemId();
+        QCOMPARE(model.item(note)->kind, QStringLiteral("markdown"));
+        QCOMPARE(view.strip()->count(), 5);
+    }
+
+    // The + button's menu is filled as it opens, so a plugin offered since
+    // shows; the empty strip's menu lists it too.
+    void plusMenusListTheChoices()
+    {
+        TabGroupView view(*services, tabGroupId);
+        auto *add = view.header()->findChild<QToolButton *>(QStringLiteral("addButton"));
+        QVERIFY(add && add->menu());
+        auto texts = [add] {
+            QStringList result;
+            for (const QAction *action : add->menu()->actions())
+                result << action->text();
+            return result;
+        };
+        FakePluginKind::offered = true;
+        emit add->menu()->aboutToShow();
+        QCOMPARE(texts(), (QStringList{QStringLiteral("New Web Page"), QStringLiteral("New Markdown Note"),
+                                       QStringLiteral("Clock")}));
+        QCOMPARE(menuTexts(view, -1).mid(0, 3), (QStringList{QStringLiteral("New Web Page"),
+                                                             QStringLiteral("New Markdown Note"),
+                                                             QStringLiteral("Clock")}));
+        add->menu()->actions().constLast()->trigger();
+        QCOMPARE(model.item(view.currentItemId())->kind, QStringLiteral("plugin"));
+
+        FakePluginKind::offered = false;
+        emit add->menu()->aboutToShow();
+        QCOMPARE(texts(), (QStringList{QStringLiteral("New Web Page"), QStringLiteral("New Markdown Note")}));
+    }
+
+    // A focus tab group makes web pages and notes only.
+    void focusViewRefusesOtherKinds()
+    {
+        model.setFocusGroup(focusGroup(focusId, {webId}));
+        FakePluginKind::offered = true;
+        TabGroupView view(*services, focusId, TabGroupView::Source::Focus);
+        QVERIFY(view.isFocus());
+        const int before = view.strip()->count();
+        view.addChoice(FakePluginKind::clockChoice());
+        QCOMPARE(view.strip()->count(), before);
+        auto *add = view.header()->findChild<QToolButton *>(QStringLiteral("addButton"));
+        QVERIFY(add && add->menu());
+        emit add->menu()->aboutToShow();
+        QStringList texts;
+        for (const QAction *action : add->menu()->actions())
+            texts << action->text();
+        QCOMPARE(texts, (QStringList{QStringLiteral("New Web Page"), QStringLiteral("New Markdown Note")}));
+        QVERIFY(!menuTexts(view, -1).contains(QStringLiteral("Clock")));
+    }
+
+    // A view's own actions show in its tab's menu.
+    void tabMenuHasTheViewsActions()
+    {
+        TabGroupView view(*services, tabGroupId);
+        view.addChoice(FakePluginKind::clockChoice());
+        const QString clock = view.currentItemId();
+        auto *plugin = qobject_cast<PluginLikeView *>(view.viewOf(clock));
+        QVERIFY(plugin);
+        const int index = view.strip()->indexOfItem(clock);
+        QVERIFY(menuTexts(view, index).contains(QStringLiteral("Inspect")));
+        menuTexts(view, index, QStringLiteral("Inspect"));
+        QCOMPARE(plugin->inspected, 1);
+        QVERIFY(!menuTexts(view, view.strip()->indexOfItem(webId)).contains(QStringLiteral("Inspect")));
     }
 };
 

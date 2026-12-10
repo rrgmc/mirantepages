@@ -32,6 +32,7 @@
 #include "ui/InboxView.h"
 #include "ui/LineIcons.h"
 #include "ui/MainToolBar.h"
+#include "ui/NewItemMenu.h"
 #include "ui/ProfilesDialog.h"
 #include "ui/SettingsDialog.h"
 #include "ui/Sidebar.h"
@@ -298,16 +299,17 @@ struct MainWindow::Private {
     void fillNewMenu(QMenu *menu)
     {
         const QPointer<TabGroupView> view = area->currentTabGroupView();
-        QAction *page = menu->addAction(MainWindow::tr("New Web Page"), q, [view] {
-            if (view)
-                view->addBlankPage();
-        });
-        page->setEnabled(view != nullptr);
-        QAction *note = menu->addAction(MainWindow::tr("New Markdown Note"), q, [view] {
-            if (view)
-                view->addMarkdownNote();
-        });
-        note->setEnabled(view != nullptr);
+        // A focus tab group makes web pages and notes only.
+        const QStringList only = view && view->isFocus()
+            ? QStringList{QStringLiteral("web"), QStringLiteral("markdown")}
+            : QStringList();
+        NewItemMenu::fill(
+            menu, kinds,
+            [view](const NewItemChoice &choice) {
+                if (view)
+                    view->addChoice(choice);
+            },
+            only, view != nullptr);
         menu->addSeparator();
         if (view)
             actions->fillAddMenu(menu, SidebarModel::Kind::TabGroup, view->tabGroupId());
