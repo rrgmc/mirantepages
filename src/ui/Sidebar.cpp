@@ -270,12 +270,7 @@ struct Sidebar::Private {
     // tree, as for a closed task while closed tasks are hidden.
     void applyOpen()
     {
-        QModelIndex index;
-        if (!openItemId.isEmpty())
-            index = model.focusGroup(openId) ? sidebarModel->indexOfFocusItem(openId, openItemId)
-                                             : sidebarModel->indexOf(openItemId);
-        if (!index.isValid() && !openId.isEmpty())
-            index = sidebarModel->indexOf(openId);
+        QModelIndex index = openIndex();
         if (index.isValid()) {
             std::vector<QModelIndex> ancestors;
             for (QModelIndex parent = index.parent(); parent.isValid(); parent = parent.parent())
@@ -288,6 +283,31 @@ struct Sidebar::Private {
             }
         }
         tree->setOpenRow(index);
+    }
+
+    // The row of what the page area shows: the open item's row, its
+    // FocusItem row in a focus tab group, else the row of the open tab
+    // group, focus tab group, Inbox, Favorites or Trash. Invalid when it is
+    // not in the tree.
+    QModelIndex openIndex() const
+    {
+        QModelIndex index;
+        if (!openItemId.isEmpty())
+            index = model.focusGroup(openId) ? sidebarModel->indexOfFocusItem(openId, openItemId)
+                                             : sidebarModel->indexOf(openItemId);
+        if (!index.isValid() && !openId.isEmpty())
+            index = sidebarModel->indexOf(openId);
+        return index;
+    }
+
+    // Expands the row's parents, selects it alone and scrolls to it.
+    void revealIndex(const QModelIndex &index)
+    {
+        for (QModelIndex parent = index.parent(); parent.isValid(); parent = parent.parent())
+            tree->expand(parent);
+        // Selected alone, whatever keys are held.
+        tree->selectionModel()->setCurrentIndex(index, QItemSelectionModel::ClearAndSelect);
+        tree->scrollTo(index);
     }
 
     static bool startsCollapsed(SidebarModel::Kind kind)
@@ -326,16 +346,12 @@ struct Sidebar::Private {
         }
     }
 
-    // The row F5 and F6 act on: the current row, else the open item's row,
-    // else the open tab group's, Inbox's or Trash's.
+    // The row F5 and F6 act on: the current row, else the open row.
     QModelIndex focusedRow() const
     {
         if (tree->currentIndex().isValid())
             return tree->currentIndex();
-        QModelIndex index = openItemId.isEmpty() ? QModelIndex() : sidebarModel->indexOf(openItemId);
-        if (!index.isValid() && !openId.isEmpty())
-            index = sidebarModel->indexOf(openId);
-        return index;
+        return openIndex();
     }
 
     // Alt+Up and Alt+Down: the selected rows, else the current one, move
@@ -811,7 +827,16 @@ void Sidebar::revealFocused()
 {
     const QModelIndex focused = d->focusedRow();
     if (focused.isValid())
-        reveal(d->id(focused));
+        d->revealIndex(focused);
+}
+
+bool Sidebar::revealOpen()
+{
+    const QModelIndex index = d->openIndex();
+    if (!index.isValid())
+        return false;
+    d->revealIndex(index);
+    return true;
 }
 
 void Sidebar::collapseOtherTasks(const QString &taskId)
@@ -869,13 +894,8 @@ void Sidebar::setState(const SidebarState &state)
 void Sidebar::reveal(const QString &id)
 {
     const QModelIndex index = d->sidebarModel->indexOf(id);
-    if (!index.isValid())
-        return;
-    for (QModelIndex parent = index.parent(); parent.isValid(); parent = parent.parent())
-        d->tree->expand(parent);
-    // Selected alone, whatever keys are held.
-    d->tree->selectionModel()->setCurrentIndex(index, QItemSelectionModel::ClearAndSelect);
-    d->tree->scrollTo(index);
+    if (index.isValid())
+        d->revealIndex(index);
 }
 
 void Sidebar::setOpen(const QString &id, const QString &itemId)

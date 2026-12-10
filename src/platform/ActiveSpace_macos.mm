@@ -24,58 +24,33 @@ NSWindow *nativeWindow(QWidget *widget)
     return view ? view.window : nil;
 }
 
-// The windows given to followActiveSpace.
-QList<QPointer<QWidget>> &followers()
-{
-    static QList<QPointer<QWidget>> windows;
-    return windows;
-}
+// Counts the calls to bringToActiveSpace, so that only the latest one
+// removes the behaviour.
+quint64 bringCount = 0;
 
-// Counts the app's activations and deactivations, so that a removal of the
-// flag planned at one activation is skipped if the app has changed since.
-quint64 activationCount = 0;
+// The observer that waits for the app to become active after the latest call.
+id activationObserver = nil;
 
-void setFollowing(bool on)
+void stopWaitingForActivation()
 {
-    followers().removeAll(nullptr);
-    for (const QPointer<QWidget> &widget : std::as_const(followers())) {
-        NSWindow *window = nativeWindow(widget);
-        if (!window || (window.collectionBehavior & NSWindowCollectionBehaviorCanJoinAllSpaces))
-            continue;
-        if (on)
-            window.collectionBehavior |= NSWindowCollectionBehaviorMoveToActiveSpace;
-        else
-            window.collectionBehavior &= ~NSWindowCollectionBehaviorMoveToActiveSpace;
+    if (activationObserver) {
+        [NSNotificationCenter.defaultCenter removeObserver:activationObserver];
+        activationObserver = nil;
     }
 }
 
-void observeActivation()
+// Removes MoveToActiveSpace from the window after the delay, unless
+// bringToActiveSpace was called again since.
+void stopMovingLater(const QPointer<QWidget> &guard, NSWindow *window, quint64 call, double seconds)
 {
-    static bool observing = false;
-    if (observing)
-        return;
-    observing = true;
-    NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
-    [center addObserverForName:NSApplicationDidResignActiveNotification
-                        object:nil
-                         queue:nil
-                    usingBlock:^(NSNotification *) {
-                        ++activationCount;
-                        setFollowing(true);
-                    }];
-    [center addObserverForName:NSApplicationDidBecomeActiveNotification
-                        object:nil
-                         queue:nil
-                    usingBlock:^(NSNotification *) {
-                        // macOS may still be moving the window when the app
-                        // becomes active, so the flag stays a moment longer.
-                        const quint64 current = ++activationCount;
-                        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 300 * NSEC_PER_MSEC),
-                                       dispatch_get_main_queue(), ^{
-                                           if (activationCount == current)
-                                               setFollowing(false);
-                                       });
-                    }];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, static_cast<int64_t>(seconds * NSEC_PER_SEC)),
+                   dispatch_get_main_queue(), ^{
+                       if (call != bringCount)
+                           return;
+                       stopWaitingForActivation();
+                       if (guard && nativeWindow(guard) == window)
+                           window.collectionBehavior &= ~NSWindowCollectionBehaviorMoveToActiveSpace;
+                   });
 }
 
 } // namespace
@@ -102,20 +77,36 @@ void showOnActiveSpace(const QList<QWidget *> &windows)
     }
 }
 
-void followActiveSpace(QWidget *widget)
+void bringToActiveSpace(QWidget *widget)
 {
     // AppKit moves a window with MoveToActiveSpace to the current Space when
-    // the app is activated. Such a window cannot be moved to another Space by
-    // the user: macOS brings it back to the active one. So the flag is set
-    // only while the app is in the background, and removed once it is in
-    // front again. Activation happens after the call that asks for it, so
-    // the flag cannot be set by the calls that bring the app to the front.
-    if (!widget || followers().contains(widget))
+    // the app is activated or the window is ordered front. Such a window
+    // cannot be moved to another Space by the user: macOS brings it back to
+    // the active one. So the flag is set only for this activation. A hidden
+    // window is left to showOnActiveSpace.
+    NSWindow *window = nativeWindow(widget);
+    if (!window || !window.visible || (window.collectionBehavior & NSWindowCollectionBehaviorCanJoinAllSpaces))
         return;
-    followers().append(widget);
-    observeActivation();
-    if (!NSApp.isActive)
-        setFollowing(true);
+    window.collectionBehavior |= NSWindowCollectionBehaviorMoveToActiveSpace;
+    const quint64 call = ++bringCount;
+    QPointer<QWidget> guard(widget);
+    stopWaitingForActivation();
+    if (NSApp.isActive) {
+        stopMovingLater(guard, window, call, 0.3);
+        return;
+    }
+    // The app becomes active after the call that asks for it, and macOS may
+    // still be moving the window then, so the flag stays a moment longer.
+    activationObserver = [NSNotificationCenter.defaultCenter addObserverForName:NSApplicationDidBecomeActiveNotification
+                                                                         object:nil
+                                                                          queue:nil
+                                                                     usingBlock:^(NSNotification *) {
+                                                                         stopWaitingForActivation();
+                                                                         stopMovingLater(guard, window, call, 0.3);
+                                                                     }];
+    // If the app does not become active, the flag goes anyway, so that the
+    // window does not stay stuck on the active Space.
+    stopMovingLater(guard, window, call, 2.0);
 }
 
 void showColourPanelOnActiveSpace()

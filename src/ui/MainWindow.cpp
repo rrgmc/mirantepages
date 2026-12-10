@@ -640,6 +640,34 @@ struct MainWindow::Private {
         return model.tabGroup(tabGroupId) && task && !model.taskInTrash(task->id);
     }
 
+    // F5. Outside the sidebar, the Inbox, Favorites, the Trash and a focus
+    // tab group reveal what they show: the first selected favourite's row,
+    // the focus tab group's current item under it, else their own row.
+    // Opening them leaves the sidebar's current row behind, so it is not
+    // what they show. Otherwise F5 reveals the sidebar's focused row.
+    void showSelectedInSidebar()
+    {
+        const bool inSidebar = sidebar->isAncestorOf(QApplication::focusWidget());
+        if (!sidebar->isVisibleTo(q))
+            showSidebar(true);
+        const QString shown = area->currentTab();
+        TabGroupView *tabGroupView = area->currentTabGroupView();
+        const bool ownRow = shown == kInboxId || shown == kFavoritesId || shown == kTrashId
+            || (tabGroupView && tabGroupView->source() == TabGroupView::Source::Focus);
+        if (!inSidebar && ownRow) {
+            if (auto *favorites = qobject_cast<FavoritesView *>(area->view(shown))) {
+                const QStringList ids = favorites->selectedIds();
+                if (!ids.isEmpty() && sidebar->model()->indexOf(ids.constFirst()).isValid()) {
+                    sidebar->reveal(ids.constFirst());
+                    return;
+                }
+            }
+            if (sidebar->revealOpen())
+                return;
+        }
+        sidebar->revealFocused();
+    }
+
     // What is shown, as DeviceSettings keeps it.
     OpenTabsState openTabsState() const
     {
@@ -901,11 +929,7 @@ struct MainWindow::Private {
         QAction *showSelected = view->addAction(MainWindow::tr("Show Se&lected in Sidebar"));
         showSelected->setObjectName(QStringLiteral("showSelectedAction"));
         showSelected->setShortcut(QKeySequence(Qt::Key_F5));
-        QObject::connect(showSelected, &QAction::triggered, q, [this] {
-            if (!sidebar->isVisibleTo(q))
-                showSidebar(true);
-            sidebar->revealFocused();
-        });
+        QObject::connect(showSelected, &QAction::triggered, q, [this] { showSelectedInSidebar(); });
         QAction *focusSidebar = view->addAction(MainWindow::tr("&Focus Sidebar"));
         focusSidebar->setObjectName(QStringLiteral("focusSidebarAction"));
         focusSidebar->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_E));
@@ -1610,6 +1634,8 @@ void MainWindow::bringToFront()
             hidden << other.data();
     }
     platform::showOnActiveSpace(hidden);
+    // On macOS a window left open on another desktop comes to this one.
+    platform::bringToActiveSpace(this);
     d->setInTray(false);
     Private::raiseWindow(this);
     // On Windows the window, with its dialogs, comes to the current virtual
@@ -1711,12 +1737,10 @@ void MainWindow::closeEvent(QCloseEvent *event)
 }
 
 // A window shown while hidden to the tray, as by the extension, brings the
-// app back from the tray. On macOS the window then follows the user to the
-// current desktop whenever the app is activated from the background.
+// app back from the tray.
 void MainWindow::showEvent(QShowEvent *event)
 {
     QMainWindow::showEvent(event);
-    platform::followActiveSpace(this);
     d->setInTray(false);
 }
 

@@ -72,7 +72,7 @@ The View menu's commands work from anywhere in the main window, also while a pag
 - **Expand and collapse from the keyboard**, with [View menu](#the-view-menu) commands that work from anywhere in the main window:
   - **Expand All** (`F7`) and **Collapse All** (`F8`) do what the header's buttons do, in two steps each. Expanding opens the projects, then the tasks. Collapsing closes the tasks, then the projects.
   - **Collapse All but Selected** (`F6`) collapses in the same two steps, but keeps the selected row and its parents open. The first press closes the other tasks and the other tab groups of the selected row's task. The second press closes the other projects. With no selected row, it keeps the row of what the page area shows.
-  - **Show Selected in Sidebar** (`F5`) shows the sidebar if it is hidden, expands the selected row's parents and scrolls to it. With no selected row, it shows and selects the row of what the page area shows.
+  - **Show Selected in Sidebar** (`F5`) shows the sidebar if it is hidden, expands the selected row's parents and scrolls to it. With no selected row, it shows and selects the row of what the page area shows. Outside the sidebar, on the Inbox, Favorites, the Trash or a focus tab group, it reveals what that view shows instead: the first selected favourite's row, the focus tab group's current item under it, else the view's own row. Opening those views leaves the sidebar's selected row elsewhere.
   - **Expand Selected Row** (`Shift+F7`) opens the selected row, its parents and every row under it. **Collapse Selected Row** (`Shift+F8`) closes the rows under the selected row; when none of them is open, it closes the row itself. With no selected row, both use the row of what the page area shows.
   - **Focus Sidebar** (`Ctrl+Shift+E`, `Command+Shift+E` on macOS) shows the sidebar if it is hidden and moves the keyboard focus to it. With no selected row, it selects the row of what the page area shows, else the first row. `Escape` in the sidebar moves the focus back to the shown page, to the widget that last had it. **Focus Page** (`Ctrl+Shift+B`) moves it into the page's body instead.
   - **Show Done and Archived Tasks** has the key `Ctrl+Shift+H` (`Command+Shift+H` on macOS).
@@ -374,6 +374,8 @@ When a workspace opens, and once its plugins are read, a bar under the [update b
 - **Inspect**, in the tab's menu of a plugin from a debugging folder, opens the page's developer tools in a window of their own.
 - A plugin item's title follows the page's `setTitle` until the user renames it, as a web page's title follows its page. Its icon is its own, else the plugin's icon, else a puzzle piece.
 
+Each option's explanation is in its tooltip, not in a line under it, so the dialog stays short. Only the lines that say what to do in the present state, such as reloading an outdated extension, show under a field.
+
 ## Updates
 
 Mirante Pages tells its users when a newer version is out, and downloads nothing itself. See [decision 0052](decisions/0052-check-for-updates-with-personal-ai-shared.md).
@@ -392,7 +394,7 @@ Adapted from Mirante. See [decision 0034](decisions/0034-tray-global-hotkey-and-
 - **The global hotkey** shows or hides the app from any application: Control+Shift+S on macOS, Alt+Shift+S elsewhere, until changed or cleared in Settings…. If a window of the app is in front, it hides the app; otherwise it brings the app to the front, with an open modal dialog. If another application holds the keys, Settings… says so. Wayland has no global hotkeys; there, bind a desktop shortcut to the app.
 - **Start at sign-in.** "Start Mirante Pages when I sign in" in Settings… adds the app to the system's sign-in items. The system keeps this choice, so a change in System Settings or the autostart folder shows there. Started at sign-in, the app stays hidden in the tray until the tray, the hotkey, a second start or the extension calls it. On macOS, the system may ask the user to allow it in System Settings > General > Login Items; the app offers to open that page.
 - **A second start**, the extension's open in app, and on macOS opening the app from the Finder bring a hidden app back.
-- **The window comes to the current desktop** when the app is brought to the front by the tray, the global hotkey, a second start or the extension, and on macOS also by the Dock or Command-Tab. macOS would otherwise switch to the Space the window was left on, and Windows would leave it on its virtual desktop. On Windows a dialog also opens on the desktop of its window. See [decision 0044](decisions/0044-main-window-comes-to-the-current-desktop.md).
+- **The window comes to the current desktop** when the app is brought to the front by the tray, the global hotkey, a second start or the extension. macOS would otherwise switch to the Space the window was left on, and Windows would leave it on its virtual desktop. On macOS, Command-Tab and the Dock switch to the window's Space, as for other apps. On Windows a dialog also opens on the desktop of its window. See [decision 0044](decisions/0044-main-window-comes-to-the-current-desktop.md).
 
 ## Command line
 
