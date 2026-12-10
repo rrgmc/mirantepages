@@ -50,6 +50,9 @@ public:
     void collapseAllButFocused();
     // Reveals the focused row: the current row, else the open row.
     void revealFocused();
+    // Reveals the open row (see setOpen()). False when it is not in the
+    // tree.
+    bool revealOpen();
     // Opens the focused row, its parents and every row under it; or closes
     // the rows under it, and the row itself when none of them was open.
     void setFocusedSubtreeExpanded(bool expand);
