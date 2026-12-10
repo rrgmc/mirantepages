@@ -1960,8 +1960,8 @@ private slots:
     {
         const std::pair<const char *, QKeyCombination> keys[] = {{"expandAllAction", Qt::Key_F7},
                                                      {"collapseAllAction", Qt::Key_F8},
-                                                     {"collapseAllButSelectedAction", Qt::Key_F5},
-                                                     {"showSelectedAction", Qt::Key_F3},
+                                                     {"collapseAllButSelectedAction", Qt::Key_F6},
+                                                     {"showSelectedAction", Qt::Key_F5},
                                                      {"expandSelectedAction", Qt::SHIFT | Qt::Key_F7},
                                                      {"collapseSelectedAction", Qt::SHIFT | Qt::Key_F8},
                                                      {"focusSidebarAction", Qt::CTRL | Qt::SHIFT | Qt::Key_E},
@@ -2034,7 +2034,7 @@ private slots:
         QVERIFY(qobject_cast<QAbstractItemView *>(QApplication::focusWidget()));
     }
 
-    // F3 shows a hidden sidebar and reveals its current row.
+    // F5 shows a hidden sidebar and reveals its current row.
     void showSelectedRevealsTheCurrentRow()
     {
         openSample();
