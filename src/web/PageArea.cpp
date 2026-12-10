@@ -41,8 +41,6 @@ QString permissionQuestion(const QWebEnginePermission &permission)
 {
     const QUrl origin = permission.origin();
     const QString site = origin.host().isEmpty() ? origin.toDisplayString() : origin.host();
-    if (permission.permissionType() == QWebEnginePermission::PermissionType::Notifications)
-        return PageArea::tr("%1 wants to show notifications.").arg(site);
     return PageArea::tr("%1 wants to read and write the clipboard.").arg(site);
 }
 

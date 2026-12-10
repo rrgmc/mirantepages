@@ -182,7 +182,6 @@ PermissionHandling permissionHandling(QWebEnginePermission::PermissionType type)
 {
     switch (type) {
     case QWebEnginePermission::PermissionType::ClipboardReadWrite:
-    case QWebEnginePermission::PermissionType::Notifications:
         return PermissionHandling::Ask;
     default:
         break;
