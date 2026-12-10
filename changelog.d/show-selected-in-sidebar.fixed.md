@@ -1,0 +1,1 @@
+- Show Selected in Sidebar (F5) now works in the Inbox, Favorites, the Trash and focus tab groups: it reveals what the view shows.

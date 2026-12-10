@@ -2052,6 +2052,57 @@ private slots:
         QVERIFY(sidebar->tree()->isExpanded(sidebar->model()->indexOf(reviewId)));
     }
 
+    // F5 outside the sidebar, on the Inbox, Favorites, the Trash or a focus
+    // tab group, reveals what it shows, not the sidebar's earlier row.
+    void showSelectedRevealsWhatTheViewShows()
+    {
+        QVERIFY(writeFocusGroup());
+        openSample();
+        auto *sidebar = window->findChild<Sidebar *>();
+        QVERIFY(sidebar);
+        QAction *showSelected = window->findChild<QAction *>(QStringLiteral("showSelectedAction"));
+        const auto pressF5 = [&] {
+            sidebar->reveal(reviewId);
+            if (QWidget *focused = QApplication::focusWidget())
+                focused->clearFocus();
+            showSelected->trigger();
+        };
+
+        window->openInbox();
+        pressF5();
+        QCOMPARE(sidebar->currentId(), kInboxId);
+
+        window->openTrash();
+        pressF5();
+        // The Trash's row shows only while the Trash holds something.
+        QCOMPARE(window->currentTab(), kTrashId);
+        QCOMPARE(sidebar->currentId(), sidebar->model()->indexOf(kTrashId).isValid() ? kTrashId : reviewId);
+
+        window->entityActions()->setFavorite({pipelineItemId}, true);
+        window->openFavorites();
+        pressF5();
+        QCOMPARE(sidebar->currentId(), kFavoritesId);
+        auto *favorites = qobject_cast<FavoritesView *>(currentPage());
+        QVERIFY(favorites);
+        favorites->select({pipelineItemId});
+        pressF5();
+        QCOMPARE(sidebar->currentId(), pipelineItemId);
+
+        emit window->sidebar()->focusGroupOpenRequested(focusId, vectorItemId);
+        pressF5();
+        QCOMPARE(sidebar->currentKind(), SidebarModel::Kind::FocusItem);
+        QCOMPARE(sidebar->currentId(), vectorItemId);
+        QVERIFY(sidebar->tree()->isExpanded(sidebar->model()->indexOf(focusId)));
+
+        // In the sidebar, F5 keeps revealing the sidebar's own row.
+        sidebar->reveal(reviewId);
+        sidebar->tree()->setFocus();
+        if (QApplication::focusWidget() == sidebar->tree()) {
+            showSelected->trigger();
+            QCOMPARE(sidebar->currentId(), reviewId);
+        }
+    }
+
     void switcherOpensTheChosenTabGroup()
     {
         openSample();
