@@ -1485,6 +1485,8 @@ void MainWindow::bringToFront()
             hidden << other.data();
     }
     platform::showOnActiveSpace(hidden);
+    // On macOS a window left open on another desktop comes to this one.
+    platform::bringToActiveSpace(this);
     d->setInTray(false);
     Private::raiseWindow(this);
     // On Windows the window, with its dialogs, comes to the current virtual
@@ -1586,12 +1588,10 @@ void MainWindow::closeEvent(QCloseEvent *event)
 }
 
 // A window shown while hidden to the tray, as by the extension, brings the
-// app back from the tray. On macOS the window then follows the user to the
-// current desktop whenever the app is activated from the background.
+// app back from the tray.
 void MainWindow::showEvent(QShowEvent *event)
 {
     QMainWindow::showEvent(event);
-    platform::followActiveSpace(this);
     d->setInTray(false);
 }
 

@@ -14,15 +14,15 @@ namespace mirantepages::platform {
 // See docs/ui.md#tray-and-global-hotkey.
 void showOnActiveSpace(const QList<QWidget *> &windows);
 
-// On macOS, makes the window come to the current desktop (Space) each time
-// the app is activated, as by the tray, the global hotkey or the Dock,
-// instead of switching to the desktop the window is on. Without it, a window
-// left open on another desktop takes the user there. While the app is in
-// front, the user can still move the window to another desktop. Call it once
-// the window has been shown; later calls do nothing. On Windows and Linux it
-// does nothing.
-// Adapted from favdir src/ui/MacApp.mm moveToActiveSpace.
-void followActiveSpace(QWidget *window);
+// On macOS, makes a window that is on screen come to the current desktop
+// (Space) when the app brings itself to the front, as for the tray, the global
+// hotkey, a second start or the extension, instead of switching to the desktop
+// the window is on. Call it just before raising and activating the window. The
+// window keeps the normal behaviour a moment after the app is in front, so
+// Command-Tab and the Dock still switch to the window's desktop, as for other
+// apps, and the user can move the window to another desktop. On Windows and
+// Linux it does nothing.
+void bringToActiveSpace(QWidget *window);
 
 // On macOS, makes the system's colour picker, which QColorDialog shows, open
 // on the current desktop (Space). macOS keeps one colour picker for the app
