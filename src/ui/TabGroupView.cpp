@@ -21,6 +21,7 @@
 #include "ui/TabStrip.h"
 #include "ui/Tints.h"
 #include "web/IconCache.h"
+#include "web/PageUnloader.h"
 #include "web/ProfileManager.h"
 #include "web/ViewPool.h"
 
@@ -127,8 +128,10 @@ struct TabGroupView::Private : TabHost, PageHolder {
     const Source source;
 
     bool focus() const { return source == Source::Focus; }
-    // A focus tab group's pages are never unloaded, and do not count towards
-    // the pool's limit: they are not added to it (docs/web-views.md#memory-policy).
+    // A focus tab group's pages are never unloaded by the pool, and do not
+    // count towards its limit: they are not added to it
+    // (docs/web-views.md#memory-policy). They unload only while the app is
+    // hidden, as every page does.
     ViewPool *pool() const { return focus() ? nullptr : services.web.pool; }
     // Where the tab group was at the last sync, to know which signals concern it.
     QString taskId;
@@ -1048,6 +1051,10 @@ struct TabGroupView::Private : TabHost, PageHolder {
     // group starts it without being shown.
     void startLoading()
     {
+        // Nothing loads while the app is hidden with its pages unloaded, not
+        // even a focus tab group's new tab; resumed() starts it again.
+        if (services.web.unloader && services.web.unloader->hasUnloaded())
+            return;
         QList<ItemView *> views;
         const int current = strip->currentIndex();
         if (current >= 0)
@@ -1083,6 +1090,33 @@ struct TabGroupView::Private : TabHost, PageHolder {
         }
         const Tab tab = tabs.value(currentTab);
         if (q->isVisible() && tab.profile == profileId && tab.view && tab.view->isHeavy() && !tab.view->isLoaded())
+            tab.view->load();
+    }
+
+    // The app stayed hidden: every page unloads, a focus tab group's too, and
+    // staged loading stops, so nothing loads again while it is hidden.
+    // See decision 0064.
+    void unloadAll()
+    {
+        loader->stop();
+        for (const Tab &tab : std::as_const(tabs)) {
+            if (tab.view && tab.view->isHeavy() && tab.view->isLoaded())
+                tab.view->unload();
+        }
+    }
+
+    // The app shows again. A focus tab group loads all its pages again, in
+    // stages. Another loads only its current page, if it is shown; the others
+    // load when they are shown.
+    void resumeAfterUnload()
+    {
+        if (focus()) {
+            if (started)
+                startLoading();
+            return;
+        }
+        const Tab tab = tabs.value(currentTab);
+        if (q->isVisible() && tab.view && tab.view->isHeavy() && !tab.view->isLoaded())
             tab.view->load();
     }
 
@@ -1782,6 +1816,10 @@ TabGroupView::TabGroupView(PageServices &services, const QString &id, Source sou
                 [this](const QString &id) { d->profileClearing(id); });
         connect(profiles, &ProfileManager::profileCleared, this, [this](const QString &id) { d->profileCleared(id); });
         connect(profiles, &ProfileManager::profileRemoved, this, [this](const QString &id) { d->profileRemoved(id); });
+    }
+    if (PageUnloader *unloader = services.web.unloader) {
+        connect(unloader, &PageUnloader::unloadRequested, this, [this] { d->unloadAll(); });
+        connect(unloader, &PageUnloader::resumed, this, [this] { d->resumeAfterUnload(); });
     }
 
     d->sync();

@@ -107,6 +107,23 @@ private slots:
         QCOMPARE(settings.hiddenPageLimit(), 12);
     }
 
+    // The minutes hidden before pages unload: 5 by default, 0 shown as Never,
+    // written by OK.
+    void unloadHiddenAfter()
+    {
+        DeviceSettings settings(iniPath());
+        SettingsDialog dialog(settings);
+        QCOMPARE(dialog.unloadHiddenAfter(), 5);
+        auto *box = dialog.findChild<QSpinBox *>(QStringLiteral("unloadHiddenAfter"));
+        QVERIFY(box);
+        QCOMPARE(box->minimum(), 0);
+        QCOMPARE(box->maximum(), 240);
+        dialog.setUnloadHiddenAfter(0);
+        QCOMPARE(box->text(), QStringLiteral("Never"));
+        dialog.accept();
+        QCOMPARE(settings.unloadHiddenAfter(), 0);
+    }
+
     void checkForUpdatesShowsAndOkWritesIt()
     {
         DeviceSettings settings(iniPath());

@@ -34,6 +34,8 @@ public:
     int hiddenPageLimit() const;
     void setLoadAtOnce(int pages);         // for tests
     void setHiddenPageLimit(int pages);    // for tests
+    int unloadHiddenAfter() const;         // minutes; 0 is Never
+    void setUnloadHiddenAfter(int minutes);   // for tests
     bool pageIcons() const;                // "Show the pages' own icons"
     void setPageIcons(bool on);            // for tests
     bool checkForUpdates() const;          // "Check for a newer version once a day"
