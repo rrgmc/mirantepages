@@ -13,7 +13,7 @@ namespace mirantepages {
 class WebPage;
 
 // A WebPage in a view, with a slim bar above it that asks for the clipboard
-// and notification permissions, once per site and profile, and a message
+// permission, once per site and profile, and a message
 // with a Reload button in the page's place when a load fails with a network
 // error, or "The page stopped" when its process ends. A server's own error
 // page is shown as it is. See docs/web-views.md#page-behaviour.

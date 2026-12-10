@@ -74,7 +74,7 @@ private slots:
         QTest::addColumn<Type>("type");
         QTest::addColumn<bool>("asked");
         QTest::newRow("clipboard") << Type::ClipboardReadWrite << true;
-        QTest::newRow("notifications") << Type::Notifications << true;
+        QTest::newRow("notifications") << Type::Notifications << false;
         QTest::newRow("microphone") << Type::MediaAudioCapture << false;
         QTest::newRow("camera") << Type::MediaVideoCapture << false;
         QTest::newRow("camera and microphone") << Type::MediaAudioVideoCapture << false;
