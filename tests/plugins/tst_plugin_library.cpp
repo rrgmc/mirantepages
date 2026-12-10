@@ -466,9 +466,16 @@ private slots:
         const QString inside = workspace + QStringLiteral("/alpha");
         QVERIFY(writePlugin(inside, QStringLiteral("alpha"), QStringLiteral("1.0.0")));
         const QString link = dir->filePath(QStringLiteral("alpha-link.lnk"));
-        if (!QFile::link(inside, link)
-            || QFileInfo(link).canonicalFilePath() != QFileInfo(inside).canonicalFilePath())
-            QSKIP("Links to folders cannot be made or followed here.");
+        if (!QFile::link(inside, link))
+            QSKIP("Links to folders cannot be made here.");
+        // On Windows, QFile::link() makes a shortcut, which is refused.
+        if (QFileInfo(link).isShortcut()) {
+            QVERIFY(library->addDebugFolder(link).contains(QLatin1String("is a shortcut")));
+            QVERIFY(library->debugFolders().isEmpty());
+            return;
+        }
+        if (QFileInfo(link).canonicalFilePath() != QFileInfo(inside).canonicalFilePath())
+            QSKIP("Links to folders cannot be followed here.");
 
         library->setKnownWorkspaces({workspace});
         QVERIFY(library->addDebugFolder(link).contains(QLatin1String("inside a workspace folder")));

@@ -505,6 +505,10 @@ QStringList PluginLibrary::debugFolders() const { return d->settings.debugPlugin
 QString PluginLibrary::addDebugFolder(const QString &dir)
 {
     const QFileInfo info(dir);
+    // A Windows shortcut is a file that only Explorer follows: its folder
+    // could not be checked against the workspaces the same way each time.
+    if (info.isShortcut())
+        return tr("%1 is a shortcut. Add the folder itself.").arg(QDir::toNativeSeparators(dir));
     if (dir.isEmpty() || !info.isDir())
         return tr("The folder %1 does not exist.").arg(QDir::toNativeSeparators(dir));
     const QString path = QDir::cleanPath(info.absoluteFilePath());
