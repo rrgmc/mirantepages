@@ -28,8 +28,8 @@
 #include "ui/TaskDialog.h"
 #include "web/ChromeVersion.h"
 
-#include <QComboBox>
 #include <QAbstractButton>
+#include <QComboBox>
 #include <QDate>
 #include <QDialogButtonBox>
 #include <QDir>
@@ -43,6 +43,7 @@
 #include <QLocalSocket>
 #include <QPushButton>
 #include <QSignalSpy>
+#include <QSpinBox>
 #include <QStandardItemModel>
 #include <QTemporaryDir>
 #include <QTest>
@@ -74,6 +75,7 @@ public:
     bool usesProfile() const override { return true; }
     bool hasMobileVersion() const override { return true; }
     bool hasNewerChrome() const override { return true; }
+    bool hasAutoRefresh() const override { return true; }
     QString address(const QJsonObject &config) const override { return config.value(QStringLiteral("url")).toString(); }
     bool acceptsUrl(const QUrl &url) const override
     {
@@ -258,6 +260,7 @@ private slots:
     void itemProfile();
     void itemMobileVersion();
     void itemNewerChrome();
+    void itemAutoRefresh();
     void settingsWithoutExtension();
     void settingsHostStates();
     void settingsRegisterAndUnregister();
@@ -1081,6 +1084,61 @@ void TestDialogs::itemNewerChrome()
     ItemDialog noteDialog(note, kinds, false);
     QVERIFY(!noteDialog.hasNewerChrome());
     QVERIFY(!noteDialog.findChild<QAbstractButton *>(QStringLiteral("newerChrome")));
+}
+
+// The Reload row sets config.refresh in seconds, shows whole minutes in
+// minutes, and removes the key when off. Kinds without it have no row.
+void TestDialogs::itemAutoRefresh()
+{
+    Item page;
+    page.id = QStringLiteral("i-1");
+    page.kind = QStringLiteral("page");
+    page.title = QStringLiteral("Status");
+    page.config = QJsonObject{{QStringLiteral("url"), QStringLiteral("https://status.example/")}};
+
+    ItemDialog dialog(page, kinds, false);
+    QVERIFY(dialog.hasAutoRefresh());
+    auto *box = dialog.findChild<QAbstractButton *>(QStringLiteral("autoRefresh"));
+    auto *count = dialog.findChild<QSpinBox *>(QStringLiteral("autoRefreshCount"));
+    auto *unit = dialog.findChild<QComboBox *>(QStringLiteral("autoRefreshUnit"));
+    QVERIFY(box && count && unit);
+    QVERIFY(!box->isChecked());
+    QVERIFY(!count->isEnabled());
+    QCOMPARE(count->value(), 5);
+    QCOMPARE(unit->currentData().toInt(), 60);
+    QCOMPARE(dialog.value(), page);
+
+    // Checking it takes the number and unit shown: 5 minutes.
+    box->setChecked(true);
+    QVERIFY(count->isEnabled());
+    QCOMPARE(dialog.value().config.value(QStringLiteral("refresh")).toInt(), 300);
+    unit->setCurrentIndex(0);
+    count->setValue(30);
+    QCOMPARE(dialog.value().config,
+             (QJsonObject{{QStringLiteral("url"), QStringLiteral("https://status.example/")},
+                          {QStringLiteral("refresh"), 30}}));
+
+    // Seconds that are not whole minutes show in seconds; up to a day fits.
+    Item every = page;
+    every.config.insert(QStringLiteral("refresh"), 90);
+    ItemDialog edit(every, kinds, false);
+    QVERIFY(edit.findChild<QAbstractButton *>(QStringLiteral("autoRefresh"))->isChecked());
+    QCOMPARE(edit.findChild<QSpinBox *>(QStringLiteral("autoRefreshCount"))->value(), 90);
+    QCOMPARE(edit.findChild<QComboBox *>(QStringLiteral("autoRefreshUnit"))->currentData().toInt(), 1);
+    QCOMPARE(edit.value(), every);
+    edit.setAutoRefresh(86400);
+    QCOMPARE(edit.value().config.value(QStringLiteral("refresh")).toInt(), 86400);
+    edit.setAutoRefresh(0);
+    QCOMPARE(edit.value().config, page.config);
+
+    // Kinds without it have no row.
+    Item note;
+    note.id = QStringLiteral("i-2");
+    note.kind = QStringLiteral("note");
+    note.title = QStringLiteral("Notes");
+    ItemDialog noteDialog(note, kinds, false);
+    QVERIFY(!noteDialog.hasAutoRefresh());
+    QVERIFY(!noteDialog.findChild<QSpinBox *>(QStringLiteral("autoRefreshCount")));
 }
 
 // Without both the registration and the server, there is no extension

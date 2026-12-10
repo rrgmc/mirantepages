@@ -43,24 +43,38 @@ The toolbar runs across the top of the window, above the sidebar and the page ar
 
 - **Sidebar** shows or hides the sidebar, as View > Sidebar (`F4`) does. It is checked while the sidebar shows.
 - **New ▾** opens a menu: New Web Page and New Markdown Note add to the shown tab group, and are disabled when none shows. Then New Group…, New Project…, New Task… and New Tab Group…, as in the sidebar's `+` menu. They are placed by the shown tab group, else by the sidebar's current row.
-- **Inbox** opens the Inbox, as View > Inbox (`Ctrl+Shift+1`) does. While it holds entries, their number follows its name, such as "Inbox 3". Its tooltip shows the shortcut.
+- **Inbox** opens the Inbox, as View > Go to Inbox (`Ctrl+Shift+1`) does. While it holds entries, their number follows its name, such as "Inbox 3". Its tooltip shows the shortcut.
 - **The search field**, in the middle, opens the [switcher](#switcher) when clicked, as `Ctrl+K` does. Typing happens in the switcher. The field takes no keyboard focus.
 - **Settings** opens [Settings](#settings).
 
 New and Inbox show their names beside their icons. Sidebar and Settings show only an icon, with the name and its shortcut in a tooltip. The toolbar cannot be moved or hidden.
 
-The View menu opens the Inbox (`Ctrl+Shift+1`), [Favorites](#favorites) (`Ctrl+Shift+2`) and the [Trash](#trash) (`Ctrl+Shift+3`) from anywhere in the main window, as their sidebar rows do. On macOS they are `Command+Shift+1`, `Command+Shift+2` and `Control+Shift+3`, since `Command+Shift+3` takes a screenshot there. If one is open already, its tab is shown.
+## The View menu
+
+The View menu's commands work from anywhere in the main window, also while a page has the focus. They come in groups, divided by separators:
+
+| Group | Commands |
+|---|---|
+| What shows | Sidebar (`F4`), Show Done and Archived Tasks (`Ctrl+Shift+H`) |
+| Where to go | Go To… (`Ctrl+K`), Go to Inbox (`Ctrl+Shift+1`), Go to Favorites (`Ctrl+Shift+2`), Go to Trash (`Ctrl+Shift+3`) |
+| Where the focus goes | Show Selected in Sidebar (`F5`), Focus Sidebar (`Ctrl+Shift+E`), Focus Page (`Ctrl+Shift+B`) |
+| The whole tree | Expand All (`F7`), Collapse All (`F8`), Collapse All but Selected (`F6`) |
+| The selected row | Expand Selected Row (`Shift+F7`), Collapse Selected Row (`Shift+F8`) |
+
+- **Go to Inbox**, **Go to Favorites** and **Go to Trash** open the Inbox, [Favorites](#favorites) and the [Trash](#trash), as their sidebar rows do. If one is open already, its tab is shown. On macOS their keys are `Command+Shift+1`, `Command+Shift+2` and `Control+Shift+3`, since `Command+Shift+3` takes a screenshot there.
+- **Focus Page** moves the keyboard focus into the body of what the page area shows: the current tab's web page, not its address field, or a note's editor or preview, whichever shows. While the Inbox, Favorites or the Trash shows, the focus goes to its list, or to the page of the Inbox preview that shows.
+- The sidebar's commands are described in [the sidebar](#sidebar).
 
 ## Sidebar
 
 - **Hide and show** the sidebar with View > Sidebar (`F4`), the toolbar's Sidebar button, or the `«` button at the right of its header. The sidebar comes back with the width it had. Whether it shows is kept on this computer.
 - Each level can be collapsed. The state is kept on this computer.
-- **Expand and collapse from the keyboard**, with View menu commands that work from anywhere in the main window:
+- **Expand and collapse from the keyboard**, with [View menu](#the-view-menu) commands that work from anywhere in the main window:
   - **Expand All** (`F7`) and **Collapse All** (`F8`) do what the header's buttons do, in two steps each. Expanding opens the projects, then the tasks. Collapsing closes the tasks, then the projects.
   - **Collapse All but Selected** (`F6`) collapses in the same two steps, but keeps the selected row and its parents open. The first press closes the other tasks and the other tab groups of the selected row's task. The second press closes the other projects. With no selected row, it keeps the row of what the page area shows.
   - **Show Selected in Sidebar** (`F5`) shows the sidebar if it is hidden, expands the selected row's parents and scrolls to it. With no selected row, it shows and selects the row of what the page area shows.
   - **Expand Selected Row** (`Shift+F7`) opens the selected row, its parents and every row under it. **Collapse Selected Row** (`Shift+F8`) closes the rows under the selected row; when none of them is open, it closes the row itself. With no selected row, both use the row of what the page area shows.
-  - **Focus Sidebar** (`Ctrl+Shift+E`, `Command+Shift+E` on macOS) shows the sidebar if it is hidden and moves the keyboard focus to it. With no selected row, it selects the row of what the page area shows, else the first row. `Escape` in the sidebar moves the focus back to the shown page.
+  - **Focus Sidebar** (`Ctrl+Shift+E`, `Command+Shift+E` on macOS) shows the sidebar if it is hidden and moves the keyboard focus to it. With no selected row, it selects the row of what the page area shows, else the first row. `Escape` in the sidebar moves the focus back to the shown page, to the widget that last had it. **Focus Page** (`Ctrl+Shift+B`) moves it into the page's body instead.
   - **Show Done and Archived Tasks** has the key `Ctrl+Shift+H` (`Command+Shift+H` on macOS).
 - **Keys on the selected rows**, while the sidebar has the focus:
   - `Alt+Up` and `Alt+Down` (`Option+Up` and `Option+Down` on macOS) move the selected rows, or the current row, before the row of their kind above them or after the row below them. The rows must share a parent. Moving across parents is done by dragging or by the Move commands.
@@ -75,6 +89,7 @@ The View menu opens the Inbox (`Ctrl+Shift+1`), [Favorites](#favorites) (`Ctrl+S
   |---|---|
   | Inbox | Open |
   | Favorites | Open |
+  | Trash | Open, Empty Trash… |
   | Focus | New Focus Tab Group… |
   | Focus tab group | Open, Open in Browser, Copy All Addresses, Edit Focus Tab Group…, Delete Focus Tab Group… |
   | Item of a focus tab group | Open, Reload, Back to Saved, Copy Address, Open in Browser, Show in Sidebar, Add to Favorites, Edit Item…, Remove from Focus |
@@ -199,8 +214,8 @@ A Markdown tab has an Edit and Preview switch instead. See [Markdown](item-kinds
 Mirante Pages is offered as a browser: on macOS in apps such as Choosy, on Windows in Default apps, and on Linux as a web browser. See [decision 0042](decisions/0042-open-links-as-a-browser.md).
 
 - A link opened in Mirante Pages brings the window to the front and opens the [destination picker](#destination-picker), titled "Add to".
-- The picker starts at the shown tab group, else at the tab group of the sidebar's current row, a tab group or one of its items, so `Enter` adds the link there. Any other destination can still be chosen. A tab group the picker does not offer, such as one of a done task, is passed over; with neither, the picker starts at its first row.
-- The tab group chosen gets a web page item for each link, at its end, and shows the first one. "New tab group in this task…" asks for a name first.
+- The picker offers **Inbox** as its first row, and starts there, so `Enter` adds the link to the Inbox. Each link becomes an Inbox entry, titled by its host until its page loads. The Inbox then shows, with the new entries selected. The Inbox is not a recent destination. See [decision 0065](decisions/0065-links-from-other-apps-start-at-the-inbox.md).
+- Any tab group can be chosen instead. The tab group chosen gets a web page item for each link, at its end, and shows the first one. "New tab group in this task…" asks for a name first.
 - Cancelling adds nothing.
 - Only `http` and `https` links are taken.
 - Links that come while a dialog is open wait until it closes. Links that come together share one picker.
@@ -221,7 +236,7 @@ Favorites are items the user marked, to go to them from one list. See [decision 
 
 Projects and tasks deleted from the sidebar go to the trash first. See [decision 0025](decisions/0025-trash-as-a-list-in-a-top-tab.md) and [data model](data-model.md#trash).
 
-- A **Trash** row after Favorites in the sidebar shows the number of projects and tasks in the trash. It shows only while the trash holds something. Opening it shows the trash in the page area, like the Inbox.
+- A **Trash** row after Favorites in the sidebar shows the number of projects and tasks in the trash. It shows only while the trash holds something. Opening it shows the trash in the page area, like the Inbox. Its right-click menu holds Open and [Empty Trash…](#trash).
 - The list holds the projects in the trash, each with its tasks, then the tasks in the trash whose project is not, with where each was, such as "Work › backend", and when it was deleted.
 - **Several rows** can be selected, with `Ctrl+click` (`Command+click` on macOS) and `Shift+click`. Restore and Delete Permanently… act on all of them. A task whose project is selected too goes with its project.
 - **Restore** puts the selected projects and tasks back in their place. Restoring a task whose project is in the trash restores the project too, with all its tasks.

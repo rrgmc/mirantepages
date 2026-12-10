@@ -20,6 +20,7 @@
 #include <QPointer>
 #include <QRegularExpression>
 #include <QStackedLayout>
+#include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
 #include <QWebEngineHistory>
@@ -130,6 +131,8 @@ struct WebView::Private {
     bool mobile = false;        // the site's mobile version
     bool newerChrome = false;   // reports a newer Chrome version
     bool loading = false;       // the page is loading
+    int refreshSeconds = 0;     // config.refresh: reloads on its own every so often; 0 for never
+    QTimer *refreshTimer = nullptr;   // single shot, from the end of the last load
     bool loadPending = false;   // load() still owes its loadFinished()
 
     QUrl savedUrl() const
@@ -307,6 +310,7 @@ struct WebView::Private {
             loading = false;
             break;
         }
+        restartRefresh();
         updateToolbar();
     }
 
@@ -497,6 +501,30 @@ struct WebView::Private {
         savePage->setVisible(away && isPageAddress(current));
     }
 
+    // The automatic reload counts from the end of the page's last load, any
+    // load, so following a link starts the wait again. It waits while the
+    // page loads and while it is unloaded. See docs/item-kinds.md#web-page.
+    void restartRefresh()
+    {
+        if (refreshSeconds > 0 && area && !loading)
+            refreshTimer->start(refreshSeconds * 1000);
+        else
+            refreshTimer->stop();
+    }
+
+    // A loaded page reloads. One that is frozen, as in a minimised window,
+    // waits for the next turn, so the reload does not wake it.
+    void refreshDue()
+    {
+        if (!area || loading)
+            return;
+        if (area->page()->lifecycleState() != QWebEnginePage::LifecycleState::Active) {
+            restartRefresh();
+            return;
+        }
+        area->reload();
+    }
+
     // Deletes the page area. Its page may report on its way out, so it is
     // cut off first. It goes later, not now: unload() may run inside Qt
     // WebEngine's handling of the page, as when the view pool unloads a tab
@@ -505,6 +533,7 @@ struct WebView::Private {
     // so it still goes before the view's profile.
     void dropArea()
     {
+        refreshTimer->stop();
         if (!area)
             return;
         PageArea *old = area;
@@ -544,6 +573,10 @@ WebView::WebView(ItemContext &context, QWidget *parent)
     d->zoom = zoomOf(context.config());
     d->mobile = showsMobileVersion(context.config());
     d->newerChrome = mirantepages::reportsNewerChrome(context.config());
+    d->refreshSeconds = autoRefreshSeconds(context.config());
+    d->refreshTimer = new QTimer(this);
+    d->refreshTimer->setSingleShot(true);
+    connect(d->refreshTimer, &QTimer::timeout, this, [this] { d->refreshDue(); });
     d->build();
     d->updateToolbar();
 }
@@ -558,7 +591,8 @@ WebView::~WebView()
 QWidget *WebView::toolbar() const { return d->toolbar; }
 
 // A new saved address changes only the buttons; a new zoom applies; a new
-// version or reported Chrome version reloads the page.
+// version or reported Chrome version reloads the page; a new automatic
+// reload waits its full time from now.
 void WebView::configChanged()
 {
     const QJsonObject config = d->context.config();
@@ -569,6 +603,11 @@ void WebView::configChanged()
     const bool newerChrome = mirantepages::reportsNewerChrome(config);
     if (mobile != d->mobile || newerChrome != d->newerChrome)
         d->setIdentity(mobile, newerChrome);
+    const int refresh = autoRefreshSeconds(config);
+    if (refresh != d->refreshSeconds) {
+        d->refreshSeconds = refresh;
+        d->restartRefresh();
+    }
     d->updateToolbar();
 }
 
@@ -660,6 +699,16 @@ void WebView::focusAddress()
     d->address->selectAll();
 }
 
+// The page, not the address field or the find bar. An unloaded page has
+// nothing to focus but the view.
+void WebView::focusBody()
+{
+    if (d->area)
+        d->area->view()->setFocus(Qt::ShortcutFocusReason);
+    else
+        setFocus(Qt::ShortcutFocusReason);
+}
+
 PageArea *WebView::pageArea() const { return d->area; }
 
 QLineEdit *WebView::addressField() const { return d->address; }
@@ -673,6 +722,8 @@ double WebView::zoom() const { return d->zoom; }
 bool WebView::isMobile() const { return d->mobile; }
 
 bool WebView::reportsNewerChrome() const { return d->newerChrome; }
+
+bool WebView::isAutoRefreshPending() const { return d->refreshTimer->isActive(); }
 
 bool sameAddress(const QUrl &a, const QUrl &b) { return comparable(a) == comparable(b); }
 

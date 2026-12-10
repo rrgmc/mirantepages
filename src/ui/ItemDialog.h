@@ -26,7 +26,9 @@ class KindRegistry;
 // has a profile choice whose first entry is inheritedText, such as "Same as
 // tab group (Work)". For a kind with hasMobileVersion(), a check box sets
 // config.mobile (decision 0041), and for a kind with hasNewerChrome(), one
-// sets config.newerChrome (decision 0058).
+// sets config.newerChrome (decision 0058). For a kind with hasAutoRefresh(),
+// a Reload row sets config.refresh: "Every", a number, and seconds or
+// minutes; off removes the key.
 //
 // With setItemIcons(), it has an Icon row: Default Icon, Logo… and Image
 // File…, and for an address with a host, "Use for every page of <host>",
@@ -48,6 +50,8 @@ public:
     void setMobileVersion(bool on);          // for tests
     bool hasNewerChrome() const;             // whether the newer Chrome check box is shown
     void setNewerChrome(bool on);            // for tests
+    bool hasAutoRefresh() const;             // whether the Reload row is shown
+    void setAutoRefresh(int seconds);        // for tests; 0: off
 
     // Adds the Icon row. hostIcons are the workspace's, as they are now.
     void setItemIcons(ItemIcons *icons, const QJsonObject &hostIcons);

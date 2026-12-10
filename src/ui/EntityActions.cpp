@@ -1945,8 +1945,13 @@ void EntityActions::fillMenu(QMenu *menu, SidebarModel::Kind kind, const QString
     case SidebarModel::Kind::Inbox:
         menu->addAction(tr("Open"), this, [this] { emit openInboxRequested(); });
         break;
-    case SidebarModel::Kind::Trash:
+    case SidebarModel::Kind::Trash: {
+        menu->addAction(tr("Open"), this, [this] { emit openTrashRequested(); });
+        menu->addSeparator();
+        QAction *empty = menu->addAction(tr("Empty Trash…"), this, [this] { emptyTrash(); });
+        empty->setEnabled(trashedProjectCount() > 0 || trashedTaskCount() > 0);
         break;
+    }
     case SidebarModel::Kind::Favorites:
         menu->addAction(tr("Open"), this, [this] { emit openFavoritesRequested(); });
         break;
@@ -2312,7 +2317,7 @@ QString EntityActions::addPage(const QString &tabGroupId, const QUrl &url, const
     return addItem(tabGroupId, item, beforeId);
 }
 
-QStringList EntityActions::addPagesTo(const QList<QUrl> &urls, const QString &preferredTabGroupId)
+QStringList EntityActions::addPagesTo(const QList<QUrl> &urls)
 {
     QList<QUrl> accepted;
     for (const QUrl &url : urls) {
@@ -2324,12 +2329,20 @@ QStringList EntityActions::addPagesTo(const QList<QUrl> &urls, const QString &pr
     DestinationPicker picker(d->model, DestinationPicker::Mode::TabGroup,
                              d->settings.recentDestinations(d->workspaceDir), d->dialogParent);
     picker.setWindowTitle(tr("Add to"));
-    if (!preferredTabGroupId.isEmpty())
-        picker.choose(preferredTabGroupId);
+    picker.setOffersInbox(true);
     QString chosenId;
     bool newTabGroup = false;
     if (!d->pick(picker, &chosenId, &newTabGroup))
         return {};
+    QStringList added;
+    if (chosenId == kInboxId) {
+        for (const QUrl &url : std::as_const(accepted)) {
+            const QString id = addPageToInbox(url);
+            if (!id.isEmpty())
+                added << id;
+        }
+        return added;
+    }
     // The destination may have gone, closed or gone to the trash while the
     // picker was open. The file is checked before a new tab group is made.
     const Task *task = newTabGroup ? d->model.task(chosenId) : d->model.taskOfTabGroup(chosenId);
@@ -2338,7 +2351,6 @@ QStringList EntityActions::addPagesTo(const QList<QUrl> &urls, const QString &pr
     const QString tabGroupId = newTabGroup ? d->newTabGroup(chosenId, QString()) : chosenId;
     if (tabGroupId.isEmpty())
         return {};
-    QStringList added;
     for (const QUrl &url : std::as_const(accepted)) {
         const QString id = addPage(tabGroupId, url);
         if (!id.isEmpty())
@@ -2347,6 +2359,22 @@ QStringList EntityActions::addPagesTo(const QList<QUrl> &urls, const QString &pr
     if (!added.isEmpty())
         d->addRecent(tabGroupId);
     return added;
+}
+
+// As addPage() makes the item, in a new Inbox entry of its own.
+QString EntityActions::addPageToInbox(const QUrl &url)
+{
+    const ItemKind *kind = d->kindFor(url);
+    if (!kind)
+        return {};
+    const QJsonObject config = kind->configFromUrl(url);
+    Item item = edits::newItem(kind->id(), kind->defaultTitle(config), config);
+    item.titleFromPage = true;
+    InboxEntry entry;
+    entry.id = edits::newId();
+    entry.item = item;
+    d->model.setInboxEntry(entry);
+    return item.id;
 }
 
 QString EntityActions::addBlankPage(const QString &tabGroupId, const QString &beforeId)

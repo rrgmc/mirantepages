@@ -1,0 +1,2 @@
+- The View menu is in groups: the sidebar, where to go, where the keyboard focus goes, then expanding and collapsing all the tree or the selected row. Its Inbox, Favorites and Trash commands read Go to Inbox, Go to Favorites and Go to Trash.
+- The "Add to" picker for links from other apps starts at the Inbox instead of the shown tab group.

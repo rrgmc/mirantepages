@@ -32,6 +32,8 @@ public:
     void configChanged() override;
     // Saves an unsaved change now, and stops the wait for it.
     void savePending() override;
+    // The editor or the preview, whichever shows.
+    void focusBody() override;
 
     bool isEditing() const;
     void setEditing(bool editing);

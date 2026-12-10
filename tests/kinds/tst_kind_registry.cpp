@@ -188,6 +188,9 @@ private slots:
         QVERIFY(registry.find(QStringLiteral("web"))->hasNewerChrome());
         QVERIFY(!registry.find(QStringLiteral("markdown"))->hasNewerChrome());
         QVERIFY(!FakeKind().hasNewerChrome());
+        QVERIFY(registry.find(QStringLiteral("web"))->hasAutoRefresh());
+        QVERIFY(!registry.find(QStringLiteral("markdown"))->hasAutoRefresh());
+        QVERIFY(!FakeKind().hasAutoRefresh());
     }
 
     void viewKeys()
@@ -196,7 +199,7 @@ private slots:
         registerKinds(registry);
         QCOMPARE(registry.find(QStringLiteral("web"))->viewKeys(),
                  (QStringList{QStringLiteral("url"), QStringLiteral("zoom"), QStringLiteral("mobile"),
-                              QStringLiteral("newerChrome")}));
+                              QStringLiteral("newerChrome"), QStringLiteral("refresh")}));
         QCOMPARE(registry.find(QStringLiteral("markdown"))->viewKeys(), QStringList{QStringLiteral("text")});
         QVERIFY(FakeKind().viewKeys().isEmpty());
     }

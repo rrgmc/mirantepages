@@ -45,6 +45,7 @@
 #include "ui/UpdateBar.h"
 #include "ui/UpdateChecks.h"
 
+#include <QAbstractItemView>
 #include <QAction>
 #include <QApplication>
 #include <QCloseEvent>
@@ -314,31 +315,6 @@ struct MainWindow::Private {
             actions->fillAddMenu(menu, sidebar->currentKind(), sidebar->currentId());
     }
 
-    // Whether the destination picker offers the tab group: its task is
-    // active and not in the trash.
-    bool takesLinks(const QString &tabGroupId) const
-    {
-        const Task *task = model.taskOfTabGroup(tabGroupId);
-        return model.tabGroup(tabGroupId) && task && !task->isClosed() && !model.taskInTrash(task->id);
-    }
-
-    // Where links from other apps are offered first: the shown tab group,
-    // else the tab group of the sidebar's current row, when the picker
-    // offers it. Empty for none.
-    QString preferredTabGroup() const
-    {
-        if (TabGroupView *view = area->currentTabGroupView(); view && takesLinks(view->tabGroupId()))
-            return view->tabGroupId();
-        QString id;
-        if (sidebar->currentKind() == SidebarModel::Kind::TabGroup)
-            id = sidebar->currentId();
-        else if (sidebar->currentKind() == SidebarModel::Kind::Item) {
-            if (const TabGroup *tabGroup = model.tabGroupOfItem(sidebar->currentId()))
-                id = tabGroup->id;
-        }
-        return takesLinks(id) ? id : QString();
-    }
-
     static void raiseWindow(QWidget *window)
     {
         if (window->isMinimized())
@@ -501,6 +477,34 @@ struct MainWindow::Private {
             }
         }
         (target ? target : page)->setFocus(Qt::ShortcutFocusReason);
+    }
+
+    // View > Focus Page: the keyboard focus goes to the body of what the
+    // page area shows: the current tab's page or note, else the list of the
+    // Inbox, Favorites or the Trash, or an Inbox preview's page.
+    void focusBody()
+    {
+        if (TabGroupView *view = area->currentTabGroupView()) {
+            if (ItemView *page = view->currentView())
+                page->focusBody();
+            return;
+        }
+        QWidget *shown = area->view(area->currentTab());
+        if (!shown)
+            return;
+        for (ItemView *page : shown->findChildren<ItemView *>()) {
+            if (page->isVisible()) {
+                page->focusBody();
+                return;
+            }
+        }
+        for (QAbstractItemView *list : shown->findChildren<QAbstractItemView *>()) {
+            if (list->isVisible()) {
+                list->setFocus(Qt::ShortcutFocusReason);
+                return;
+            }
+        }
+        shown->setFocus(Qt::ShortcutFocusReason);
     }
 
     // Go To…: the switcher over the main window.
@@ -788,6 +792,9 @@ struct MainWindow::Private {
                 q->close();
         });
 
+        // The View menu, in groups: what the window shows, where to go,
+        // where the keyboard focus goes, then the sidebar's tree, all of it
+        // and the selected row. See docs/ui.md#the-view-menu.
         QMenu *view = bar->addMenu(MainWindow::tr("&View"));
         showSidebarAction = view->addAction(MainWindow::tr("&Sidebar"));
         showSidebarAction->setObjectName(QStringLiteral("showSidebar"));
@@ -796,28 +803,6 @@ struct MainWindow::Private {
         // F4, at the user's request, instead of Mirante's Ctrl+B.
         showSidebarAction->setShortcut(QKeySequence(Qt::Key_F4));
         QObject::connect(showSidebarAction, &QAction::triggered, q, [this](bool on) { showSidebar(on); });
-        // In every window, also while a page has the focus.
-        goToAction = view->addAction(MainWindow::tr("&Go To…"));
-        goToAction->setObjectName(QStringLiteral("goToAction"));
-        goToAction->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_K));
-        goToAction->setShortcutContext(Qt::ApplicationShortcut);
-        QObject::connect(goToAction, &QAction::triggered, q, [this] { showSwitcher(); });
-        view->addSeparator();
-        // The Inbox, Favorites and the Trash, as their sidebar rows open them, in
-        // their order in the sidebar. Ctrl+1 to 9 show the tabs of a tab group.
-        const auto addOpen = [&](const char *name, const QString &text, const QKeySequence &keys,
-                                 void (MainWindow::*open)()) {
-            QAction *action = view->addAction(text);
-            action->setObjectName(QString::fromLatin1(name));
-            action->setShortcut(keys);
-            QObject::connect(action, &QAction::triggered, q, open);
-        };
-        addOpen("openInboxAction", MainWindow::tr("&Inbox"), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_1),
-               &MainWindow::openInbox);
-        addOpen("openFavoritesAction", MainWindow::tr("F&avorites"), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_2),
-               &MainWindow::openFavorites);
-        addOpen("openTrashAction", MainWindow::tr("&Trash"), platform::openTrashKey(), &MainWindow::openTrash);
-        view->addSeparator();
         showClosedAction = view->addAction(MainWindow::tr("Show &Done and Archived Tasks"));
         showClosedAction->setObjectName(QStringLiteral("showClosedTasks"));
         showClosedAction->setCheckable(true);
@@ -828,30 +813,31 @@ struct MainWindow::Private {
             const QSignalBlocker blocker(showClosedAction);
             showClosedAction->setChecked(on);
         });
+
         view->addSeparator();
-        QAction *expand = view->addAction(MainWindow::tr("&Expand All"));
-        expand->setObjectName(QStringLiteral("expandAllAction"));
-        expand->setShortcut(QKeySequence(Qt::Key_F7));
-        QObject::connect(expand, &QAction::triggered, q, [this] { sidebar->expandAll(); });
-        QAction *collapse = view->addAction(MainWindow::tr("&Collapse All"));
-        collapse->setObjectName(QStringLiteral("collapseAllAction"));
-        collapse->setShortcut(QKeySequence(Qt::Key_F8));
-        QObject::connect(collapse, &QAction::triggered, q, [this] { sidebar->collapseAll(); });
-        QAction *expandUnder = view->addAction(MainWindow::tr("Expand Selected &Row"));
-        expandUnder->setObjectName(QStringLiteral("expandSelectedAction"));
-        expandUnder->setShortcut(QKeySequence(Qt::SHIFT | Qt::Key_F7));
-        QObject::connect(expandUnder, &QAction::triggered, q,
-                         [this] { sidebar->setFocusedSubtreeExpanded(true); });
-        QAction *collapseUnder = view->addAction(MainWindow::tr("Collapse Selected R&ow"));
-        collapseUnder->setObjectName(QStringLiteral("collapseSelectedAction"));
-        collapseUnder->setShortcut(QKeySequence(Qt::SHIFT | Qt::Key_F8));
-        QObject::connect(collapseUnder, &QAction::triggered, q,
-                         [this] { sidebar->setFocusedSubtreeExpanded(false); });
-        QAction *collapseOthers = view->addAction(MainWindow::tr("Collapse All &but Selected"));
-        collapseOthers->setObjectName(QStringLiteral("collapseAllButSelectedAction"));
-        collapseOthers->setShortcut(QKeySequence(Qt::Key_F6));
-        QObject::connect(collapseOthers, &QAction::triggered, q, [this] { sidebar->collapseAllButFocused(); });
-        QAction *showSelected = view->addAction(MainWindow::tr("Show &Selected in Sidebar"));
+        // In every window, also while a page has the focus.
+        goToAction = view->addAction(MainWindow::tr("&Go To…"));
+        goToAction->setObjectName(QStringLiteral("goToAction"));
+        goToAction->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_K));
+        goToAction->setShortcutContext(Qt::ApplicationShortcut);
+        QObject::connect(goToAction, &QAction::triggered, q, [this] { showSwitcher(); });
+        // The Inbox, Favorites and the Trash, as their sidebar rows open them, in
+        // their order in the sidebar. Ctrl+1 to 9 show the tabs of a tab group.
+        const auto addOpen = [&](const char *name, const QString &text, const QKeySequence &keys,
+                                 void (MainWindow::*open)()) {
+            QAction *action = view->addAction(text);
+            action->setObjectName(QString::fromLatin1(name));
+            action->setShortcut(keys);
+            QObject::connect(action, &QAction::triggered, q, open);
+        };
+        addOpen("openInboxAction", MainWindow::tr("Go to &Inbox"), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_1),
+               &MainWindow::openInbox);
+        addOpen("openFavoritesAction", MainWindow::tr("Go to F&avorites"),
+               QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_2), &MainWindow::openFavorites);
+        addOpen("openTrashAction", MainWindow::tr("Go to &Trash"), platform::openTrashKey(), &MainWindow::openTrash);
+
+        view->addSeparator();
+        QAction *showSelected = view->addAction(MainWindow::tr("Show Se&lected in Sidebar"));
         showSelected->setObjectName(QStringLiteral("showSelectedAction"));
         showSelected->setShortcut(QKeySequence(Qt::Key_F5));
         QObject::connect(showSelected, &QAction::triggered, q, [this] {
@@ -867,6 +853,36 @@ struct MainWindow::Private {
                 showSidebar(true);
             sidebar->focusTree();
         });
+        QAction *focusPageAction = view->addAction(MainWindow::tr("Focus &Page"));
+        focusPageAction->setObjectName(QStringLiteral("focusPageAction"));
+        focusPageAction->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_B));
+        QObject::connect(focusPageAction, &QAction::triggered, q, [this] { focusBody(); });
+
+        view->addSeparator();
+        QAction *expand = view->addAction(MainWindow::tr("&Expand All"));
+        expand->setObjectName(QStringLiteral("expandAllAction"));
+        expand->setShortcut(QKeySequence(Qt::Key_F7));
+        QObject::connect(expand, &QAction::triggered, q, [this] { sidebar->expandAll(); });
+        QAction *collapse = view->addAction(MainWindow::tr("&Collapse All"));
+        collapse->setObjectName(QStringLiteral("collapseAllAction"));
+        collapse->setShortcut(QKeySequence(Qt::Key_F8));
+        QObject::connect(collapse, &QAction::triggered, q, [this] { sidebar->collapseAll(); });
+        QAction *collapseOthers = view->addAction(MainWindow::tr("Collapse All &but Selected"));
+        collapseOthers->setObjectName(QStringLiteral("collapseAllButSelectedAction"));
+        collapseOthers->setShortcut(QKeySequence(Qt::Key_F6));
+        QObject::connect(collapseOthers, &QAction::triggered, q, [this] { sidebar->collapseAllButFocused(); });
+
+        view->addSeparator();
+        QAction *expandUnder = view->addAction(MainWindow::tr("Expand Selected &Row"));
+        expandUnder->setObjectName(QStringLiteral("expandSelectedAction"));
+        expandUnder->setShortcut(QKeySequence(Qt::SHIFT | Qt::Key_F7));
+        QObject::connect(expandUnder, &QAction::triggered, q,
+                         [this] { sidebar->setFocusedSubtreeExpanded(true); });
+        QAction *collapseUnder = view->addAction(MainWindow::tr("Collapse Selected R&ow"));
+        collapseUnder->setObjectName(QStringLiteral("collapseSelectedAction"));
+        collapseUnder->setShortcut(QKeySequence(Qt::SHIFT | Qt::Key_F8));
+        QObject::connect(collapseUnder, &QAction::triggered, q,
+                         [this] { sidebar->setFocusedSubtreeExpanded(false); });
 
         QMenu *profilesMenu = bar->addMenu(MainWindow::tr("&Profiles"));
         manageProfilesAction = profilesMenu->addAction(MainWindow::tr("&Manage Profiles…"));
@@ -1192,6 +1208,7 @@ MainWindow::MainWindow(Model &model, Store &store, DeviceSettings &settings, con
             [this](const QString &focusGroupId, const QString &itemId) { openFocusGroup(focusGroupId, itemId); });
     connect(actions, &EntityActions::openInboxRequested, this, &MainWindow::openInbox);
     connect(actions, &EntityActions::openFavoritesRequested, this, &MainWindow::openFavorites);
+    connect(actions, &EntityActions::openTrashRequested, this, &MainWindow::openTrash);
     connect(actions, &EntityActions::collapseOtherTasksRequested, d->sidebar, &Sidebar::collapseOtherTasks);
     connect(actions, &EntityActions::tabGroupsExpansionRequested, d->sidebar, &Sidebar::setTabGroupsExpanded);
     connect(actions, &EntityActions::undoOffered, d->undoBar, &UndoBar::showMessage);
@@ -1330,11 +1347,22 @@ void MainWindow::openFocusGroup(const QString &focusGroupId, const QString &item
 void MainWindow::addOpenedPages(const QList<QUrl> &urls)
 {
     bringToFront();
-    const QStringList added = d->actions->addPagesTo(urls, d->preferredTabGroup());
+    const QStringList added = d->actions->addPagesTo(urls);
     if (added.isEmpty())
         return;
-    if (const TabGroup *tabGroup = d->model.tabGroupOfItem(added.first()))
+    if (const TabGroup *tabGroup = d->model.tabGroupOfItem(added.first())) {
         openTabGroup(tabGroup->id, added.first());
+        return;
+    }
+    // Added to the Inbox: its list shows, with the new entries selected.
+    QStringList entryIds;
+    for (const InboxEntry *entry : d->model.inboxEntries()) {
+        if (added.contains(entry->item.id))
+            entryIds << entry->id;
+    }
+    openInbox();
+    if (auto *inbox = qobject_cast<InboxView *>(d->area->view(kInboxId)))
+        inbox->setSelectedIds(entryIds);
 }
 
 void MainWindow::openInbox()

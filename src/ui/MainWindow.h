@@ -61,9 +61,9 @@ public:
     void openInbox();
     // Web addresses opened from outside the app, as a link handed over by
     // the system: the window comes to the front, the destination picker asks
-    // for a tab group, starting at the shown one, else at the sidebar's
-    // current tab group, and the tab group shows the first new page. See
-    // decision 0042 and docs/ui.md#links-from-other-apps.
+    // where, starting at the Inbox, and the tab group shows the first new
+    // page, or the Inbox shows with the new entries selected. See decisions
+    // 0042 and 0065, and docs/ui.md#links-from-other-apps.
     void addOpenedPages(const QList<QUrl> &urls);
     void openTrash();
     // The list of favorite items, in the page area. Opening one of its items
