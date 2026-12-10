@@ -1,1 +1,0 @@
-- Focus tab groups gather pages from any tab group to work on them together. Add a page with "Add to Focus" in its tab's menu; its page stays loaded, and closing its tab there leaves it in its own tab group.

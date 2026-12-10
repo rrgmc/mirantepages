@@ -2,6 +2,38 @@
 
 All notable changes to Mirante Pages are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.0] - 2026-12-10
+
+### Added
+
+- Mark pages as favorites with "Add to Favorites" in the menu of a tab or of a page in the sidebar. The Favorites row, after the Inbox, lists them with the tab group each one is in, and opens a page in its tab group.
+- Focus tab groups gather pages from any tab group to work on them together. Add a page with "Add to Focus" in its tab's menu; its page stays loaded, and closing its tab there leaves it in its own tab group.
+- A toolbar across the top of the window shows and hides the sidebar, makes new pages, notes, groups, projects, tasks and tab groups, opens the Inbox and Settings, and has a search field that opens Go To….
+- "Rename to Page Title" in the menus of a tab and of its item in the sidebar gives the item the title of the page it shows.
+- Go To… (Ctrl+K) also finds tasks. Choosing one selects it in the sidebar and gives the sidebar the keyboard focus.
+- The Trash list selects several rows, so Restore and Delete Permanently… act on all of them, and its right-click menu holds Empty Trash…. Details…, or a double-click, shows what a trashed project or task held, with its pages' titles and addresses, without restoring it.
+- `F7` expands and `F8` collapses the sidebar, as its header buttons do.
+- `F5` collapses the sidebar except the selected row and its parents, in two steps: tasks, then projects.
+- `F3` shows the selected row in the sidebar, expanding its parents.
+- The switcher (`Ctrl+K`) now selects the chosen tab group or item in the sidebar.
+- `Shift+F7` and `Shift+F8` expand and collapse everything under the selected sidebar row.
+- `Ctrl+Shift+E` (`Command+Shift+E` on macOS) moves the focus to the sidebar, and `Escape` there moves it back to the page.
+- `Alt+Up` and `Alt+Down` (`Option` on macOS) move the selected sidebar rows up and down.
+- `Ctrl+D` (`Command+D` on macOS) in the sidebar marks the selected tasks done, or active again.
+- Show Done and Archived Tasks has the key `Ctrl+Shift+H` (`Command+Shift+H` on macOS).
+
+### Changed
+
+- The breadcrumb stands out from the toolbar: it sits on a band of the group's colour, and the shown tab group's name on a pill of its own colour.
+- A click on the tab group's name in the breadcrumb now shows it in the sidebar, as the other parts of the breadcrumb do. Its menu opens with a right click.
+- A link opened from another app offers the shown tab group first, else the tab group selected in the sidebar, or the tab group of the selected item, so `Enter` adds it there.
+- The `»` button before the breadcrumb is gone; the toolbar's Sidebar button brings back a hidden sidebar.
+- Reporting a newer Chrome version is now a setting of each web page, under Report Newer Chrome Version in the tab's menu and in the page's dialog, instead of a setting of the profile. Sites that break when they see a newer version, such as GitLab, keep working in the same profile. The page reports about the current Chrome version by itself. If you turned on the profile setting, turn on the new one for the pages that need it.
+
+### Removed
+
+- The profile settings dialog (Profiles > Manage Profiles… > Settings…). Its only setting moved to each web page.
+
 ## [1.1.0] - 2026-12-09
 
 ### Added
