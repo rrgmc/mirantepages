@@ -49,6 +49,7 @@ The File menu opens and makes workspaces.
   | Inbox | Open |
   | Focus | New Focus Tab Group… |
   | Focus tab group | Open, Open in Browser, Copy All Addresses, Edit Focus Tab Group…, Delete Focus Tab Group… |
+  | Item of a focus tab group | Open, Reload, Back to Saved, Copy Address, Open in Browser, Show in Sidebar, Edit Item…, Remove from Focus |
   | Group | New Project…, Edit Group…, Delete Group… |
   | Project | New Task…, Edit Project…, Move to Group ▸, Delete Project… |
   | Task | New Tab Group…, Collapse Other Tasks, Expand Tab Groups, Collapse Tab Groups, Edit Task…, State ▸ (Active, Done, Archived), Delete Task… |
@@ -66,6 +67,7 @@ The File menu opens and makes workspaces.
   | Tasks | State ▸, Delete N Tasks… |
   | Tab groups | Open in Browser, Copy All Addresses, Move to Task…, Remove N Tab Groups… |
   | Items | Reload, Back to Saved, Copy Addresses, Open in Browser, Add to Focus ▸, Move to…, Remove N Items… |
+  | Items of focus tab groups | Reload, Back to Saved, Copy Addresses, Open in Browser, Remove N from Focus |
 
   One picker serves all the rows of Move to Task… and Move to…; they go to the end of the destination, in their order.
 
@@ -190,17 +192,19 @@ Focus tab groups gather items from anywhere in the workspace, to work on them to
 
 - **The Focus section** is at the top of the sidebar tree, after the Inbox and the Trash. Its heading row is shown always, so a first focus tab group can be made from its menu or the sidebar's `+` button (New Focus Tab Group…). Its rows are the focus tab groups, in the user's order, with a dot in their colour and their number of tabs. They reorder by dragging.
 - **A focus tab group** opens, expands and shows as a tab group does, with "Focus › Name" in the breadcrumb. Its tab strip sits on a light tint of its own colour. Its tabs reorder by dragging, and select several as other tabs do.
-- **It holds references.** Each tab is an item that stays in its own tab group, its home. Changes to the item, such as a rename or a new saved address, show in both places. The same item is at most once in one focus tab group, and may be in several.
-- **Adding.** "Add to Focus ▸", in the menu of a tab or an item row, lists the focus tab groups and "New Focus Tab Group…". It adds every selected tab or item at the end, and skips those already there. Dropping tabs or item rows on a focus tab group in the sidebar adds them at that place; dropping them between its tabs reorders.
+- **It holds references.** Each tab is an item that stays in its own tab group, its home. Changes to the item, such as a rename or a new saved address, show in both places. An item is in at most one focus tab group, so it has one page.
+- **Adding.** "Add to Focus ▸", in the menu of a tab or an item row, lists the focus tab groups and "New Focus Tab Group…". It adds every selected tab or item at the end. One already in another focus tab group moves there; one already in this one stays where it is. Dropping tabs or item rows on a focus tab group in the sidebar adds them at that place; dropping them between its tabs reorders.
 - **Closing.** Its tabs have close buttons. A click on one, a middle click, `Ctrl+W` or Close Tab in the menu takes the tab out of the focus tab group, without a question. The item stays in its home. The menu of several selected tabs has Close N Tabs.
-- **One page.** An item open in a focus tab group keeps its one page there. Its tab in its home tab group shows "Open in Focus › Name" and a **Show in Focus** button, which shows the focus tab group at that tab. Once the tab leaves the focus tab group, the page goes back to its home tab group, which shows it the next time that tab is shown.
+- **One page.** An item open in a focus tab group keeps its one page there. Adding a tab to focus moves its page, with its history and scroll position; it does not reload. Its tab in its home tab group shows "Open in Focus › Name" and a **Show in Focus** button, which shows the focus tab group at that tab. Once the tab leaves the focus tab group, the page goes back to its home tab group, which shows it the next time that tab is shown.
 - **Always loaded.** Focus pages are not unloaded by the [hidden page limit](web-views.md#memory-policy). At start, each focus tab group loads its pages a few at a time, in order.
 - **New pages.** `+` and `Ctrl+T` make a web page item in the Inbox and add it at the end. Keep on a temporary tab and "Add Link to Tab Group" put the new item in the home tab group of the item whose page opened it, right of that item, and add it to the focus tab group right of that tab.
 - **Removed items.** When an item is removed, or its task goes to the trash, its tabs leave every focus tab group. Undo, or restoring the task, brings them back. Done and archived tasks keep theirs.
+- **Close**, in the breadcrumb's menu, hides the focus tab group and shows the empty state. Its pages stay loaded.
 - **Delete Focus Tab Group…** asks first, then shows the Undo bar. No item is removed.
 - **Edit Focus Tab Group…** renames and recolours it, with the tab group's swatches.
 - **Show in Sidebar**, in the breadcrumb's menu and the tab's menu, selects the item's row in its home.
 - The switcher finds focus tab groups by name. Its item rows open the item in its home tab group.
+- The browser extension does not list focus tab groups yet.
 
 ## Item icons
 
