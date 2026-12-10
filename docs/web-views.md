@@ -28,6 +28,20 @@ A web page item can report a newer Chrome version than the engine's, for sites t
 
 Some identity providers, Google in particular, refuse to sign in inside an embedded browser. Workarounds: sign in with email and password or an email code, or use [Open in Browser](#opening-pages-in-the-browser) for that site. The pages are set up as Mirante's, so the sites whose sign-in works in Mirante work here too. M3 checks this by hand before more is built.
 
+### Known site problems
+
+A site can break in this engine where Chrome works, because of a bug of the site that the engine's timing or version brings out. The app does not work around one site's bugs ([decision 0062](decisions/0062-no-workarounds-for-one-site.md)). This section lists the ones found, so they are not taken for the app's.
+
+#### GitLab: the merge request file list is short
+
+Found in December 2026, with Qt 6.10.3 and GitLab's rapid diffs page. On a merge request's Changes tab, the file list beside the diffs sometimes stops at 300 pixels instead of reaching the bottom of the window. Scrolling and resizing the window do not fix it. Reloading the page sometimes does.
+
+- **Cause.** GitLab's `sticky_viewport_filler_height.vue` sets the list's height. It watches the list with an `IntersectionObserver`, and its callback reads only the first entry: `([root]) => { this.visible = root.isIntersecting }`. While the page is busy loading, Chromium can deliver two entries for the list in one callback: an early one, taken before layout, that says the list is not visible, and a later one that says it is. GitLab keeps the first, decides the list is hidden, and never measures the page or follows scrolling, so the height stays at the CSS minimum, `--file-tree-min-height: 300px`.
+- **Why here more than in Chrome.** Probably the engine's version. GitLab turns off `content-visibility: auto` for Chrome versions below 138 (its `content_visibility_fix.js`), and the engine reports 134, so the page does more layout while it loads and the observer's callback is more often late. This is not proven.
+- **Not the newer Chrome version setting.** The problem appears with the engine's own version, on a page without [Report Newer Chrome Version](#reported-chrome-version).
+- **How it was checked.** A small Qt 6.10.3 program loaded a public gitlab.com merge request and logged the observer's entries. In three runs out of three, the callback got the "not visible" entry before the "visible" one, and the list stayed at 300 pixels. With a script that passed on only the last entry of each element, the list filled the window, 700 pixels, in three runs out of three.
+- **Fix.** GitLab's callback should use the last entry. Until GitLab fixes it, reload the page.
+
 ## Views
 
 - Each tab of an open tab group has its own view. A tab group is open at most once, in the main window ([decision 0038](decisions/0038-one-shown-tab-group-with-a-breadcrumb.md)). An item in a [focus tab group](ui.md#focus) has its page there, and its home tab group shows a placeholder for it, so each item has at most one page ([decision 0056](decisions/0056-focus-tab-groups-of-item-references.md)).
