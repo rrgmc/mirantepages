@@ -38,16 +38,18 @@ public:
     void setToolTip(const QString &toolTip);
 
     // Shows or removes the Dock icon while the window is shown or hidden in the
-    // menu bar. Showing it also brings the app to the front. Does nothing
-    // outside macOS.
+    // menu bar. Showing it also brings the app to the front. An app the user
+    // keeps in the Dock stays there, hidden as Command-H hides it, so the Dock
+    // still shows that it runs. Does nothing outside macOS.
     void setDockIconVisible(bool visible);
 
 signals:
     // A left click. On macOS a right click or a Control-click opens the menu
     // instead.
     void triggered();
-    // macOS only: the app was opened again from the Finder or the Dock. A second
-    // process does not start there, so this is its way to bring the window back.
+    // macOS only: the app was opened again from the Finder or the Dock, or,
+    // while hidden in the Dock, shown by Command-Tab. A second process does not
+    // start there, so this is its way to bring the window back.
     void reopened();
 
 private:

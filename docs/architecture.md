@@ -22,7 +22,7 @@ src/
   ui/          AppStyle, SidebarDelegate, MainWindow, MainToolBar, Sidebar, TabArea, Breadcrumb, TabGroupView, TabStrip, InboxView, FavoritesView, dialogs, Switcher, InstallExtensionDialog, OpenedAddresses, ItemIcons, ImageIcons, BrandIcons, LogoPicker
   bridge/      BrowserOpener, ExtensionServer (QLocalServer) and ProtocolHandler
   host/        the native messaging host's code, as a library: framing, HostRelay, StdioChannel
-  platform/    code that differs per system: attached dialogs, dialog screens, the window icon, the tray, the global hotkey, starting at sign-in
+  platform/    code that differs per system: attached dialogs, dialog screens, the window icon, the tray and whether the Dock keeps the app, the global hotkey, starting at sign-in
     base/      the part that needs Qt Core only: host registration, starting the app, binary standard input and output, the packaged extension's folder
 host/          main.cpp of mirantepages-host (Qt Core and Qt Network only)
 tools/         the icon tool, the brand logo tool, the macOS signing and packaging scripts, the package check
