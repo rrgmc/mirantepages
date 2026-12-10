@@ -25,7 +25,8 @@ class KindRegistry;
 // For a kind that usesProfile(), and when profiles are given, the dialog
 // has a profile choice whose first entry is inheritedText, such as "Same as
 // tab group (Work)". For a kind with hasMobileVersion(), a check box sets
-// config.mobile (decision 0041).
+// config.mobile (decision 0041), and for a kind with hasNewerChrome(), one
+// sets config.newerChrome (decision 0056).
 //
 // With setItemIcons(), it has an Icon row: Default Icon, Logo… and Image
 // File…, and for an address with a host, "Use for every page of <host>",
@@ -45,6 +46,8 @@ public:
     void setProfile(const QString &id);      // for tests; empty: none of its own
     bool hasMobileVersion() const;           // whether the mobile version check box is shown
     void setMobileVersion(bool on);          // for tests
+    bool hasNewerChrome() const;             // whether the newer Chrome check box is shown
+    void setNewerChrome(bool on);            // for tests
 
     // Adds the Icon row. hostIcons are the workspace's, as they are now.
     void setItemIcons(ItemIcons *icons, const QJsonObject &hostIcons);

@@ -85,29 +85,16 @@ private slots:
         const auto plain = Profile::fromJson(parse(R"({ "id": "default" })"));
         QVERIFY(plain);
         QCOMPARE(plain->toJson(), parse(R"({ "id": "default", "name": "" })"));
-        QCOMPARE(plain->chromeVersion, 0);
     }
 
-    void profileChromeVersion()
+    // Version 1.1.0's chromeVersion is dropped, so it goes at the next write
+    // (decision 0056).
+    void profileDropsItsChromeVersion()
     {
-        const QJsonObject json = parse(R"({ "id": "work", "name": "Work", "chromeVersion": 150 })");
-        const auto profile = Profile::fromJson(json);
+        const auto profile = Profile::fromJson(parse(R"({ "id": "work", "name": "Work", "chromeVersion": 150 })"));
         QVERIFY(profile);
-        QCOMPARE(profile->chromeVersion, 150);
         QVERIFY(profile->extra.isEmpty());
-        QCOMPARE(profile->toJson(), json);
-
-        // A value that is not a whole number stays as it was, unused.
-        const auto text = Profile::fromJson(parse(R"({ "id": "work", "chromeVersion": "150" })"));
-        QVERIFY(text);
-        QCOMPARE(text->chromeVersion, 0);
-        QCOMPARE(text->toJson(), parse(R"({ "id": "work", "name": "", "chromeVersion": "150" })"));
-
-        // A number below 1 means the engine's own version, and is not written.
-        const auto negative = Profile::fromJson(parse(R"({ "id": "work", "chromeVersion": -3 })"));
-        QVERIFY(negative);
-        QCOMPARE(negative->chromeVersion, 0);
-        QCOMPARE(negative->toJson(), parse(R"({ "id": "work", "name": "" })"));
+        QCOMPARE(profile->toJson(), parse(R"({ "id": "work", "name": "Work" })"));
     }
 
     // WorkspaceInfo

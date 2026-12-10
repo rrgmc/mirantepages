@@ -24,7 +24,6 @@ All ids are UUIDs, created once and never reused.
 |---|---|
 | `id` | UUID |
 | `name` | For example "Work" |
-| `chromeVersion` | Optional. The Chrome major version that the profile's pages report to sites, when newer than the engine's. See [web views](web-views.md#reported-chrome-version). |
 | `order` | Manual position in the sidebar |
 | `colour` | Optional. `"#rrggbb"`. Tints the group's projects in the sidebar and the item tab strip of its open tab groups. Without it, a palette colour is chosen by a hash of the id, as in Mirante. |
 | `profile` | Optional. The id of the group's default [profile](#profile). |

@@ -6,7 +6,6 @@
 #include <QJsonValue>
 #include <QSet>
 
-#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <utility>
@@ -209,22 +208,20 @@ std::optional<Profile> Profile::fromJson(const QJsonObject &json, QString *error
     if (!r.required(kId, &profile.id, error))
         return std::nullopt;
     r.string(QStringLiteral("name"), &profile.name);
-    r.integer(QStringLiteral("chromeVersion"), &profile.chromeVersion);
-    profile.chromeVersion = std::max(profile.chromeVersion, 0);
     profile.extra = r.extra();
+    // Version 1.1.0 kept a Chrome version per profile. Pages report a newer
+    // version on their own now (decision 0056), so the profile's goes at the
+    // next write, and apps that still read it stop applying it.
+    profile.extra.remove(QStringLiteral("chromeVersion"));
     return profile;
 }
 
 QJsonObject Profile::toJson() const
 {
-    QJsonObject json{
+    return withExtra({
         {kId, id},
         {QStringLiteral("name"), name},
-    };
-    // Left out when unset, so files of profiles without it do not change.
-    if (chromeVersion > 0)
-        json.insert(QStringLiteral("chromeVersion"), chromeVersion);
-    return withExtra(json, extra);
+    }, extra);
 }
 
 std::optional<WorkspaceInfo> WorkspaceInfo::fromJson(const QJsonObject &json, QString *error)

@@ -5,8 +5,10 @@
 #include "ui/ItemIcons.h"
 #include "ui/LogoPicker.h"
 #include "ui/ProfileChooser.h"
+#include "web/ChromeVersion.h"
 
 #include <QCheckBox>
+#include <QDate>
 #include <QDialogButtonBox>
 #include <QFileDialog>
 #include <QFormLayout>
@@ -46,6 +48,7 @@ struct ItemDialog::Private
     QLineEdit *address = nullptr;   // only for a kind with addresses
     ProfileChooser *profile = nullptr;   // only for a kind that uses a profile, when profiles are given
     QCheckBox *mobile = nullptr;    // only for a kind with a mobile version
+    QCheckBox *newerChrome = nullptr;   // only for a kind that can report a newer Chrome version
     QLabel *message = nullptr;      // why OK was refused
     QFormLayout *form = nullptr;
     int iconRow = 0;                // where the Icon row goes
@@ -78,12 +81,15 @@ struct ItemDialog::Private
     }
 
     // The configuration with the typed address, if it changed and is
-    // accepted, and the mobile version as checked.
+    // accepted, and the mobile version and the newer Chrome version as
+    // checked.
     QJsonObject config() const
     {
         QJsonObject config = item.config;
         if (mobile && mobile->isChecked() != showsMobileVersion(config))
             config = withMobileVersion(config, mobile->isChecked());
+        if (newerChrome && newerChrome->isChecked() != reportsNewerChrome(config))
+            config = withNewerChrome(config, newerChrome->isChecked());
         if (addressChanged() && addressAccepted()) {
             const QJsonObject fromUrl = kind->configFromUrl(typedUrl());
             for (auto it = fromUrl.begin(); it != fromUrl.end(); ++it)
@@ -198,6 +204,17 @@ ItemDialog::ItemDialog(const Item &item, const KindRegistry &kinds, bool isNew, 
         d->mobile->setObjectName(QStringLiteral("mobileVersion"));
         d->mobile->setChecked(showsMobileVersion(item.config));
         form->addRow(QString(), d->mobile);
+    }
+
+    if (d->kind && d->kind->hasNewerChrome()) {
+        d->newerChrome = new QCheckBox(
+            tr("Report a newer Chrome version (%1)").arg(estimatedStableChromeMajor(QDate::currentDate())), this);
+        d->newerChrome->setObjectName(QStringLiteral("newerChrome"));
+        d->newerChrome->setToolTip(tr("For sites that refuse the engine's Chrome %1. Other sites may then use "
+                                      "features that the engine lacks, so turn it on only where it is needed.")
+                                       .arg(engineChromeMajor()));
+        d->newerChrome->setChecked(reportsNewerChrome(item.config));
+        form->addRow(QString(), d->newerChrome);
     }
 
     d->message = new QLabel(this);
@@ -408,6 +425,14 @@ void ItemDialog::setMobileVersion(bool on)
 {
     if (d->mobile)
         d->mobile->setChecked(on);
+}
+
+bool ItemDialog::hasNewerChrome() const { return d->newerChrome != nullptr; }
+
+void ItemDialog::setNewerChrome(bool on)
+{
+    if (d->newerChrome)
+        d->newerChrome->setChecked(on);
 }
 
 void ItemDialog::setProfile(const QString &id)
