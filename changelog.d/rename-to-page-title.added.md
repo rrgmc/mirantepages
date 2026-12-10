@@ -1,0 +1,1 @@
+- "Rename to Page Title" in the menus of a tab and of its item in the sidebar gives the item the title of the page it shows.

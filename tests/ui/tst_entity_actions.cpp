@@ -323,10 +323,12 @@ class FakeView : public ItemView {
 public:
     bool heavy = true;
     bool away = false;
+    QString title;
     int reloads = 0;
     int backs = 0;
 
     bool isHeavy() const override { return heavy; }
+    QString pageTitle() const override { return title; }
     bool isAwayFromSaved() const override { return away; }
     void reload() override { ++reloads; }
     void backToSaved() override { ++backs; }
@@ -2095,13 +2097,14 @@ private slots:
         QMenu one;
         actions->fillMenu(&one, SidebarModel::Kind::Item, itemA);
         QCOMPARE(texts(one), (QStringList{QStringLiteral("Open"), QStringLiteral("-"), QStringLiteral("Reload"),
-                                          QStringLiteral("Back to Saved"), QStringLiteral("-"),
-                                          QStringLiteral("Copy Address"), QStringLiteral("Add to Focus ▸"),
-                                          QStringLiteral("-"), QStringLiteral("Edit Item…"),
-                                          QStringLiteral("Move to…"),
+                                          QStringLiteral("Back to Saved"), QStringLiteral("Rename to Page Title"),
+                                          QStringLiteral("-"), QStringLiteral("Copy Address"),
+                                          QStringLiteral("Add to Focus ▸"), QStringLiteral("-"),
+                                          QStringLiteral("Edit Item…"), QStringLiteral("Move to…"),
                                           QStringLiteral("-"), QStringLiteral("Remove Item…")}));
-        // At its saved address: nothing to go back to.
+        // At its saved address: nothing to go back to. No page title.
         QVERIFY(!actionNamed(one, QStringLiteral("Back to Saved"))->isEnabled());
+        QVERIFY(!actionNamed(one, QStringLiteral("Rename to Page Title"))->isEnabled());
 
         QMenu several;
         actions->fillRowsMenu(&several, SidebarModel::Kind::Item, {itemA, itemB, itemC});
@@ -2112,6 +2115,24 @@ private slots:
         QCOMPARE(b.reloads, 1);
         QCOMPARE(a.backs, 1);
         QCOMPARE(b.backs, 1);
+
+        // Rename to Page Titles renames the items whose page shows another
+        // title, and keeps titleFromPage.
+        a.title = model.item(itemA)->title;
+        b.title = QStringLiteral("Page B");
+        const bool fromPage = model.item(itemB)->titleFromPage;
+        QMenu titled;
+        actions->fillRowsMenu(&titled, SidebarModel::Kind::Item, {itemA, itemB});
+        QAction *rename = actionNamed(titled, QStringLiteral("Rename to Page Titles"));
+        QVERIFY(rename->isEnabled());
+        const QString titleA = model.item(itemA)->title;
+        rename->trigger();
+        QCOMPARE(model.item(itemA)->title, titleA);
+        QCOMPARE(model.item(itemB)->title, QStringLiteral("Page B"));
+        QCOMPARE(model.item(itemB)->titleFromPage, fromPage);
+        QMenu renamed;
+        actions->fillMenu(&renamed, SidebarModel::Kind::Item, itemB);
+        QVERIFY(!actionNamed(renamed, QStringLiteral("Rename to Page Title"))->isEnabled());
 
         // Light views, such as notes, have neither.
         a.heavy = false;

@@ -128,6 +128,7 @@ public:
         emit loadedChanged(false);
     }
     QUrl currentUrl() const override { return url; }
+    QString pageTitle() const override { return title; }
     void focusAddress() override { ++focused; }
     bool isAwayFromSaved() const override { return away; }
     void backToSaved() override
@@ -141,6 +142,7 @@ public:
     ItemContext &context;
     QWidget *bar;
     QUrl url;
+    QString title;
     bool away = false;
     int backs = 0;
     int reloads = 0;
@@ -1783,7 +1785,7 @@ private slots:
         QCOMPARE(menuTexts(view, 0),
                  (QStringList{QStringLiteral("Duplicate"), QStringLiteral("Rename…"), QStringLiteral("-"),
                               QStringLiteral("Reload"), QStringLiteral("(Back to Saved)"),
-                              QStringLiteral("(Reset Zoom)"), QStringLiteral("Mobile Version"), QStringLiteral("-"),
+                              QStringLiteral("(Rename to Page Title)"), QStringLiteral("(Reset Zoom)"), QStringLiteral("Mobile Version"), QStringLiteral("-"),
                               QStringLiteral("Copy Address"), QStringLiteral("(Open in Browser)"),
                               QStringLiteral("Move to…"), QStringLiteral("Add to Focus")}));
         // A note has no address.
@@ -1800,6 +1802,29 @@ private slots:
                               QStringLiteral("(Open in Browser)"), QStringLiteral("-"), QStringLiteral("Close Tab")}));
     }
 
+    // Rename to Page Title gives an item its page's title once, enabled
+    // while the page shows a title other than the item's; titleFromPage
+    // stays as it was. Temporary tabs, which have no item, lack it.
+    void renameToPageTitle()
+    {
+        TabGroupView view(*services, tabGroupId);
+        auto *web = heavy(view.viewOf(webId));
+        const QString before = model.item(webId)->title;
+        const bool fromPage = model.item(webId)->titleFromPage;
+        web->title = before;
+        QVERIFY(menuTexts(view, 0).contains(QStringLiteral("(Rename to Page Title)")));
+        web->title = QStringLiteral("Merge request 13500");
+        QVERIFY(menuTexts(view, 0).contains(QStringLiteral("Rename to Page Title")));
+        menuTexts(view, 0, QStringLiteral("Rename to Page Title"));
+        QCOMPARE(model.item(webId)->title, QStringLiteral("Merge request 13500"));
+        QCOMPARE(model.item(webId)->titleFromPage, fromPage);
+
+        view.openTemporaryTab(QUrl(QStringLiteral("https://example.com/a")));
+        const QStringList temporary = menuTexts(view, view.strip()->count() - 1);
+        QVERIFY(!temporary.contains(QStringLiteral("(Rename to Page Title)")));
+        QVERIFY(!temporary.contains(QStringLiteral("Rename to Page Title")));
+    }
+
     // The menu of a selected tab acts on every selected tab; the menu of a
     // tab outside the selection on that tab alone. Only the temporary tabs
     // of a selection close, with the menu or Ctrl+W.
@@ -1811,9 +1836,10 @@ private slots:
         QCOMPARE(strip->selectedIds(), (QStringList{webId, pdfId}));
         QCOMPARE(menuTexts(view, 2),
                  (QStringList{QStringLiteral("Reload"), QStringLiteral("(Back to Saved)"),
-                              QStringLiteral("(Reset Zoom)"), QStringLiteral("Mobile Version"), QStringLiteral("-"),
-                              QStringLiteral("Copy Addresses"), QStringLiteral("(Open in Browser)"),
-                              QStringLiteral("Move to…"), QStringLiteral("Add to Focus")}));
+                              QStringLiteral("(Rename to Page Titles)"), QStringLiteral("(Reset Zoom)"),
+                              QStringLiteral("Mobile Version"), QStringLiteral("-"), QStringLiteral("Copy Addresses"),
+                              QStringLiteral("(Open in Browser)"), QStringLiteral("Move to…"),
+                              QStringLiteral("Add to Focus")}));
         QCOMPARE(menuTexts(view, 1).first(), QStringLiteral("Duplicate"));
 
         auto *web = heavy(view.viewOf(webId));
@@ -2415,7 +2441,7 @@ private slots:
         QSignalSpy reveal(&view, &TabGroupView::revealRequested);
         QCOMPARE(menuTexts(view, 0),
                  (QStringList{QStringLiteral("Show in Sidebar"), QStringLiteral("Rename…"), QStringLiteral("-"),
-                              QStringLiteral("Reload"), QStringLiteral("(Back to Saved)"),
+                              QStringLiteral("Reload"), QStringLiteral("(Back to Saved)"), QStringLiteral("(Rename to Page Title)"),
                               QStringLiteral("(Reset Zoom)"), QStringLiteral("Mobile Version"), QStringLiteral("-"),
                               QStringLiteral("Copy Address"), QStringLiteral("(Open in Browser)"),
                               QStringLiteral("Move to…"), QStringLiteral("-"), QStringLiteral("Close Tab")}));

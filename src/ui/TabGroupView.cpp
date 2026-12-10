@@ -1396,6 +1396,21 @@ struct TabGroupView::Private : TabHost, PageHolder {
         return views;
     }
 
+    // The items among ids, temporary tabs left out, whose page shows a
+    // title other than the item's, with that title.
+    QHash<QString, QString> pageTitles(const QStringList &ids) const
+    {
+        QHash<QString, QString> titles;
+        for (const QString &id : ids) {
+            const Item *item = TabStrip::isTemporaryId(id) ? nullptr : model.item(id);
+            const ItemView *view = item ? tabs.value(id).view : nullptr;
+            const QString title = view ? view->pageTitle() : QString();
+            if (!title.isEmpty() && title != item->title)
+                titles.insert(id, title);
+        }
+        return titles;
+    }
+
     void reload(const QStringList &ids)
     {
         for (ItemView *view : viewsOf(ids))
@@ -1504,8 +1519,9 @@ struct TabGroupView::Private : TabHost, PageHolder {
         }
     }
 
-    // Reload, and Back to Saved while a page is away from its saved address,
-    // for loaded pages; Reset Zoom, enabled while an item keeps a zoom; and
+    // Reload, Back to Saved while a page is away from its saved address, and
+    // Rename to Page Title while an item's page shows another title, for
+    // pages; Reset Zoom, enabled while an item keeps a zoom; and
     // Mobile Version for the items that have one, checked when all of them
     // show it (decision 0041).
     void addPageActions(QMenu *menu, const QStringList &ids)
@@ -1521,6 +1537,16 @@ struct TabGroupView::Private : TabHost, PageHolder {
         if (heavy) {
             menu->addAction(TabGroupView::tr("Reload"), q, [this, ids] { reload(ids); });
             menu->addAction(TabGroupView::tr("Back to Saved"), q, [this, ids] { backToSaved(ids); })->setEnabled(away);
+            const qsizetype items = std::count_if(ids.begin(), ids.end(),
+                                                  [](const QString &id) { return !TabStrip::isTemporaryId(id); });
+            if (items > 0) {
+                const QHash<QString, QString> titles = pageTitles(ids);
+                QAction *rename = menu->addAction(items == 1 ? TabGroupView::tr("Rename to Page Title")
+                                                             : TabGroupView::tr("Rename to Page Titles"),
+                                                  q, [this, titles] { services.actions.renameToPageTitles(titles); });
+                rename->setObjectName(QStringLiteral("renameToPageTitleAction"));
+                rename->setEnabled(!titles.isEmpty());
+            }
         }
         if (!zoomItems.isEmpty()) {
             const bool zoomed = std::any_of(zoomItems.begin(), zoomItems.end(), [this](const QString &id) {
