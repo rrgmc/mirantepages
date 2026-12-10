@@ -60,14 +60,17 @@ docs/
 | `ItemIcons` | ui | The icon each item shows: its own, its host's, its page's or its kind's line icon. Tells the views when icons change. |
 | `ImageIcons` | ui | The image files chosen as icons, in the workspace's `icons/` folder: copies them in and watches the folder. |
 | `BrandIcons`, `LogoPicker` | ui | The Simple Icons brand logos, drawn in their colours, and the dialog that picks one. |
-| `TabGroupView` | ui | One open tab group: its `TabStrip`, the current view's toolbar, and a stack of the item views, including temporary tabs. |
+| `TabGroupView` | ui | One open tab group: its `TabStrip`, the current view's toolbar, and a stack of the item views, including temporary tabs. A focus tab group's view reads its references instead. |
+| `PageOwners` | ui | Hands an item's page from one `TabGroupView` to another, so a page that moves into or out of a focus tab group keeps its history and is not reloaded. |
+| `FocusPlaceholder` | ui | What a tab group shows in the tab of an item that a focus tab group holds: "Open in Focus › Name" and Show in Focus. |
+| `FocusGroupDialog` | ui | The name and colour of a focus tab group. |
 | `ExtensionServer` | bridge | The `QLocalServer` and its connections. Passes requests to `ProtocolHandler`, sends `openTabs` and `workspaceChanged`. |
 | `ProtocolHandler` | bridge | Answers the extension's requests: checks them and calls `Model`. |
 | `HostRelay` | host | The host's work: relays messages between Chrome and the app, reconnects, answers `startApp`. |
 | `HostRegistration` | platform | Writes and removes the host's manifest for Chrome, and on Windows its registry key. |
 | `BrowserOpener` | bridge | Opens addresses in the browser: through `ExtensionServer` when the extension is connected, else with `QDesktopServices::openUrl()`. |
 | `PageFreezer` | web | Freezes the pages of minimised windows, and of every window while the app is hidden. |
-| `Switcher` | ui | The `Ctrl+K` switcher over tab groups and items. |
+| `Switcher` | ui | The `Ctrl+K` switcher over tab groups, focus tab groups and items. |
 | `UpdateChecks` | ui | Asks whether a newer version is out, through `shared::update_check`, at start, every hour and from Help > Check for Updates…, and keeps its state in the device settings. |
 | `UpdateBar` | ui | Tells of a newer version, with Download, What's New and Skip This Version. |
 | `InstallExtensionDialog` | ui | Settings > Install the Extension…: the steps, the folder of the packaged extension, Show Folder and Copy Address. |
@@ -125,7 +128,7 @@ Not copied: the layout tree and dashboards, the module system and manifests, set
 - **bridge**: `BrowserOpener` with a fake URL handler; from M4, every protocol message against a `Model` with fixture data, including the checks (bad schemes, too many items, unknown ids, protocol version), with a fake socket. `BrowserOpener` with a fake extension connection and a fake URL handler.
 - **host**: framing of the 32-bit length messages and of lines, relaying in both directions, reconnecting, `startApp`, with a fake app server and a fake launcher; the server name and the extension id.
 - **platform** also: host registration in a temporary folder, what the host starts, the packaged extension's folder, the window icon's files, and registering the global hotkey.
-- **ui**: the commands of `EntityActions`, selecting several tabs and their drags and menu, the dialogs, the destination picker, sidebar drops, the Inbox and Trash lists, the conflict and Undo bars, opening and closing tab groups, temporary tabs and Keep, drag reordering, staged loading, the breadcrumb, restoring the shown tab group, the Inbox previews, the switcher, freezing the pages of minimised windows and a hidden app, hiding to the tray, the settings' Window section and the daily check for updates, the update checks against manifests in a temporary folder and the update bar (`tst_update_checks`), Help > Check for Updates…, New Workspace, Install the Extension, links opened from outside (`tst_opened_addresses`), the brand logos and their picker (`tst_brand_icons`), item icons, image files and host icons (`tst_item_icons`).
+- **ui**: the commands of `EntityActions`, selecting several tabs and their drags and menu, the dialogs, the destination picker, sidebar drops, the Inbox and Trash lists, the conflict and Undo bars, opening and closing tab groups, temporary tabs and Keep, drag reordering, staged loading, the breadcrumb, restoring the shown tab group, the Inbox previews, the switcher, freezing the pages of minimised windows and a hidden app, hiding to the tray, the settings' Window section and the daily check for updates, the update checks against manifests in a temporary folder and the update bar (`tst_update_checks`), Help > Check for Updates…, New Workspace, Install the Extension, links opened from outside (`tst_opened_addresses`), the brand logos and their picker (`tst_brand_icons`), item icons, image files and host icons (`tst_item_icons`), focus tab groups, and pages moved between tab group views without a reload (`tst_page_owners`).
 - **extension**: choosing what to send, the waiting queue, reconnecting, `openTabs` making a Chrome tab group, the import page.
 
 Tests run on Linux, macOS and Windows in GitHub Actions, on the offscreen platform where they can.
