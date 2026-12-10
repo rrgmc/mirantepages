@@ -1535,7 +1535,7 @@ struct TabGroupView::Private : TabHost, PageHolder {
     // Rename to Page Title while an item's page shows another title, for
     // pages; Reset Zoom, enabled while an item keeps a zoom; and
     // Mobile Version and Report Newer Chrome for the items that have them,
-    // each checked when all of them have it on (decisions 0041 and 0057).
+    // each checked when all of them have it on (decisions 0041 and 0058).
     void addPageActions(QMenu *menu, const QStringList &ids)
     {
         const QList<ItemView *> views = viewsOf(ids);

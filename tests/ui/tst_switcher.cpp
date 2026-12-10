@@ -1,8 +1,9 @@
-// Tests Switcher on a model made by hand: the candidates leave out the trash
-// and the Inbox, mark closed tasks and list focus tab groups first; ranking by
-// label and by address, the address penalty and the tie order; the popup's
-// keys, a click, Escape and the focus moving out. Opening the chosen tab group
-// goes through MainWindow and is tested there.
+// Tests Switcher on a model made by hand: the candidates list focus tab
+// groups first, then tasks, tab groups and items, leave out the trash and the
+// Inbox and mark closed tasks; ranking by label and by address, the address
+// penalty and the tie order; the popup's keys, a click, Escape and the focus
+// moving out. Opening the chosen tab group goes through MainWindow and is
+// tested there.
 #include "../support/LightKinds.h"
 
 #include "core/Model.h"
@@ -46,9 +47,11 @@ const QString goNotes = QStringLiteral("i-go-notes");
 // The labels of an empty query: open entries in the sidebar's order, then
 // closed ones.
 const QStringList allLabels = {
-    QStringLiteral("Review MR"), QStringLiteral("Merge request"), QStringLiteral("Markdown"),
-    QStringLiteral("Docs"),      QStringLiteral("Flights"),       QStringLiteral("https://airline.example.com/"),
-    QStringLiteral("Notes"),     QStringLiteral("Go notes"),      QStringLiteral("Untitled tab group"),
+    QStringLiteral("Fix login"),  QStringLiteral("Review MR"), QStringLiteral("Merge request"),
+    QStringLiteral("Markdown"),   QStringLiteral("Docs"),      QStringLiteral("Holidays"),
+    QStringLiteral("Flights"),    QStringLiteral("https://airline.example.com/"),
+    QStringLiteral("Upgrade Go"), QStringLiteral("Notes"),     QStringLiteral("Go notes"),
+    QStringLiteral("Clean up"),   QStringLiteral("Untitled tab group"),
 };
 
 Item webItem(const QString &id, const QString &title, const QString &url)
@@ -252,48 +255,60 @@ void TestSwitcher::init() { model.reset(sampleData()); }
 void TestSwitcher::candidates()
 {
     const std::vector<SwitcherEntry> entries = Switcher::candidates(model, kinds);
-    // The sidebar's order; nothing in the trash and nothing of the Inbox.
-    // Entries without a name or title take their display names.
+    // The sidebar's order, each task before its tab groups; nothing in the
+    // trash and nothing of the Inbox. Entries without a name or title take
+    // their display names.
     QCOMPARE(labels(entries),
-             QStringList({QStringLiteral("Notes"), QStringLiteral("Go notes"), QStringLiteral("Review MR"),
-                          QStringLiteral("Merge request"), QStringLiteral("Markdown"), QStringLiteral("Docs"),
+             QStringList({QStringLiteral("Upgrade Go"), QStringLiteral("Notes"), QStringLiteral("Go notes"),
+                          QStringLiteral("Fix login"), QStringLiteral("Review MR"), QStringLiteral("Merge request"),
+                          QStringLiteral("Markdown"), QStringLiteral("Docs"), QStringLiteral("Holidays"),
                           QStringLiteral("Flights"), QStringLiteral("https://airline.example.com/"),
-                          QStringLiteral("Untitled tab group")}));
-    QCOMPARE(ids(entries), QStringList({notes, goNotes, reviewMr, mergeRequest, sketch, docs, flights, airline, chores}));
-    // A tab group's detail is "Group › Project › Task"; an item's is
-    // "Project › Task › Tab group".
+                          QStringLiteral("Clean up"), QStringLiteral("Untitled tab group")}));
+    QCOMPARE(ids(entries), QStringList({upgradeGo, notes, goNotes, fixLogin, reviewMr, mergeRequest, sketch, docs,
+                                        holidays, flights, airline, cleanUp, chores}));
+    // A task's detail is "Group › Project"; a tab group's is
+    // "Group › Project › Task"; an item's is "Project › Task › Tab group".
     QCOMPARE(details(entries),
-             QStringList({QStringLiteral("Work › Backend › Upgrade Go"), QStringLiteral("Backend › Upgrade Go › Notes"),
+             QStringList({QStringLiteral("Work › Backend"), QStringLiteral("Work › Backend › Upgrade Go"),
+                          QStringLiteral("Backend › Upgrade Go › Notes"), QStringLiteral("Work › Backend"),
                           QStringLiteral("Work › Backend › Fix login"),
                           QStringLiteral("Backend › Fix login › Review MR"),
                           QStringLiteral("Backend › Fix login › Review MR"),
-                          QStringLiteral("Work › Backend › Fix login"), QStringLiteral("Personal › Home › Holidays"),
-                          QStringLiteral("Home › Holidays › Flights"), QStringLiteral("Personal › Home › Clean up")}));
+                          QStringLiteral("Work › Backend › Fix login"), QStringLiteral("Personal › Home"),
+                          QStringLiteral("Personal › Home › Holidays"), QStringLiteral("Home › Holidays › Flights"),
+                          QStringLiteral("Personal › Home"), QStringLiteral("Personal › Home › Clean up")}));
 
-    const SwitcherEntry &group = entries[2];
+    // A task opens no tab group.
+    const SwitcherEntry &taskEntry = entries[3];
+    QCOMPARE(taskEntry.kind, SwitcherEntry::Kind::Task);
+    QVERIFY(taskEntry.tabGroupId.isEmpty());
+    QVERIFY(taskEntry.address.isEmpty());
+
+    const SwitcherEntry &group = entries[4];
     QCOMPARE(group.kind, SwitcherEntry::Kind::TabGroup);
     QCOMPARE(group.tabGroupId, reviewMr);
     QVERIFY(group.address.isEmpty());
 
-    const SwitcherEntry &page = entries[3];
+    const SwitcherEntry &page = entries[5];
     QCOMPARE(page.kind, SwitcherEntry::Kind::Item);
     QCOMPARE(page.tabGroupId, reviewMr);
     QCOMPARE(page.address, QStringLiteral("https://gitlab.example.com/mr/42"));
     // A note has no address.
-    QCOMPARE(entries[4].kind, SwitcherEntry::Kind::Item);
-    QVERIFY(entries[4].address.isEmpty());
+    QCOMPARE(entries[6].kind, SwitcherEntry::Kind::Item);
+    QVERIFY(entries[6].address.isEmpty());
 
-    // Entries of done and archived tasks are closed.
+    // Done and archived tasks, and their entries, are closed.
     QStringList closed;
     for (const SwitcherEntry &e : entries) {
         if (e.closed)
             closed.append(e.id);
     }
-    QCOMPARE(closed, QStringList({notes, goNotes, chores}));
+    QCOMPARE(closed, QStringList({upgradeGo, notes, goNotes, cleanUp, chores}));
 }
 
 // Focus tab groups come first, in their order, by name, with "Focus" as
-// their place; a name match ranks them with the tab groups, before items.
+// their place; a name match ranks them with the tab groups, after tasks and
+// before items.
 // Items keep their homes, also when a focus tab group shows them.
 void TestSwitcher::focusGroups()
 {
@@ -319,7 +334,7 @@ void TestSwitcher::focusGroups()
     QCOMPARE(entries[0].id, QStringLiteral("f-today"));
     QVERIFY(entries[0].tabGroupId.isEmpty());
     QVERIFY(!entries[0].closed);
-    QCOMPARE(entries.size(), std::size_t(12));
+    QCOMPARE(entries.size(), std::size_t(16));
     for (const SwitcherEntry &e : entries) {
         if (e.id == goNotes)
             QCOMPARE(e.tabGroupId, notes);
@@ -330,9 +345,10 @@ void TestSwitcher::focusGroups()
     const std::vector<SwitcherEntry> tied = {
         entry(SwitcherEntry::Kind::Item, QStringLiteral("alpha"), QStringLiteral("item")),
         entry(SwitcherEntry::Kind::FocusGroup, QStringLiteral("alpha"), QStringLiteral("Focus")),
+        entry(SwitcherEntry::Kind::Task, QStringLiteral("alpha"), QStringLiteral("task")),
     };
     QCOMPARE(details(Switcher::rank(tied, QStringLiteral("alpha"))),
-             QStringList({QStringLiteral("Focus"), QStringLiteral("item")}));
+             QStringList({QStringLiteral("task"), QStringLiteral("Focus"), QStringLiteral("item")}));
 
     Window window;
     QVERIFY(window.showActive());
@@ -356,6 +372,8 @@ void TestSwitcher::rankByLabel()
     QCOMPARE(labels(Switcher::rank(entries, QStringLiteral("NOTES"))),
              QStringList({QStringLiteral("Notes"), QStringLiteral("Go notes")}));
     QVERIFY(Switcher::rank(entries, QStringLiteral("nothing like this")).empty());
+    // Tasks match by their title.
+    QCOMPARE(ids(Switcher::rank(entries, QStringLiteral("holid"))), QStringList({holidays}));
 }
 
 void TestSwitcher::rankByAddress()
@@ -396,18 +414,19 @@ void TestSwitcher::addressPenalty()
 
 void TestSwitcher::tieOrder()
 {
-    // Equal scores: open before closed, tab groups before items, then by
-    // label and detail, ignoring case.
+    // Equal scores: open before closed, tasks before tab groups, tab groups
+    // before items, then by label and detail, ignoring case.
     const std::vector<SwitcherEntry> entries = {
         entry(SwitcherEntry::Kind::TabGroup, QStringLiteral("xa"), QStringLiteral("closed"), true),
         entry(SwitcherEntry::Kind::Item, QStringLiteral("xa"), QStringLiteral("item")),
+        entry(SwitcherEntry::Kind::Task, QStringLiteral("xa"), QStringLiteral("task")),
         entry(SwitcherEntry::Kind::TabGroup, QStringLiteral("Xb"), QStringLiteral("b")),
         entry(SwitcherEntry::Kind::TabGroup, QStringLiteral("xa"), QStringLiteral("B")),
         entry(SwitcherEntry::Kind::TabGroup, QStringLiteral("xa"), QStringLiteral("a")),
     };
     QCOMPARE(details(Switcher::rank(entries, QStringLiteral("x"))),
-             QStringList({QStringLiteral("a"), QStringLiteral("B"), QStringLiteral("b"), QStringLiteral("item"),
-                          QStringLiteral("closed")}));
+             QStringList({QStringLiteral("task"), QStringLiteral("a"), QStringLiteral("B"), QStringLiteral("b"),
+                          QStringLiteral("item"), QStringLiteral("closed")}));
 }
 
 void TestSwitcher::emptyQueryPutsClosedLast()
@@ -428,7 +447,7 @@ void TestSwitcher::popupListsEverything()
 
     auto *edit = switcher.findChild<QLineEdit *>();
     QVERIFY(edit);
-    QCOMPARE(edit->placeholderText(), QStringLiteral("Go to a tab group or a page…"));
+    QCOMPARE(edit->placeholderText(), QStringLiteral("Go to a task, a tab group or a page…"));
     QTRY_VERIFY(edit->hasFocus());
     // Centred near the top of the window.
     QCOMPARE(switcher.width(), 560);
@@ -451,7 +470,7 @@ void TestSwitcher::atMost200Rows()
         many.push_back(tabGroup(QStringLiteral("tg-many-%1").arg(i), QStringLiteral("Many %1").arg(i)));
     data.tasks.push_back(task(QStringLiteral("t-many"), home, QStringLiteral("Many"), 2, std::move(many)));
     model.reset(std::move(data));
-    QCOMPARE(Switcher::rank(Switcher::candidates(model, kinds), QString()).size(), std::size_t(259));
+    QCOMPARE(Switcher::rank(Switcher::candidates(model, kinds), QString()).size(), std::size_t(264));
 
     Window window;
     QVERIFY(window.showActive());
@@ -499,9 +518,15 @@ void TestSwitcher::keysMoveAndEnterChooses()
     QTest::keyClick(edit, Qt::Key_Up);
     QCOMPARE(list->currentRow(), 0);
     QTest::keyClick(edit, Qt::Key_PageDown);
+    // A page is ten rows.
+    QCOMPARE(list->currentRow(), 10);
+    QTest::keyClick(edit, Qt::Key_PageDown);
     QCOMPARE(list->currentRow(), int(allLabels.size()) - 1);
     QTest::keyClick(edit, Qt::Key_PageUp);
+    QCOMPARE(list->currentRow(), int(allLabels.size()) - 11);
+    QTest::keyClick(edit, Qt::Key_PageUp);
     QCOMPARE(list->currentRow(), 0);
+    QTest::keyClick(edit, Qt::Key_Down);
     QTest::keyClick(edit, Qt::Key_Down);
     // The keys stay with the switcher: the query is unchanged.
     QVERIFY(edit->text().isEmpty());
@@ -522,7 +547,7 @@ void TestSwitcher::clickChooses()
     connect(&switcher, &Switcher::activated, this, [&chosen](const SwitcherEntry &e) { chosen.push_back(e); });
     switcher.popup(&window.widget);
     auto *list = switcher.findChild<QListWidget *>();
-    const QRect rect = list->visualItemRect(list->item(4));
+    const QRect rect = list->visualItemRect(list->item(6));
     QVERIFY(rect.isValid());
     QTest::mouseClick(list->viewport(), Qt::LeftButton, Qt::NoModifier, rect.center());
     QCOMPARE(chosen.size(), std::size_t(1));
@@ -541,10 +566,16 @@ void TestSwitcher::activateRow()
     switcher.popup(&window.widget);
     switcher.activateRow(99);
     QVERIFY(chosen.empty());
-    switcher.activateRow(6);
+    switcher.activateRow(9);
     QCOMPARE(chosen.size(), std::size_t(1));
     QCOMPARE(chosen[0].id, notes);
     QVERIFY(chosen[0].closed);
+    // A task.
+    switcher.popup(&window.widget);
+    switcher.activateRow(0);
+    QCOMPARE(chosen.size(), std::size_t(2));
+    QCOMPARE(chosen[1].id, fixLogin);
+    QCOMPARE(chosen[1].kind, SwitcherEntry::Kind::Task);
 }
 
 void TestSwitcher::escapeHides()

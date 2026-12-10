@@ -210,7 +210,7 @@ std::optional<Profile> Profile::fromJson(const QJsonObject &json, QString *error
     r.string(QStringLiteral("name"), &profile.name);
     profile.extra = r.extra();
     // Version 1.1.0 kept a Chrome version per profile. Pages report a newer
-    // version on their own now (decision 0057), so the profile's goes at the
+    // version on their own now (decision 0058), so the profile's goes at the
     // next write, and apps that still read it stop applying it.
     profile.extra.remove(QStringLiteral("chromeVersion"));
     return profile;

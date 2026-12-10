@@ -117,7 +117,7 @@ MainToolBar::MainToolBar(const Model &model, QWidget *parent)
     d->search->setCursor(Qt::PointingHandCursor);
     // No Copy and Select All menu for a field that holds nothing.
     d->search->setContextMenuPolicy(Qt::PreventContextMenu);
-    d->search->setPlaceholderText(withShortcut(tr("Search tab groups and pages"), QKeySequence(Qt::CTRL | Qt::Key_K)));
+    d->search->setPlaceholderText(withShortcut(tr("Search tasks, tab groups and pages"), QKeySequence(Qt::CTRL | Qt::Key_K)));
     d->search->setToolTip(withShortcut(tr("Go To…"), QKeySequence(Qt::CTRL | Qt::Key_K)));
     // The icon is a button of its own, which the event filter does not see.
     QAction *searchIcon = d->search->addAction(lineIcon(QStringLiteral("search")), QLineEdit::LeadingPosition);

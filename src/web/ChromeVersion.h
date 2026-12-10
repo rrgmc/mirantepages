@@ -8,7 +8,7 @@ namespace mirantepages {
 // The Chrome version that a page reports to sites. A web page item may
 // report a newer major version than Qt WebEngine's Chromium, for sites that
 // refuse older browsers; PageIdentity sets it on that page. See
-// docs/web-views.md#reported-chrome-version and decision 0057.
+// docs/web-views.md#reported-chrome-version and decision 0058.
 
 // The major version of a version such as "134.0.6998.208", or 0. Pure.
 int chromeMajor(const QString &version);

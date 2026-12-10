@@ -1,4 +1,4 @@
-# 0057. Each page can report a newer Chrome version
+# 0058. Each page can report a newer Chrome version
 
 - Status: Proposed
 - Date: 2026-12-10

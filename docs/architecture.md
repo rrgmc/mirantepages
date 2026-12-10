@@ -52,7 +52,7 @@ docs/
 | `MainWindow` | ui | Sidebar, a `TabArea`, and the warning, conflict, Undo and update bars. Saves and restores what each workspace shows. |
 | `MainToolBar` | ui | The toolbar across the top: Sidebar, New, Inbox, the search field that opens the switcher, and Settings. |
 | `TabArea` | ui | The breadcrumb and the shown tab group, Inbox or Trash, with the open ones kept out of sight, and the tab shortcuts. |
-| `Breadcrumb` | ui | The shown tab group's group, project, task and name, as flat buttons. |
+| `Breadcrumb` | ui | The shown tab group's group, project, task and name, as flat buttons on a band of the group's colour, the name on a pill of its own. |
 | `TabLoader` | ui | Staged loading of an opened tab group's pages. |
 | `EntityActions` | ui | Every command that creates, edits, moves or deletes an entity, for menus, drops, the Inbox and the trash. Runs the dialogs, then calls `Model`. |
 | `DestinationPicker` | ui | The "Move to…" dialog: search, recent destinations, the tree of tab groups or tasks. |
@@ -73,7 +73,7 @@ docs/
 | `HostRegistration` | platform | Writes and removes the host's manifest for Chrome, and on Windows its registry key. |
 | `BrowserOpener` | bridge | Opens addresses in the browser: through `ExtensionServer` when the extension is connected, else with `QDesktopServices::openUrl()`. |
 | `PageFreezer` | web | Freezes the pages of minimised windows, and of every window while the app is hidden. |
-| `Switcher` | ui | The `Ctrl+K` switcher over tab groups, focus tab groups and items. |
+| `Switcher` | ui | The `Ctrl+K` switcher over tasks, tab groups, focus tab groups and items. |
 | `UpdateChecks` | ui | Asks whether a newer version is out, through `shared::update_check`, at start, every hour and from Help > Check for Updates…, and keeps its state in the device settings. |
 | `UpdateBar` | ui | Tells of a newer version, with Download, What's New and Skip This Version. |
 | `InstallExtensionDialog` | ui | Settings > Install the Extension…: the steps, the folder of the packaged extension, Show Folder and Copy Address. |

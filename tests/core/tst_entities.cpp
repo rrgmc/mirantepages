@@ -88,7 +88,7 @@ private slots:
     }
 
     // Version 1.1.0's chromeVersion is dropped, so it goes at the next write
-    // (decision 0057).
+    // (decision 0058).
     void profileDropsItsChromeVersion()
     {
         const auto profile = Profile::fromJson(parse(R"({ "id": "work", "name": "Work", "chromeVersion": 150 })"));

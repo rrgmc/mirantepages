@@ -1,0 +1,1 @@
+- The breadcrumb stands out from the toolbar: it sits on a band of the group's colour, and the shown tab group's name on a pill of its own colour.

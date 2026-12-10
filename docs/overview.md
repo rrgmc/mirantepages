@@ -53,7 +53,7 @@ Mirante Pages is a separate repository and a separate app. It copies and simplif
 - Open the current page, or a whole tab group, in the browser: through the extension when it is connected, else in the system's default browser.
 - An Inbox for pages not yet filed.
 - The Chrome extension, loaded unpacked from the app's folder: send the current tab, the selected tabs or a Chrome tab group, to a tab group chosen in a picker or to the Inbox, and import any of Chrome's open tab groups.
-- A `Ctrl+K` switcher to find any tab group or item by name or address.
+- A `Ctrl+K` switcher to find any task, tab group or item by name or address.
 
 The order of work is in the [roadmap](roadmap.md).
 

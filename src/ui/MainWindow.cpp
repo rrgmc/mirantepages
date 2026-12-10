@@ -508,6 +508,11 @@ struct MainWindow::Private {
             // for the extension's openInApp.
             // A focus tab group opens itself; an item opens in its home.
             QObject::connect(switcher, &Switcher::activated, q, [this](const SwitcherEntry &entry) {
+                if (entry.kind == SwitcherEntry::Kind::Task) {
+                    focusTaskInSidebar(entry);
+                    raiseWindow(q);
+                    return;
+                }
                 if (entry.kind == SwitcherEntry::Kind::FocusGroup)
                     q->openFocusGroup(entry.id);
                 else
@@ -515,6 +520,7 @@ struct MainWindow::Private {
                                     entry.kind == SwitcherEntry::Kind::Item ? entry.id : QString());
                 // The chosen row shows in the sidebar, with its parents
                 // expanded, even while the sidebar is hidden.
+                showClosedTaskOf(entry);
                 sidebar->reveal(entry.id);
                 raiseWindow(q);
             });
@@ -522,6 +528,30 @@ struct MainWindow::Private {
             QObject::connect(&model, &Model::modelReset, switcher, &QWidget::hide);
         }
         switcher->popup(q);
+    }
+
+    // Turns on Show Done and Archived Tasks when the switcher's entry is a
+    // done or archived task, or in one, so its row can be seen.
+    void showClosedTaskOf(const SwitcherEntry &entry)
+    {
+        const Task *task = entry.kind == SwitcherEntry::Kind::Task ? model.task(entry.id)
+                                                                   : model.taskOfTabGroup(entry.tabGroupId);
+        if (task && task->isClosed() && !sidebar->showClosedTasks())
+            sidebar->setShowClosedTasks(true);
+    }
+
+    // A task chosen in the switcher: the sidebar shows, with the task
+    // selected and its parents expanded, and the tree takes the focus.
+    // Nothing opens.
+    void focusTaskInSidebar(const SwitcherEntry &entry)
+    {
+        if (!model.task(entry.id))
+            return;
+        if (!sidebar->isVisibleTo(q))
+            showSidebar(true);
+        showClosedTaskOf(entry);
+        sidebar->reveal(entry.id);
+        sidebar->focusTree();
     }
 
     // The open views write the edits they have not saved yet, such as a
