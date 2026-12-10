@@ -21,6 +21,8 @@
 #include "web/PageUnloader.h"
 #include "web/ProfileManager.h"
 #include "web/ViewPool.h"
+#include "bridge/BrowserOpener.h"
+#include "plugins/PluginLibrary.h"
 #include "ui/ColourDot.h"
 #include "ui/Breadcrumb.h"
 #include "ui/ConflictBar.h"
@@ -33,6 +35,8 @@
 #include "ui/LineIcons.h"
 #include "ui/MainToolBar.h"
 #include "ui/NewItemMenu.h"
+#include "ui/PluginNoticeBar.h"
+#include "ui/PluginsDialog.h"
 #include "ui/ProfilesDialog.h"
 #include "ui/SettingsDialog.h"
 #include "ui/Sidebar.h"
@@ -163,6 +167,13 @@ struct MainWindow::Private {
     QLabel *warningLabel = nullptr;
     UndoBar *undoBar = nullptr;
     UpdateBar *updateBar = nullptr;
+    // The plugins of this computer, from main(); null in most tests.
+    PluginLibrary *plugins = nullptr;
+    PluginNoticeBar *pluginNoticeBar = nullptr;
+    QPointer<PluginsDialog> pluginsDialog;
+    // The notice of the workspace's plugins waits for the library to finish
+    // reading, once per opening of a workspace.
+    bool pluginNoticePending = false;
     // The update checks, which main() makes and tests may; null without them.
     UpdateChecks *updates = nullptr;
     QAction *checkForUpdatesAction = nullptr;
@@ -258,6 +269,10 @@ struct MainWindow::Private {
         layout->addWidget(undoBar);
         updateBar = new UpdateBar(content);
         layout->addWidget(updateBar);
+        pluginNoticeBar = new PluginNoticeBar(content);
+        pluginNoticeBar->setObjectName(QStringLiteral("pluginNoticeBar"));
+        layout->addWidget(pluginNoticeBar);
+        QObject::connect(pluginNoticeBar, &PluginNoticeBar::pluginsRequested, q, [this] { q->showPlugins(); });
         return content;
     }
 
@@ -687,6 +702,43 @@ struct MainWindow::Private {
         }
     }
 
+    // The open workspace's plugin list, for the library's states, the
+    // Plugins dialog and the plugin tabs' bars. Called when a workspace
+    // opens and whenever the model's workspace changes, as after sync.
+    void updateWorkspacePlugins()
+    {
+        if (plugins)
+            plugins->setWorkspacePlugins(model.workspace().plugins);
+    }
+
+    // The folders a debugging folder must stay outside: the open workspace
+    // and the recent ones.
+    void updateKnownWorkspaces()
+    {
+        if (!plugins)
+            return;
+        QStringList dirs = settings.recentWorkspaces();
+        if (!workspace.isEmpty() && !isSample(workspace))
+            dirs.prepend(workspace);
+        plugins->setKnownWorkspaces(dirs);
+    }
+
+    // The notice of plugins missing or out of date, once per opening of a
+    // workspace, after the library has read the installed plugins. While
+    // plugins are off it is not shown, and turning them off hides it.
+    void showPluginNoticeWhenRead()
+    {
+        if (!plugins || !plugins->isEnabled()) {
+            pluginNoticePending = false;
+            pluginNoticeBar->hide();
+            return;
+        }
+        if (!pluginNoticePending || plugins->isReading())
+            return;
+        pluginNoticePending = false;
+        pluginNoticeBar->showFor(plugins->workspaceUses());
+    }
+
     // Settings…: the two page counts, the Window section, and the browser
     // extension when the window has its server and registration. The pool
     // takes its limit at once, and the unloader its delay; tab groups read the other count when they
@@ -694,7 +746,11 @@ struct MainWindow::Private {
     // sign-in changes in the system only when it was changed.
     void showSettings()
     {
-        SettingsDialog dialog(settings, q, hostRegistration, extensionServer);
+        SettingsDialog dialog(settings, q, hostRegistration, extensionServer, plugins);
+        if (plugins) {
+            dialog.setPluginActions(actions);
+            dialog.setOpenUntrustedUrl([this](const QUrl &url) { q->openUntrustedUrl(url); });
+        }
         dialog.setHotkeyError(hotkeyError);
         dialog.setTrayAvailable(trayPresent);
         if (offersStartAtSignIn)
@@ -1238,7 +1294,11 @@ MainWindow::MainWindow(Model &model, Store &store, DeviceSettings &settings, con
 
     connect(&store, &Store::problemsChanged, this, [this] { d->updateWarning(); });
     connect(&model, &Model::modelReset, this, [this] { d->updateTitle(); });
-    connect(&model, &Model::workspaceChanged, this, [this] { d->updateTitle(); });
+    connect(&model, &Model::workspaceChanged, this, [this] {
+        d->updateTitle();
+        d->updateWorkspacePlugins();
+    });
+    connect(&model, &Model::modelReset, this, [this] { d->updateWorkspacePlugins(); });
 }
 
 MainWindow::~MainWindow() { d->deleteViews(); }
@@ -1302,6 +1362,13 @@ bool MainWindow::openWorkspace(const QString &path)
     // for a profile.
     if (d->web.profiles)
         d->web.profiles->setWorkspace(d->model.workspace().id);
+    // The plugins learn the workspace's list and folders before any plugin
+    // tab loads.
+    d->updateKnownWorkspaces();
+    d->updateWorkspacePlugins();
+    d->pluginNoticeBar->hide();
+    d->pluginNoticePending = true;
+    d->showPluginNoticeWhenRead();
     // The focus tab groups load their pages, hidden, once the profiles are
     // the workspace's (decision 0056).
     d->area->openAllFocusGroups();
@@ -1464,6 +1531,50 @@ void MainWindow::setExtension(ExtensionServer *server, platform::HostRegistratio
         openTabGroup(tabGroupId);
         bringToFront();
     });
+}
+
+void MainWindow::setPlugins(PluginLibrary *library)
+{
+    Q_ASSERT(!d->plugins);
+    d->plugins = library;
+    d->actions->setPluginLibrary(library);
+    d->itemIcons->setPluginLibrary(library);
+    if (!library)
+        return;
+    connect(library, &PluginLibrary::used, d->actions, &EntityActions::raiseWorkspacePlugin);
+    connect(library, &PluginLibrary::changed, this, [this] { d->showPluginNoticeWhenRead(); });
+    d->updateKnownWorkspaces();
+    d->updateWorkspacePlugins();
+    d->showPluginNoticeWhenRead();
+}
+
+void MainWindow::showSettings() { d->showSettings(); }
+
+void MainWindow::showPlugins()
+{
+    if (!d->plugins || !d->plugins->isEnabled())
+        return;
+    if (!d->pluginsDialog) {
+        d->pluginsDialog = new PluginsDialog(*d->plugins, d->actions,
+                                             [this](const QUrl &url) { openUntrustedUrl(url); }, this);
+        d->pluginsDialog->setAttribute(Qt::WA_DeleteOnClose);
+    }
+    d->pluginsDialog->show();
+    d->pluginsDialog->raise();
+    d->pluginsDialog->activateWindow();
+}
+
+void MainWindow::openUntrustedUrl(const QUrl &url)
+{
+    if (url.scheme() != QStringLiteral("https") || url.host().isEmpty())
+        return;
+    const QString question = tr("Open %1 in the browser?").arg(url.host());
+    if (!d->confirm(question))
+        return;
+    if (d->web.opener)
+        d->web.opener->open({url});
+    else
+        QDesktopServices::openUrl(url);
 }
 
 void MainWindow::setUpdateChecks(UpdateChecks *updates)
