@@ -56,6 +56,11 @@ public:
 
     // Puts the focus in the address field, for a new web page.
     virtual void focusAddress() {}
+    // Puts the focus in the body of the view, as View > Focus Page does: a
+    // web page's page, or a note's editor or preview, whichever shows. The
+    // default focuses the first visible child that takes the focus, else
+    // the view.
+    virtual void focusBody();
 
     // The commands of the tab menu, for one tab or several selected ones.
     // Whether the view shows an address other than its item's saved one,

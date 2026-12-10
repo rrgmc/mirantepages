@@ -3,6 +3,7 @@
 #include "kinds/ItemView.h"
 
 #include <QJsonObject>
+#include <QJsonValue>
 #include <QString>
 #include <QStringList>
 #include <QUrl>
@@ -47,9 +48,12 @@ public:
     // Whether the item keeps a zoom factor in config.zoom, which the tab's
     // menu can reset. Web: true; Markdown keeps the default.
     virtual bool hasZoom() const { return false; }
+    // Whether the item can reload its page on its own every few seconds or
+    // minutes, as config.refresh. Web: true; Markdown keeps the default.
+    virtual bool hasAutoRefresh() const { return false; }
     // The config keys the view saves itself and follows in configChanged().
     // A change to other keys makes the view again. Web: url, zoom, mobile,
-    // newerChrome.
+    // newerChrome, refresh.
     // Markdown: text.
     virtual QStringList viewKeys() const { return {}; }
     // Makes the tab's view. The context outlives the view. The default is a
@@ -83,6 +87,28 @@ inline bool hasSavedZoom(const QJsonObject &config) { return config.contains(QSt
 inline QJsonObject withoutZoom(QJsonObject config)
 {
     config.remove(QStringLiteral("zoom"));
+    return config;
+}
+
+// How often an item's page reloads on its own, in seconds, for a kind whose
+// hasAutoRefresh() is true; 0 for never. A value that is not a positive whole
+// number counts as never.
+inline int autoRefreshSeconds(const QJsonObject &config)
+{
+    const QJsonValue value = config.value(QStringLiteral("refresh"));
+    if (!value.isDouble())
+        return 0;
+    const double seconds = value.toDouble();
+    return seconds >= 1 && seconds <= 24 * 60 * 60 && seconds == double(int(seconds)) ? int(seconds) : 0;
+}
+
+// The config that reloads every few seconds, or without the key for 0.
+inline QJsonObject withAutoRefresh(QJsonObject config, int seconds)
+{
+    if (seconds > 0)
+        config.insert(QStringLiteral("refresh"), seconds);
+    else
+        config.remove(QStringLiteral("refresh"));
     return config;
 }
 

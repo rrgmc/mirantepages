@@ -250,6 +250,8 @@ void MarkdownView::setEditing(bool editing) { d->showMode(!editing); }
 
 void MarkdownView::savePending() { d->save(); }
 
+void MarkdownView::focusBody() { d->focusMode(); }
+
 QPlainTextEdit *MarkdownView::editor() const { return d->editor; }
 
 QTextBrowser *MarkdownView::preview() const { return d->preview; }

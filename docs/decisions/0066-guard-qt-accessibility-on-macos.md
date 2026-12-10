@@ -1,4 +1,4 @@
-# 0065. Guard Qt's accessibility on macOS
+# 0066. Guard Qt's accessibility on macOS
 
 - Status: Proposed
 - Date: 2026-12-10

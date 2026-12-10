@@ -8,14 +8,17 @@
 #include "web/ChromeVersion.h"
 
 #include <QCheckBox>
+#include <QComboBox>
 #include <QDate>
 #include <QDialogButtonBox>
 #include <QFileDialog>
 #include <QFormLayout>
+#include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
 #include <QSignalBlocker>
+#include <QSpinBox>
 #include <QToolButton>
 #include <QUrl>
 #include <QVBoxLayout>
@@ -49,6 +52,11 @@ struct ItemDialog::Private
     ProfileChooser *profile = nullptr;   // only for a kind that uses a profile, when profiles are given
     QCheckBox *mobile = nullptr;    // only for a kind with a mobile version
     QCheckBox *newerChrome = nullptr;   // only for a kind that can report a newer Chrome version
+    // The Reload row, only for a kind with hasAutoRefresh(): "Every", a
+    // number, and seconds or minutes.
+    QCheckBox *refresh = nullptr;
+    QSpinBox *refreshCount = nullptr;
+    QComboBox *refreshUnit = nullptr;   // data: seconds per unit
     QLabel *message = nullptr;      // why OK was refused
     QFormLayout *form = nullptr;
     int iconRow = 0;                // where the Icon row goes
@@ -90,6 +98,8 @@ struct ItemDialog::Private
             config = withMobileVersion(config, mobile->isChecked());
         if (newerChrome && newerChrome->isChecked() != reportsNewerChrome(config))
             config = withNewerChrome(config, newerChrome->isChecked());
+        if (refresh && refreshSeconds() != autoRefreshSeconds(config))
+            config = withAutoRefresh(config, refreshSeconds());
         if (addressChanged() && addressAccepted()) {
             const QJsonObject fromUrl = kind->configFromUrl(typedUrl());
             for (auto it = fromUrl.begin(); it != fromUrl.end(); ++it)
@@ -97,6 +107,28 @@ struct ItemDialog::Private
         }
         return config;
     }
+
+    // The Reload row's choice, in seconds; 0 when off.
+    int refreshSeconds() const
+    {
+        return refresh->isChecked() ? refreshCount->value() * refreshUnit->currentData().toInt() : 0;
+    }
+
+    // Shows seconds in minutes when they are whole minutes. Off shows the
+    // default, every 5 minutes.
+    void setRefreshSeconds(int seconds)
+    {
+        refresh->setChecked(seconds > 0);
+        const bool minutes = seconds <= 0 || seconds % 60 == 0;
+        refreshUnit->setCurrentIndex(minutes ? 1 : 0);
+        updateRefreshRange();
+        refreshCount->setValue(seconds <= 0 ? 5 : (minutes ? seconds / 60 : seconds));
+        refreshCount->setEnabled(seconds > 0);
+        refreshUnit->setEnabled(seconds > 0);
+    }
+
+    // Up to a day, as autoRefreshSeconds() reads.
+    void updateRefreshRange() { refreshCount->setMaximum(24 * 60 * 60 / refreshUnit->currentData().toInt()); }
 
     void updatePlaceholder()
     {
@@ -215,6 +247,34 @@ ItemDialog::ItemDialog(const Item &item, const KindRegistry &kinds, bool isNew, 
                                        .arg(engineChromeMajor()));
         d->newerChrome->setChecked(reportsNewerChrome(item.config));
         form->addRow(QString(), d->newerChrome);
+    }
+
+    if (d->kind && d->kind->hasAutoRefresh()) {
+        d->refresh = new QCheckBox(tr("Every"), this);
+        d->refresh->setObjectName(QStringLiteral("autoRefresh"));
+        d->refreshCount = new QSpinBox(this);
+        d->refreshCount->setObjectName(QStringLiteral("autoRefreshCount"));
+        d->refreshCount->setMinimum(1);
+        d->refreshUnit = new QComboBox(this);
+        d->refreshUnit->setObjectName(QStringLiteral("autoRefreshUnit"));
+        d->refreshUnit->addItem(tr("seconds"), 1);
+        d->refreshUnit->addItem(tr("minutes"), 60);
+        d->setRefreshSeconds(autoRefreshSeconds(item.config));
+        connect(d->refreshUnit, &QComboBox::currentIndexChanged, this, [this] { d->updateRefreshRange(); });
+        connect(d->refresh, &QCheckBox::toggled, this, [this](bool on) {
+            d->refreshCount->setEnabled(on);
+            d->refreshUnit->setEnabled(on);
+        });
+        auto *row = new QHBoxLayout;
+        row->setContentsMargins(0, 0, 0, 0);
+        row->addWidget(d->refresh);
+        row->addWidget(d->refreshCount);
+        row->addWidget(d->refreshUnit);
+        row->addStretch(1);
+        const QString tip = tr("Reloads the page on its own while it is loaded. A page that is not loaded "
+                               "does not load for it.");
+        d->refresh->setToolTip(tip);
+        form->addRow(tr("Reload:"), row);
     }
 
     d->message = new QLabel(this);
@@ -425,6 +485,14 @@ void ItemDialog::setMobileVersion(bool on)
 {
     if (d->mobile)
         d->mobile->setChecked(on);
+}
+
+bool ItemDialog::hasAutoRefresh() const { return d->refresh != nullptr; }
+
+void ItemDialog::setAutoRefresh(int seconds)
+{
+    if (d->refresh)
+        d->setRefreshSeconds(seconds);
 }
 
 bool ItemDialog::hasNewerChrome() const { return d->newerChrome != nullptr; }
