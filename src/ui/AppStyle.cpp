@@ -9,6 +9,7 @@
 #include <QEvent>
 #include <QFormLayout>
 #include <QIcon>
+#include <QImage>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPixmap>
@@ -17,6 +18,8 @@
 #include <QTabBar>
 #include <QToolBar>
 #include <QToolButton>
+
+#include <optional>
 
 namespace mirantepages {
 
@@ -58,6 +61,32 @@ QColor fillOn(const QPalette &palette, bool onSelectedTab, int alpha)
     QColor color = selectedTabText(palette);
     color.setAlpha(alpha * 2);
     return color;
+}
+
+// Whether every visible pixel of the icon has the same colour, as a line icon
+// or a logo drawn in the text colour. Edges only differ in their opacity.
+bool isSingleColour(const QPixmap &pixmap)
+{
+    const QImage image = pixmap.toImage().convertToFormat(QImage::Format_ARGB32);
+    constexpr int minimumAlpha = 96;
+    constexpr int tolerance = 24;
+    std::optional<QRgb> first;
+    for (int y = 0; y < image.height(); ++y) {
+        const auto *line = reinterpret_cast<const QRgb *>(image.constScanLine(y));
+        for (int x = 0; x < image.width(); ++x) {
+            const QRgb pixel = line[x];
+            if (qAlpha(pixel) < minimumAlpha)
+                continue;
+            if (!first) {
+                first = pixel;
+                continue;
+            }
+            if (qAbs(qRed(pixel) - qRed(*first)) > tolerance || qAbs(qGreen(pixel) - qGreen(*first)) > tolerance
+                || qAbs(qBlue(pixel) - qBlue(*first)) > tolerance)
+                return false;
+        }
+    }
+    return true;
 }
 
 // The icon's shape in one colour.
@@ -164,9 +193,9 @@ void AppStyle::drawControl(ControlElement element, const QStyleOption *option, Q
         // accent fill, except in document mode.
         QStyleOptionTab label = *tab;
         label.documentMode = true;
-        // The current tab's text and icon in the highlighted text colour, for
-        // its fill. The app's tab icons are single-colour line drawings,
-        // except the colour dots of tab groups.
+        // The current tab's text in the highlighted text colour, for its
+        // fill, and its icon too when the icon has one colour, as line icons
+        // do. A page's icon, a logo or an image in colour keeps its colours.
         if (tab->state & State_Selected) {
             const QColor text = selectedTabText(tab->palette);
             for (const auto group : {QPalette::Active, QPalette::Inactive, QPalette::Disabled}) {
@@ -182,9 +211,10 @@ void AppStyle::drawControl(ControlElement element, const QStyleOption *option, Q
                 const qreal dpr = painter->device()->devicePixelRatioF();
                 // A tab group's colour dot keeps its colour, with a ring
                 // in the text colour that sets it off from the fill.
-                label.icon = isColourDot(tab->icon)
-                    ? QIcon(tab->icon.pixmap(size, dpr, QIcon::Selected, QIcon::Off))
-                    : tinted(tab->icon, size, dpr, text);
+                if (isColourDot(tab->icon))
+                    label.icon = QIcon(tab->icon.pixmap(size, dpr, QIcon::Selected, QIcon::Off));
+                else if (isSingleColour(tab->icon.pixmap(size, dpr)))
+                    label.icon = tinted(tab->icon, size, dpr, text);
             }
         }
         QProxyStyle::drawControl(element, &label, painter, widget);

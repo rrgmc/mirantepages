@@ -335,8 +335,8 @@ struct TabGroupView::Private : TabHost, PageHolder {
     // Tabs.
 
     // The item's icon (ItemIcons), or without ItemIcons the page's icon when
-    // known, else the cached icon of its host, else the kind's line icon;
-    // dimmed while a heavy view is unloaded.
+    // known, else the cached icon of its host, else the kind's line icon. A
+    // tab whose page is unloaded looks as a loaded one does.
     QIcon iconOf(const QString &id) const
     {
         const Tab tab = tabs.value(id);
@@ -356,11 +356,6 @@ struct TabGroupView::Private : TabHost, PageHolder {
                 const ItemKind *kind = kinds.find(item ? item->kind : webKind);
                 icon = lineIcon(kind ? kind->iconName() : QStringLiteral("unknown"));
             }
-        }
-        if (tab.view && tab.view->isHeavy() && !tab.view->isLoaded()) {
-            QIcon dimmed;
-            dimmed.addPixmap(icon.pixmap(strip->iconSize(), strip->devicePixelRatioF(), QIcon::Disabled));
-            return dimmed;
         }
         return icon;
     }

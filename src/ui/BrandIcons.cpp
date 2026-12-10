@@ -48,7 +48,7 @@ public:
                             side);
         painter->save();
         painter->setRenderHint(QPainter::Antialiasing);
-        // Dimmed as other icons are, such as the tab of an unloaded page.
+        // Dimmed as other icons are in a disabled widget.
         if (mode == QIcon::Disabled)
             painter->setOpacity(painter->opacity() * 0.4);
         m_renderer->render(painter, square);

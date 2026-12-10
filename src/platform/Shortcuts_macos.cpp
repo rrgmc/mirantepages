@@ -18,4 +18,6 @@ QList<QKeySequence> previousTabKeys()
 
 QKeySequence defaultGlobalHotkey() { return QKeySequence(Qt::META | Qt::SHIFT | Qt::Key_S); }
 
+QKeySequence openTrashKey() { return QKeySequence(Qt::META | Qt::SHIFT | Qt::Key_3); }
+
 } // namespace mirantepages::platform

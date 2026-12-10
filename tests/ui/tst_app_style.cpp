@@ -213,6 +213,35 @@ private slots:
         QVERIFY(found);
     }
 
+    void pageIconInColourOnCurrentTabKeepsItsColours()
+    {
+        const QRect rect(0, 0, 80, 30);
+        QStyleOptionTab option = selectedTab(rect);
+        // Two colours, as a site's icon: not redrawn in the text colour.
+        const QColor orange(0xe0, 0x70, 0x20);
+        const QColor blue(0x20, 0x40, 0xe0);
+        QPixmap pixmap(16, 16);
+        pixmap.fill(orange);
+        {
+            QPainter painter(&pixmap);
+            painter.fillRect(QRect(0, 8, 16, 8), blue);
+        }
+        option.icon = QIcon(pixmap);
+        QImage image = blankImage(rect.size());
+        {
+            QPainter painter(&image);
+            QApplication::style()->drawControl(QStyle::CE_TabBarTabLabel, &option, &painter);
+        }
+        bool foundOrange = false;
+        bool foundBlue = false;
+        for (const QColor &pixel : opaquePixels(image)) {
+            foundOrange = foundOrange || near(pixel, orange);
+            foundBlue = foundBlue || near(pixel, blue);
+        }
+        QVERIFY(foundOrange);
+        QVERIFY(foundBlue);
+    }
+
     void closeIndicatorShowsOnTheCurrentTabOnly()
     {
         QStyleOption option;

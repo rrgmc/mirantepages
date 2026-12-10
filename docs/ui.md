@@ -43,11 +43,13 @@ The toolbar runs across the top of the window, above the sidebar and the page ar
 
 - **Sidebar** shows or hides the sidebar, as View > Sidebar (`F4`) does. It is checked while the sidebar shows.
 - **New ▾** opens a menu: New Web Page and New Markdown Note add to the shown tab group, and are disabled when none shows. Then New Group…, New Project…, New Task… and New Tab Group…, as in the sidebar's `+` menu. They are placed by the shown tab group, else by the sidebar's current row.
-- **Inbox** opens the Inbox. While it holds entries, their number follows its name, such as "Inbox 3".
+- **Inbox** opens the Inbox, as View > Inbox (`Ctrl+Shift+1`) does. While it holds entries, their number follows its name, such as "Inbox 3". Its tooltip shows the shortcut.
 - **The search field**, in the middle, opens the [switcher](#switcher) when clicked, as `Ctrl+K` does. Typing happens in the switcher. The field takes no keyboard focus.
 - **Settings** opens [Settings](#settings).
 
 New and Inbox show their names beside their icons. Sidebar and Settings show only an icon, with the name and its shortcut in a tooltip. The toolbar cannot be moved or hidden.
+
+The View menu opens the Inbox (`Ctrl+Shift+1`), [Favorites](#favorites) (`Ctrl+Shift+2`) and the [Trash](#trash) (`Ctrl+Shift+3`) from anywhere in the main window, as their sidebar rows do. On macOS they are `Command+Shift+1`, `Command+Shift+2` and `Control+Shift+3`, since `Command+Shift+3` takes a screenshot there. If one is open already, its tab is shown.
 
 ## Sidebar
 
@@ -139,7 +141,7 @@ Each item of the open tab group is one tab, in the tab group's order.
 - **Double-click** a tab to edit its item, as Rename… does. A double-click on a temporary tab does nothing.
 - **Duplicate**, **Rename…**, **Reload**, **Back to Saved**, **Rename to Page Title**, **Reset Zoom**, **Mobile Version**, **Report Newer Chrome Version**, **Copy Address**, **Open in Browser**, **Move to…**, **Add to Focus ▸** and **Add to Favorites** are in the tab's context menu. Reload and Back to Saved are for web pages; Back to Saved is enabled while the page is away from its saved address, and on a page not loaded yet it only makes the page load its saved address when shown. Rename to Page Title gives the item the title of the page its tab shows now, or showed when it was last unloaded, once; it is enabled while that title differs from the item's, and leaves `titleFromPage` as it was, so an item renamed by hand keeps the new title on later loads. Reset Zoom is for web page items, loaded or not, and is enabled while one keeps a zoom; it returns them to 100 %. Mobile Version is for web page items, loaded or not, and shows a check mark when every selected one shows its site's [mobile version](web-views.md#mobile-version); choosing it switches all of them. Report Newer Chrome Version works the same way for a [newer Chrome version](web-views.md#reported-chrome-version). A temporary tab's menu has Keep instead of Duplicate, Rename, Rename to Page Title and Move, and ends with Close Tab.
 - **The menu of a selected tab** acts on all the selected tabs: Reload, Back to Saved, Rename to Page Titles, Reset Zoom, Mobile Version, Report Newer Chrome Version, Copy Addresses (one per line), Open in Browser, Move to… (one destination for all the items), Add to Focus ▸, Add to Favorites and, when temporary tabs are selected, Close N Temporary Tabs. The menu of a tab outside the selection acts on that tab alone.
-- `Ctrl+Tab` and `Ctrl+Shift+Tab` move between tabs, as do `Ctrl+PageDown` and `Ctrl+PageUp`; on macOS, Control+Tab and Control+Shift+Tab, or Command+Option+Right and Command+Option+Left. `Ctrl+1` to `Ctrl+8` select a tab, and `Ctrl+9` the last one.
+- `Ctrl+Tab` and `Ctrl+Shift+3ab` move between tabs, as do `Ctrl+PageDown` and `Ctrl+PageUp`; on macOS, Control+Tab and Control+Shift+Tab, or Command+Option+Right and Command+Option+Left. `Ctrl+1` to `Ctrl+8` select a tab, and `Ctrl+9` the last one.
 - On macOS, `Ctrl` in this document means Command.
 
 ### Temporary tabs
@@ -289,7 +291,7 @@ Mirante Pages looks like Mirante. Standard controls, such as buttons, menus, lis
 
 - **The toolbar** keeps the platform's look for its buttons, as tool buttons in a `QToolBar` do in `AppStyle`. Its icons are 16 by 16, as elsewhere.
 - **Tool buttons** outside a toolbar, such as the sidebar buttons and the page toolbar, are flat. A light rounded fill shows when the mouse is over one, and a stronger one while it is pressed or on.
-- **Tabs**, in the item tab strip and the Inbox's view, are rounded fills. The current tab is filled with the highlight colour, the same colour as the sidebar's selected row. Its text, icon and close button take the highlighted text colour. The tab under the mouse has a light grey fill.
+- **Tabs**, in the item tab strip and the Inbox's view, are rounded fills. The current tab is filled with the highlight colour, the same colour as the sidebar's selected row. Its text and close button take the highlighted text colour, and so does its icon when the icon has one colour, as line icons do; an icon in colour, such as a page's own icon, keeps its colours. The tab under the mouse has a light grey fill.
 - **The breadcrumb** is a row of flat buttons separated by a muted `›`, in text 15% larger than the window's. The group, project and task are in a medium weight and a muted colour. The tab group's name is bold, in the full text colour, after a dot in its colour, as Chrome's tab groups show it. It sits on a pill of the tab group's colour, drawn as the sidebar's group pills are. The row has a band of the group's colour, 20% mixed into the window colour, a little stronger than the item tab strip's 12%, so the toolbar, the breadcrumb and the tab strip read as three rows.
 - **Tabs start at the left** of every tab bar, on every platform, as in a browser.
 - **Close buttons on tabs**, in the Inbox's view, are on the right. The item tab strip has none. They show on the current tab and on the tab under the mouse only.
@@ -306,7 +308,7 @@ Mirante Pages looks like Mirante. Standard controls, such as buttons, menus, lis
   - An expanded tab group has a rail: a 2 pixel line in its colour, from under its dot down the indentation of its items to its last item, as Chrome underlines the tabs of a group. It binds the tab group and its items into one block without another background.
   - Item rows show the item's [icon](#item-icons), and its whole title in a tooltip, since the sidebar may cut it short.
   - Done and archived tasks, when shown, are dimmed.
-- **Icons** are single-colour line drawings, 16 by 16, with a 1.2 pixel stroke in grey (`#4b5563`), as Mirante's. The style redraws them in the highlighted text colour on the current tab. Mirante's icons are copied where they fit, such as back, reload, open in browser, filter, expand and collapse. New ones, such as tab group, Inbox, favorites, Markdown, keep and save page, are drawn in the same way. A page's own icon (favicon), a brand logo and an image file are shown in their colours.
+- **Icons** are single-colour line drawings, 16 by 16, with a 1.2 pixel stroke in grey (`#4b5563`), as Mirante's. The style redraws them, and any other icon of one colour, in the highlighted text colour on the current tab. Mirante's icons are copied where they fit, such as back, reload, open in browser, filter, expand and collapse. New ones, such as tab group, Inbox, favorites, Markdown, keep and save page, are drawn in the same way. A page's own icon (favicon), a brand logo and an image file are shown in their colours.
 - **The warning bar** and the Undo bar have dark text on amber, with no frame.
 - **Push buttons** show no focus ring. The default button still shows by its colour.
 - **Forms** in dialogs fill the dialog's width and start at its top left on every platform.

@@ -35,6 +35,7 @@
 #include "kinds/ItemContext.h"
 #include "kinds/ItemView.h"
 #include "kinds/KindRegistry.h"
+#include "platform/Shortcuts.h"
 #include "platform/base/HostRegistration.h"
 #include "ui/Breadcrumb.h"
 #include "ui/ColourDot.h"
@@ -1852,6 +1853,31 @@ private slots:
         QVERIFY(menu);
         QCOMPARE(menu->title(), QStringLiteral("&View"));
         QCOMPARE(goTo->text(), QStringLiteral("&Go To…"));
+    }
+
+    // Ctrl+Shift+1, 2 and 3 open the Inbox, Favorites and the Trash, from
+    // the View menu; the Trash's key is the platform's. See docs/ui.md#toolbar.
+    void viewMenuOpensTheInboxFavoritesAndTrash()
+    {
+        const QList<std::pair<QString, QString>> commands{
+            {QStringLiteral("openInboxAction"), kInboxId},
+            {QStringLiteral("openFavoritesAction"), kFavoritesId},
+            {QStringLiteral("openTrashAction"), kTrashId},
+        };
+        const QList<QKeySequence> keys{QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_1),
+                                       QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_2), platform::openTrashKey()};
+        for (qsizetype i = 0; i < commands.size(); ++i) {
+            auto *action = window->findChild<QAction *>(commands[i].first);
+            QVERIFY2(action, qPrintable(commands[i].first));
+            QCOMPARE(action->shortcut(), keys[i]);
+            action->trigger();
+            QCOMPARE(window->currentTab(), commands[i].second);
+        }
+        // Again: the open tab is shown, not a second one.
+        const QStringList open = window->openTabs();
+        window->findChild<QAction *>(QStringLiteral("openInboxAction"))->trigger();
+        QCOMPARE(window->currentTab(), kInboxId);
+        QCOMPARE(window->openTabs(), open);
     }
 
     // The toolbar's search field opens the switcher, its Inbox button opens
