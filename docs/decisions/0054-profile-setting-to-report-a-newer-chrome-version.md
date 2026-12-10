@@ -1,6 +1,6 @@
 # 0054. A profile setting reports a newer Chrome version
 
-- Status: Superseded by [0056](0056-each-page-can-report-a-newer-chrome-version.md)
+- Status: Superseded by 0056
 - Date: 2026-12-09
 
 ## Context

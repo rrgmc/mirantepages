@@ -17,12 +17,12 @@ Each [profile](data-model.md#profile) of the open workspace has its own `QWebEng
 
 A web page item can report a newer Chrome version than the engine's, for sites that refuse older browsers, such as Slack. It is **Report Newer Chrome Version** in the tab's context menu, or the check box in the item dialog, kept in the item as `newerChrome`, so it is synced. Other pages of the same profile keep the engine's version. See [decision 0056](decisions/0056-each-page-can-report-a-newer-chrome-version.md), which replaced the profile setting of [decision 0054](decisions/0054-profile-setting-to-report-a-newer-chrome-version.md).
 
-- **Version.** About the version of Chrome's stable channel today, counted from its four-week releases (`estimatedStableChromeMajor()`). It moves on by itself. The item dialog names it. When it is not newer than the engine's, the page reports the engine's.
+- **Version.** About the version of Chrome's stable channel today, counted from its four-week releases (`estimatedStableChromeMajor()`); it can be one version ahead for a few weeks. It moves on by itself. The item dialog names it. When it is not newer than the engine's, the page reports the engine's.
 - **Requests.** The page's request interceptor, the same one as the [mobile version](#mobile-version)'s, sets `Chrome/<major>.0.0.0` in the user agent, and rewrites the Chromium and Google Chrome brands in the `Sec-CH-UA`, `Sec-CH-UA-Full-Version-List` and `Sec-CH-UA-Full-Version` headers that the request carries. Other brands keep theirs.
-- **JavaScript.** The page's script shows the same user agent in `navigator.userAgent` and `appVersion`, and the version in `navigator.userAgentData.brands` and in the brands, full version list and full version of `getHighEntropyValues()`.
+- **JavaScript.** The page's script shows the same user agent in `navigator.userAgent` and `appVersion`, and the version in `navigator.userAgentData.brands` and in the brands, full version list and full version of `getHighEntropyValues()`. It changes `NavigatorUAData`'s prototype, so `navigator.userAgentData` stays the browser's own object.
 - **With the mobile version**, the page reports the newer version in its Android user agent.
 - **Switching** reloads the page at its current address, bypassing the cache. An unloaded page takes it when it loads.
-- **Limits.** Workers keep the engine's values. Temporary tabs and sign-in windows report the engine's version. A site that believes the newer version may use a feature that the engine lacks, so the setting is for the sites that need it.
+- **Limits.** The request that follows a redirect gets its client hints from Chromium after the interceptor, so its `Sec-CH-UA` names the engine's version; its user agent, and what the page's JavaScript sees, name the newer one. Workers keep the engine's values. Temporary tabs and sign-in windows report the engine's version. A site that believes the newer version may use a feature that the engine lacks, so the setting is for the sites that need it.
 
 ### Known risk: sign-in in an embedded browser
 

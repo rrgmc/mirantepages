@@ -43,7 +43,9 @@ QByteArray clientHintWithChromeMajor(const QByteArray &header, int major, bool f
 // Sets the identity's user agent and client hints on every request of the
 // page it is set on, with QWebEnginePage::setUrlRequestInterceptor(). The
 // client hints that the request already carries are rewritten; the others
-// are left out, as the site has not asked for them.
+// are left out, as the site has not asked for them. The request that follows
+// a redirect carries none yet, so its client hints keep the engine's
+// version.
 class IdentityRequestInterceptor : public QWebEngineUrlRequestInterceptor {
     Q_OBJECT
 public:

@@ -68,8 +68,11 @@ QString identityScript(const QString &userAgent, const PageIdentity &identity)
         define(Screen.prototype, 'height', %5);
         define(Screen.prototype, 'availHeight', %5);
     }
-    if (!realData)
+    // The browser's own object stays, with its prototype's getters and
+    // methods changed, so type checks on it still pass.
+    if (!realData || typeof NavigatorUAData === 'undefined')
         return;
+    const proto = NavigatorUAData.prototype;
     // The Chromium and Google Chrome brands at the newer version.
     const withMajor = (list, full) => {
         if (!major || !Array.isArray(list))
@@ -77,41 +80,45 @@ QString identityScript(const QString &userAgent, const PageIdentity &identity)
         return list.map((b) => (b.brand === 'Chromium' || b.brand === 'Google Chrome')
             ? { brand: b.brand, version: full ? major + '.0.0.0' : String(major) } : b);
     };
-    const brands = withMajor(realData.brands, false);
+    const brands = Object.freeze(withMajor(realData.brands, false));
     const isMobile = mobile ? true : realData.mobile;
     const platform = mobile ? 'Android' : realData.platform;
     const mobileValues = {
         mobile: true, platform: 'Android', platformVersion: '10.0.0', model: '',
         architecture: '', bitness: '', wow64: false, formFactors: ['Mobile']
     };
-    const data = {
-        brands: brands,
-        mobile: isMobile,
-        platform: platform,
-        getHighEntropyValues(hints) {
-            return realData.getHighEntropyValues(hints).then((values) => {
-                if (mobile) {
-                    for (const key of Object.keys(mobileValues)) {
-                        if (key in values)
-                            values[key] = mobileValues[key];
-                    }
-                }
-                if (major) {
-                    if ('brands' in values)
-                        values.brands = withMajor(values.brands, false);
-                    if ('fullVersionList' in values)
-                        values.fullVersionList = withMajor(values.fullVersionList, true);
-                    if ('uaFullVersion' in values)
-                        values.uaFullVersion = major + '.0.0.0';
-                }
-                return values;
-            });
-        },
-        toJSON() {
-            return { brands: brands, mobile: isMobile, platform: platform };
+    const method = (name, value) => {
+        try {
+            Object.defineProperty(proto, name, { value: value, configurable: true, writable: true });
+        } catch (e) {
         }
     };
-    define(Navigator.prototype, 'userAgentData', data);
+    const realHighEntropy = proto.getHighEntropyValues;
+    define(proto, 'brands', brands);
+    define(proto, 'mobile', isMobile);
+    define(proto, 'platform', platform);
+    method('getHighEntropyValues', function (hints) {
+        return realHighEntropy.call(this, hints).then((values) => {
+            if (mobile) {
+                for (const key of Object.keys(mobileValues)) {
+                    if (key in values)
+                        values[key] = mobileValues[key];
+                }
+            }
+            if (major) {
+                if ('brands' in values)
+                    values.brands = withMajor(values.brands, false);
+                if ('fullVersionList' in values)
+                    values.fullVersionList = withMajor(values.fullVersionList, true);
+                if ('uaFullVersion' in values)
+                    values.uaFullVersion = major + '.0.0.0';
+            }
+            return values;
+        });
+    });
+    method('toJSON', function () {
+        return { brands: brands, mobile: isMobile, platform: platform };
+    });
 })();
 )JS")
         .arg(literal)
@@ -147,6 +154,9 @@ void IdentityRequestInterceptor::interceptRequest(QWebEngineUrlRequestInfo &info
     if (identity.chromeMajor <= 0)
         return;
     const QHash<QByteArray, QByteArray> headers = info.httpHeaders();
+    // A request that follows a redirect reaches the interceptor without its
+    // client hints: Chromium adds them afterwards, with the engine's
+    // version, and nothing here can change them.
     if (const QByteArray *brands = headerValue(headers, QByteArrayLiteral("Sec-CH-UA")))
         info.setHttpHeader(QByteArrayLiteral("Sec-CH-UA"), clientHintWithChromeMajor(*brands, identity.chromeMajor, false));
     if (const QByteArray *list = headerValue(headers, QByteArrayLiteral("Sec-CH-UA-Full-Version-List")))

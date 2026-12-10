@@ -1,7 +1,8 @@
 // Tests the reported Chrome version: the pure helpers, and a page made to
 // report a newer version. Against a local HTTP server, it checks the user
 // agent and the client hints of the page, of its image after the server asks
-// for the full version list, and what its JavaScript sees, while another
+// for the full version list, of both requests of a redirect, and what its
+// JavaScript sees, while another
 // page of the same profile keeps the engine's version. Pages use a profile
 // that keeps nothing.
 #include "web/ChromeVersion.h"
@@ -33,7 +34,7 @@ const QString kAgent = QStringLiteral("Mozilla/5.0 (Macintosh; Intel Mac OS X 10
 
 // A tiny HTTP server on 127.0.0.1 that keeps the headers of the last request
 // for each path. "/" is a page with an image, and asks for the full version
-// list of the client hints.
+// list of the client hints. "/go" redirects to "/".
 class Server : public QObject {
 public:
     Server()
@@ -79,6 +80,13 @@ private:
         QByteArray type = "text/html";
         QByteArray body;
         QByteArray extra;
+        if (path == QLatin1String("/go")) {
+            // A redirect to the page, as a sign-in goes through.
+            socket->write("HTTP/1.1 302 Found\r\nLocation: /\r\nCache-Control: no-store\r\n"
+                          "Connection: close\r\nContent-Length: 0\r\n\r\n");
+            socket->disconnectFromHost();
+            return;
+        }
         if (path == QLatin1String("/image.svg")) {
             type = "image/svg+xml";
             body = "<svg xmlns='http://www.w3.org/2000/svg' width='4' height='4'/>";
@@ -244,8 +252,12 @@ private slots:
 
         QVERIFY(evaluate(&page, QStringLiteral("navigator.userAgent")).toString().contains(QString::fromLatin1(newerAgent)));
         QCOMPARE(brandVersion(&page, QStringLiteral("Chromium")), QString::number(newer));
-        // Still the desktop version.
+        // Still the desktop version, and the browser's own object.
         QCOMPARE(evaluate(&page, QStringLiteral("navigator.userAgentData.mobile")).toBool(), false);
+        QCOMPARE(evaluate(&page, QStringLiteral("navigator.userAgentData instanceof NavigatorUAData")).toBool(), true);
+        QVERIFY(evaluate(&page, QStringLiteral("JSON.stringify(navigator.userAgentData)"))
+                    .toString()
+                    .contains(QStringLiteral("\"version\":\"%1\"").arg(newer)));
         evaluate(&page, QStringLiteral("navigator.userAgentData.getHighEntropyValues(['fullVersionList', "
                                        "'uaFullVersion']).then(v => { window.highEntropy = JSON.stringify(v); }); 0"));
         QTRY_VERIFY_WITH_TIMEOUT(!evaluate(&page, QStringLiteral("window.highEntropy || ''")).toString().isEmpty(),
@@ -263,6 +275,28 @@ private slots:
         QVERIFY(!headers.value("user-agent").contains(newerAgent));
         QVERIFY(headers.value("sec-ch-ua").contains(QByteArray("\"Chromium\";v=\"") + QByteArray::number(engine) + '"'));
         QCOMPARE(brandVersion(&plain, QStringLiteral("Chromium")), QString::number(engine));
+    }
+
+    // Both requests of a redirect carry the newer user agent, and the page
+    // shows it to JavaScript. The request after the redirect gets its client
+    // hints from Chromium after the interceptor, with the engine's version,
+    // so they are not checked.
+    void redirectKeepsTheUserAgent()
+    {
+        const int newer = engineChromeMajor() + 10;
+        WebPage page(profile.get());
+        page.setChromeMajor(newer);
+        server.requests.clear();
+        QVERIFY(load(&page, server.url(QStringLiteral("/go"))));
+        QCOMPARE(page.url(), server.url(QStringLiteral("/")));
+        for (const QString &path : {QStringLiteral("/go"), QStringLiteral("/")}) {
+            const QByteArray userAgent = server.requests.value(path).value("user-agent");
+            QVERIFY2(userAgent.contains(QByteArray("Chrome/") + QByteArray::number(newer) + ".0.0.0"),
+                     qPrintable(path + QLatin1Char(' ') + QString::fromLatin1(userAgent)));
+        }
+        const QByteArray brands = server.requests.value(QStringLiteral("/go")).value("sec-ch-ua");
+        QVERIFY2(brands.contains(QByteArray("\"Chromium\";v=\"") + QByteArray::number(newer) + '"'), brands.constData());
+        QCOMPARE(brandVersion(&page, QStringLiteral("Chromium")), QString::number(newer));
     }
 
     // A page in mobile version reports the newer version in its Android

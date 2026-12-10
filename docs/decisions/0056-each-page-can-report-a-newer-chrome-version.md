@@ -14,12 +14,12 @@ The user asked for the setting on each tab instead. The [mobile version](0041-mo
 
 A web page item has a **Report Newer Chrome Version** setting, off by default, switched from the tab's context menu or the item dialog. It is kept in the item's configuration as `newerChrome`, so it follows the item to other computers, as `mobile` does.
 
-A page with the setting reports the version that `estimatedStableChromeMajor()` gives for today: about the version of Chrome's stable channel, counted from its four-week releases. The version moves on by itself, so the setting does not go stale as sites raise their minimum. If the engine is ever newer, the page reports the engine's.
+A page with the setting reports the version that `estimatedStableChromeMajor()` gives for today: about the version of Chrome's stable channel, counted from its four-week releases. Chrome sometimes waits longer between releases, so it can be one version ahead for a few weeks; sites that ask for a minimum version accept that. The version moves on by itself, so the setting does not go stale as sites raise their minimum. If the engine is ever newer, the page reports the engine's.
 
 The page sets the version itself, with the mobile version's means:
 
 - A request interceptor sets the user agent, with `Chrome/<major>.0.0.0`, and rewrites the Chromium and Google Chrome brands of the client hints that the request carries: `Sec-CH-UA`, `Sec-CH-UA-Full-Version-List` and `Sec-CH-UA-Full-Version`.
-- A script that runs before the page's own shows the same values to JavaScript: `navigator.userAgent`, `appVersion`, `navigator.userAgentData.brands` and the brands, full version list and full version of `getHighEntropyValues()`.
+- A script that runs before the page's own shows the same values to JavaScript: `navigator.userAgent`, `appVersion`, `navigator.userAgentData.brands` and the brands, full version list and full version of `getHighEntropyValues()`. It changes `NavigatorUAData`'s prototype, so `navigator.userAgentData` stays the browser's own object.
 - One interceptor and one script do both the mobile version and the newer Chrome version, so the two can be on together.
 
 Switching the setting reloads the page at its current address, bypassing the cache.
@@ -37,6 +37,7 @@ The profile setting and the profile settings dialog are removed. A profile's `ch
 
 - Slack opens in a tab with the setting, and GitLab, in the same profile, keeps the engine's version.
 - A site that believes the reported version may use a feature that Chromium 134 lacks, and parts of it can fail. Turning the setting off for that tab undoes it.
+- The request that follows a redirect gets its client hints after the interceptor, so its `Sec-CH-UA` header names the engine's version, while its user agent names the newer one. A site that checks that header on a redirected page still sees Chromium 134. Only the profile's `QWebEngineClientHints` could change it, for every page of the profile.
 - Web workers and service workers keep the engine's values, as for the mobile version. A site that checks the version only in a worker still sees Chromium 134.
 - Temporary tabs, sign-in windows and Open in Browser report the engine's version or the browser's own.
 - Users of 1.1.0 who turned the profile setting on turn on the new setting for the tabs that need it.
