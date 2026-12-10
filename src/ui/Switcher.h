@@ -13,16 +13,16 @@ class ItemIcons;
 class KindRegistry;
 class Model;
 
-// One entry the switcher can find: a task, a tab group, or an item of a tab
-// group.
+// One entry the switcher can find: a task, a tab group, an item of a tab
+// group, or a focus tab group.
 struct SwitcherEntry {
-    enum class Kind { Task, TabGroup, Item };
+    enum class Kind { Task, TabGroup, Item, FocusGroup };
     Kind kind = Kind::TabGroup;
-    QString id;           // the task's, the tab group's or the item's id
-    QString tabGroupId;   // the tab group to open; a tab group's own id; empty for a task
-    QString label;        // the task's title, the tab group's name or the item's title, as the sidebar shows them
+    QString id;           // the task's, the tab group's, the item's or the focus tab group's id
+    QString tabGroupId;   // the tab group to open; a tab group's own id; empty for a task or a focus tab group
+    QString label;        // the title or the name, as the sidebar shows them
     QString address;      // an item's saved address, matched too; empty for others
-    QString detail;       // where it is, such as "Work › backend › SW-1234"
+    QString detail;       // where it is, such as "Work › backend › SW-1234", or "Focus"
     bool closed = false;  // its task is done or archived: ranked after open ones, dimmed
 };
 
@@ -45,19 +45,19 @@ public:
     // query, lists every candidate and takes the focus.
     void popup(QWidget *window);
 
-    // Every task, tab group and item of the workspace, except those whose
-    // task or project is in the trash. Done and archived tasks, and their tab
-    // groups and items, are included, closed. A task comes before its tab
-    // groups.
+    // Every focus tab group, as the sidebar orders them, then every task, tab
+    // group and item of the workspace, except those whose task or project is
+    // in the trash. Done and archived tasks, and their tab groups and items,
+    // are included, closed. A task comes before its tab groups.
     static std::vector<SwitcherEntry> candidates(const Model &model, const KindRegistry &kinds);
 
     // The entries that match the query, best first. An item matches by its
     // label or its address, whichever scores higher; a match on the address
     // scores less than the same match on the label. At equal scores, open
-    // entries come before closed ones, tasks before tab groups, tab groups
-    // before items, then by label and detail. An empty query keeps the candidates' order, with
-    // closed entries moved to the end. Every match is returned; the popup
-    // shows at most 200 rows.
+    // entries come before closed ones, tasks before tab groups and focus tab
+    // groups, and those before items, then by label and detail. An empty
+    // query keeps the candidates' order, with closed entries moved to the
+    // end. Every match is returned; the popup shows at most 200 rows.
     static std::vector<SwitcherEntry> rank(const std::vector<SwitcherEntry> &entries, const QString &query);
 
     // For tests: the labels of the rows shown, and the query field.

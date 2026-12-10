@@ -67,11 +67,28 @@ QString kindName(SwitcherEntry::Kind kind)
     case SwitcherEntry::Kind::Task:
         return Switcher::tr("Task");
     case SwitcherEntry::Kind::TabGroup:
+    case SwitcherEntry::Kind::FocusGroup:
         return Switcher::tr("Tab group");
     case SwitcherEntry::Kind::Item:
         return Switcher::tr("Item");
     }
     return QString();
+}
+
+// The order of kinds at equal scores: tasks, then tab groups and focus tab
+// groups, then items.
+int kindRank(SwitcherEntry::Kind kind)
+{
+    switch (kind) {
+    case SwitcherEntry::Kind::Task:
+        return 0;
+    case SwitcherEntry::Kind::TabGroup:
+    case SwitcherEntry::Kind::FocusGroup:
+        return 1;
+    case SwitcherEntry::Kind::Item:
+        break;
+    }
+    return 2;
 }
 
 struct Ranked {
@@ -116,8 +133,8 @@ std::vector<Ranked> rankWithMatches(const std::vector<SwitcherEntry> &entries, c
             return a.match.score > b.match.score;
         if (a.entry.closed != b.entry.closed)
             return !a.entry.closed;
-        if (a.entry.kind != b.entry.kind)
-            return a.entry.kind < b.entry.kind;
+        if (kindRank(a.entry.kind) != kindRank(b.entry.kind))
+            return kindRank(a.entry.kind) < kindRank(b.entry.kind);
         const int byLabel = QString::compare(a.entry.label, b.entry.label, Qt::CaseInsensitive);
         if (byLabel != 0)
             return byLabel < 0;
@@ -319,6 +336,10 @@ QIcon Switcher::Private::iconOf(const SwitcherEntry &entry) const
         const TabGroup *tabGroup = model->tabGroup(entry.id);
         return tabGroup ? colourDot(tints::tabGroupColour(tabGroup->colour, q->palette())) : QIcon();
     }
+    if (entry.kind == SwitcherEntry::Kind::FocusGroup) {
+        const FocusGroup *group = model->focusGroup(entry.id);
+        return group ? colourDot(tints::tabGroupColour(group->colour, q->palette())) : QIcon();
+    }
     const Item *item = model->item(entry.id);
     if (!item)
         return QIcon();
@@ -504,6 +525,15 @@ void Switcher::popup(QWidget *window)
 std::vector<SwitcherEntry> Switcher::candidates(const Model &model, const KindRegistry &kinds)
 {
     std::vector<SwitcherEntry> entries;
+    // The focus tab groups first, as the sidebar shows them at the top.
+    for (const FocusGroup *focusGroup : model.focusGroups()) {
+        SwitcherEntry entry;
+        entry.kind = SwitcherEntry::Kind::FocusGroup;
+        entry.id = focusGroup->id;
+        entry.label = focusGroup->name.isEmpty() ? tr("Untitled focus tab group") : focusGroup->name;
+        entry.detail = tr("Focus");
+        entries.push_back(std::move(entry));
+    }
     for (const Group *group : sorting::sortedGroups(model.groups())) {
         // Nothing in the trash is offered: a project in the trash takes its
         // tasks with it. Done and archived tasks are, closed.

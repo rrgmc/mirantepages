@@ -9,6 +9,7 @@ class IconCache;
 class ItemIcons;
 class KindRegistry;
 class Model;
+class PageOwners;
 class ProfileManager;
 class ViewPool;
 
@@ -36,6 +37,11 @@ struct PageServices {
     // The icons items show; null in tests that do not need them, where
     // tabs show their page's icon or their kind's line icon.
     ItemIcons *itemIcons = nullptr;
+    // Hands an item's page between tab group views, so it moves to and from
+    // a focus tab group without a reload. TabArea sets it to its own while it
+    // lives. Null, as in tests that do not need it: each view makes its own
+    // pages.
+    PageOwners *owners = nullptr;
 };
 
 } // namespace mirantepages

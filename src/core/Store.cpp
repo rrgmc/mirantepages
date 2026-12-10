@@ -38,6 +38,7 @@ const QString kGroups = QStringLiteral("groups");
 const QString kProjects = QStringLiteral("projects");
 const QString kTasks = QStringLiteral("tasks");
 const QString kInbox = QStringLiteral("inbox");
+const QString kFocus = QStringLiteral("focus");
 const QString kWorkspaceFile = QStringLiteral("workspace.mirantepages");
 const QString kJson = QStringLiteral(".json");
 
@@ -57,13 +58,14 @@ struct Subfolder
     FileKind kind;
 };
 
-const std::array<Subfolder, 4> &subfolders()
+const std::array<Subfolder, 5> &subfolders()
 {
-    static const std::array<Subfolder, 4> all = {{
+    static const std::array<Subfolder, 5> all = {{
         {kGroups, FileKind::Group},
         {kProjects, FileKind::Project},
         {kTasks, FileKind::Task},
         {kInbox, FileKind::InboxEntry},
+        {kFocus, FileKind::FocusGroup},
     }};
     return all;
 }
@@ -369,6 +371,8 @@ Loaded loadFolder(const QString &dir, Model &model)
     std::vector<Project> projects = parse<Project>(readFolder(dir, folders[1], &loaded), &loaded);
     std::vector<Task> tasks = parse<Task>(readFolder(dir, folders[2], &loaded), &loaded);
     std::vector<InboxEntry> inbox = parse<InboxEntry>(readFolder(dir, folders[3], &loaded), &loaded);
+    // A focus tab group needs no parent: the ids it names may match no item.
+    std::vector<FocusGroup> focusGroups = parse<FocusGroup>(readFolder(dir, folders[4], &loaded), &loaded);
 
     // A project whose group is missing is left out, and so is a task whose
     // project is missing or was left out.
@@ -395,6 +399,7 @@ Loaded loadFolder(const QString &dir, Model &model)
     data.projects = std::move(projects);
     data.tasks = std::move(tasks);
     data.inbox = std::move(inbox);
+    data.focusGroups = std::move(focusGroups);
     model.reset(std::move(data));
     return loaded;
 }
@@ -418,6 +423,8 @@ QString workspaceFileName() { return kWorkspaceFile; }
 QString taskPath(const QString &taskId) { return pathOf(kTasks, taskId); }
 
 QString inboxPath(const QString &entryId) { return pathOf(kInbox, entryId); }
+
+QString focusPath(const QString &focusGroupId) { return pathOf(kFocus, focusGroupId); }
 
 bool isIgnored(const QString &fileName) { return ignoredName(fileName); }
 
@@ -449,6 +456,10 @@ std::optional<QJsonObject> fileFor(const Model &model, const QString &relPath)
     case FileKind::InboxEntry:
         if (const InboxEntry *entry = model.inboxEntry(ref->id))
             return withSchemaVersion(entry->toJson());
+        break;
+    case FileKind::FocusGroup:
+        if (const FocusGroup *group = model.focusGroup(ref->id))
+            return withSchemaVersion(group->toJson());
         break;
     }
     return std::nullopt;
@@ -518,6 +529,8 @@ std::map<QString, QJsonObject> serialise(const Model &model)
     }
     for (const InboxEntry *entry : model.inboxEntries())
         paths << pathOf(kInbox, entry->id);
+    for (const FocusGroup *group : model.focusGroups())
+        paths << pathOf(kFocus, group->id);
     paths << kWorkspaceFile;
 
     std::map<QString, QJsonObject> files;
@@ -708,6 +721,7 @@ Store::Private::Reload Store::Private::reloadFile(const QString &path)
     std::optional<Project> project;
     std::optional<Task> task;
     std::optional<InboxEntry> entry;
+    std::optional<FocusGroup> focusGroup;
     bool parsed = false;
     switch (ref->kind) {
     case FileKind::Workspace:
@@ -729,6 +743,10 @@ Store::Private::Reload Store::Private::reloadFile(const QString &path)
     case FileKind::InboxEntry:
         entry = entityOf<InboxEntry>(*json, ref->id, &message);
         parsed = entry.has_value();
+        break;
+    case FileKind::FocusGroup:
+        focusGroup = entityOf<FocusGroup>(*json, ref->id, &message);
+        parsed = focusGroup.has_value();
         break;
     }
     if (!parsed)
@@ -759,6 +777,8 @@ Store::Private::Reload Store::Private::reloadFile(const QString &path)
         }
     } else if (entry) {
         model.setInboxEntry(*entry);
+    } else if (focusGroup) {
+        model.setFocusGroup(*focusGroup);
     }
     applying = false;
 
@@ -774,20 +794,22 @@ Store::Private::Reload Store::Private::reloadFile(const QString &path)
 
 namespace {
 
-// The order in which files are applied: parents before children.
+// The order in which files are applied: parents before children, and focus
+// tab groups after the tasks and Inbox entries whose items they name.
 int reloadRank(const QString &path)
 {
     const std::optional<FileRef> ref = refOf(path);
     if (!ref)
-        return 5;
+        return 6;
     switch (ref->kind) {
     case FileKind::Workspace: return 0;
     case FileKind::Group: return 1;
     case FileKind::Project: return 2;
     case FileKind::Task: return 3;
     case FileKind::InboxEntry: return 4;
+    case FileKind::FocusGroup: return 5;
     }
-    return 5;
+    return 6;
 }
 
 } // namespace
@@ -919,6 +941,9 @@ void Store::Private::removeFiles(QStringList paths)
         case FileKind::InboxEntry:
             model.removeInboxEntry(ref->id);
             break;
+        case FileKind::FocusGroup:
+            model.removeFocusGroup(ref->id);
+            break;
         }
     }
     applying = false;
@@ -1026,6 +1051,9 @@ Store::Store(Model &model, QObject *parent) : QObject(parent), d(std::make_uniqu
     connect(&model, &Model::inboxEntryAdded, this, on(kInbox));
     connect(&model, &Model::inboxEntryChanged, this, on(kInbox));
     connect(&model, &Model::inboxEntryRemoved, this, on(kInbox));
+    connect(&model, &Model::focusGroupAdded, this, on(kFocus));
+    connect(&model, &Model::focusGroupChanged, this, on(kFocus));
+    connect(&model, &Model::focusGroupRemoved, this, on(kFocus));
     connect(&model, &Model::workspaceChanged, this, [this] { d->workspaceSignal(); });
     // modelReset comes from loading, which writes nothing.
 }
@@ -1225,6 +1253,7 @@ void Store::useCopy(const Conflict &conflict)
     case FileKind::Project: usable = entityOf<Project>(*json, ref->id, &message).has_value(); break;
     case FileKind::Task: usable = entityOf<Task>(*json, ref->id, &message).has_value(); break;
     case FileKind::InboxEntry: usable = entityOf<InboxEntry>(*json, ref->id, &message).has_value(); break;
+    case FileKind::FocusGroup: usable = entityOf<FocusGroup>(*json, ref->id, &message).has_value(); break;
     }
     if (!usable) {
         unusable(message);

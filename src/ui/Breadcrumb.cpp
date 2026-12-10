@@ -1,5 +1,7 @@
 #include "ui/Breadcrumb.h"
 
+#include "ui/ColourDot.h"
+#include "ui/SidebarModel.h"
 #include "ui/Tints.h"
 
 #include <QContextMenuEvent>
@@ -77,6 +79,11 @@ void Breadcrumb::setSegments(const QList<Segment> &segments)
         m_parts << button;
     }
     applyLook();
+}
+
+void Breadcrumb::setFocusPath(const QString &id, const QString &name, const QColor &colour)
+{
+    setSegments({{kFocusId, tr("Focus"), {}}, {id, name, colourDot(colour)}});
 }
 
 // Larger text than the window's. The places above the shown one are in a

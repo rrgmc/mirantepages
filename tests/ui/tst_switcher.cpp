@@ -1,8 +1,9 @@
-// Tests Switcher on a model made by hand: the candidates list tasks, tab
-// groups and items, leave out the trash and the Inbox and mark closed tasks; ranking by label and by address, the
-// address penalty and the tie order; the popup's keys, a click, Escape and the
-// focus moving out. Opening the chosen tab group goes through MainWindow and
-// is tested there.
+// Tests Switcher on a model made by hand: the candidates list focus tab
+// groups first, then tasks, tab groups and items, leave out the trash and the
+// Inbox and mark closed tasks; ranking by label and by address, the address
+// penalty and the tie order; the popup's keys, a click, Escape and the focus
+// moving out. Opening the chosen tab group goes through MainWindow and is
+// tested there.
 #include "../support/LightKinds.h"
 
 #include "core/Model.h"
@@ -230,6 +231,7 @@ private slots:
     void addressPenalty();
     void tieOrder();
     void emptyQueryPutsClosedLast();
+    void focusGroups();
 
     void popupListsEverything();
     void atMost200Rows();
@@ -302,6 +304,64 @@ void TestSwitcher::candidates()
             closed.append(e.id);
     }
     QCOMPARE(closed, QStringList({upgradeGo, notes, goNotes, cleanUp, chores}));
+}
+
+// Focus tab groups come first, in their order, by name, with "Focus" as
+// their place; a name match ranks them with the tab groups, after tasks and
+// before items.
+// Items keep their homes, also when a focus tab group shows them.
+void TestSwitcher::focusGroups()
+{
+    const auto focusGroup = [](const QString &id, const QString &name, int order, const QString &colour,
+                               const QStringList &items) {
+        FocusGroup g;
+        g.id = id;
+        g.name = name;
+        g.order = order;
+        g.colour = colour;
+        g.items = items;
+        return g;
+    };
+    model.setFocusGroup(focusGroup(QStringLiteral("f-later"), QStringLiteral("Later"), 1, QStringLiteral("red"), {}));
+    model.setFocusGroup(
+        focusGroup(QStringLiteral("f-today"), QStringLiteral("Today notes"), 0, QStringLiteral("blue"), {goNotes}));
+    model.setFocusGroup(focusGroup(QStringLiteral("f-unnamed"), QString(), 2, QStringLiteral("grey"), {}));
+    const std::vector<SwitcherEntry> entries = Switcher::candidates(model, kinds);
+    QCOMPARE(labels(entries).mid(0, 3), QStringList({QStringLiteral("Today notes"), QStringLiteral("Later"),
+                                                     QStringLiteral("Untitled focus tab group")}));
+    QCOMPARE(details(entries).mid(0, 3), QStringList(3, QStringLiteral("Focus")));
+    QCOMPARE(entries[0].kind, SwitcherEntry::Kind::FocusGroup);
+    QCOMPARE(entries[0].id, QStringLiteral("f-today"));
+    QVERIFY(entries[0].tabGroupId.isEmpty());
+    QVERIFY(!entries[0].closed);
+    QCOMPARE(entries.size(), std::size_t(16));
+    for (const SwitcherEntry &e : entries) {
+        if (e.id == goNotes)
+            QCOMPARE(e.tabGroupId, notes);
+    }
+
+    QCOMPARE(labels(Switcher::rank(entries, QStringLiteral("today"))), QStringList({QStringLiteral("Today notes")}));
+    // At equal scores, before items.
+    const std::vector<SwitcherEntry> tied = {
+        entry(SwitcherEntry::Kind::Item, QStringLiteral("alpha"), QStringLiteral("item")),
+        entry(SwitcherEntry::Kind::FocusGroup, QStringLiteral("alpha"), QStringLiteral("Focus")),
+        entry(SwitcherEntry::Kind::Task, QStringLiteral("alpha"), QStringLiteral("task")),
+    };
+    QCOMPARE(details(Switcher::rank(tied, QStringLiteral("alpha"))),
+             QStringList({QStringLiteral("task"), QStringLiteral("Focus"), QStringLiteral("item")}));
+
+    Window window;
+    QVERIFY(window.showActive());
+    Switcher switcher(model, kinds);
+    std::vector<SwitcherEntry> chosen;
+    connect(&switcher, &Switcher::activated, this, [&chosen](const SwitcherEntry &e) { chosen.push_back(e); });
+    switcher.popup(&window.widget);
+    switcher.setQuery(QStringLiteral("later"));
+    QCOMPARE(switcher.shownLabels(), QStringList({QStringLiteral("Later")}));
+    switcher.activateRow(0);
+    QCOMPARE(chosen.size(), std::size_t(1));
+    QCOMPARE(chosen[0].kind, SwitcherEntry::Kind::FocusGroup);
+    QCOMPARE(chosen[0].id, QStringLiteral("f-later"));
 }
 
 void TestSwitcher::rankByLabel()

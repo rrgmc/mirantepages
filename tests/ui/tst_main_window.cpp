@@ -21,6 +21,9 @@
 // menu from the shown tab group. File > New Workspace…
 // makes a folder a workspace with a "Default" group, opens a folder that is
 // already one, and shows on the warning bar why a folder cannot be one.
+//
+// Then M6's: focus tab groups open hidden with their workspace, open from the
+// sidebar, EntityActions and the switcher, and are restored when shown.
 #include "../support/LightKinds.h"
 #include "../support/WebTestMain.h"
 
@@ -69,6 +72,7 @@
 #include <QFileInfo>
 #include <QGroupBox>
 #include <QImage>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QKeySequence>
@@ -146,6 +150,8 @@ const QString vectorEntryId = QStringLiteral("f0000000-0000-4000-8000-0000000000
 const QString groceriesEntryId = QStringLiteral("f0000000-0000-4000-8000-000000000002");
 const QString vectorUrl = QStringLiteral("https://blog.example.com/vector-search-in-postgres");
 const QString workProfileId = QStringLiteral("10000000-0000-4000-8000-000000000001");
+const QString vectorItemId = QStringLiteral("e0000000-0000-4000-8000-000000000014");      // the Inbox's web page
+const QString focusId = QStringLiteral("90000000-0000-4000-8000-000000000001");           // written by tests
 
 QByteArray readFile(const QString &path)
 {
@@ -270,6 +276,27 @@ private:
 
     UndoBar *undoBar() const { return window->findChild<UndoBar *>(QStringLiteral("undoBar")); }
 
+    // Adds a focus tab group "Today" to the sample's copy, with the pipeline
+    // of Review MR 13500 and the Inbox's web page.
+    static bool writeFocusGroup()
+    {
+        QDir to(sampleDir);
+        if (!to.mkpath(QStringLiteral("focus")))
+            return false;
+        QFile file(to.filePath(QStringLiteral("focus/%1.json").arg(focusId)));
+        if (!file.open(QIODevice::WriteOnly))
+            return false;
+        const QJsonObject json{
+            {QStringLiteral("schemaVersion"), 1},
+            {QStringLiteral("id"), focusId},
+            {QStringLiteral("name"), QStringLiteral("Today")},
+            {QStringLiteral("colour"), QStringLiteral("blue")},
+            {QStringLiteral("order"), 0},
+            {QStringLiteral("items"), QJsonArray{pipelineItemId, vectorItemId}},
+        };
+        return file.write(QJsonDocument(json).toJson()) > 0;
+    }
+
     // A window with these services in place of the one init() made.
     void remakeWindow(const WebServices &web)
     {
@@ -374,9 +401,9 @@ private slots:
         openSample();
         SidebarModel *sidebarModel = window->sidebar()->model();
         QVERIFY(sidebarModel);
-        // The Inbox, the Trash, since the sample has trashed entries, Work and
-        // Personal.
-        QCOMPARE(sidebarModel->rowCount(), 4);
+        // The Inbox, the Trash, since the sample has trashed entries, the
+        // Focus heading, Work and Personal.
+        QCOMPARE(sidebarModel->rowCount(), 5);
     }
 
     void openThroughWorkspaceFile()
@@ -2015,6 +2042,89 @@ private slots:
         emit switcher->activated(tabGroup);
         QVERIFY(sidebar->showClosedTasks());
         QCOMPARE(sidebar->currentId(), releaseNotesId);
+    }
+
+    // Focus tab groups (decision 0056).
+
+    // Opening a workspace opens a hidden view for each focus tab group, with
+    // its tabs; nothing is shown. Another workspace closes them.
+    void focusGroupsOpenHiddenWithTheWorkspace()
+    {
+        QVERIFY(writeFocusGroup());
+        openSample();
+        QCOMPARE(window->openTabs(), QStringList{focusId});
+        QVERIFY(window->currentTab().isEmpty());
+        TabGroupView *view = window->tabArea()->tabGroupView(focusId);
+        QVERIFY(view);
+        QCOMPARE(view->source(), TabGroupView::Source::Focus);
+        QCOMPARE(view->strip()->count(), 2);
+        QVERIFY(view->viewOf(pipelineItemId));
+        QVERIFY(view->viewOf(vectorItemId));
+        QCOMPARE(currentPage()->objectName(), QStringLiteral("emptyLabel"));
+        // The sidebar's Reload and Back to Saved find pages in focus.
+        QCOMPARE(window->tabArea()->itemView(vectorItemId), view->viewOf(vectorItemId));
+
+        // With the item's home open too, its page is still the focus one.
+        window->openTabGroup(reviewId);
+        QCOMPARE(window->openTabs(), (QStringList{focusId, reviewId}));
+        QCOMPARE(window->tabArea()->itemView(pipelineItemId), view->viewOf(pipelineItemId));
+
+        QVERIFY(window->openWorkspace(dataDir + QStringLiteral("/problems")));
+        QVERIFY(window->openTabs().isEmpty());
+    }
+
+    // The sidebar, EntityActions and the switcher open a focus tab group; the
+    // sidebar tints its row, and the breadcrumb's Focus reveals the heading.
+    void focusGroupOpensFromTheSidebar()
+    {
+        QVERIFY(writeFocusGroup());
+        openSample();
+        emit window->sidebar()->focusGroupOpenRequested(focusId, vectorItemId);
+        QCOMPARE(window->currentTab(), focusId);
+        TabGroupView *view = window->tabGroupView(focusId);
+        QVERIFY(view);
+        QCOMPARE(view->currentItemId(), vectorItemId);
+        QCOMPARE(currentPage(), view);
+        QCOMPARE(window->openTabs(), QStringList{focusId});
+        // The focus tab group's row is collapsed, so it takes the tint.
+        QCOMPARE(window->sidebar()->openRowId(), focusId);
+        QCOMPARE(window->breadcrumb()->texts(), (QStringList{QStringLiteral("Focus"), QStringLiteral("Today")}));
+        window->breadcrumb()->button(0)->click();
+        QCOMPARE(window->sidebar()->currentId(), kFocusId);
+
+        window->openInbox();
+        emit window->entityActions()->openFocusGroupRequested(focusId, pipelineItemId);
+        QCOMPARE(window->currentTab(), focusId);
+        QCOMPARE(view->currentItemId(), pipelineItemId);
+
+        window->openInbox();
+        window->findChild<QAction *>(QStringLiteral("goToAction"))->trigger();
+        auto *switcher = window->findChild<Switcher *>();
+        QVERIFY(switcher);
+        SwitcherEntry entry;
+        entry.kind = SwitcherEntry::Kind::FocusGroup;
+        entry.id = focusId;
+        emit switcher->activated(entry);
+        QCOMPARE(window->currentTab(), focusId);
+        QCOMPARE(window->openTabs(), (QStringList{focusId, kInboxId}));
+    }
+
+    // A shown focus tab group is saved with its current item, and restored.
+    void shownFocusGroupRestored()
+    {
+        QVERIFY(writeFocusGroup());
+        openSample();
+        window->openFocusGroup(focusId, vectorItemId);
+        QVERIFY(window->openWorkspace(dataDir + QStringLiteral("/problems")));
+        const OpenTabsState saved = settings->openTabs(sampleDir);
+        QCOMPARE(saved.current, focusId);
+        QCOMPARE(saved.currentItem, vectorItemId);
+
+        openSample();
+        QCOMPARE(window->openTabs(), QStringList{focusId});
+        QCOMPARE(window->currentTab(), focusId);
+        QCOMPARE(window->tabGroupView(focusId)->currentItemId(), vectorItemId);
+        QCOMPARE(window->sidebar()->openRowId(), focusId);
     }
 
     // The New Workspace action, with the folder and the name answered by the

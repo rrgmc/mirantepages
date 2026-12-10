@@ -470,6 +470,54 @@ QJsonObject InboxEntry::toJson() const
     return withExtra(json, extra);
 }
 
+std::optional<FocusGroup> FocusGroup::fromJson(const QJsonObject &json, QString *error)
+{
+    Reader r(json);
+    FocusGroup group;
+    if (!r.required(kId, &group.id, error))
+        return std::nullopt;
+    r.string(QStringLiteral("name"), &group.name);
+    r.string(QStringLiteral("colour"), &group.colour);
+    r.integer(QStringLiteral("order"), &group.order);
+    // The strings of the array are the references, each once. An array that
+    // also holds other values stays in extra whole, so it is written back as
+    // it was until the list changes.
+    const QString itemsKey = QStringLiteral("items");
+    const QJsonValue items = json.value(itemsKey);
+    if (items.isArray()) {
+        const QJsonArray array = items.toArray();
+        QSet<QString> seen;
+        bool allStrings = true;
+        for (const QJsonValue &element : array) {
+            if (!element.isString()) {
+                allStrings = false;
+                continue;
+            }
+            const QString id = element.toString();
+            if (!seen.contains(id)) {
+                seen.insert(id);
+                group.items.append(id);
+            }
+        }
+        if (allStrings)
+            r.take(itemsKey, [](const QJsonValue &) { return true; });
+    }
+    group.extra = r.extra();
+    return group;
+}
+
+QJsonObject FocusGroup::toJson() const
+{
+    const QJsonObject json{
+        {kId, id},
+        {QStringLiteral("name"), name},
+        {QStringLiteral("colour"), colour},
+        {QStringLiteral("order"), order},
+        {QStringLiteral("items"), QJsonArray::fromStringList(items)},
+    };
+    return withExtra(json, extra);
+}
+
 // toJson() writes every field and extra, so equal JSON means equal values.
 bool operator==(const Profile &a, const Profile &b) { return a.toJson() == b.toJson(); }
 bool operator!=(const Profile &a, const Profile &b) { return !(a == b); }
@@ -487,5 +535,7 @@ bool operator==(const Task &a, const Task &b) { return a.toJson() == b.toJson();
 bool operator!=(const Task &a, const Task &b) { return !(a == b); }
 bool operator==(const InboxEntry &a, const InboxEntry &b) { return a.toJson() == b.toJson(); }
 bool operator!=(const InboxEntry &a, const InboxEntry &b) { return !(a == b); }
+bool operator==(const FocusGroup &a, const FocusGroup &b) { return a.toJson() == b.toJson(); }
+bool operator!=(const FocusGroup &a, const FocusGroup &b) { return !(a == b); }
 
 } // namespace mirantepages

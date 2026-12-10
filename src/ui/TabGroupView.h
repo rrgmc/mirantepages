@@ -27,13 +27,29 @@ struct PageServices;
 // The first time the view is shown, its current tab loads, then the others
 // in staged loading. Heavy views report to the view pool when shown and
 // hidden, and load when shown after an unload.
+//
+// The view shows a tab group, or a focus tab group (Source::Focus), whose
+// tabs are the items of its visible references (Model::focusItems()). See
+// docs/ui.md#focus and decision 0056. A focus view's tabs close: closing
+// one removes the reference. Its pages are never added to the view pool, and
+// its staged loading loads them all. In a tab group, the tab of an item in a
+// focus tab group shows a FocusPlaceholder instead of its view. An item's
+// page moves between the two views through PageServices::owners without a
+// reload (PageOwners.h).
 class TabGroupView : public QWidget {
     Q_OBJECT
 public:
-    TabGroupView(PageServices &services, const QString &tabGroupId, QWidget *parent = nullptr);
+    enum class Source { TabGroup, Focus };
+
+    TabGroupView(PageServices &services, const QString &id, Source source = Source::TabGroup,
+                 QWidget *parent = nullptr);
     ~TabGroupView() override;
 
-    QString tabGroupId() const;
+    QString tabGroupId() const;   // the tab group's or the focus tab group's id
+    Source source() const;
+    // Starts staged loading without waiting to be shown, as a focus tab
+    // group does when it is made. Nothing after the first time.
+    void startLoading();
     QString currentItemId() const;   // empty while a temporary tab is current
     void setCurrentItem(const QString &itemId);
     TabStrip *strip() const;
@@ -43,9 +59,13 @@ public:
     int temporaryCount() const;
 
     // The commands of the tab strip and the window's shortcuts.
-    void addBlankPage();          // + and Ctrl+T: a web item without address, its address field focused
-    void addMarkdownNote();       // the + menu
-    void closeCurrent();          // Ctrl+W: the selected temporary tabs
+    // + and Ctrl+T: a web item without address, its address field focused.
+    // In a focus tab group, it is made in the Inbox and added at the end.
+    void addBlankPage();
+    void addMarkdownNote();       // the + menu, made as addBlankPage() makes its item
+    // Ctrl+W: the selected temporary tabs, and in a focus tab group the
+    // selected items' references too.
+    void closeCurrent();
     void keepCurrent();           // Ctrl+S: a temporary tab becomes an item
     void selectNext();            // Ctrl+Tab, wrapping
     void selectPrevious();        // Ctrl+Shift+Tab, wrapping
@@ -60,6 +80,10 @@ signals:
     void currentItemChanged(const QString &itemId);
     void tabGroupChanged();   // name or colour: the window updates the breadcrumb
     void tabGroupRemoved();   // gone from the model: the window closes the view
+    // Show in Focus in the placeholder of an item in a focus tab group.
+    void showInFocusRequested(const QString &focusGroupId, const QString &itemId);
+    // Show in Sidebar in a focus tab group's tab menu: the item's home row.
+    void revealRequested(const QString &itemId);
 
 protected:
     void changeEvent(QEvent *event) override;
