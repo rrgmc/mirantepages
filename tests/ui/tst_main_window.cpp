@@ -1768,10 +1768,14 @@ private slots:
     // The sidebar's tree keys are in the View menu.
     void treeKeysAreInTheViewMenu()
     {
-        const std::pair<const char *, int> keys[] = {{"expandAllAction", Qt::Key_F7},
+        const std::pair<const char *, QKeyCombination> keys[] = {{"expandAllAction", Qt::Key_F7},
                                                      {"collapseAllAction", Qt::Key_F8},
                                                      {"collapseAllButSelectedAction", Qt::Key_F5},
-                                                     {"showSelectedAction", Qt::Key_F3}};
+                                                     {"showSelectedAction", Qt::Key_F3},
+                                                     {"expandSelectedAction", Qt::SHIFT | Qt::Key_F7},
+                                                     {"collapseSelectedAction", Qt::SHIFT | Qt::Key_F8},
+                                                     {"focusSidebarAction", Qt::CTRL | Qt::SHIFT | Qt::Key_E},
+                                                     {"showClosedTasks", Qt::CTRL | Qt::SHIFT | Qt::Key_H}};
         for (const auto &[name, key] : keys) {
             auto *action = window->findChild<QAction *>(QString::fromLatin1(name));
             QVERIFY2(action, name);
