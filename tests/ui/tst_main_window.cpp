@@ -367,9 +367,9 @@ private slots:
         openSample();
         SidebarModel *sidebarModel = window->sidebar()->model();
         QVERIFY(sidebarModel);
-        // The Inbox, the Trash, since the sample has trashed entries, Work and
-        // Personal.
-        QCOMPARE(sidebarModel->rowCount(), 4);
+        // The Inbox, the Trash, since the sample has trashed entries, the
+        // Focus heading, Work and Personal.
+        QCOMPARE(sidebarModel->rowCount(), 5);
     }
 
     void openThroughWorkspaceFile()
