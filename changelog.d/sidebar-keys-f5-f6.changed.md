@@ -1,0 +1,1 @@
+- Show Selected in Sidebar moves from `F3` to `F5`, and Collapse All but Selected moves from `F5` to `F6`.
