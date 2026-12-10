@@ -1,0 +1,40 @@
+# M7 Plugins, phase 1: checks by hand
+
+Run each on macOS, Windows and Linux, in a release build, with a workspace opened by a second instance (`--workspace`, `--settings`, `--web-data`) as the second computer. The plugin is `tests/data/plugins/hello/`: a page that shows `app.info`, a counter kept in `data`, a field that sets the title, and two links using `openInBrowser` and `openHere`. The code plan is [m7-plugins.md](m7-plugins.md).
+
+## The setting
+
+- [ ] On a new settings file, Settings shows the Plugins group with "Experimental" after its title, "Turn on plugins" off, and **Plugins…** disabled. The `+` menus have no plugin entries.
+- [ ] Turning it on enables **Plugins…** at once, without a restart.
+- [ ] With a plugin tab open, turning plugins off shows "Plugins are turned off in Settings." in the tab; its **Settings…** opens Settings. The item keeps its counter, and turning plugins on again brings the page back.
+
+## Debugging folders
+
+- [ ] Added as a debugging folder on the first instance, `hello` shows **Debugging** in the Plugins dialog, appears in the `+` menu of the toolbar, of the tab group's `+` button and of the empty tab strip, and opens in a tab.
+- [ ] A debugging folder inside the workspace folder, or reached through a symbolic link into it, is refused with "inside a workspace folder".
+- [ ] Editing `index.html` and choosing Reload shows the change.
+- [ ] Inspect opens developer tools for the debugging folder's tab, and console messages reach the app's log.
+
+## The page
+
+- [ ] The counter survives closing and reopening the tab group, and restarting the app.
+- [ ] Restarting with a plugin tab shown: it may show "Loading plugins…" for a moment, then the page, without clicking the tab again. A plugin tab in another tab group loads when that tab group is shown.
+- [ ] The title follows `setTitle` until the item is renamed.
+- [ ] The `openInBrowser` link opens in the browser, and the `openHere` link in a temporary tab; a plain `<a href="https://…">` does nothing.
+- [ ] The item's sidebar row and tab show the plugin's icon.
+
+## Installing and the workspace
+
+- [ ] Pack writes `hello.mpplugin` where chosen.
+- [ ] Making the first `hello` item adds `hello` to `plugins` in `workspace.mirantepages`.
+- [ ] On the second instance, with plugins on and `hello` not installed, opening the workspace shows the bar naming it, once. The Plugins dialog lists it under "Used by this workspace" as Not installed. Its tab shows "Hello is not installed on this computer." with **Get New Version**, which shows the address's host before opening it.
+- [ ] **Install Plugin…** with `hello.mpplugin` on the second instance says **Install**, and the tab turns into the page. Changing the counter on one instance updates the open page on the other without reloading it.
+- [ ] Packing version 1.1.0 and installing it on the first instance says **Update from 1.0.0 to 1.1.0**, and raises the list's version. The second instance shows the bar on its next opening of the workspace, and the version bar on the plugin's tab with **Get New Version**; the page still runs.
+- [ ] Installing 1.1.0 on the second instance removes both bars. Installing the same file again says **Reinstall**; installing 1.0.0 says **Downgrade** and asks again.
+- [ ] Uninstalling shows "not installed" in the open tab, and the item keeps its counter for when it is installed again.
+- [ ] **Remove from Workspace** drops the entry, after saying how many items use it; making another `hello` item adds it again.
+
+## Memory and loading
+
+- [ ] Unloading by the hidden page limit, and staged loading of a tab group with several plugin tabs, behave as with web pages.
+- [ ] Minimising the window freezes a plugin page, and it comes back when the window shows.

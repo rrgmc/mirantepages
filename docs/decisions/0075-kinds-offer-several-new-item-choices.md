@@ -9,9 +9,11 @@ The `+` menu and the new-item dialogs offer one entry per item kind, made from t
 
 ## Decision
 
-`ItemKind` gains `newItemChoices()`, which returns the entries the kind adds for new items, each with a name, an icon, a config and a title. The default returns one entry from `name()`, the line icon, `newConfig()` and `defaultTitle()`, so Web page and Markdown keep their single entry. A kind that returns none is not offered. `EntityActions` and the `+` menus build their entries from it.
+`ItemKind` gains `newItemChoices()`, which returns the entries the kind adds for new items, each with a name, an icon, a config and a title. The default returns one entry from `name()`, the line icon, `newConfig()` and `defaultTitle()`, so Web page and Markdown keep their single entry. A kind that returns none is not offered.
 
-`registerKinds()` takes the plugin services, so it can register the `plugin` kind after Markdown; tests pass empty services.
+The three `+` menus that name New Web Page and New Markdown Note today, in the toolbar, on the tab group's `+` button and on the empty tab strip, are built from every kind's choices by one shared filler. Focus tab groups' `+` keeps offering only web pages and notes, which are the kinds a new focus item can be.
+
+An overload `registerKinds(registry, plugins)` registers the `plugin` kind after Markdown. `registerKinds(registry)` stays, and calls it with empty services, so its callers in tests need no change.
 
 ## Alternatives
 
