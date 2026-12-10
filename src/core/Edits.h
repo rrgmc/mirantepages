@@ -5,6 +5,7 @@
 
 #include <QJsonObject>
 #include <QString>
+#include <QStringList>
 
 #include <vector>
 
@@ -23,6 +24,7 @@ Project newProject(const QString &groupId, const QString &name);
 Task newTask(const QString &projectId, const QString &title);   // active, no tab groups
 TabGroup newTabGroup(const QString &name, const QString &colour = QStringLiteral("grey"));
 Item newItem(const QString &kind, const QString &title, const QJsonObject &config);  // addedAt = nowUtc()
+FocusGroup newFocusGroup(const QString &name, const QString &colour = QStringLiteral("grey"));  // no items
 
 // One more than the highest order of the siblings, or 0 for none.
 int nextOrder(const std::vector<int> &orders);
@@ -37,6 +39,8 @@ int nextOrder(const std::vector<int> &orders);
 std::vector<Group> moveGroup(std::vector<Group> groups, const QString &id, int index);
 std::vector<Project> moveProject(std::vector<Project> siblings, const QString &id, int index);
 std::vector<Task> moveTask(std::vector<Task> siblings, const QString &id, int index);
+// The same for focus tab groups, which are sorted by order, then id.
+std::vector<FocusGroup> moveFocusGroup(std::vector<FocusGroup> all, const QString &id, int index);
 
 // Within one task. index counts the list without the entry and is clamped;
 // a negative index means the end. Inserting an id the task already holds
@@ -45,6 +49,16 @@ Task insertTabGroup(Task task, const TabGroup &tabGroup, int index);
 Task removeTabGroup(Task task, const QString &tabGroupId);
 Task insertItem(Task task, const QString &tabGroupId, const Item &item, int index);
 Task removeItem(Task task, const QString &itemId);
+
+// The references of a focus tab group. insertFocusItems() puts itemIds, in
+// their order and each once, before beforeId, or at the end when beforeId is
+// empty or not in the group. Ids the group already holds move to the new
+// place; when beforeId is one of them, the place is before the next id that
+// does not move. Empty ids are skipped. removeFocusItems() takes the ids out.
+// A list that changes no longer keeps a stored array from extra
+// (FocusGroup::items); one that does not change comes back as it was.
+FocusGroup insertFocusItems(FocusGroup group, const QStringList &itemIds, const QString &beforeId);
+FocusGroup removeFocusItems(FocusGroup group, const QStringList &itemIds);
 
 // The name to suggest for a tab group made from Inbox entries: their
 // suggestedName when every entry has the same non-empty one, else empty.

@@ -10,7 +10,7 @@
 namespace mirantepages::migrations {
 
 // The kinds of file in a workspace, each with its own migration steps.
-enum class FileKind { Workspace, Group, Project, Task, InboxEntry };
+enum class FileKind { Workspace, Group, Project, Task, InboxEntry, FocusGroup };
 
 constexpr int currentSchemaVersion = 1;
 

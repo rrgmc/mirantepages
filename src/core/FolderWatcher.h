@@ -16,7 +16,7 @@ namespace mirantepages {
 // docs/plans/m2-editing-and-sync.md#folderwatcher.
 //
 // It watches the top folder, for workspace.mirantepages and its conflict
-// copies, and the subfolders groups/, projects/, tasks/ and inbox/, also
+// copies, and the subfolders groups/, projects/, tasks/, inbox/ and focus/, also
 // those made after it started. Paths in signals are relative to the
 // workspace folder, such as "tasks/<id>.json". Ignored and conflict files
 // follow store::isIgnored() and conflicts::originalOf().

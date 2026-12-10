@@ -71,6 +71,7 @@ private slots:
         QTest::newRow("project") << FileKind::Project;
         QTest::newRow("task") << FileKind::Task;
         QTest::newRow("inbox entry") << FileKind::InboxEntry;
+        QTest::newRow("focus group") << FileKind::FocusGroup;
     }
 
     void stepsGetTheKind()

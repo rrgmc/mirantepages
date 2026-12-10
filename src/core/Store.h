@@ -57,6 +57,7 @@ bool isEntityFile(const QString &fileName);
 std::optional<QJsonObject> fileFor(const Model &model, const QString &relPath);
 QString taskPath(const QString &taskId);          // "tasks/<id>.json"
 QString inboxPath(const QString &entryId);        // "inbox/<id>.json"
+QString focusPath(const QString &focusGroupId);   // "focus/<id>.json"
 } // namespace store
 
 // Keeps the model and the workspace folder in step: loads the folder, writes
