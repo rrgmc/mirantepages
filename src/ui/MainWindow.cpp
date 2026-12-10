@@ -195,6 +195,9 @@ struct MainWindow::Private {
     int shownSidebarWidth = 0;
     QAction *newGroupAction = nullptr;
     QAction *manageProfilesAction = nullptr;
+    // File > Plugins…: shown only with a plugin library, enabled only while
+    // plugins are on.
+    QAction *pluginsAction = nullptr;
     QAction *showFolderAction = nullptr;
     QAction *goToAction = nullptr;
     // The Ctrl+K switcher, made at its first use.
@@ -869,6 +872,13 @@ struct MainWindow::Private {
         preferences->setMenuRole(QAction::PreferencesRole);
         preferences->setShortcut(QKeySequence::Preferences);
         QObject::connect(preferences, &QAction::triggered, q, [this] { showSettings(); });
+        pluginsAction = file->addAction(MainWindow::tr("Pl&ugins…"));
+        pluginsAction->setObjectName(QStringLiteral("pluginsAction"));
+        // Stays in the File menu on macOS, where Settings… moves to the
+        // application menu.
+        pluginsAction->setMenuRole(QAction::NoRole);
+        pluginsAction->setVisible(false);   // until setPlugins()
+        QObject::connect(pluginsAction, &QAction::triggered, q, [this] { q->showPlugins(); });
         file->addSeparator();
         QAction *quit = file->addAction(MainWindow::tr("&Quit"));
         quit->setShortcut(QKeySequence::Quit);
@@ -1570,8 +1580,11 @@ void MainWindow::setPlugins(PluginLibrary *library)
         return;
     connect(library, &PluginLibrary::used, d->actions, &EntityActions::raiseWorkspacePlugin);
     d->pluginsWereOn = library->isEnabled();
+    d->pluginsAction->setVisible(true);
+    d->pluginsAction->setEnabled(library->isEnabled());
     connect(library, &PluginLibrary::changed, this, [this] {
         const bool on = d->plugins->isEnabled();
+        d->pluginsAction->setEnabled(on);
         if (on && !d->pluginsWereOn && !d->workspace.isEmpty())
             d->pluginNoticePending = true;
         d->pluginsWereOn = on;

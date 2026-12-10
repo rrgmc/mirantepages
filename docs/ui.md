@@ -351,7 +351,7 @@ While plugins are off: the `+` menus have no plugin entries, the Plugins dialog 
 
 ### The Plugins dialog
 
-It lists the plugins of this computer. It opens from **Plugins…** in Settings, over Settings, and from a plugin tab's placeholder, as a window of its own that stays open beside the main window.
+It lists the plugins of this computer. It opens from **Plugins…** in Settings, over Settings, and from File > Plugins…, the notice bar and a plugin tab's placeholder, as a window of its own that stays open beside the main window. File > Plugins… is shown when the app has plugin support and enabled only while plugins are on.
 
 - **The list** has one row per plugin: its icon, name, id, version, where it comes from (installed, or "Debugging" and the folder), and its state with the reason when it does not run. Buttons act on the selected row: **Get New Version** when it has an `updateUrl`, which opens it in the browser; **Uninstall…** for an installed plugin, after confirmation; **Show in Folder**; and **Pack…** for a debugging folder, which writes it into a `.mpplugin` file the user chooses.
 - **Install Plugin…**, above the list, asks for a `.mpplugin` file and opens the [install dialog](#the-install-dialog).
