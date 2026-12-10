@@ -51,7 +51,7 @@ docs/
 | `MainWindow` | ui | Sidebar, a `TabArea`, and the warning, conflict, Undo and update bars. Saves and restores what each workspace shows. |
 | `MainToolBar` | ui | The toolbar across the top: Sidebar, New, Inbox, the search field that opens the switcher, and Settings. |
 | `TabArea` | ui | The breadcrumb and the shown tab group, Inbox or Trash, with the open ones kept out of sight, and the tab shortcuts. |
-| `Breadcrumb` | ui | The shown tab group's group, project, task and name, as flat buttons. |
+| `Breadcrumb` | ui | The shown tab group's group, project, task and name, as flat buttons on a band of the group's colour, the name on a pill of its own. |
 | `TabLoader` | ui | Staged loading of an opened tab group's pages. |
 | `EntityActions` | ui | Every command that creates, edits, moves or deletes an entity, for menus, drops, the Inbox and the trash. Runs the dialogs, then calls `Model`. |
 | `DestinationPicker` | ui | The "Move to…" dialog: search, recent destinations, the tree of tab groups or tasks. |

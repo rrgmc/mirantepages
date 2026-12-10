@@ -23,6 +23,8 @@
 #include "ui/TabArea.h"
 #include "ui/TabGroupView.h"
 #include "ui/TabStrip.h"
+#include "ui/Tints.h"
+#include "core/GroupColours.h"
 
 #include <QAction>
 #include <QApplication>
@@ -388,6 +390,41 @@ private slots:
         QCOMPARE(breadcrumb->texts().last(), QStringLiteral("Review & merge"));
     }
 
+    // A tab group's breadcrumb sits on a band of its group's colour and its
+    // name on a chip of its own colour. Another view has neither.
+    void breadcrumbBandAndChip()
+    {
+        TabArea area(*services);
+        area.resize(800, 400);
+        area.openTabGroup(firstId);
+        area.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&area));
+        Breadcrumb *breadcrumb = area.breadcrumb();
+        const QPalette app = QApplication::palette();
+        const QColor groupColour(groupcolours::ofTabGroup(model, firstId));
+        QCOMPARE(breadcrumb->bandColour(), groupColour);
+        QVERIFY(breadcrumb->autoFillBackground());
+        QCOMPARE(breadcrumb->palette().color(QPalette::Window),
+                 tints::mix(app.color(QPalette::Window), groupColour, tints::breadcrumbStrength));
+        QCOMPARE(breadcrumb->chipColour(), tints::tabGroupColour(QStringLiteral("blue"), app));
+        QVERIFY(!breadcrumb->chipRect().isEmpty());
+        QVERIFY(breadcrumb->chipRect().contains(breadcrumb->button(3)->geometry().center()));
+
+        // The band follows the group's colour.
+        Group group = *model.group(groupId);
+        group.colour = QStringLiteral("#14b8a6");
+        model.setGroup(group);
+        QCOMPARE(breadcrumb->bandColour(), QColor(QStringLiteral("#14b8a6")));
+
+        area.addTab(kInboxId, new QLabel, QIcon(), QStringLiteral("Inbox"));
+        QVERIFY(!breadcrumb->bandColour().isValid());
+        QVERIFY(!breadcrumb->chipColour().isValid());
+        QVERIFY(!breadcrumb->autoFillBackground());
+        QVERIFY(breadcrumb->chipRect().isEmpty());
+        area.setCurrentTab(firstId);
+        QVERIFY(breadcrumb->autoFillBackground());
+    }
+
     void otherViewsShowTheirName()
     {
         TabArea area(*services);
@@ -642,6 +679,10 @@ private slots:
         QCOMPARE(area.breadcrumb()->segments().at(1).id, focusId);
         QVERIFY(isColourDot(area.breadcrumb()->button(1)->icon()));
         QVERIFY(area.breadcrumb()->button(0)->icon().isNull());
+        // Its band and chip are both in its own colour.
+        const QColor red = tints::tabGroupColour(QStringLiteral("red"), QApplication::palette());
+        QCOMPARE(area.breadcrumb()->bandColour(), red);
+        QCOMPARE(area.breadcrumb()->chipColour(), red);
         area.breadcrumb()->button(0)->click();
         QCOMPARE(reveal.count(), 1);
         QCOMPARE(reveal.at(0).at(0).toString(), kFocusId);

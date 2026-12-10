@@ -12,7 +12,12 @@ namespace mirantepages::tints {
 
 constexpr qreal projectStrength = 0.10;    // sidebar project rows
 constexpr qreal itemStripStrength = 0.12;  // item tab strip and, in M3, the page toolbar
-constexpr qreal openRowStrength = 0.22;    // the sidebar row of what is shown, as Mirante's hover tint
+constexpr qreal breadcrumbStrength = 0.20;  // the breadcrumb's band, above the item tab strip
+constexpr qreal openRowStrength = 0.22;
+// A pill of a colour, as the sidebar's group headings and the breadcrumb's
+// shown place draw it: a light fill and a thin edge in a stronger tint.
+constexpr qreal pillFillStrength = 0.28;
+constexpr qreal pillEdgeStrength = 0.60;    // the sidebar row of what is shown, as Mirante's hover tint
 
 QColor mix(const QColor &base, const QColor &colour, qreal amount);
 // Sets the widget's Window colour to mix(application Window, colour, strength), with autoFillBackground.
