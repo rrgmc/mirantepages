@@ -36,8 +36,11 @@
 #include "kinds/ItemView.h"
 #include "kinds/KindRegistry.h"
 #include "platform/Shortcuts.h"
+#include "plugins/PluginLibrary.h"
+#include "plugins/PluginVersion.h"
 #include "platform/base/HostRegistration.h"
 #include "ui/Breadcrumb.h"
+#include "ui/PluginsDialog.h"
 #include "ui/ColourDot.h"
 #include "ui/ConflictBar.h"
 #include "ui/DestinationPicker.h"
@@ -2389,6 +2392,36 @@ private slots:
         QCOMPARE(window->workspace(), sampleDir);
         QCOMPARE(settings->recentWorkspaces(), QStringList{sampleDir});
         QVERIFY(model->tabGroup(reviewId));
+    }
+
+    // File > Plugins…: hidden without plugins, enabled while they are on,
+    // and it opens the Plugins dialog.
+    void pluginsMenuEntry()
+    {
+        auto *action = window->findChild<QAction *>(QStringLiteral("pluginsAction"));
+        QVERIFY(action);
+        QVERIFY(!action->isVisible());
+
+        PluginLibrary library(dir->filePath(QStringLiteral("plugins.d")), *settings,
+                              *PluginVersion::parse(QStringLiteral("1.0.0")));
+        window->setPlugins(&library);
+        QVERIFY(action->isVisible());
+        QVERIFY(!action->isEnabled());
+
+        library.setEnabled(true);
+        QVERIFY(action->isEnabled());
+        action->trigger();
+        auto *dialog = window->findChild<PluginsDialog *>();
+        QVERIFY(dialog);
+        QVERIFY(dialog->isVisible());
+        // One dialog: a second trigger raises it.
+        action->trigger();
+        QCOMPARE(window->findChildren<PluginsDialog *>().size(), qsizetype(1));
+
+        library.setEnabled(false);
+        QVERIFY(!action->isEnabled());
+        // The library goes before the window: drop the window first.
+        window.reset();
     }
 };
 

@@ -1,0 +1,1 @@
+- File > Plugins… opens the Plugins dialog while plugins are on.
