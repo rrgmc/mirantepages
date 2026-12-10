@@ -38,6 +38,8 @@ const QString projectId = QStringLiteral("b0000000-0000-4000-8000-000000000001")
 const QString taskId = QStringLiteral("c0000000-0000-4000-8000-000000000001");
 const QString entryId = QStringLiteral("f0000000-0000-4000-8000-000000000001");
 const QString untitledEntryId = QStringLiteral("f0000000-0000-4000-8000-000000000002");
+const QString focusId = QStringLiteral("e0000000-0000-4000-8000-000000000001");
+const QString untitledFocusId = QStringLiteral("e0000000-0000-4000-8000-000000000002");
 const QString unknownId = QStringLiteral("90000000-0000-4000-8000-000000000009");
 
 QByteArray readFile(const QString &path)
@@ -235,6 +237,12 @@ void TestConflictBar::describe_data()
                                  << QStringLiteral("Two versions of Inbox entry Login bug");
     QTest::newRow("untitled inbox entry") << QStringLiteral("inbox/%1.json").arg(untitledEntryId)
                                           << QStringLiteral("Two versions of Inbox entry Untitled");
+    QTest::newRow("focus tab group") << QStringLiteral("focus/%1.json").arg(focusId)
+                                     << QStringLiteral("Two versions of focus tab group Release week");
+    QTest::newRow("untitled focus tab group") << QStringLiteral("focus/%1.json").arg(untitledFocusId)
+                                              << QStringLiteral("Two versions of focus tab group Untitled");
+    QTest::newRow("unknown focus tab group") << QStringLiteral("focus/%1.json").arg(unknownId)
+                                             << QStringLiteral("Two versions of focus/%1.json").arg(unknownId);
     QTest::newRow("workspace") << QStringLiteral("workspace.mirantepages")
                                << QStringLiteral("Two versions of the workspace file");
     QTest::newRow("unknown task") << QStringLiteral("tasks/%1.json").arg(unknownId)
@@ -266,6 +274,13 @@ void TestConflictBar::describe()
     data.projects = {backendProject()};
     data.tasks = {loginTask()};
     data.inbox = {entry(entryId, QStringLiteral("Login bug")), entry(untitledEntryId, QString())};
+    FocusGroup focus;
+    focus.id = focusId;
+    focus.name = QStringLiteral("Release week");
+    FocusGroup untitledFocus;
+    untitledFocus.id = untitledFocusId;
+    untitledFocus.order = 1;
+    data.focusGroups = {focus, untitledFocus};
     Model model;
     model.reset(data);
 
