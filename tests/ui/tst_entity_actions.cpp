@@ -1888,7 +1888,7 @@ private slots:
         // Without page views, no Reload or Back to Saved; without an opener,
         // no Open in Browser.
         QCOMPARE(texts(item), (QStringList{QStringLiteral("Open"), QStringLiteral("-"), QStringLiteral("Copy Address"),
-                                           QStringLiteral("Add to Focus ▸"), QStringLiteral("-"),
+                                           QStringLiteral("Add to Focus ▸"), QStringLiteral("Add to Favorites"), QStringLiteral("-"),
                                            QStringLiteral("Edit Item…"),
                                            QStringLiteral("Move to…"), QStringLiteral("-"),
                                            QStringLiteral("Remove Item…")}));
@@ -1998,7 +1998,7 @@ private slots:
         QMenu items;
         actions->fillRowsMenu(&items, SidebarModel::Kind::Item, {itemA, itemE});
         QCOMPARE(texts(items),
-                 (QStringList{QStringLiteral("Copy Addresses"), QStringLiteral("Add to Focus ▸"), QStringLiteral("-"),
+                 (QStringList{QStringLiteral("Copy Addresses"), QStringLiteral("Add to Focus ▸"), QStringLiteral("Add to Favorites"), QStringLiteral("-"),
                               QStringLiteral("Move to…"), QStringLiteral("-"), QStringLiteral("Remove 2 Items…")}));
 
         BrowserOpener opener;
@@ -2099,7 +2099,7 @@ private slots:
         QCOMPARE(texts(one), (QStringList{QStringLiteral("Open"), QStringLiteral("-"), QStringLiteral("Reload"),
                                           QStringLiteral("Back to Saved"), QStringLiteral("Rename to Page Title"),
                                           QStringLiteral("-"), QStringLiteral("Copy Address"),
-                                          QStringLiteral("Add to Focus ▸"), QStringLiteral("-"),
+                                          QStringLiteral("Add to Focus ▸"), QStringLiteral("Add to Favorites"), QStringLiteral("-"),
                                           QStringLiteral("Edit Item…"), QStringLiteral("Move to…"),
                                           QStringLiteral("-"), QStringLiteral("Remove Item…")}));
         // At its saved address: nothing to go back to. No page title.
@@ -3145,8 +3145,8 @@ private slots:
         QMenu item;
         actions->fillMenu(&item, SidebarModel::Kind::FocusItem, itemA, focus1);
         QCOMPARE(texts(item), (QStringList{QStringLiteral("Open"), QStringLiteral("-"), QStringLiteral("Copy Address"),
-                                           QStringLiteral("Show in Sidebar"), QStringLiteral("-"),
-                                           QStringLiteral("Edit Item…"), QStringLiteral("-"),
+                                           QStringLiteral("Show in Sidebar"), QStringLiteral("Add to Favorites"),
+                                           QStringLiteral("-"), QStringLiteral("Edit Item…"), QStringLiteral("-"),
                                            QStringLiteral("Remove from Focus")}));
         QVERIFY(actionNamed(item, QStringLiteral("Show in Sidebar"))->isEnabled());
         // An Inbox entry's item has no row of its own in the sidebar.
@@ -3160,8 +3160,8 @@ private slots:
 
         QMenu rows;
         actions->fillRowsMenu(&rows, SidebarModel::Kind::FocusItem, {itemA, itemD});
-        QCOMPARE(texts(rows), (QStringList{QStringLiteral("Copy Addresses"), QStringLiteral("-"),
-                                           QStringLiteral("Remove 2 from Focus")}));
+        QCOMPARE(texts(rows), (QStringList{QStringLiteral("Copy Addresses"), QStringLiteral("Add to Favorites"),
+                                           QStringLiteral("-"), QStringLiteral("Remove 2 from Focus")}));
         QMenu oneRow;
         actions->fillRowsMenu(&oneRow, SidebarModel::Kind::FocusItem, {itemA}, focus1);
         QCOMPARE(texts(oneRow), texts(item));

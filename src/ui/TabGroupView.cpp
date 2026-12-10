@@ -1473,10 +1473,11 @@ struct TabGroupView::Private : TabHost, PageHolder {
             // Moves the item's home, or files its Inbox entry, keeping its
             // id; in a focus tab group its tab stays.
             menu->addAction(TabGroupView::tr("Move to…"), q, [this, id] { services.actions.moveItemTo(id); });
-            if (!focus()) {
+            if (!focus())
                 services.actions.addFocusMenu(menu, {id});
+            services.actions.addFavoriteAction(menu, {id});
+            if (!focus())
                 return;
-            }
         }
         menu->addSeparator();
         menu->addAction(TabGroupView::tr("Close Tab"), q, [this, id] { closeTab(strip->indexOfItem(id)); });
@@ -1596,12 +1597,15 @@ struct TabGroupView::Private : TabHost, PageHolder {
         // In a focus tab group every selected tab closes, the items' tabs by
         // removing their references.
         if (focus()) {
+            services.actions.addFavoriteAction(menu, items);
             menu->addSeparator();
             menu->addAction(TabGroupView::tr("Close %1 Tabs").arg(ids.size()), q, [this, ids] { closeTabs(ids); });
             return;
         }
-        if (!items.isEmpty())
+        if (!items.isEmpty()) {
             services.actions.addFocusMenu(menu, items);
+            services.actions.addFavoriteAction(menu, items);
+        }
         if (temporary.isEmpty())
             return;
         menu->addSeparator();

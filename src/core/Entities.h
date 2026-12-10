@@ -87,6 +87,7 @@ struct Item {
     QString addedAt;            // ISO 8601 UTC
     QString source;             // "extension" or empty; written only when set
     QString icon;               // "logo:<slug>" or "image:<file>"; written only when set
+    bool favorite = false;      // listed in Favorites; written only when true
     QJsonObject extra;
     static std::optional<Item> fromJson(const QJsonObject &json, QString *error = nullptr);
     QJsonObject toJson() const;

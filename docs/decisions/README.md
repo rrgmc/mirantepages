@@ -64,6 +64,7 @@ Each file records one design decision: what was decided, what else was considere
 | [0054](0054-profile-setting-to-report-a-newer-chrome-version.md) | A profile setting reports a newer Chrome version | Proposed |
 | [0055](0055-a-toolbar-across-the-top-of-the-window.md) | A toolbar across the top of the window | Proposed |
 | [0056](0056-focus-tab-groups-of-item-references.md) | Focus tab groups hold references to items | Proposed |
+| [0057](0057-favorites-as-a-flag-on-items.md) | Favorites are a flag on items, listed like the Inbox | Proposed |
 
 ## Template
 

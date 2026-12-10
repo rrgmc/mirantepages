@@ -34,7 +34,7 @@ namespace platform {
 class HostRegistration;
 }
 
-// The sidebar, the breadcrumb, the open tab groups, the Inbox and the Trash,
+// The sidebar, the breadcrumb, the open tab groups, the Inbox, Favorites and the Trash,
 // and the warning, conflict, Undo and update bars. Every command that changes the
 // workspace goes through its EntityActions. It saves and restores what each
 // workspace shows. See docs/plans/m3-tabs-and-pages.md#mainwindow and
@@ -66,7 +66,11 @@ public:
     // decision 0042 and docs/ui.md#links-from-other-apps.
     void addOpenedPages(const QList<QUrl> &urls);
     void openTrash();
-    void closeTab(const QString &id);   // tab group id, kInboxId or kTrashId
+    // The list of favorite items, in the page area. Opening one of its items
+    // shows its tab group at that tab and selects its row in the sidebar.
+    // See docs/ui.md#favorites.
+    void openFavorites();
+    void closeTab(const QString &id);   // tab group id, kInboxId, kFavoritesId or kTrashId
     QStringList openTabs() const;       // the open views, in the order opened
     QString currentTab() const;         // the shown one
     TabArea *tabArea() const;

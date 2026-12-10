@@ -55,6 +55,7 @@
 #include "ui/TabGroupView.h"
 #include "ui/TabStrip.h"
 #include "ui/Tints.h"
+#include "ui/FavoritesView.h"
 #include "ui/TrashView.h"
 #include "ui/UndoBar.h"
 #include "ui/UpdateBar.h"
@@ -400,9 +401,9 @@ private slots:
         openSample();
         SidebarModel *sidebarModel = window->sidebar()->model();
         QVERIFY(sidebarModel);
-        // The Inbox, the Trash, since the sample has trashed entries, the
-        // Focus heading, Work and Personal.
-        QCOMPARE(sidebarModel->rowCount(), 5);
+        // The Inbox, Favorites, the Trash, since the sample has trashed
+        // entries, the Focus heading, Work and Personal.
+        QCOMPARE(sidebarModel->rowCount(), 6);
     }
 
     void openThroughWorkspaceFile()
@@ -1166,6 +1167,38 @@ private slots:
 
         window->closeTab(kTrashId);
         QCOMPARE(window->openTabs(), QStringList{reviewId});
+    }
+
+    // Favorites open from the sidebar, like the Trash; a row opens its item
+    // in its tab group and selects its row in the sidebar.
+    void favoritesTab()
+    {
+        openSample();
+        window->entityActions()->setFavorite({pipelineItemId}, true);
+        emit window->sidebar()->favoritesOpenRequested();
+        QCOMPARE(window->openTabs(), QStringList{kFavoritesId});
+        QCOMPARE(window->currentTab(), kFavoritesId);
+        QCOMPARE(window->breadcrumb()->texts(), QStringList{QStringLiteral("Favorites")});
+        QCOMPARE(window->tabGroupView(kFavoritesId), nullptr);
+        QCOMPARE(window->sidebar()->openRowId(), kFavoritesId);
+        auto *favorites = qobject_cast<FavoritesView *>(currentPage());
+        QVERIFY(favorites);
+        QCOMPARE(favorites->shownIds(), QStringList{pipelineItemId});
+
+        favorites->open(pipelineItemId);
+        const QString tabGroupId = model->tabGroupOfItem(pipelineItemId)->id;
+        QCOMPARE(window->currentTab(), tabGroupId);
+        TabStrip *strip = window->tabGroupView(tabGroupId)->strip();
+        QCOMPARE(strip->itemAt(strip->currentIndex()), pipelineItemId);
+        QCOMPARE(window->sidebar()->currentId(), pipelineItemId);
+        QCOMPARE(window->sidebar()->openRowId(), pipelineItemId);
+
+        // Shown again, the same view comes back; it is restored at the next start.
+        window->openFavorites();
+        QCOMPARE(window->openTabs(), (QStringList{kFavoritesId, tabGroupId}));
+        QCOMPARE(window->currentTab(), kFavoritesId);
+        openSample();
+        QCOMPARE(window->currentTab(), kFavoritesId);
     }
 
     void trashedTaskClosesItsTabGroups()

@@ -17,11 +17,13 @@ class Model;
 inline const QString kInboxId = QStringLiteral("inbox");
 // The id of the Trash row in the sidebar and of the Trash view.
 inline const QString kTrashId = QStringLiteral("trash");
+// The id of the Favorites row in the sidebar and of the Favorites view.
+inline const QString kFavoritesId = QStringLiteral("favorites");
 // The id of the Focus heading row in the sidebar. See docs/ui.md#focus.
 inline const QString kFocusId = QStringLiteral("focus");
 
-// The sidebar's tree: the Inbox first, then the Trash while it holds
-// something, then groups, projects, tasks, tab groups and items. See
+// The sidebar's tree: the Inbox first, then Favorites, then the Trash while
+// it holds something, then the Focus heading, then groups, projects, tasks, tab groups and items. See
 // docs/ui.md#sidebar and docs/plans/m2-editing-and-sync.md#sidebar.
 //
 // The selected rows, all of one kind, are dragged together with DragData,
@@ -36,7 +38,8 @@ public:
     // Focus is the heading of the focus tab groups; FocusGroup a focus tab
     // group; FocusItem a visible reference in one, whose IdRole is the item's
     // id, so indexOf() keeps finding the item's home row.
-    enum class Kind { Inbox, Trash, Group, Project, Task, TabGroup, Item, Focus, FocusGroup, FocusItem };
+    // Favorites is the row of the favorite items' list.
+    enum class Kind { Inbox, Trash, Group, Project, Task, TabGroup, Item, Focus, FocusGroup, FocusItem, Favorites };
     Q_ENUM(Kind)
     enum Role {
         KindRole = Qt::UserRole + 1,  // Kind, as int
@@ -44,7 +47,8 @@ public:
         TaskIdRole,                   // tasks, tab groups, items
         TabGroupIdRole,               // tab groups, items
         GroupColourRole,              // groups, projects: QColor
-        CountRole,                    // Inbox: entries; Trash: projects and tasks; tab groups: items; else no value
+        CountRole,                    // Inbox: entries; Favorites: favorite items; Trash: projects and tasks;
+                                      // tab groups: items; else no value
         ClosedRole,                   // true for a done or archived task and every row under it
         TabGroupColourRole,           // tab groups: QColor, the colour of their dot
         FocusGroupIdRole,             // focus tab groups and their FocusItem rows
