@@ -74,6 +74,16 @@ Each file records one design decision: what was decided, what else was considere
 | [0064](0064-unload-every-page-while-the-app-stays-hidden.md) | Unload every page while the app stays hidden | Proposed |
 | [0065](0065-links-from-other-apps-start-at-the-inbox.md) | Links from other apps start at the Inbox | Proposed |
 | [0066](0066-guard-qt-accessibility-on-macos.md) | Guard Qt's accessibility on macOS | Proposed |
+| [0067](0067-plugins-are-pages-in-one-item-kind.md) | Plugins are web pages in one general item kind | Proposed |
+| [0068](0068-plugins-installed-on-each-computer.md) | Plugins are zip files installed on each computer, and the workspace lists them | Proposed |
+| [0069](0069-installing-is-the-only-trust-decision.md) | Installing a plugin is the only trust decision | Proposed |
+| [0070](0070-plugin-versions-are-semver.md) | Plugin versions are SemVer, and are compared | Proposed |
+| [0071](0071-a-sandboxed-profile-per-plugin.md) | Plugin pages run in a sandboxed profile per plugin | Proposed |
+| [0072](0072-one-bridge-method-for-the-plugin-api.md) | The plugin API is one QWebChannel object with one call method | Proposed |
+| [0073](0073-debugging-folders-outside-workspaces.md) | Debugging folders, outside every workspace, are the only unpacked plugins | Proposed |
+| [0074](0074-plugin-secrets-in-the-system-key-store.md) | Plugin secrets are kept in the system's key store | Proposed |
+| [0075](0075-kinds-offer-several-new-item-choices.md) | An item kind can offer several entries for new items | Proposed |
+| [0076](0076-miniz-and-qtkeychain.md) | miniz for zip files, and QtKeychain for secrets | Proposed |
 
 ## Template
 

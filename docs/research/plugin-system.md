@@ -1,6 +1,6 @@
 # Plugin system
 
-- Status: Research. Nothing here is decided yet. [Decisions this would need](#decisions-this-would-need) lists the records to write before the code.
+- Status: Research. Its decisions are recorded, as Proposed, in decisions 0067 to 0076, listed in [decisions](#decisions).
 - Date: 2026-12-10
 
 This document describes a plugin system for Mirante Pages in enough detail to implement it. Part 1 is the design: what a plugin is and how it is kept safe. Part 2 is the implementation: classes, files, protocols, settings, build changes, tests, and the checks that end the first phase.
@@ -914,17 +914,17 @@ By hand, on each system, with a plugin made for the check (`tests/data/plugins/h
 - [ ] Inspect opens developer tools for the debugging folder only.
 - [ ] Unloading by the hidden page limit, and staged loading of a tab group with several plugin tabs, behave as with web pages.
 
-## Decisions this would need
+## Decisions
 
-Records to write, as Proposed, before the code:
+The records of this design, as Proposed:
 
-1. Plugins are web pages in one general `plugin` item kind, and the app has no site-specific code.
-2. A plugin is a `.mpplugin` zip file installed on each computer in the web data folder; the workspace carries only a list of the plugins it uses, written by the app, and each item's plugin id, the version that last saved, and its data.
-3. Installing is the only trust decision: no approvals, everything the manifest asks for is granted, and no automatic check for new versions.
-4. Plugin versions are SemVer 2.0.0, compared at install, against `minAppVersion`, and against the newest version the workspace has used, which tells a computer what it lacks when the workspace opens.
-5. Plugin pages run in an off-the-record profile per plugin, with no network but the API's `fetch`, WebRTC limited as far as Qt allows, and a sandbox that guards against a plugin's mistakes, not against a plugin written to do harm.
-6. The plugin API: one `QWebChannel` object with one call method, its error codes and limits.
-7. Debugging folders, outside every workspace folder, are the only plugins that are not installed files.
-8. Secrets are kept in the system's key store, per workspace and plugin.
-9. `ItemKind::newItemChoices()`, so one kind can offer several entries in the `+` menu.
-10. miniz vendored for zip files, and QtKeychain for secrets.
+1. [0067](../decisions/0067-plugins-are-pages-in-one-item-kind.md): plugins are web pages in one general item kind, and the app has no site-specific code.
+2. [0068](../decisions/0068-plugins-installed-on-each-computer.md): plugins are `.mpplugin` zip files installed on each computer, and the workspace lists the plugins it uses.
+3. [0069](../decisions/0069-installing-is-the-only-trust-decision.md): installing is the only trust decision, with no approvals and no automatic update check.
+4. [0070](../decisions/0070-plugin-versions-are-semver.md): plugin versions are SemVer, compared at install, against `minAppVersion`, and against the workspace's list.
+5. [0071](../decisions/0071-a-sandboxed-profile-per-plugin.md): plugin pages run in a sandboxed off-the-record profile per plugin.
+6. [0072](../decisions/0072-one-bridge-method-for-the-plugin-api.md): the plugin API is one `QWebChannel` object with one call method.
+7. [0073](../decisions/0073-debugging-folders-outside-workspaces.md): debugging folders, outside every workspace, are the only unpacked plugins.
+8. [0074](../decisions/0074-plugin-secrets-in-the-system-key-store.md): plugin secrets are kept in the system's key store, per workspace and plugin.
+9. [0075](../decisions/0075-kinds-offer-several-new-item-choices.md): an item kind can offer several entries for new items.
+10. [0076](../decisions/0076-miniz-and-qtkeychain.md): miniz for zip files, and QtKeychain for secrets.
