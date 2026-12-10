@@ -2,6 +2,18 @@
 
 All notable changes to Mirante Pages are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.4.2] - 2026-12-10
+
+### Changed
+
+- Settings is shorter: the explanation of each option is now in its tooltip.
+
+### Fixed
+
+- On macOS, Command-Tab and the Dock switch to the desktop the window is on, as for other apps, instead of moving the window to the current desktop. The tray and the global hotkey still bring it to the current desktop.
+- On macOS, the window can be moved to another desktop in Mission Control while another app is in front; before, it sometimes went back.
+- Show Selected in Sidebar (F5) now works in the Inbox, Favorites, the Trash and focus tab groups: it reveals what the view shows.
+
 ## [1.4.1] - 2026-12-10
 
 ### Changed

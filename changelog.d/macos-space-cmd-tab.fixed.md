@@ -1,2 +1,0 @@
-- On macOS, Command-Tab and the Dock switch to the desktop the window is on, as for other apps, instead of moving the window to the current desktop. The tray and the global hotkey still bring it to the current desktop.
-- On macOS, the window can be moved to another desktop in Mission Control while another app is in front; before, it sometimes went back.
