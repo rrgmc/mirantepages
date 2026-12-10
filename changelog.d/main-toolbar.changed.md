@@ -1,0 +1,2 @@
+- A link opened from another app offers the shown tab group first, else the tab group selected in the sidebar, or the tab group of the selected item, so `Enter` adds it there.
+- The `»` button before the breadcrumb is gone; the toolbar's Sidebar button brings back a hidden sidebar.

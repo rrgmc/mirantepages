@@ -28,7 +28,7 @@ Mirante Pages is a personal desktop app that keeps web pages organised by work, 
 
 **Tab group.** A named, coloured, ordered list of items inside a task, such as "Review MR 13500". Opening a tab group shows each of its items as a tab. It is the same idea as a Chrome tab group, but stored in the workspace.
 
-**Focus tab group.** A tab group outside the hierarchy, filled by hand with items from any tab group. It holds references, so closing one of its tabs removes nothing from the workspace, and its pages stay loaded. See [decision 0055](decisions/0055-focus-tab-groups-of-item-references.md).
+**Focus tab group.** A tab group outside the hierarchy, filled by hand with items from any tab group. It holds references, so closing one of its tabs removes nothing from the workspace, and its pages stay loaded. See [decision 0056](decisions/0056-focus-tab-groups-of-item-references.md).
 
 **Item.** One entry of a tab group, shown as one tab. Each item has a kind.
 

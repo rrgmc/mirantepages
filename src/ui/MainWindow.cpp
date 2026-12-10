@@ -29,6 +29,7 @@
 #include "ui/ItemIcons.h"
 #include "ui/InboxView.h"
 #include "ui/LineIcons.h"
+#include "ui/MainToolBar.h"
 #include "ui/ProfilesDialog.h"
 #include "ui/SettingsDialog.h"
 #include "ui/Sidebar.h"
@@ -169,7 +170,7 @@ struct MainWindow::Private {
     bool quitting = false;
     QAction *showClosedAction = nullptr;
     QAction *showSidebarAction = nullptr;
-    QToolButton *showSidebarButton = nullptr;   // before the breadcrumb while the sidebar is hidden
+    MainToolBar *toolBar = nullptr;
     // The splitter's state from before the sidebar was hidden, so the
     // sidebar's width is kept while it is hidden.
     QByteArray shownSplitterState;
@@ -260,16 +261,6 @@ struct MainWindow::Private {
     {
         area = new TabArea(*services, content);
         area->setObjectName(QStringLiteral("tabArea"));
-        // The button that brings back a hidden sidebar, before the
-        // breadcrumb, as in Mirante.
-        showSidebarButton = new QToolButton;
-        showSidebarButton->setObjectName(QStringLiteral("showSidebarButton"));
-        showSidebarButton->setText(QStringLiteral("»"));
-        showSidebarButton->setToolTip(MainWindow::tr("Show sidebar"));
-        showSidebarButton->setAutoRaise(true);
-        showSidebarButton->hide();
-        area->setLeadingWidget(showSidebarButton);
-        QObject::connect(showSidebarButton, &QToolButton::clicked, q, [this] { showSidebar(true); });
         static_cast<QVBoxLayout *>(content->layout())->addWidget(area, 1);
         QObject::connect(area, &TabArea::tabsChanged, q, [this] {
             saveOpenTabs();
@@ -282,6 +273,68 @@ struct MainWindow::Private {
                 showSidebar(true);
             sidebar->reveal(id);
         });
+    }
+
+    // The toolbar across the top. Its Sidebar button follows showSidebar().
+    // See docs/ui.md#toolbar.
+    void buildToolBar()
+    {
+        toolBar = new MainToolBar(model, q);
+        q->addToolBar(Qt::TopToolBarArea, toolBar);
+        toolBar->setSidebarShown(sidebar->isVisibleTo(q));
+        QObject::connect(toolBar, &MainToolBar::sidebarToggled, q, [this](bool on) { showSidebar(on); });
+        QObject::connect(toolBar, &MainToolBar::goToRequested, q, [this] { showSwitcher(); });
+        QObject::connect(toolBar, &MainToolBar::inboxRequested, q, &MainWindow::openInbox);
+        QObject::connect(toolBar, &MainToolBar::settingsRequested, q, [this] { showSettings(); });
+        toolBar->setNewMenuFiller([this](QMenu *menu) { fillNewMenu(menu); });
+    }
+
+    // The toolbar's New menu: pages in the shown tab group, then the
+    // entities of the sidebar's + menu, placed by the shown tab group, else
+    // by the sidebar's current row.
+    void fillNewMenu(QMenu *menu)
+    {
+        const QPointer<TabGroupView> view = area->currentTabGroupView();
+        QAction *page = menu->addAction(MainWindow::tr("New Web Page"), q, [view] {
+            if (view)
+                view->addBlankPage();
+        });
+        page->setEnabled(view != nullptr);
+        QAction *note = menu->addAction(MainWindow::tr("New Markdown Note"), q, [view] {
+            if (view)
+                view->addMarkdownNote();
+        });
+        note->setEnabled(view != nullptr);
+        menu->addSeparator();
+        if (view)
+            actions->fillAddMenu(menu, SidebarModel::Kind::TabGroup, view->tabGroupId());
+        else
+            actions->fillAddMenu(menu, sidebar->currentKind(), sidebar->currentId());
+    }
+
+    // Whether the destination picker offers the tab group: its task is
+    // active and not in the trash.
+    bool takesLinks(const QString &tabGroupId) const
+    {
+        const Task *task = model.taskOfTabGroup(tabGroupId);
+        return model.tabGroup(tabGroupId) && task && !task->isClosed() && !model.taskInTrash(task->id);
+    }
+
+    // Where links from other apps are offered first: the shown tab group,
+    // else the tab group of the sidebar's current row, when the picker
+    // offers it. Empty for none.
+    QString preferredTabGroup() const
+    {
+        if (TabGroupView *view = area->currentTabGroupView(); view && takesLinks(view->tabGroupId()))
+            return view->tabGroupId();
+        QString id;
+        if (sidebar->currentKind() == SidebarModel::Kind::TabGroup)
+            id = sidebar->currentId();
+        else if (sidebar->currentKind() == SidebarModel::Kind::Item) {
+            if (const TabGroup *tabGroup = model.tabGroupOfItem(sidebar->currentId()))
+                id = tabGroup->id;
+        }
+        return takesLinks(id) ? id : QString();
     }
 
     static void raiseWindow(QWidget *window)
@@ -928,8 +981,8 @@ struct MainWindow::Private {
             q->setWindowTitle(MainWindow::tr("%1 - %2").arg(name, QStringLiteral(MP_APP_NAME)));
     }
 
-    // Shows or hides the sidebar, as in Mirante. While it is hidden, a
-    // button before the breadcrumb brings it back.
+    // Shows or hides the sidebar, as in Mirante. While it is hidden, the
+    // toolbar's Sidebar button brings it back.
     void showSidebar(bool show)
     {
         const bool shown = sidebar->isVisibleTo(q);
@@ -939,8 +992,9 @@ struct MainWindow::Private {
         }
         if (showSidebarAction)
             showSidebarAction->setChecked(show);
+        if (toolBar)
+            toolBar->setSidebarShown(show);
         sidebar->setVisible(show);
-        showSidebarButton->setVisible(!show);
         // The splitter does not keep the width of a sidebar hidden before
         // the window was first laid out, so it is given back here.
         if (show && !shown && shownSidebarWidth > 0) {
@@ -1010,6 +1064,7 @@ MainWindow::MainWindow(Model &model, Store &store, DeviceSettings &settings, con
     d->services =
         std::make_unique<PageServices>(PageServices{model, kinds, *d->actions, settings, web, d->itemIcons});
     d->addArea(content);
+    d->buildToolBar();
     d->actions->setSavePending([this] { d->savePendingEdits(); });
     if (web.pool)
         web.pool->setLimit(settings.hiddenPageLimit());
@@ -1185,7 +1240,7 @@ bool MainWindow::openWorkspace(const QString &path)
         d->web.profiles->setWorkspace(d->model.workspace().id);
     d->applyProfileSettings();
     // The focus tab groups load their pages, hidden, once the profiles are
-    // the workspace's (decision 0055).
+    // the workspace's (decision 0056).
     d->area->openAllFocusGroups();
     d->restoreOpenTabs();
     return true;
@@ -1231,7 +1286,7 @@ void MainWindow::openFocusGroup(const QString &focusGroupId, const QString &item
 void MainWindow::addOpenedPages(const QList<QUrl> &urls)
 {
     bringToFront();
-    const QStringList added = d->actions->addPagesTo(urls);
+    const QStringList added = d->actions->addPagesTo(urls, d->preferredTabGroup());
     if (added.isEmpty())
         return;
     if (const TabGroup *tabGroup = d->model.tabGroupOfItem(added.first()))

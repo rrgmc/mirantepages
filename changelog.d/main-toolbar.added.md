@@ -1,0 +1,1 @@
+- A toolbar across the top of the window shows and hides the sidebar, makes new pages, notes, groups, projects, tasks and tab groups, opens the Inbox and Settings, and has a search field that opens Go To….

@@ -30,7 +30,7 @@ struct PageServices;
 //
 // The view shows a tab group, or a focus tab group (Source::Focus), whose
 // tabs are the items of its visible references (Model::focusItems()). See
-// docs/ui.md#focus and decision 0055. A focus view's tabs close: closing
+// docs/ui.md#focus and decision 0056. A focus view's tabs close: closing
 // one removes the reference. Its pages are never added to the view pool, and
 // its staged loading loads them all. In a tab group, the tab of an item in a
 // focus tab group shows a FocusPlaceholder instead of its view. An item's
