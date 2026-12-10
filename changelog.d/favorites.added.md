@@ -1,1 +1,0 @@
-- Mark pages as favorites with "Add to Favorites" in the menu of a tab or of a page in the sidebar. The Favorites row, after the Inbox, lists them with the tab group each one is in, and opens a page in its tab group.

@@ -1,1 +1,0 @@
-- A click on the tab group's name in the breadcrumb now shows it in the sidebar, as the other parts of the breadcrumb do. Its menu opens with a right click.
