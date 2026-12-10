@@ -80,7 +80,7 @@ Moving a tab group to another task moves it from one task file to the other. The
 | `addedAt` | When the item was created, as an ISO 8601 UTC string |
 | `source` | Optional. `extension` when the browser extension created it. |
 | `icon` | Optional. The item's own [icon](#icons): `logo:<slug>` or `image:<file>`. |
-| `favorite` | Optional, written only when true. The item is listed in [Favorites](ui.md#favorites). See [decision 0057](decisions/0057-favorites-as-a-flag-on-items.md). |
+| `favorite` | Optional, written only when true. The item is listed in [Favorites](ui.md#favorites). See [decision 0058](decisions/0058-favorites-as-a-flag-on-items.md). |
 
 An item whose kind is not known to this build of the app is shown as a placeholder tab. Its `kind` and `config` are kept unchanged, as Mirante does with items of missing modules.
 

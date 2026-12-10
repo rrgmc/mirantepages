@@ -15,7 +15,8 @@
 //
 // Then M5's: minimising a window or hiding the app freezes the pages, and
 // showing them thaws them; View > Go To… shows the switcher over the
-// window, and a chosen entry opens its tab group. The toolbar shows and
+// window, a chosen tab group or item opens its tab group, and a chosen
+// task is selected in the sidebar. The toolbar shows and
 // hides the sidebar, opens the switcher and the Inbox, and fills its New
 // menu from the shown tab group. File > New Workspace…
 // makes a folder a workspace with a "Default" group, opens a folder that is
@@ -2020,6 +2021,60 @@ private slots:
         emit switcher->activated(tabGroup);
         QCOMPARE(window->currentTab(), releaseNotesId);
         QVERIFY(!window->isMinimized());
+    }
+
+    // A task chosen in the switcher shows a hidden sidebar, selects the task
+    // with its parents expanded, and opens nothing. A done task, or a tab
+    // group of one, turns on Show Done and Archived Tasks.
+    void switcherFocusesTheChosenTask()
+    {
+        openSample();
+        window->findChild<QAction *>(QStringLiteral("goToAction"))->trigger();
+        auto *switcher = window->findChild<Switcher *>();
+        QVERIFY(switcher);
+        auto *sidebar = window->findChild<Sidebar *>();
+        QVERIFY(sidebar);
+        sidebar->collapseAll();
+        sidebar->collapseAll();
+        window->findChild<QAction *>(QStringLiteral("showSidebar"))->trigger();
+        QVERIFY(!sidebar->isVisibleTo(window.get()));
+        const QStringList openBefore = window->openTabs();
+        const QString currentBefore = window->currentTab();
+
+        SwitcherEntry taskEntry;
+        taskEntry.kind = SwitcherEntry::Kind::Task;
+        taskEntry.id = redesignTaskId;
+        emit switcher->activated(taskEntry);
+        QVERIFY(sidebar->isVisibleTo(window.get()));
+        QVERIFY(window->findChild<QAction *>(QStringLiteral("showSidebar"))->isChecked());
+        QCOMPARE(sidebar->currentId(), redesignTaskId);
+        QVERIFY(sidebar->tree()->isExpanded(sidebar->model()->indexOf(redesignTaskId).parent()));
+        QCOMPARE(window->openTabs(), openBefore);
+        QCOMPARE(window->currentTab(), currentBefore);
+
+        Task done = *model->task(redesignTaskId);
+        done.state = TaskState::Done;
+        model->setTask(done);
+        sidebar->setShowClosedTasks(false);
+        QVERIFY(!sidebar->model()->indexOf(redesignTaskId).isValid());
+        emit switcher->activated(taskEntry);
+        QVERIFY(sidebar->showClosedTasks());
+        QVERIFY(window->findChild<QAction *>(QStringLiteral("showClosedTasks"))->isChecked());
+        QCOMPARE(sidebar->currentId(), redesignTaskId);
+
+        // So does a tab group of a done task.
+        Task doneReview = *model->task(reviewTaskId);
+        doneReview.state = TaskState::Done;
+        model->setTask(doneReview);
+        sidebar->setShowClosedTasks(false);
+        QVERIFY(!sidebar->model()->indexOf(releaseNotesId).isValid());
+        SwitcherEntry tabGroup;
+        tabGroup.kind = SwitcherEntry::Kind::TabGroup;
+        tabGroup.id = releaseNotesId;
+        tabGroup.tabGroupId = releaseNotesId;
+        emit switcher->activated(tabGroup);
+        QVERIFY(sidebar->showClosedTasks());
+        QCOMPARE(sidebar->currentId(), releaseNotesId);
     }
 
     // Focus tab groups (decision 0056).

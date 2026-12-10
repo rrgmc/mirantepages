@@ -113,14 +113,22 @@ struct TabArea::Private {
 
     // A tab group's group, project and task, then the tab group with its
     // colour as a dot. A task with a colour shows it as a square. Any other
-    // view shows its own icon and name.
+    // view shows its own icon and name. A tab group's breadcrumb sits on a
+    // band of its group's colour, as its item tab strip does, and its name
+    // on a chip of its own colour. A focus tab group's has both in its own
+    // colour. Any other view has neither.
     void updateBreadcrumb()
     {
         QList<Breadcrumb::Segment> segments;
+        QColor band;
+        QColor chip;
         if (isFocusView(current)) {
             if (const FocusGroup *group = services.model.focusGroup(current)) {
-                breadcrumb->setFocusPath(current, group->name,
-                                         tints::tabGroupColour(group->colour, QApplication::palette()));
+                // Its band and chip are both in its own colour, as its tab strip's tint is.
+                const QColor colour = tints::tabGroupColour(group->colour, QApplication::palette());
+                breadcrumb->setBandColour(colour);
+                breadcrumb->setChipColour(colour);
+                breadcrumb->setFocusPath(current, group->name, colour);
                 return;
             }
         } else if (isTabGroupId(current)) {
@@ -136,13 +144,18 @@ struct TabArea::Private {
                     segments.append({task->id, task->title,
                                      groupcolours::isValid(task->colour) ? colourSquare(QColor(task->colour))
                                                                          : QIcon()});
-                segments.append({current, displaynames::tabGroupName(*tabGroup),
-                                 colourDot(tints::tabGroupColour(tabGroup->colour, QApplication::palette()))});
+                chip = tints::tabGroupColour(tabGroup->colour, QApplication::palette());
+                segments.append({current, displaynames::tabGroupName(*tabGroup), colourDot(chip)});
+                band = QColor(groupcolours::ofTabGroup(services.model, current));
+                if (!band.isValid())
+                    band = QApplication::palette().color(QPalette::Highlight);
             }
         } else if (!current.isEmpty()) {
             const QPair<QIcon, QString> label = labels.value(current);
             segments.append({current, label.second, label.first});
         }
+        breadcrumb->setBandColour(band);
+        breadcrumb->setChipColour(chip);
         breadcrumb->setSegments(segments);
     }
 

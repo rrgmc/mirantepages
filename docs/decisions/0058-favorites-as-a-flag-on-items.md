@@ -1,4 +1,4 @@
-# 0057. Favorites are a flag on items, listed like the Inbox
+# 0058. Favorites are a flag on items, listed like the Inbox
 
 - Status: Proposed
 - Date: 2026-12-10
