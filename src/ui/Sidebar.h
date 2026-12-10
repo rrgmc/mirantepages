@@ -40,6 +40,18 @@ public:
     bool showClosedTasks() const;
     void expandAll();     // projects first, then tasks
     void collapseAll();   // tasks first, then projects
+    // Collapses all but the path to the focused row: the current row, else
+    // the open row. Tasks first, with the tab groups of the focused row's
+    // task, then projects. The focused row's parents are expanded.
+    void collapseAllButFocused();
+    // Reveals the focused row: the current row, else the open row.
+    void revealFocused();
+    // Opens the focused row, its parents and every row under it; or closes
+    // the rows under it, and the row itself when none of them was open.
+    void setFocusedSubtreeExpanded(bool expand);
+    // Gives the tree the focus, with a current row: the focused row, else
+    // the first row.
+    void focusTree();
     // Collapses every task in the task's group except that task, which stays
     // as it is. Tasks of other groups stay as they are too.
     void collapseOtherTasks(const QString &taskId);
@@ -78,6 +90,13 @@ signals:
     void removeRequested(mirantepages::SidebarModel::Kind kind, const QStringList &ids);
     // F2: the current row. A double-click on an item row: that item.
     void editRequested(mirantepages::SidebarModel::Kind kind, const QString &id);
+    // Alt+Up and Alt+Down: a row moves before beforeId, empty for the end,
+    // as for a drop. One signal per selected row, in the tree's order.
+    void moveRequested(mirantepages::SidebarModel::Kind kind, const QString &id, const QString &parentId,
+                       const QString &beforeId);
+    // Ctrl+D: the tasks become done, or active when done is false.
+    void tasksDoneRequested(const QStringList &taskIds, bool done);
+    void pageFocusRequested();   // Escape in the tree
 
 protected:
     void changeEvent(QEvent *event) override;

@@ -8,6 +8,7 @@
 #include "core/GroupColours.h"
 #include "core/Model.h"
 #include "core/Store.h"
+#include "kinds/ItemView.h"
 #include "kinds/KindRegistry.h"
 #include "platform/ActiveSpace.h"
 #include "platform/CurrentDesktop.h"
@@ -422,6 +423,27 @@ struct MainWindow::Private {
         }
     }
 
+    // Escape in the sidebar: the shown page takes the focus, in the widget
+    // that last had it, else the first one that takes it. Nothing for the
+    // Inbox, the Trash or the empty state.
+    void focusPage()
+    {
+        TabGroupView *view = area->currentTabGroupView();
+        ItemView *page = view ? view->currentView() : nullptr;
+        if (!page)
+            return;
+        QWidget *target = page->focusWidget();
+        if (!target) {
+            for (QWidget *child : page->findChildren<QWidget *>()) {
+                if (child->isVisible() && (child->focusPolicy() & Qt::TabFocus)) {
+                    target = child;
+                    break;
+                }
+            }
+        }
+        (target ? target : page)->setFocus(Qt::ShortcutFocusReason);
+    }
+
     // Go To…: the switcher over the main window.
     void showSwitcher()
     {
@@ -433,6 +455,9 @@ struct MainWindow::Private {
             // for the extension's openInApp.
             QObject::connect(switcher, &Switcher::activated, q, [this](const SwitcherEntry &entry) {
                 q->openTabGroup(entry.tabGroupId, entry.kind == SwitcherEntry::Kind::Item ? entry.id : QString());
+                // The chosen row shows in the sidebar, with its parents
+                // expanded, even while the sidebar is hidden.
+                sidebar->reveal(entry.id);
                 raiseWindow(q);
             });
             // A new or reloaded workspace makes the listed entries stale.
@@ -691,6 +716,7 @@ struct MainWindow::Private {
         showClosedAction = view->addAction(MainWindow::tr("Show &Done and Archived Tasks"));
         showClosedAction->setObjectName(QStringLiteral("showClosedTasks"));
         showClosedAction->setCheckable(true);
+        showClosedAction->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_H));
         QObject::connect(showClosedAction, &QAction::toggled, q,
                          [this](bool on) { sidebar->setShowClosedTasks(on); });
         QObject::connect(sidebar, &Sidebar::showClosedTasksChanged, q, [this](bool on) {
@@ -699,9 +725,43 @@ struct MainWindow::Private {
         });
         view->addSeparator();
         QAction *expand = view->addAction(MainWindow::tr("&Expand All"));
+        expand->setObjectName(QStringLiteral("expandAllAction"));
+        expand->setShortcut(QKeySequence(Qt::Key_F7));
         QObject::connect(expand, &QAction::triggered, q, [this] { sidebar->expandAll(); });
         QAction *collapse = view->addAction(MainWindow::tr("&Collapse All"));
+        collapse->setObjectName(QStringLiteral("collapseAllAction"));
+        collapse->setShortcut(QKeySequence(Qt::Key_F8));
         QObject::connect(collapse, &QAction::triggered, q, [this] { sidebar->collapseAll(); });
+        QAction *expandUnder = view->addAction(MainWindow::tr("Expand Selected &Row"));
+        expandUnder->setObjectName(QStringLiteral("expandSelectedAction"));
+        expandUnder->setShortcut(QKeySequence(Qt::SHIFT | Qt::Key_F7));
+        QObject::connect(expandUnder, &QAction::triggered, q,
+                         [this] { sidebar->setFocusedSubtreeExpanded(true); });
+        QAction *collapseUnder = view->addAction(MainWindow::tr("Collapse Selected R&ow"));
+        collapseUnder->setObjectName(QStringLiteral("collapseSelectedAction"));
+        collapseUnder->setShortcut(QKeySequence(Qt::SHIFT | Qt::Key_F8));
+        QObject::connect(collapseUnder, &QAction::triggered, q,
+                         [this] { sidebar->setFocusedSubtreeExpanded(false); });
+        QAction *collapseOthers = view->addAction(MainWindow::tr("Collapse All &but Selected"));
+        collapseOthers->setObjectName(QStringLiteral("collapseAllButSelectedAction"));
+        collapseOthers->setShortcut(QKeySequence(Qt::Key_F5));
+        QObject::connect(collapseOthers, &QAction::triggered, q, [this] { sidebar->collapseAllButFocused(); });
+        QAction *showSelected = view->addAction(MainWindow::tr("Show &Selected in Sidebar"));
+        showSelected->setObjectName(QStringLiteral("showSelectedAction"));
+        showSelected->setShortcut(QKeySequence(Qt::Key_F3));
+        QObject::connect(showSelected, &QAction::triggered, q, [this] {
+            if (!sidebar->isVisibleTo(q))
+                showSidebar(true);
+            sidebar->revealFocused();
+        });
+        QAction *focusSidebar = view->addAction(MainWindow::tr("&Focus Sidebar"));
+        focusSidebar->setObjectName(QStringLiteral("focusSidebarAction"));
+        focusSidebar->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_E));
+        QObject::connect(focusSidebar, &QAction::triggered, q, [this] {
+            if (!sidebar->isVisibleTo(q))
+                showSidebar(true);
+            sidebar->focusTree();
+        });
 
         QMenu *profilesMenu = bar->addMenu(MainWindow::tr("&Profiles"));
         manageProfilesAction = profilesMenu->addAction(MainWindow::tr("&Manage Profiles…"));
@@ -983,6 +1043,7 @@ MainWindow::MainWindow(Model &model, Store &store, DeviceSettings &settings, con
     connect(d->sidebar, &Sidebar::inboxOpenRequested, this, &MainWindow::openInbox);
     connect(d->sidebar, &Sidebar::trashOpenRequested, this, &MainWindow::openTrash);
     connect(d->sidebar, &Sidebar::hideRequested, this, [this] { d->showSidebar(false); });
+    connect(d->sidebar, &Sidebar::pageFocusRequested, this, [this] { d->focusPage(); });
 
     // The sidebar's menus, keys and drops go to the EntityActions.
     EntityActions *actions = d->actions;
@@ -994,6 +1055,11 @@ MainWindow::MainWindow(Model &model, Store &store, DeviceSettings &settings, con
     });
     connect(d->sidebar, &Sidebar::removeRequested, actions, &EntityActions::removeRows);
     connect(d->sidebar, &Sidebar::editRequested, actions, &EntityActions::editRow);
+    connect(d->sidebar, &Sidebar::moveRequested, actions, &EntityActions::moveRow);
+    connect(d->sidebar, &Sidebar::tasksDoneRequested, actions, [actions](const QStringList &ids, bool done) {
+        for (const QString &id : ids)
+            actions->setState(id, done ? TaskState::Done : TaskState::Active);
+    });
     connect(d->sidebar->model(), &SidebarModel::moveRequested, actions, &EntityActions::moveRow);
     connect(d->sidebar->model(), &SidebarModel::fileRequested, actions, &EntityActions::fileEntries);
 

@@ -42,6 +42,7 @@
 #include "ui/ProfilesDialog.h"
 #include "ui/SettingsDialog.h"
 #include "ui/Sidebar.h"
+#include "ui/SidebarTree.h"
 #include "ui/SidebarModel.h"
 #include "ui/Switcher.h"
 #include "ui/TabArea.h"
@@ -1764,6 +1765,42 @@ private slots:
         QCOMPARE(window->findChildren<Switcher *>().size(), 1);
     }
 
+    // The sidebar's tree keys are in the View menu.
+    void treeKeysAreInTheViewMenu()
+    {
+        const std::pair<const char *, QKeyCombination> keys[] = {{"expandAllAction", Qt::Key_F7},
+                                                     {"collapseAllAction", Qt::Key_F8},
+                                                     {"collapseAllButSelectedAction", Qt::Key_F5},
+                                                     {"showSelectedAction", Qt::Key_F3},
+                                                     {"expandSelectedAction", Qt::SHIFT | Qt::Key_F7},
+                                                     {"collapseSelectedAction", Qt::SHIFT | Qt::Key_F8},
+                                                     {"focusSidebarAction", Qt::CTRL | Qt::SHIFT | Qt::Key_E},
+                                                     {"showClosedTasks", Qt::CTRL | Qt::SHIFT | Qt::Key_H}};
+        for (const auto &[name, key] : keys) {
+            auto *action = window->findChild<QAction *>(QString::fromLatin1(name));
+            QVERIFY2(action, name);
+            QCOMPARE(action->shortcut(), QKeySequence(key));
+        }
+    }
+
+    // F3 shows a hidden sidebar and reveals its current row.
+    void showSelectedRevealsTheCurrentRow()
+    {
+        openSample();
+        auto *sidebar = window->findChild<Sidebar *>();
+        QVERIFY(sidebar);
+        sidebar->reveal(pipelineItemId);
+        sidebar->collapseAll();
+        sidebar->collapseAll();
+        window->findChild<QAction *>(QStringLiteral("showSidebar"))->trigger();
+        QVERIFY(!sidebar->isVisibleTo(window.get()));
+
+        window->findChild<QAction *>(QStringLiteral("showSelectedAction"))->trigger();
+        QVERIFY(sidebar->isVisibleTo(window.get()));
+        QCOMPARE(sidebar->currentId(), pipelineItemId);
+        QVERIFY(sidebar->tree()->isExpanded(sidebar->model()->indexOf(reviewId)));
+    }
+
     void switcherOpensTheChosenTabGroup()
     {
         openSample();
@@ -1775,9 +1812,16 @@ private slots:
         item.kind = SwitcherEntry::Kind::Item;
         item.id = pipelineItemId;
         item.tabGroupId = reviewId;
+        auto *sidebar = window->findChild<Sidebar *>();
+        QVERIFY(sidebar);
+        sidebar->collapseAll();
+        sidebar->collapseAll();
         emit switcher->activated(item);
         QCOMPARE(window->currentTab(), reviewId);
         QCOMPARE(window->tabGroupView(reviewId)->currentItemId(), pipelineItemId);
+        // The chosen row shows in the sidebar, selected.
+        QCOMPARE(sidebar->currentId(), pipelineItemId);
+        QVERIFY(sidebar->tree()->isExpanded(sidebar->model()->indexOf(reviewId)));
 
         SwitcherEntry tabGroup;
         tabGroup.kind = SwitcherEntry::Kind::TabGroup;
