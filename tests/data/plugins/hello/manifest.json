@@ -1,0 +1,9 @@
+{
+  "manifestVersion": 1,
+  "id": "hello",
+  "name": "Hello",
+  "version": "1.0.0",
+  "updateUrl": "https://example.com/hello/",
+  "entry": "index.html",
+  "icon": "icon.svg"
+}
