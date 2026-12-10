@@ -365,7 +365,7 @@ It shows the plugin's name, id and version, its `updateUrl`, and the hosts and p
 
 ### The notice bar
 
-When a workspace opens, and once its plugins are read, a bar under the [update bar](#updates) names the plugins of its list that are missing or older on this computer: "This workspace uses plugins that are missing or out of date on this computer: Notes board." It has **Plugins…** and a close button. It shows once per opening of the workspace, only while plugins are on, and looks like the update bar. Turning plugins on with a workspace open shows it then, once they are read.
+When a workspace opens, and once its plugins are read, a bar under the [update bar](#updates) names the plugins of its list that are missing or older on this computer: "This workspace uses plugins that are missing or out of date on this computer: Notes board." It has **Plugins…** and a close button. It shows once per opening of the workspace, only while plugins are on, and looks like the update bar. While it shows, it follows this computer's plugins: installing or updating what it names takes the name off, and the bar goes when none is left. Turning plugins on with a workspace open shows it then, once they are read.
 
 ### Plugin tabs
 
