@@ -1,6 +1,6 @@
 # 0032. Changelog fragments in changelog.d
 
-- Status: Proposed
+- Status: Proposed; the fragment check superseded by [0077](0077-no-fragment-required-by-ci.md)
 - Date: 2026-12-08
 
 ## Context
