@@ -499,6 +499,10 @@ QVariant SidebarModel::data(const QModelIndex &index, int role) const
     }
 
     switch (node->kind) {
+    case Kind::Focus:
+    case Kind::FocusGroup:
+    case Kind::FocusItem:
+        return {};
     case Kind::Inbox:
         if (role == Qt::DisplayRole)
             return tr("Inbox");
@@ -630,6 +634,9 @@ Qt::ItemFlags SidebarModel::flags(const QModelIndex &index) const
     switch (node->kind) {
     case Kind::Inbox:
     case Kind::Trash:
+    case Kind::Focus:
+    case Kind::FocusGroup:
+    case Kind::FocusItem:
         flags |= Qt::ItemNeverHasChildren;
         break;
     case Kind::Item:
@@ -711,4 +718,9 @@ bool SidebarModel::dropMimeData(const QMimeData *data, Qt::DropAction action, in
     return false;
 }
 
+} // namespace mirantepages
+
+// M6: filled in by the sidebar part. See docs/plans/m6-focus.md.
+namespace mirantepages {
+QModelIndex SidebarModel::indexOfFocusItem(const QString &, const QString &) const { return {}; }
 } // namespace mirantepages

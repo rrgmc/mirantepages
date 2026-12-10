@@ -681,6 +681,9 @@ void EntityActions::editRow(SidebarModel::Kind kind, const QString &id)
         break;
     case SidebarModel::Kind::Inbox:
     case SidebarModel::Kind::Trash:
+    case SidebarModel::Kind::Focus:
+    case SidebarModel::Kind::FocusGroup:
+    case SidebarModel::Kind::FocusItem:
         break;
     }
 }
@@ -807,6 +810,9 @@ void EntityActions::moveRow(SidebarModel::Kind kind, const QString &id, const QS
         break;
     case SidebarModel::Kind::Inbox:
     case SidebarModel::Kind::Trash:
+    case SidebarModel::Kind::Focus:
+    case SidebarModel::Kind::FocusGroup:
+    case SidebarModel::Kind::FocusItem:
         break;
     }
 }
@@ -1264,6 +1270,9 @@ void EntityActions::removeRow(SidebarModel::Kind kind, const QString &id)
         break;
     case SidebarModel::Kind::Inbox:
     case SidebarModel::Kind::Trash:
+    case SidebarModel::Kind::Focus:
+    case SidebarModel::Kind::FocusGroup:
+    case SidebarModel::Kind::FocusItem:
         break;
     }
 }
@@ -1302,6 +1311,9 @@ void EntityActions::removeRows(SidebarModel::Kind kind, const QStringList &ids)
         break;
     case SidebarModel::Kind::Inbox:
     case SidebarModel::Kind::Trash:
+    case SidebarModel::Kind::Focus:
+    case SidebarModel::Kind::FocusGroup:
+    case SidebarModel::Kind::FocusItem:
         break;
     }
 }
@@ -1487,6 +1499,9 @@ void EntityActions::fillMenu(QMenu *menu, SidebarModel::Kind kind, const QString
         menu->addAction(tr("Open"), this, [this] { emit openInboxRequested(); });
         break;
     case SidebarModel::Kind::Trash:
+    case SidebarModel::Kind::Focus:
+    case SidebarModel::Kind::FocusGroup:
+    case SidebarModel::Kind::FocusItem:
         break;
     case SidebarModel::Kind::Group:
         if (!model.group(id))
@@ -1604,6 +1619,9 @@ void EntityActions::fillRowsMenu(QMenu *menu, SidebarModel::Kind kind, const QSt
     switch (kind) {
     case SidebarModel::Kind::Inbox:
     case SidebarModel::Kind::Trash:
+    case SidebarModel::Kind::Focus:
+    case SidebarModel::Kind::FocusGroup:
+    case SidebarModel::Kind::FocusItem:
         break;
     case SidebarModel::Kind::Group:
         menu->addAction(tr("Delete %1 Groups…").arg(count), this, [this, ids] { removeGroups(ids); });
@@ -1704,6 +1722,9 @@ void EntityActions::fillAddMenu(QMenu *menu, SidebarModel::Kind selectedKind, co
         break;
     case SidebarModel::Kind::Inbox:
     case SidebarModel::Kind::Trash:
+    case SidebarModel::Kind::Focus:
+    case SidebarModel::Kind::FocusGroup:
+    case SidebarModel::Kind::FocusItem:
         break;
     }
     if (task)
@@ -1905,5 +1926,22 @@ void EntityActions::openItemsInBrowser(const QStringList &ids)
     if (d->opener && !urls.isEmpty())
         d->opener->open(urls);
 }
+
+} // namespace mirantepages
+
+// M6 focus tab groups: declared for the parallel work, filled in by its
+// actions part. See docs/plans/m6-focus.md.
+namespace mirantepages {
+
+QString EntityActions::newFocusGroup() { return {}; }
+void EntityActions::editFocusGroup(const QString &) {}
+void EntityActions::deleteFocusGroup(const QString &) {}
+void EntityActions::moveFocusGroup(const QString &, const QString &) {}
+void EntityActions::addToFocus(const QString &, const QStringList &, const QString &) {}
+void EntityActions::removeFromFocus(const QString &, const QStringList &) {}
+QString EntityActions::addNewToFocus(const QString &, const QString &, const QString &) { return {}; }
+void EntityActions::openFocusGroupInBrowser(const QString &) {}
+void EntityActions::copyFocusGroupAddresses(const QString &) {}
+void EntityActions::addFocusMenu(QMenu *, const QStringList &) {}
 
 } // namespace mirantepages

@@ -70,6 +70,8 @@ public:
 
 signals:
     void tabGroupOpenRequested(const QString &tabGroupId, const QString &itemId);  // itemId may be empty
+    // A focus tab group row, or a FocusItem row with its item.
+    void focusGroupOpenRequested(const QString &focusGroupId, const QString &itemId);
     void inboxOpenRequested();
     void trashOpenRequested();
     void showClosedTasksChanged(bool show);

@@ -220,6 +220,34 @@ public:
     // still there. Each new removal replaces the one offered.
     void undo();
 
+    // Focus tab groups. See docs/ui.md#focus and decision 0055.
+    //
+    // The focus tab group dialog, then a new one last in order. Its id, or
+    // empty when cancelled.
+    QString newFocusGroup();
+    void editFocusGroup(const QString &id);
+    // Asks unless Shift is held, then offers Undo. No item is removed.
+    void deleteFocusGroup(const QString &id);
+    // A sidebar drop: before beforeId, a focus tab group's id; empty is the end.
+    void moveFocusGroup(const QString &id, const QString &beforeId);
+    // Adds the items before beforeId (an item id), or at the end. An item in
+    // another focus tab group leaves it; one already in this one moves to
+    // the place. Ids of no item, and temporary tab ids, are ignored.
+    void addToFocus(const QString &focusGroupId, const QStringList &itemIds, const QString &beforeId = {});
+    // Closing focus tabs: no question, no Undo. The items stay in their homes.
+    void removeFromFocus(const QString &focusGroupId, const QStringList &itemIds);
+    // + and Ctrl+T in a focus tab group: a blank web page item (kindId
+    // "web") or a note ("markdown") in a new Inbox entry, added before
+    // beforeId. The new item's id, or empty.
+    QString addNewToFocus(const QString &focusGroupId, const QString &kindId, const QString &beforeId = {});
+    // Open in Browser and Copy All Addresses of a focus tab group's visible items.
+    void openFocusGroupInBrowser(const QString &focusGroupId);
+    void copyFocusGroupAddresses(const QString &focusGroupId);
+    // Adds "Add to Focus ▸": the focus tab groups, a separator and "New
+    // Focus Tab Group…", which adds the items to the new one. Nothing for
+    // no items.
+    void addFocusMenu(QMenu *menu, const QStringList &itemIds);
+
     // The commands of a sidebar row, a TrashView row and the + button. See
     // docs/plans/m2-editing-and-sync.md#menus.
     void fillMenu(QMenu *menu, SidebarModel::Kind kind, const QString &id);
@@ -237,6 +265,10 @@ signals:
     // "Open" in a menu.
     void openTabGroupRequested(const QString &tabGroupId, const QString &itemId);
     void openInboxRequested();
+    // "Open" on a focus tab group or one of its items; itemId may be empty.
+    void openFocusGroupRequested(const QString &focusGroupId, const QString &itemId);
+    // "Show in Sidebar" on an item of a focus tab group: its home row.
+    void revealRequested(const QString &id);
     // "Collapse Other Tasks" in a task's menu.
     void collapseOtherTasksRequested(const QString &taskId);
     // "Expand Tab Groups" (expanded true) or "Collapse Tab Groups" in a task's menu.
