@@ -1,0 +1,1 @@
+- Settings is shorter: the explanation of each option is now in its tooltip.

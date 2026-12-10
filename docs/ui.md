@@ -342,6 +342,8 @@ Settings… (Mirante Pages > Settings… on macOS) holds this computer's options
 - **Window**: Appearance, which is "Same as the system", "Light" or "Dark"; the global hotkey, with Clear; "Closing the window keeps Mirante Pages running in the tray"; and "Start Mirante Pages when I sign in". See [tray and global hotkey](#tray-and-global-hotkey);
 - the browser extension: whether the native messaging host is registered, with Register and Unregister buttons, whether the extension is connected, and **Install the Extension…**, which shows the steps. See [browser extension](browser-extension.md#installing-the-extension).
 
+Each option's explanation is in its tooltip, not in a line under it, so the dialog stays short. Only the lines that say what to do in the present state, such as reloading an outdated extension, show under a field.
+
 ## Updates
 
 Mirante Pages tells its users when a newer version is out, and downloads nothing itself. See [decision 0052](decisions/0052-check-for-updates-with-personal-ai-shared.md).
@@ -360,7 +362,7 @@ Adapted from Mirante. See [decision 0034](decisions/0034-tray-global-hotkey-and-
 - **The global hotkey** shows or hides the app from any application: Control+Shift+S on macOS, Alt+Shift+S elsewhere, until changed or cleared in Settings…. If a window of the app is in front, it hides the app; otherwise it brings the app to the front, with an open modal dialog. If another application holds the keys, Settings… says so. Wayland has no global hotkeys; there, bind a desktop shortcut to the app.
 - **Start at sign-in.** "Start Mirante Pages when I sign in" in Settings… adds the app to the system's sign-in items. The system keeps this choice, so a change in System Settings or the autostart folder shows there. Started at sign-in, the app stays hidden in the tray until the tray, the hotkey, a second start or the extension calls it. On macOS, the system may ask the user to allow it in System Settings > General > Login Items; the app offers to open that page.
 - **A second start**, the extension's open in app, and on macOS opening the app from the Finder bring a hidden app back.
-- **The window comes to the current desktop** when the app is brought to the front by the tray, the global hotkey, a second start or the extension, and on macOS also by the Dock or Command-Tab. macOS would otherwise switch to the Space the window was left on, and Windows would leave it on its virtual desktop. On Windows a dialog also opens on the desktop of its window. See [decision 0044](decisions/0044-main-window-comes-to-the-current-desktop.md).
+- **The window comes to the current desktop** when the app is brought to the front by the tray, the global hotkey, a second start or the extension. macOS would otherwise switch to the Space the window was left on, and Windows would leave it on its virtual desktop. On macOS, Command-Tab and the Dock switch to the window's Space, as for other apps. On Windows a dialog also opens on the desktop of its window. See [decision 0044](decisions/0044-main-window-comes-to-the-current-desktop.md).
 
 ## Command line
 

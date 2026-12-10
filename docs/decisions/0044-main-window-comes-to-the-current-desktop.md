@@ -16,20 +16,21 @@ favdir, the user's other desktop app, had the same problems and fixed them on bo
 
 The app does as favdir does.
 
-- **macOS.** Once the main window is first shown, it has `NSWindowCollectionBehaviorMoveToActiveSpace` while the app is in the background (`platform::followActiveSpace`). Whenever the app is activated, the window comes to the current Space. Its modal dialogs are attached to it as child windows and come with it. The behaviour is removed a moment after the app becomes active, because macOS brings a window that has it back to the active Space when the user moves it to another one.
+- **macOS.** When the app brings itself to the front, for the tray, the global hotkey, a second start or the extension, the main window gets `NSWindowCollectionBehaviorMoveToActiveSpace` just before it is raised (`platform::bringToActiveSpace`), so it comes to the current Space. Its modal dialogs are attached to it as child windows and come with it. The behaviour is removed a moment after the app becomes active, or after two seconds if it does not, because macOS brings a window that has it back to the active Space when the user moves it to another one. Command-Tab and the Dock activate the app without it, so they switch to the window's Space, as for other apps.
 - **Windows.** Bringing the app to the front moves the main window to the current virtual desktop with `IVirtualDesktopManager` (`platform::moveToCurrentDesktop`). Windows has no call that names the current desktop, so it is read from another application's window on it: the foreground window, else the topmost visible one, else a hidden window made for the purpose. A dialog that opens on another desktop than its window's is moved to its window's (`platform::installDialogsOnOwnersDesktop`).
 - **The tray icon on Windows.** A click on it makes the taskbar the foreground window, so the app cannot tell whether it was in front. A click hides the app when its window shows on the current virtual desktop, and brings it to the front otherwise.
 
 ## Alternatives
 
-- **On macOS, setting the behaviour only for the moment of activation**, as for hidden windows. Activation happens after the call that asks for it, so the behaviour would be removed before AppKit reads it.
+- **On macOS, removing the behaviour right after the call that activates the app**, as for hidden windows. Activation happens after that call, so the behaviour would be gone before AppKit reads it. It is removed once the app is active instead.
+- **On macOS, giving the window the behaviour whenever the app is in the background**, as the app first did. Command-Tab then brought the window to the current Space instead of switching to its Space, unlike every other app. Moving the window to another Space in Mission Control while another app was in front did not work: macOS brought it back.
 - **On macOS, keeping the behaviour on the window all the time**, as favdir does. The user could not move the window to another Space: it went back to the Space they moved it from.
 - **On macOS, showing the window on every Space** (`CanJoinAllSpaces`). The window would stay in view on every desktop, even when the user is working in another app.
 - **On Windows, the window that was in the foreground before showing**, as favdir did first. After a click on the tray icon or on the empty desktop, that window is the taskbar or the desktop, which belong to no virtual desktop.
 
 ## Consequences
 
-- On macOS the window can no longer be kept on a Space of its own: activating the app from another Space, even with Command-Tab, moves the window there.
-- On macOS the user can move the window to another Space while the app is in front. Moving it in Mission Control while another app is in front may not work.
+- On macOS the tray, the global hotkey, a second start and the extension move the window to the current Space. Command-Tab and the Dock switch to the window's Space instead.
+- On macOS the user can move the window to another Space at any time, except during the moment after the app brings itself to the front.
 - On Windows, activating the app with Alt+Tab or the taskbar still switches to the window's virtual desktop, as Windows does for every app.
 - Linux is unchanged.

@@ -10,7 +10,7 @@ void showOnActiveSpace(const QList<QWidget *> &windows)
     Q_UNUSED(windows);
 }
 
-void followActiveSpace(QWidget *window)
+void bringToActiveSpace(QWidget *window)
 {
     Q_UNUSED(window);
 }
