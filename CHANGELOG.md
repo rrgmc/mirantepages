@@ -2,6 +2,22 @@
 
 All notable changes to Mirante Pages are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.0] - 2026-12-10
+
+### Added
+
+- The extension's popup says where the pages to send are saved already, and marks the tab groups that hold them.
+- View > Inbox (`Ctrl+Shift+1`), View > Favorites (`Ctrl+Shift+2`) and View > Trash (`Ctrl+Shift+3`) open them from the keyboard. On macOS they are `Command+Shift+1`, `Command+Shift+2` and `Control+Shift+3`.
+
+### Changed
+
+- Sites can no longer ask to show notifications: their requests are denied without a question.
+
+### Fixed
+
+- The current tab shows a page's icon in its own colours, instead of in black or white.
+- Tabs of unloaded pages no longer have a faded icon; they look as other tabs do.
+
 ## [1.2.0] - 2026-12-10
 
 ### Added

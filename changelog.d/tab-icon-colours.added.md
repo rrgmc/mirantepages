@@ -1,1 +1,0 @@
-- View > Inbox (`Ctrl+Shift+1`), View > Favorites (`Ctrl+Shift+2`) and View > Trash (`Ctrl+Shift+3`) open them from the keyboard. On macOS they are `Command+Shift+1`, `Command+Shift+2` and `Control+Shift+3`.

@@ -1,1 +1,0 @@
-- Sites can no longer ask to show notifications: their requests are denied without a question.

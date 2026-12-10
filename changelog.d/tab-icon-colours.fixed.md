@@ -1,2 +1,0 @@
-- The current tab shows a page's icon in its own colours, instead of in black or white.
-- Tabs of unloaded pages no longer have a faded icon; they look as other tabs do.
