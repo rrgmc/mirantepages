@@ -2696,6 +2696,55 @@ private slots:
         QVERIFY(questions.isEmpty());
     }
 
+    // Two focus tab groups name the same item, as after changes on two
+    // computers: closing its tab leaves both, so it does not reappear in the
+    // second. Ids the first does not name stay where they are.
+    void removeFromFocusLeavesEveryFocusGroupThatNamesTheItem()
+    {
+        model.setFocusGroup(focusGroup(focus1, QStringLiteral("Today"), 0, {itemA, itemB}));
+        model.setFocusGroup(focusGroup(focus2, QStringLiteral("Later"), 1, {itemB, itemC}));
+        QCOMPARE(model.focusGroupOfItem(itemB)->id, focus1);
+        actions->removeFromFocus(focus1, {itemB, itemC});
+        QCOMPARE(focusIds(model, focus1), QStringList{itemA});
+        QCOMPARE(focusIds(model, focus2), QStringList{itemC});
+        QVERIFY(!model.focusGroupOfItem(itemB));
+        QCOMPARE(model.focusGroupOfItem(itemC)->id, focus2);
+        QVERIFY(informs.isEmpty());
+    }
+
+    // A second focus file that cannot be changed stops the close: neither
+    // file changes.
+    void removeFromFocusChecksEveryFileFirst()
+    {
+        model.setFocusGroup(focusGroup(focus1, QStringLiteral("Today"), 0, {itemA, itemB}));
+        model.setFocusGroup(focusGroup(focus2, QStringLiteral("Later"), 1, {itemB}));
+        QTemporaryDir folder;
+        QVERIFY(folder.isValid());
+        QVERIFY(writeWorkspace(folder.path(), model));
+        Store store(model);
+        store.setWriteDelay(0);
+        store.setReloadDelay(0);
+        QVERIFY(store.open(folder.path()).opened);
+        actions->setStore(&store);
+        const QString laterFile = store::focusPath(focus2);
+        QVERIFY(writeFile(folder.filePath(laterFile),
+                          QStringLiteral(R"({"schemaVersion":99,"id":"%1","name":"Later"})").arg(focus2).toUtf8()));
+        QTRY_VERIFY_WITH_TIMEOUT(hasProblem(store, laterFile), kTimeout);
+
+        actions->removeFromFocus(focus1, {itemB});
+        QCOMPARE(informs, QStringList{QStringLiteral(
+                              "The focus tab group Later cannot be changed: its file could not be read or was written "
+                              "by a newer version.")});
+        QCOMPARE(focusIds(model, focus1), (QStringList{itemA, itemB}));
+        QCOMPARE(focusIds(model, focus2), QStringList{itemB});
+
+        // An item only the changeable file names still leaves it.
+        actions->removeFromFocus(focus1, {itemA});
+        QCOMPARE(focusIds(model, focus1), QStringList{itemB});
+        QCOMPARE(informs.size(), qsizetype(1));
+        actions->setStore(nullptr);
+    }
+
     // Removing items drops their references in the same command, and Undo
     // brings back the items and the references, in the files too.
     void removingItemsDropsReferencesAndUndoRestoresBoth()

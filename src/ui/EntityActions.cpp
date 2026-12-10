@@ -2432,10 +2432,21 @@ void EntityActions::removeFromFocus(const QString &focusGroupId, const QStringLi
     const FocusGroup *group = d->model.focusGroup(focusGroupId);
     if (!group)
         return;
-    const FocusGroup changed = edits::removeFocusItems(*group, itemIds);
-    if (changed == *group || !d->canChangeFocus({*group}))
+    // The items it names. Each leaves every focus tab group that names it,
+    // as two may after changes on two computers, so its tab does not
+    // reappear in the next one. Every file is checked before any changes.
+    QStringList ids;
+    for (const QString &id : itemIds) {
+        if (!ids.contains(id) && group->items.contains(id))
+            ids << id;
+    }
+    if (ids.isEmpty())
         return;
-    d->model.setFocusGroup(changed);
+    const std::vector<FocusGroup> naming = d->focusGroupsNaming(ids);
+    if (!d->canChangeFocus(naming))
+        return;
+    for (const FocusGroup &each : naming)
+        d->model.setFocusGroup(edits::removeFocusItems(each, ids));
 }
 
 QString EntityActions::addNewToFocus(const QString &focusGroupId, const QString &kindId, const QString &beforeId)

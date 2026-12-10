@@ -250,6 +250,8 @@ public:
     // the place. Ids of no item, and temporary tab ids, are ignored.
     void addToFocus(const QString &focusGroupId, const QStringList &itemIds, const QString &beforeId = {});
     // Closing focus tabs: no question, no Undo. The items stay in their homes.
+    // Each of the items focusGroupId names leaves it and every other focus
+    // tab group that names it too, so its tab does not reappear there.
     void removeFromFocus(const QString &focusGroupId, const QStringList &itemIds);
     // + and Ctrl+T in a focus tab group: a blank web page item (kindId
     // "web") or a note ("markdown") in a new Inbox entry, added before
