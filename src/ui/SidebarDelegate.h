@@ -18,6 +18,9 @@ public:
     void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override;
     QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override;
     static QRect countRect(const QStyleOptionViewItem &option, const QModelIndex &index);
+    // The marker of a task without a colour, as the sidebar draws it. The
+    // switcher shows it too.
+    static QIcon taskMarker();
 protected:
     void initStyleOption(QStyleOptionViewItem *option, const QModelIndex &index) const override;
 private:

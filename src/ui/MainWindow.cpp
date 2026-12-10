@@ -507,6 +507,11 @@ struct MainWindow::Private {
             // The window comes to the front with the chosen tab group, as
             // for the extension's openInApp.
             QObject::connect(switcher, &Switcher::activated, q, [this](const SwitcherEntry &entry) {
+                if (entry.kind == SwitcherEntry::Kind::Task) {
+                    focusTaskInSidebar(entry.id);
+                    raiseWindow(q);
+                    return;
+                }
                 q->openTabGroup(entry.tabGroupId, entry.kind == SwitcherEntry::Kind::Item ? entry.id : QString());
                 // The chosen row shows in the sidebar, with its parents
                 // expanded, even while the sidebar is hidden.
@@ -517,6 +522,23 @@ struct MainWindow::Private {
             QObject::connect(&model, &Model::modelReset, switcher, &QWidget::hide);
         }
         switcher->popup(q);
+    }
+
+    // A task chosen in the switcher: the sidebar shows, with the task
+    // selected and its parents expanded, and the tree takes the focus.
+    // Nothing opens. A done or archived task turns on Show Closed Tasks, so
+    // its row can be seen.
+    void focusTaskInSidebar(const QString &taskId)
+    {
+        const Task *task = model.task(taskId);
+        if (!task)
+            return;
+        if (!sidebar->isVisibleTo(q))
+            showSidebar(true);
+        if (task->isClosed() && !sidebar->showClosedTasks())
+            sidebar->setShowClosedTasks(true);
+        sidebar->reveal(taskId);
+        sidebar->focusTree();
     }
 
     // The open views write the edits they have not saved yet, such as a
