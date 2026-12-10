@@ -498,13 +498,13 @@ struct TabGroupView::Private : TabHost, PageHolder {
     {
         Tab &tab = tabs[itemId];
         const FocusGroup *group = model.focusGroupOfItem(itemId);
-        const QString groupId = group ? group->id : QString();
+        const QString focusId = group ? group->id : QString();
         const QString name = group ? group->name : QString();
         if (tab.placeholder) {
-            tab.placeholder->setFocusGroup(groupId, name);
+            tab.placeholder->setFocusGroup(focusId, name);
             return;
         }
-        tab.placeholder = new FocusPlaceholder(groupId, name);
+        tab.placeholder = new FocusPlaceholder(focusId, name);
         QObject::connect(tab.placeholder, &FocusPlaceholder::showInFocusRequested, q,
                          [this, itemId](const QString &focusGroupId) {
                              emit q->showInFocusRequested(focusGroupId, itemId);
