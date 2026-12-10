@@ -134,6 +134,8 @@ A focus tab group holds references to items of tab groups, to keep them together
 - An Inbox entry's item can be referenced: `+` in a focus tab group makes one. Filing the entry keeps the item's id, so its tab stays.
 
 
+## Profile
+
 A profile is a named set of web logins. The list is kept in `workspace.mirantepages`, under `profiles`, with `defaultProfile` naming one of them. There is always at least one profile.
 
 | Field | Description |
