@@ -10,7 +10,7 @@
 // Then the tabs of M3: views made again only when they should be, the +
 // button and the toolbar, temporary tabs and Keep, reorder by dragging with
 // the mouse, close with and without Shift, drops and paste, the tab menu,
-// staged loading, dimmed icons, the view pool, and profiles cleared or
+// staged loading, undimmed icons, the view pool, and profiles cleared or
 // removed.
 //
 // Then focus tab groups (M6): a focus view's tabs follow the visible
@@ -444,9 +444,9 @@ QWidget *keepButton(const TabStrip *strip, int index)
     return nullptr;
 }
 
-QImage imageOf(const QTabBar *strip, const QIcon &icon, QIcon::Mode mode = QIcon::Normal)
+QImage imageOf(const QTabBar *strip, const QIcon &icon)
 {
-    return icon.pixmap(strip->iconSize(), 1.0, mode).toImage().convertToFormat(QImage::Format_ARGB32);
+    return icon.pixmap(strip->iconSize(), 1.0).toImage().convertToFormat(QImage::Format_ARGB32);
 }
 
 QIcon redIcon()
@@ -2089,22 +2089,23 @@ private slots:
         QVERIFY(first->loaded);
     }
 
-    void unloadedTabIconIsDimmed()
+    void unloadedTabIconIsNotDimmed()
     {
         TabGroupView view(*services, tabGroupId);
         TabStrip *strip = view.strip();
         HeavyView *web = heavy(view.viewOf(webId));
-        QCOMPARE(imageOf(strip, strip->tabIcon(0)), imageOf(strip, lineIcon(QStringLiteral("page")), QIcon::Disabled));
+        QVERIFY(!web->loaded);
+        QCOMPARE(imageOf(strip, strip->tabIcon(0)), imageOf(strip, lineIcon(QStringLiteral("page"))));
         QCOMPARE(imageOf(strip, strip->tabIcon(1)), imageOf(strip, lineIcon(QStringLiteral("note"))));
         QCOMPARE(imageOf(strip, strip->tabIcon(2)), imageOf(strip, lineIcon(QStringLiteral("unknown"))));
         web->load();
         QCOMPARE(imageOf(strip, strip->tabIcon(0)), imageOf(strip, lineIcon(QStringLiteral("page"))));
 
-        // The page's own icon, dimmed when unloaded.
+        // The page's own icon, the same when unloaded.
         web->context.setPageIcon(redIcon());
         QCOMPARE(imageOf(strip, strip->tabIcon(0)), imageOf(strip, redIcon()));
         web->unload();
-        QCOMPARE(imageOf(strip, strip->tabIcon(0)), imageOf(strip, redIcon(), QIcon::Disabled));
+        QCOMPARE(imageOf(strip, strip->tabIcon(0)), imageOf(strip, redIcon()));
     }
 
     void viewPoolLimitsLoading()
@@ -2130,7 +2131,7 @@ private slots:
         QVERIFY(!heavy(view->viewOf(pageId(2)))->loaded);
         QVERIFY(!pool.contains(view->viewOf(pageId(2))));
         QCOMPARE(imageOf(view->strip(), view->strip()->tabIcon(1)),
-                 imageOf(view->strip(), lineIcon(QStringLiteral("page")), QIcon::Disabled));
+                 imageOf(view->strip(), lineIcon(QStringLiteral("page"))));
 
         // A view that goes leaves the pool first.
         model.removeItem(pageId(1));
@@ -2662,7 +2663,7 @@ private slots:
         QCOMPARE(view.viewOf(webId), nullptr);
         QTRY_VERIFY(web.isNull());
         QCOMPARE(strip->tabText(0), QStringLiteral("MR !13500"));
-        // Not dimmed: its page is not unloaded, it is elsewhere.
+        // Its page is elsewhere.
         QCOMPARE(imageOf(strip, strip->tabIcon(0)), imageOf(strip, lineIcon(QStringLiteral("page"))));
         auto *placeholder = qobject_cast<FocusPlaceholder *>(viewStack(view)->currentWidget());
         QVERIFY(placeholder);
