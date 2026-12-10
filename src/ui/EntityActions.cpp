@@ -543,20 +543,20 @@ struct EntityActions::Private
                 return;
         }
         // Looked up again: the question lets the model change.
-        Removal removal;
-        removal.what = Removal::What::FocusGroups;
+        Removal deleted;
+        deleted.what = Removal::What::FocusGroups;
         for (const QString &id : std::as_const(existing)) {
             if (const FocusGroup *group = model.focusGroup(id))
-                removal.focusGroups.push_back(*group);
+                deleted.focusGroups.push_back(*group);
         }
-        if (removal.focusGroups.empty())
+        if (deleted.focusGroups.empty())
             return;
-        for (const FocusGroup &group : removal.focusGroups)
+        for (const FocusGroup &group : deleted.focusGroups)
             model.removeFocusGroup(group.id);
-        const QString text = removal.focusGroups.size() == 1
-            ? EntityActions::tr("Deleted '%1'.").arg(focusGroupName(removal.focusGroups.front()))
-            : EntityActions::tr("Deleted %1.").arg(focusGroupsText(static_cast<int>(removal.focusGroups.size())));
-        offerUndo(std::move(removal), text);
+        const QString text = deleted.focusGroups.size() == 1
+            ? EntityActions::tr("Deleted '%1'.").arg(focusGroupName(deleted.focusGroups.front()))
+            : EntityActions::tr("Deleted %1.").arg(focusGroupsText(static_cast<int>(deleted.focusGroups.size())));
+        offerUndo(std::move(deleted), text);
     }
 
     // The index of beforeId among the tab group's items; -1, the end, when
