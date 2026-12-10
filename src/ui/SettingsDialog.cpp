@@ -64,6 +64,7 @@ struct SettingsDialog::Private {
     ExtensionServer *server = nullptr;
     QSpinBox *loadAtOnce = nullptr;
     QSpinBox *hiddenPageLimit = nullptr;
+    QSpinBox *unloadHiddenAfter = nullptr;
     QCheckBox *pageIcons = nullptr;
     QCheckBox *checkForUpdates = nullptr;
 
@@ -286,6 +287,13 @@ SettingsDialog::SettingsDialog(DeviceSettings &settings, QWidget *parent, platfo
     d->hiddenPageLimit->setRange(0, 100);
     d->hiddenPageLimit->setValue(settings.hiddenPageLimit());
 
+    d->unloadHiddenAfter = new QSpinBox(this);
+    d->unloadHiddenAfter->setObjectName(QStringLiteral("unloadHiddenAfter"));
+    d->unloadHiddenAfter->setRange(0, 240);
+    d->unloadHiddenAfter->setSuffix(tr(" min"));
+    d->unloadHiddenAfter->setSpecialValueText(tr("Never"));
+    d->unloadHiddenAfter->setValue(settings.unloadHiddenAfter());
+
     d->pageIcons = new QCheckBox(tr("Show the pages' own icons"), this);
     d->pageIcons->setObjectName(QStringLiteral("pageIcons"));
     d->pageIcons->setChecked(settings.pageIcons());
@@ -302,6 +310,11 @@ SettingsDialog::SettingsDialog(DeviceSettings &settings, QWidget *parent, platfo
     form->addRow(tr("Hidden pages kept loaded:"), d->hiddenPageLimit);
     form->addRow(QString(), help(tr("Pages not on screen stay loaded up to this number. Above it, the page hidden "
                                     "longest is unloaded, and loads again when it is shown."),
+                                 this));
+    form->addRow(tr("Unload pages when hidden after:"), d->unloadHiddenAfter);
+    form->addRow(QString(), help(tr("When the window stays hidden in the tray, minimised or with the app this "
+                                    "long, every page is unloaded, those of focus tab groups too, to free "
+                                    "memory. They load again when the window shows."),
                                  this));
     form->addRow(tr("Icons:"), d->pageIcons);
     form->addRow(QString(), help(tr("Off, pages show the app's icon for their kind, unless they have an icon of "
@@ -344,6 +357,10 @@ SettingsDialog::~SettingsDialog() = default;
 int SettingsDialog::loadAtOnce() const { return d->loadAtOnce->value(); }
 
 int SettingsDialog::hiddenPageLimit() const { return d->hiddenPageLimit->value(); }
+
+int SettingsDialog::unloadHiddenAfter() const { return d->unloadHiddenAfter->value(); }
+
+void SettingsDialog::setUnloadHiddenAfter(int minutes) { d->unloadHiddenAfter->setValue(minutes); }
 
 bool SettingsDialog::pageIcons() const { return d->pageIcons->isChecked(); }
 
@@ -404,6 +421,7 @@ void SettingsDialog::accept()
 {
     d->settings->setLoadAtOnce(loadAtOnce());
     d->settings->setHiddenPageLimit(hiddenPageLimit());
+    d->settings->setUnloadHiddenAfter(unloadHiddenAfter());
     d->settings->setPageIcons(pageIcons());
     d->settings->setCheckForUpdates(checkForUpdates());
     d->settings->setAppearance(appearance());

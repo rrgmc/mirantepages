@@ -71,6 +71,7 @@ Each file records one design decision: what was decided, what else was considere
 | [0061](0061-the-popup-says-where-pages-are-saved.md) | The popup says where the pages to send are saved | Proposed |
 | [0062](0062-no-workarounds-for-one-site.md) | No workarounds for one site | Proposed |
 | [0063](0063-a-pinned-app-stays-in-the-dock-while-hidden.md) | An app kept in the Dock stays there while hidden | Proposed |
+| [0064](0064-unload-every-page-while-the-app-stays-hidden.md) | Unload every page while the app stays hidden | Proposed |
 | [0065](0065-links-from-other-apps-start-at-the-inbox.md) | Links from other apps start at the Inbox | Proposed |
 
 ## Template
