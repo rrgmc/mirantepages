@@ -211,18 +211,35 @@ struct TabGroupView::Private : TabHost, PageHolder {
         addItemFrom(openerItem(openerId), url, {}, tabs.value(openerId).profile, edits::newId());
     }
 
-    // PageHolder: another view takes the item's page. In a tab group the
-    // tab stays, with its placeholder; in a focus tab group the tab goes, as
-    // the sync that follows would drop it.
-    ItemView *releaseView(const QString &itemId) override
+    // PageHolder: another view takes the item's page.
+    //
+    // A tab group gives it up to the focus tab group that shows the item,
+    // and keeps the tab, with its placeholder. Otherwise it gives it up only
+    // when its tab group no longer holds the item, as after a move the new
+    // home syncs first, and only to that home. So two tab groups that hold
+    // the same id, as after changes on two computers, or the two ends of a
+    // move whose destination file arrives first, each keep their own page,
+    // and never show the placeholder of an item not in focus.
+    //
+    // A focus tab group gives it up to the view that now shows the item.
+    // In both cases a tab whose item is no longer here goes, as the sync
+    // that follows would drop it.
+    ItemView *releaseView(const QString &itemId, const PageHolder *taker) override
     {
         const auto it = tabs.find(itemId);
         if (it == tabs.end() || !it->view)
             return nullptr;
         ItemView *view = it->view;
         if (!focus()) {
-            showPlaceholder(itemId);
-            return view;
+            const auto *other = dynamic_cast<const Private *>(taker);
+            if (const FocusGroup *group = model.focusGroupOfItem(itemId)) {
+                if (!other || !other->focus() || other->tabGroupId != group->id)
+                    return nullptr;
+                showPlaceholder(itemId);
+                return view;
+            }
+            if (holdsInModel(itemId) || !other || other->focus() || !other->holdsInModel(itemId))
+                return nullptr;
         }
         {
             const QSignalBlocker blocker(strip);
@@ -245,6 +262,20 @@ struct TabGroupView::Private : TabHost, PageHolder {
     }
 
     // Lookups.
+
+    // Whether the model shows the item here: in the tab group, or among the
+    // focus tab group's visible references.
+    bool holdsInModel(const QString &itemId) const
+    {
+        if (focus()) {
+            const std::vector<const Item *> items = model.focusItems(tabGroupId);
+            return std::any_of(items.begin(), items.end(), [&itemId](const Item *item) { return item->id == itemId; });
+        }
+        const TabGroup *tabGroup = model.tabGroup(tabGroupId);
+        return tabGroup
+            && std::any_of(tabGroup->items.begin(), tabGroup->items.end(),
+                           [&itemId](const Item &item) { return item.id == itemId; });
+    }
 
     QString idOf(const ItemView *view) const
     {

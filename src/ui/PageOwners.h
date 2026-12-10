@@ -15,10 +15,13 @@ class PageHolder {
 public:
     virtual ~PageHolder() = default;
     // Takes the item's view out of the holder's stack and out of the view
-    // pool, and returns it without deleting it, hidden and without a parent.
-    // A tab group's tab then shows its placeholder; a focus tab group drops
-    // the tab. nullptr if the holder has no view for the item.
-    virtual ItemView *releaseView(const QString &itemId) = 0;
+    // pool, and returns it without deleting it, hidden and without a parent,
+    // for the holder taker. A tab group's tab then shows its placeholder; a
+    // focus tab group drops the tab. nullptr if the holder has no view for
+    // the item, or keeps it: a tab group gives it up only to the focus tab
+    // group that shows the item, or, when its tab group no longer holds the
+    // item, to the item's new home.
+    virtual ItemView *releaseView(const QString &itemId, const PageHolder *taker) = 0;
 };
 
 // Hands an item's page from one tab group view to another, so it moves
@@ -66,8 +69,9 @@ public:
     // holds the item, since another took over, is deleted the same way.
     void release(const QString &itemId, PageHolder *holder, ItemView *view);
     // The item's view for the holder by: a released one, else one released
-    // now by its holder, if that is another. nullptr when there is none; by
-    // then makes its own. The caller calls hold() once the view is in place.
+    // now by its holder, if that is another and gives it up. nullptr when
+    // there is none; by then makes its own. The caller calls hold() once the
+    // view is in place.
     ItemView *take(const QString &itemId, PageHolder *by);
 
     PageHolder *holderOf(const QString &itemId) const;   // nullptr if none

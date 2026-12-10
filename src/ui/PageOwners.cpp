@@ -68,8 +68,11 @@ ItemView *PageOwners::take(const QString &itemId, PageHolder *by)
     PageHolder *holder = m_holders.value(itemId);
     if (!holder || holder == by)
         return nullptr;
-    m_holders.remove(itemId);
-    return holder->releaseView(itemId);
+    // A holder that keeps its view stays its holder.
+    ItemView *view = holder->releaseView(itemId, by);
+    if (view && m_holders.value(itemId) == holder)
+        m_holders.remove(itemId);
+    return view;
 }
 
 PageHolder *PageOwners::holderOf(const QString &itemId) const { return m_holders.value(itemId); }

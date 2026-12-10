@@ -5,7 +5,9 @@
 // first; its context reports to the view that has it; it leaves the view
 // pool in a focus tab group and comes back to it at home; it moves from one
 // focus tab group to another; a released page that no view takes is deleted
-// on the next turn of the event loop; and a closing view drops its pages.
+// on the next turn of the event loop; two tab groups that hold the same item
+// id each keep their own page; a move hands the page to the new home only
+// once the old home lost the item; and a closing view drops its pages.
 #include "../support/WebTestMain.h"
 
 #include "core/DeviceSettings.h"
@@ -90,7 +92,7 @@ public:
 // Gives up the view it is given, and counts the times it was asked.
 class FakeHolder : public PageHolder {
 public:
-    ItemView *releaseView(const QString &) override
+    ItemView *releaseView(const QString &, const PageHolder *) override
     {
         ++asked;
         return std::exchange(view, nullptr);
@@ -105,6 +107,7 @@ const QString groupId = QStringLiteral("a0000000-0000-4000-8000-000000000001");
 const QString projectId = QStringLiteral("b0000000-0000-4000-8000-000000000001");
 const QString taskId = QStringLiteral("c0000000-0000-4000-8000-000000000001");
 const QString tabGroupId = QStringLiteral("d0000000-0000-4000-8000-000000000001");
+const QString otherTabGroupId = QStringLiteral("d0000000-0000-4000-8000-000000000002");
 const QString focusId = QStringLiteral("f0000000-0000-4000-8000-000000000001");
 const QString otherFocusId = QStringLiteral("f0000000-0000-4000-8000-000000000002");
 
@@ -180,12 +183,35 @@ private:
     std::unique_ptr<PageOwners> owners;
     std::unique_ptr<PageServices> services;
 
-    std::unique_ptr<TabGroupView> home()
+    std::unique_ptr<TabGroupView> home(const QString &id = tabGroupId)
     {
-        auto view = std::make_unique<TabGroupView>(*services, tabGroupId);
+        auto view = std::make_unique<TabGroupView>(*services, id);
         view->resize(400, 300);
         view->show();
         return view;
+    }
+
+    // Adds a second tab group to the task, with these pages.
+    void addOtherTabGroup(const std::vector<Item> &items)
+    {
+        Task changed = *model.task(taskId);
+        TabGroup other;
+        other.id = otherTabGroupId;
+        other.name = QStringLiteral("Other");
+        other.items = items;
+        changed.tabGroups.push_back(other);
+        model.setTask(changed);
+    }
+
+    // Whether any tab of the view shows a FocusPlaceholder.
+    static bool hasFocusPlaceholder(const TabGroupView &view)
+    {
+        const QStackedWidget *stack = viewStack(view);
+        for (int i = 0; i < stack->count(); ++i) {
+            if (qobject_cast<FocusPlaceholder *>(stack->widget(i)))
+                return true;
+        }
+        return false;
     }
 
     std::unique_ptr<TabGroupView> focus(const QString &id = focusId)
@@ -394,6 +420,110 @@ private slots:
         // Its home opened later makes its own.
         std::unique_ptr<TabGroupView> atHome = home();
         QVERIFY(atHome->viewOf(pageId(1)));
+    }
+
+    // Two tab groups that hold the same item id, as after changes on two
+    // computers: each keeps its own page through any number of syncs, and
+    // neither shows the placeholder of an item not in focus.
+    void twoTabGroupsWithTheSameItemKeepTheirPages()
+    {
+        addOtherTabGroup({makePage(1)});
+        std::unique_ptr<TabGroupView> first = home();
+        std::unique_ptr<TabGroupView> second = home(otherTabGroupId);
+        QPointer<ItemView> firstPage = first->viewOf(pageId(1));
+        QPointer<ItemView> secondPage = second->viewOf(pageId(1));
+        QVERIFY(firstPage);
+        QVERIFY(secondPage);
+        QVERIFY(firstPage != secondPage);
+
+        // Changes that make both views sync, several times.
+        for (int round = 0; round < 3; ++round) {
+            Task changed = *model.task(taskId);
+            changed.title = QStringLiteral("Release %1").arg(round);
+            model.setTask(changed);
+            model.setFocusGroup(focusGroup(focusId, {pageId(2 + round % 2)}));
+            QCoreApplication::processEvents();
+            QCOMPARE(first->viewOf(pageId(1)), firstPage.data());
+            QCOMPARE(second->viewOf(pageId(1)), secondPage.data());
+            QVERIFY(!hasFocusPlaceholder(*second));
+            first->setCurrentItem(pageId(1));
+            QCOMPARE(viewStack(*first)->currentWidget(), firstPage.data());
+        }
+
+        // In focus, then out: each tab group ends with a page of its own,
+        // and they stay put.
+        model.setFocusGroup(focusGroup(focusId, {pageId(1)}));
+        std::unique_ptr<TabGroupView> inFocus = focus();
+        QVERIFY(inFocus->viewOf(pageId(1)));
+        QCOMPARE(first->viewOf(pageId(1)), nullptr);
+        QCOMPARE(second->viewOf(pageId(1)), nullptr);
+        QVERIFY(hasFocusPlaceholder(*first));
+        QVERIFY(hasFocusPlaceholder(*second));
+        model.setFocusGroup(focusGroup(focusId, {}));
+        QCoreApplication::processEvents();
+        firstPage = first->viewOf(pageId(1));
+        secondPage = second->viewOf(pageId(1));
+        QVERIFY(firstPage);
+        QVERIFY(secondPage);
+        QVERIFY(firstPage != secondPage);
+        QVERIFY(!hasFocusPlaceholder(*first));
+        QVERIFY(!hasFocusPlaceholder(*second));
+        Task changed = *model.task(taskId);
+        changed.title = QStringLiteral("Release 3.0");
+        model.setTask(changed);
+        QCoreApplication::processEvents();
+        QCOMPARE(first->viewOf(pageId(1)), firstPage.data());
+        QCOMPARE(second->viewOf(pageId(1)), secondPage.data());
+    }
+
+    // A move whose destination arrives first, as a task file from sync: the
+    // source keeps its page while it still holds the item, and the
+    // destination makes its own. Once the source loses the item, its page
+    // goes.
+    void moveWhoseDestinationArrivesFirst()
+    {
+        addOtherTabGroup({});
+        std::unique_ptr<TabGroupView> destination = home(otherTabGroupId);
+        std::unique_ptr<TabGroupView> source = home();
+        QPointer<ItemView> sourcePage = source->viewOf(pageId(2));
+        QVERIFY(sourcePage);
+
+        Task changed = *model.task(taskId);
+        changed.tabGroups[1].items.push_back(makePage(2));
+        model.setTask(changed);
+        QVERIFY(destination->viewOf(pageId(2)));
+        QVERIFY(destination->viewOf(pageId(2)) != sourcePage.data());
+        QCOMPARE(source->viewOf(pageId(2)), sourcePage.data());
+        QVERIFY(!hasFocusPlaceholder(*source));
+
+        changed.tabGroups[0].items.erase(changed.tabGroups[0].items.begin() + 1);
+        model.setTask(changed);
+        QCOMPARE(source->strip()->indexOfItem(pageId(2)), -1);
+        QTRY_VERIFY(sourcePage.isNull());
+        QVERIFY(destination->viewOf(pageId(2)));
+    }
+
+    // A move in one change, whose new home syncs first: the page goes along,
+    // without a reload, and the old home shows no placeholder.
+    void moveInOneChangeTakesThePage()
+    {
+        addOtherTabGroup({});
+        std::unique_ptr<TabGroupView> destination = home(otherTabGroupId);
+        std::unique_ptr<TabGroupView> source = home();
+        QPointer<ItemView> moved = source->viewOf(pageId(2));
+        QVERIFY(moved);
+        const QStringList loaded = loads;
+
+        Task changed = *model.task(taskId);
+        changed.tabGroups[1].items.push_back(makePage(2));
+        changed.tabGroups[0].items.erase(changed.tabGroups[0].items.begin() + 1);
+        model.setTask(changed);
+        QCOMPARE(destination->viewOf(pageId(2)), moved.data());
+        QCOMPARE(source->strip()->indexOfItem(pageId(2)), -1);
+        QVERIFY(!hasFocusPlaceholder(*source));
+        QCoreApplication::processEvents();
+        QVERIFY(moved);
+        QCOMPARE(loads, loaded);
     }
 
     // A closing view drops its pages: the other view makes its own.

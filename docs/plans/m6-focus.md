@@ -102,9 +102,10 @@ Hands an item's page from one tab group view to another, so it moves without a r
 class PageHolder {   // TabGroupView::Private implements it
 public:
     virtual ~PageHolder() = default;
-    // Takes the item's view out of the stack and the pool, and shows a
-    // placeholder in its tab. The view is not deleted. nullptr if none.
-    virtual ItemView *releaseView(const QString &itemId) = 0;
+    // Takes the item's view out of the stack and the pool, for taker, and
+    // shows a placeholder in its tab. The view is not deleted. nullptr if
+    // none, or if the holder keeps it (see Page owners below).
+    virtual ItemView *releaseView(const QString &itemId, const PageHolder *taker) = 0;
 };
 
 class PageOwners {
@@ -182,7 +183,7 @@ public:
 - **Source.** In `Focus`, `syncOnce()` reads `model.focusItems(id)` and the focus tab group's name and colour; there is no trash rule. A focus tab group that is gone closes, after the same queued check.
 - **Tint.** The header uses the focus tab group's colour, mixed as the group colour is.
 - **Placeholders.** In `TabGroup`, an item whose `focusGroupOfItem()` is not null gets a `FocusPlaceholder` (new widget: "Open in Focus › Name", Show in Focus) instead of its view. The tab keeps its title and icon. Show in Focus emits `showInFocusRequested`. The view listens to the focus signals and syncs on them.
-- **Page owners.** When a tab needs its view, it first asks `owners->take(itemId, this)`; with a view, it calls `setViewHost()`, puts it in its stack and keeps it. Otherwise it makes one as now. Then `owners->hold()`. `releaseView()` takes the view out, shows the placeholder (or, in a focus tab group, removes the tab, which sync does anyway), and `drop()`s it. On sync, a tab that loses its page to another owner calls nothing: the new owner takes it. A view left released and not taken by the end of the event loop turn is deleted, so a page never lingers out of sight.
+- **Page owners.** When a tab needs its view, it first asks `owners->take(itemId, this)`; with a view, it calls `setViewHost()`, puts it in its stack and keeps it. Otherwise it makes one as now. Then `owners->hold()`. `releaseView()` takes the view out, shows the placeholder (or, in a focus tab group, removes the tab, which sync does anyway), and `drop()`s it. A tab group gives its page up only to the focus tab group that shows the item, or, once its tab group no longer holds the item, to the item's new home; so two tab groups that hold the same id each keep their own page, and only an item in focus shows the placeholder. On sync, a tab that loses its page to another owner calls nothing: the new owner takes it. A view left released and not taken by the end of the event loop turn is deleted, so a page never lingers out of sight.
 - **Pool.** Views of a `Focus` view are never added to the pool. A view moved into a focus tab group is removed from the pool; one moved home is added, as a view made there would be.
 - **Loading.** `startLoading()` starts the loader without waiting for `showEvent`. The `full()` test does not apply to a focus view, since its pages do not count.
 - **Close.** In `Focus`, tabs have close buttons. `Ctrl+W`, a middle click, the button, Close Tab, and Close N Tabs on a selection call `removeFromFocus()`; temporary tabs close as now.
