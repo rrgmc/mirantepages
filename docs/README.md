@@ -14,6 +14,7 @@ Mirante Pages is a personal desktop app that keeps web pages organised by work, 
 | [Browser extension](browser-extension.md) | The Chrome extension, the native messaging host and the protocol |
 | [Architecture](architecture.md) | Source layout, main classes, what is copied from Mirante, build and tests |
 | [Roadmap](roadmap.md) | Milestones with acceptance criteria |
+| [Bugs in external libraries](external-bugs.md) | Bugs found in Qt and other libraries, their workarounds and when to remove them |
 | [Decisions](decisions/README.md) | Records of design decisions and their reasons |
 
 ## Glossary
