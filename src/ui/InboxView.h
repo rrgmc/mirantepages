@@ -22,7 +22,7 @@ public:
     ~InboxView() override;
     int rowCount() const;
     QStringList selectedIds() const;               // in list order
-    void setSelectedIds(const QStringList &ids);   // for tests
+    void setSelectedIds(const QStringList &ids);   // as links added to the Inbox are
 
     // Previews. Double-clicking an entry opens its page in a temporary tab
     // of the Inbox's own tab bar, whose first tab is the list. A preview

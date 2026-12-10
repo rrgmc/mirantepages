@@ -49,7 +49,7 @@ Each file records one design decision: what was decided, what else was considere
 | [0039](0039-tabs-do-not-remove-items.md) | Tabs have no close button; items are removed in the sidebar only | Proposed |
 | [0040](0040-select-several-sidebar-rows-of-one-kind.md) | Select several sidebar rows of one kind | Proposed |
 | [0041](0041-mobile-version-of-a-page.md) | A page can show its mobile version | Proposed |
-| [0042](0042-open-links-as-a-browser.md) | Mirante Pages opens links as a browser, through the destination picker | Proposed |
+| [0042](0042-open-links-as-a-browser.md) | Mirante Pages opens links as a browser, through the destination picker | Proposed; the picker starts at the Inbox by 0065 |
 | [0043](0043-appearance-setting.md) | Settings can choose a light or dark appearance | Proposed |
 | [0044](0044-main-window-comes-to-the-current-desktop.md) | The main window comes to the current desktop | Proposed |
 | [0045](0045-task-colours-and-any-colour-for-tab-groups.md) | Tasks have an optional colour, and tab groups may have any colour | Proposed |
@@ -70,6 +70,7 @@ Each file records one design decision: what was decided, what else was considere
 | [0060](0060-notifications-denied-without-asking.md) | Notifications are denied without asking | Proposed |
 | [0061](0061-the-popup-says-where-pages-are-saved.md) | The popup says where the pages to send are saved | Proposed |
 | [0062](0062-no-workarounds-for-one-site.md) | No workarounds for one site | Proposed |
+| [0065](0065-links-from-other-apps-start-at-the-inbox.md) | Links from other apps start at the Inbox | Proposed |
 
 ## Template
 

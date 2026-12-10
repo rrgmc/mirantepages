@@ -65,6 +65,7 @@
 #include "web/ProfileManager.h"
 #include "web/ViewPool.h"
 
+#include <QAbstractItemView>
 #include <QAction>
 #include <QApplication>
 #include <QDateTime>
@@ -569,9 +570,9 @@ private slots:
         QCOMPARE(window->currentTab(), reviewId);
     }
 
-    // The picker starts at the shown tab group, else at the sidebar's
-    // current tab group, so Enter adds the link there.
-    void openedPagesStartAtTheShownTabGroup()
+    // The picker starts at the Inbox, wherever the window is. Chosen, the
+    // Inbox shows with the new entries selected. See decision 0065.
+    void openedPagesStartAtTheInbox()
     {
         openSample();
         QString offered;
@@ -582,42 +583,21 @@ private slots:
             offered = picker->chosenId();
             return true;
         });
-        const QUrl url(QStringLiteral("https://example.org/one"));
-
         window->openTabGroup(releaseNotesId);
-        window->addOpenedPages({url});
-        QCOMPARE(offered, releaseNotesId);
-        QCOMPARE(urlsOf(*model, releaseNotesId).constLast(), url.toString());
-
-        window->openInbox();
-        window->sidebar()->reveal(mockupsId);
-        window->addOpenedPages({url});
-        QCOMPARE(offered, mockupsId);
-        QCOMPARE(urlsOf(*model, mockupsId).constLast(), url.toString());
-
-        // An item row stands for its tab group. Adding showed Mockups, so the
-        // Inbox shows again first.
-        window->openInbox();
-        window->sidebar()->setTabGroupsExpanded(reviewTaskId, true);
-        window->sidebar()->reveal(pipelineItemId);
-        QCOMPARE(window->sidebar()->currentId(), pipelineItemId);
-        window->addOpenedPages({url});
-        QCOMPARE(offered, reviewId);
-
-        // A done task's tab group is not offered: the sidebar's row is next,
-        // then the picker's first row.
-        window->openTabGroup(goTabGroupId);
-        QCOMPARE(window->currentTab(), goTabGroupId);
-        window->sidebar()->reveal(mockupsId);
-        window->addOpenedPages({url});
-        QCOMPARE(offered, mockupsId);
-        window->openInbox();
-        window->sidebar()->setShowClosedTasks(true);
-        window->sidebar()->reveal(goTabGroupId);
-        QCOMPARE(window->sidebar()->currentId(), goTabGroupId);
-        window->addOpenedPages({url});
-        QVERIFY(!offered.isEmpty());
-        QVERIFY(offered != goTabGroupId);
+        const std::size_t before = model->inboxEntries().size();
+        window->addOpenedPages({QUrl(QStringLiteral("https://example.org/one")),
+                                QUrl(QStringLiteral("https://example.org/two"))});
+        QCOMPARE(offered, kInboxId);
+        QCOMPARE(model->inboxEntries().size(), before + 2);
+        QCOMPARE(window->currentTab(), kInboxId);
+        auto *inbox = qobject_cast<InboxView *>(currentPage());
+        QVERIFY(inbox);
+        QStringList urls;
+        for (const QString &id : inbox->selectedIds())
+            urls << model->inboxEntry(id)->item.config.value(QStringLiteral("url")).toString();
+        // Entries of one second list by id, so the order is not checked.
+        urls.sort();
+        QCOMPARE(urls, (QStringList{QStringLiteral("https://example.org/one"), QStringLiteral("https://example.org/two")}));
     }
 
     // One tab group shows at a time; the others stay open.
@@ -1991,6 +1971,67 @@ private slots:
             QVERIFY2(action, name);
             QCOMPARE(action->shortcut(), QKeySequence(key));
         }
+    }
+
+    // The View menu in groups: what shows, where to go, where the focus
+    // goes, the whole tree, then the selected row. See docs/ui.md#the-view-menu.
+    void viewMenuIsGrouped()
+    {
+        auto *goTo = window->findChild<QAction *>(QStringLiteral("goToAction"));
+        QVERIFY(goTo);
+        QMenu *menu = nullptr;
+        for (QAction *action : window->menuBar()->actions()) {
+            if (action->menu() && action->menu()->actions().contains(goTo))
+                menu = action->menu();
+        }
+        QVERIFY(menu);
+        QStringList names;
+        for (QAction *action : menu->actions())
+            names << (action->isSeparator() ? QStringLiteral("-") : action->objectName());
+        QCOMPARE(names, (QStringList{QStringLiteral("showSidebar"), QStringLiteral("showClosedTasks"),
+                                     QStringLiteral("-"), QStringLiteral("goToAction"),
+                                     QStringLiteral("openInboxAction"), QStringLiteral("openFavoritesAction"),
+                                     QStringLiteral("openTrashAction"), QStringLiteral("-"),
+                                     QStringLiteral("showSelectedAction"), QStringLiteral("focusSidebarAction"),
+                                     QStringLiteral("focusPageAction"), QStringLiteral("-"),
+                                     QStringLiteral("expandAllAction"), QStringLiteral("collapseAllAction"),
+                                     QStringLiteral("collapseAllButSelectedAction"), QStringLiteral("-"),
+                                     QStringLiteral("expandSelectedAction"),
+                                     QStringLiteral("collapseSelectedAction")}));
+        QCOMPARE(window->findChild<QAction *>(QStringLiteral("openInboxAction"))->text(),
+                 QStringLiteral("Go to &Inbox"));
+    }
+
+    // Ctrl+Shift+B moves the focus into the shown tab's view, or into the
+    // Inbox's list.
+    void focusPageFocusesTheShownView()
+    {
+        openSample();
+        window->show();
+        window->activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(window.get()));
+        auto *focusPage = window->findChild<QAction *>(QStringLiteral("focusPageAction"));
+        QVERIFY(focusPage);
+        QCOMPARE(focusPage->shortcut(), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_B));
+        const auto focusIsIn = [](QWidget *widget) {
+            QWidget *focus = QApplication::focusWidget();
+            return focus && widget && (focus == widget || widget->isAncestorOf(focus));
+        };
+
+        window->openTabGroup(reviewId);
+        window->findChild<QAction *>(QStringLiteral("focusSidebarAction"))->trigger();
+        QTRY_VERIFY(focusIsIn(window->sidebar()));
+        focusPage->trigger();
+        QTRY_VERIFY(focusIsIn(window->tabGroupView(reviewId)->currentView()));
+
+        window->openInbox();
+        window->findChild<QAction *>(QStringLiteral("focusSidebarAction"))->trigger();
+        QTRY_VERIFY(focusIsIn(window->sidebar()));
+        focusPage->trigger();
+        auto *inbox = window->findChild<InboxView *>();
+        QVERIFY(inbox);
+        QTRY_VERIFY(focusIsIn(inbox));
+        QVERIFY(qobject_cast<QAbstractItemView *>(QApplication::focusWidget()));
     }
 
     // F3 shows a hidden sidebar and reveals its current row.

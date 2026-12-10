@@ -4,6 +4,7 @@
 #include "core/Sorting.h"
 #include "ui/ColourDot.h"
 #include "ui/DisplayNames.h"
+#include "ui/SidebarModel.h"
 #include "ui/Tints.h"
 
 #include <QCoreApplication>
@@ -89,6 +90,7 @@ struct DestinationPicker::Private
     Mode mode = Mode::TabGroup;
     QStringList recent;
     QString excluded;
+    bool offersInbox = false;
 
     QLineEdit *search = nullptr;
     QTreeWidget *tree = nullptr;
@@ -197,6 +199,13 @@ struct DestinationPicker::Private
         const QString currentId = chosenId();
         const bool currentNew = wantsNewTabGroup();
         tree->clear();
+        if (mode == Mode::TabGroup && offersInbox) {
+            QTreeWidgetItem *inbox =
+                row(nullptr, DestinationPicker::tr("Inbox"), Destination, kInboxId, DestinationPicker::tr("Inbox"));
+            QFont font = inbox->font(0);
+            font.setBold(true);
+            inbox->setFont(0, font);
+        }
         if (mode == Mode::TabGroup)
             addRecent();
         addTree();
@@ -388,6 +397,16 @@ void DestinationPicker::setExcluded(const QString &id)
 {
     d->excluded = id;
     d->rebuild();
+}
+
+void DestinationPicker::setOffersInbox(bool offers)
+{
+    if (d->mode != Mode::TabGroup || offers == d->offersInbox)
+        return;
+    d->offersInbox = offers;
+    d->rebuild();
+    if (offers)
+        d->choose(kInboxId, false);
 }
 
 void DestinationPicker::setFilter(const QString &text) { d->search->setText(text); }

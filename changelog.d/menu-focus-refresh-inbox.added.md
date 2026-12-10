@@ -1,0 +1,4 @@
+- The Trash's row in the sidebar has a menu with Open and Empty Trash….
+- View > Focus Page (`Ctrl+Shift+B`, `Command+Shift+B` on macOS) moves the keyboard focus into the shown page, a note's editor or preview, or the list of the Inbox, Favorites or the Trash.
+- A web page can reload on its own every few seconds or minutes, while it is loaded: set "Reload: Every" in its Edit dialog.
+- A link opened from another app can go to the Inbox: the "Add to" picker offers the Inbox first.

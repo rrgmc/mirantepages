@@ -1,8 +1,10 @@
 // Tests DestinationPicker on a model made by hand: recent destinations first,
 // filtering, active tasks only, the excluded entry, Task mode, "New tab group
-// in this task…", and choosing with Enter or a double click.
+// in this task…", the Inbox row for links, and choosing with Enter or a
+// double click.
 #include "core/Model.h"
 #include "ui/DestinationPicker.h"
+#include "ui/SidebarModel.h"
 
 #include <QLineEdit>
 #include <QPushButton>
@@ -120,6 +122,7 @@ private slots:
     void recentFirst();
     void filtering();
     void excluded();
+    void inbox();
     void taskMode();
     void newTabGroup();
     void okFollowsTheCurrentRow();
@@ -214,6 +217,30 @@ void TestDestinationPicker::excluded()
     picker.setExcluded(docs);
     QCOMPARE(picker.shownIds(), QStringList({flights, reviewMr, fixLogin, addCache, flights, holidays}));
     QCOMPARE(picker.chosenId(), flights);
+}
+
+// The Inbox comes first and starts chosen; the filter finds it by name.
+// Task mode never offers it.
+void TestDestinationPicker::inbox()
+{
+    DestinationPicker picker(model, DestinationPicker::Mode::TabGroup, {flights});
+    picker.setOffersInbox(true);
+    QCOMPARE(picker.shownIds(),
+             QStringList({kInboxId, flights, reviewMr, docs, fixLogin, addCache, flights, holidays}));
+    QCOMPARE(picker.chosenId(), kInboxId);
+    QVERIFY(!picker.wantsNewTabGroup());
+    auto *tree = picker.findChild<QTreeWidget *>();
+    QCOMPARE(tree->indexOfTopLevelItem(findRow(tree, QStringLiteral("Inbox"))), 0);
+
+    picker.setFilter(QStringLiteral("inb"));
+    QCOMPARE(picker.shownIds(), QStringList({kInboxId}));
+    picker.setFilter(QStringLiteral("flig"));
+    QCOMPARE(picker.shownIds(), QStringList({flights, flights}));
+    QCOMPARE(picker.chosenId(), flights);
+
+    DestinationPicker tasks(model, DestinationPicker::Mode::Task, {});
+    tasks.setOffersInbox(true);
+    QVERIFY(!tasks.shownIds().contains(kInboxId));
 }
 
 void TestDestinationPicker::taskMode()

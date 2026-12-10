@@ -1833,6 +1833,17 @@ private slots:
         actions->fillMenu(&inbox, SidebarModel::Kind::Inbox, kInboxId);
         QCOMPARE(texts(inbox), (QStringList{QStringLiteral("Open")}));
 
+        // The Trash: Open, then Empty Trash…, enabled while it holds
+        // something, as the fixture's does.
+        QVERIFY(actions->trashedProjectCount() + actions->trashedTaskCount() > 0);
+        QMenu trash;
+        actions->fillMenu(&trash, SidebarModel::Kind::Trash, kTrashId);
+        QCOMPARE(texts(trash), (QStringList{QStringLiteral("Open"), QStringLiteral("-"), QStringLiteral("Empty Trash…")}));
+        QVERIFY(trash.actions().constLast()->isEnabled());
+        QSignalSpy opened(actions.get(), &EntityActions::openTrashRequested);
+        trash.actions().constFirst()->trigger();
+        QCOMPARE(opened.size(), 1);
+
         QMenu group;
         actions->fillMenu(&group, SidebarModel::Kind::Group, workId);
         QCOMPARE(texts(group), (QStringList{QStringLiteral("New Project…"), QStringLiteral("-"),
@@ -1893,11 +1904,10 @@ private slots:
                                            QStringLiteral("Move to…"), QStringLiteral("-"),
                                            QStringLiteral("Remove Item…")}));
 
-        // Unknown ids and the Trash row get nothing.
+        // Unknown ids get nothing.
         QMenu none;
         actions->fillMenu(&none, SidebarModel::Kind::Task, QStringLiteral("unknown"));
         actions->fillMenu(&none, SidebarModel::Kind::Item, docsId);
-        actions->fillMenu(&none, SidebarModel::Kind::Trash, kTrashId);
         QVERIFY(none.isEmpty());
         actions->fillMenu(nullptr, SidebarModel::Kind::Group, workId);
     }
@@ -2280,8 +2290,10 @@ private slots:
     void addPagesThroughThePicker()
     {
         QString title;
-        expect<DestinationPicker>([&title](DestinationPicker &picker) {
+        QString offered;
+        expect<DestinationPicker>([&title, &offered](DestinationPicker &picker) {
             title = picker.windowTitle();
+            offered = picker.chosenId();
             picker.choose(reviewId);
             return true;
         });
@@ -2289,6 +2301,8 @@ private slots:
                                                        QUrl(QStringLiteral("ftp://files.example.org/x")),
                                                        QUrl(QStringLiteral("http://example.com/two"))});
         QCOMPARE(title, QStringLiteral("Add to"));
+        // The picker starts at the Inbox.
+        QCOMPARE(offered, kInboxId);
         // The address no kind takes is left out; the others keep their order.
         QCOMPARE(added.size(), 2);
         QCOMPARE(itemIds(model.tabGroup(reviewId)), (QStringList{itemD, added.at(0), added.at(1)}));
@@ -2325,10 +2339,27 @@ private slots:
         QVERIFY(actions->addPagesTo({QUrl(QStringLiteral("https://example.org/four"))}).isEmpty());
         QCOMPARE(model.tabGroup(reviewId)->items.size(), before);
 
+        // The Inbox: one entry per address, and no recent destination.
+        const std::size_t entries = model.inboxEntries().size();
+        const QString recent = settings->recentDestinations(workspaceDir).first();
+        expect<DestinationPicker>([](DestinationPicker &picker) { return !picker.chosenId().isEmpty(); });
+        const QStringList inboxed = actions->addPagesTo({QUrl(QStringLiteral("https://example.org/five")),
+                                                         QUrl(QStringLiteral("https://example.org/six"))});
+        QCOMPARE(inboxed.size(), 2);
+        QCOMPARE(model.inboxEntries().size(), entries + 2);
+        for (const QString &id : inboxed) {
+            QVERIFY(!model.tabGroupOfItem(id));
+            QVERIFY(model.anyItem(id));
+            QVERIFY(model.anyItem(id)->titleFromPage);
+        }
+        QCOMPARE(model.anyItem(inboxed.at(1))->config.value(QStringLiteral("url")).toString(),
+                 QStringLiteral("https://example.org/six"));
+        QCOMPARE(settings->recentDestinations(workspaceDir).first(), recent);
+
         // No address a kind takes: no picker.
         QVERIFY(actions->addPagesTo({QUrl(QStringLiteral("ftp://files.example.org/x"))}).isEmpty());
         QVERIFY(actions->addPagesTo({}).isEmpty());
-        QCOMPARE(dialogCount, 4);
+        QCOMPARE(dialogCount, 5);
     }
 
     void addBlankPage()

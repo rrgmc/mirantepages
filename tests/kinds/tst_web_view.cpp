@@ -2,7 +2,7 @@
 // receiver of loadedChanged() unloads the view at once; Save this page and
 // Back to saved; the first address of an item without one; the zoom; the
 // mobile version from the config, its column and its reload; the newer
-// Chrome version from the config and its reload; the
+// Chrome version from the config and its reload; the automatic reload; the
 // title and icon reaching the context; a page's new window request reaching
 // the context; Open in Browser; find; typed text kept while a popup is open;
 // the busy bar and the turning Reload icon while a page loads; and the pure typedAddress() and sameAddress().
@@ -761,6 +761,39 @@ private slots:
         loaded.clear();
         view.configChanged();
         QVERIFY(!loaded.wait(300));
+    }
+
+    // config.refresh reloads a loaded page every so many seconds; an
+    // unloaded page waits, and turning it off stops the wait.
+    void autoRefreshReloadsALoadedPage()
+    {
+        const QUrl page = file(QStringLiteral("refresh.html"), "<html><body>refresh</body></html>");
+        FakeItemContext context(QJsonObject{{QStringLiteral("url"), page.toString()},
+                                            {QStringLiteral("refresh"), 1}});
+        context.webProfile = profile.get();
+        WebView view(context);
+        QVERIFY(!view.isAutoRefreshPending());
+        QVERIFY(loadView(view));
+        QTRY_VERIFY(view.isAutoRefreshPending());
+        QSignalSpy loaded(view.pageArea()->page(), &QWebEnginePage::loadFinished);
+        QVERIFY(loaded.wait(5000));
+        QCOMPARE(view.pageArea()->page()->url(), page);
+        QTRY_VERIFY(view.isAutoRefreshPending());
+
+        view.unload();
+        QVERIFY(!view.isAutoRefreshPending());
+        QTest::qWait(1500);
+        QVERIFY(!view.isLoaded());
+
+        QVERIFY(loadView(view));
+        QTRY_VERIFY(view.isAutoRefreshPending());
+        context.stored.remove(QStringLiteral("refresh"));
+        view.configChanged();
+        QVERIFY(!view.isAutoRefreshPending());
+        QSignalSpy none(view.pageArea()->page(), &QWebEnginePage::loadFinished);
+        QVERIFY(!none.wait(1500));
+        // The view never writes the key itself.
+        QVERIFY(!context.stored.contains(QStringLiteral("refresh")));
     }
 
     void mobileVersionChangeOnAnUnloadedView()
