@@ -2,6 +2,12 @@
 
 All notable changes to Mirante Pages are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.4.1] - 2026-12-10
+
+### Changed
+
+- 1.4.0 was not published. 1.4.1 is the first release with the changes listed under 1.4.0.
+
 ## [1.4.0] - 2026-12-10
 
 ### Added
