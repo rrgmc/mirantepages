@@ -13,6 +13,7 @@ class QEvent;
 namespace mirantepages {
 
 class Breadcrumb;
+class ItemView;
 class TabGroupView;
 struct PageServices;
 
@@ -27,6 +28,14 @@ struct PageServices;
 // breadcrumb, opens the menu of what is shown: Show in Sidebar, Open in
 // Browser, Copy All Addresses, Edit Tab Group… and Close for a tab group,
 // and Close for the Inbox and the Trash.
+//
+// Focus tab groups (docs/ui.md#focus) are open all the time, so their pages
+// stay loaded: openAllFocusGroups() makes a hidden view for each, and one for
+// each focus tab group added later; a removed one's view closes. The
+// breadcrumb shows "Focus › Name", and its menu has Show in Sidebar, Open in
+// Browser, Copy All Addresses, Edit Focus Tab Group… and Close, which only
+// hides the view. The area owns the PageOwners that moves pages between its
+// views, and sets it in the PageServices it was given while it lives.
 //
 // The area also holds the window's tab shortcuts, which act on the shown
 // tab group: Ctrl+T, Ctrl+W, Ctrl+Shift+W, Ctrl+S, the next and previous tab,
@@ -46,12 +55,20 @@ public:
     // itemId if given. nullptr for an unknown tab group, or one whose task
     // is in the trash.
     TabGroupView *openTabGroup(const QString &tabGroupId, const QString &itemId = {});
+    // Shows the focus tab group, opening it if it is not open yet, and
+    // selects itemId if given. nullptr for an unknown focus tab group.
+    TabGroupView *openFocusGroup(const QString &focusGroupId, const QString &itemId = {});
+    // Opens a hidden view for each focus tab group not open yet, and starts
+    // loading its pages. From then on, a focus tab group added to the model
+    // gets one too. The window calls it after a workspace opens.
+    void openAllFocusGroups();
     // Adds a view made elsewhere, such as the Inbox, and shows it. A
     // TabGroupView's breadcrumb comes from the model; any other view shows
     // icon and text.
     void addTab(const QString &id, QWidget *view, const QIcon &icon = {}, const QString &text = {});
     // Drops the view, deleted later. Nothing in the workspace changes. When
-    // it was shown, the empty state shows.
+    // it was shown, the empty state shows. The breadcrumb's Close on a focus
+    // tab group only hides it instead.
     void closeTab(const QString &id);
     void closeAll();
     // Calls TabGroupView::savePending() on every open tab group.
@@ -63,12 +80,16 @@ public:
     QWidget *view(const QString &id) const;
     TabGroupView *tabGroupView(const QString &id) const;
     TabGroupView *currentTabGroupView() const;
+    // The item's page view in any open view: its focus tab group's, or its
+    // tab group's. nullptr when none has one, as for a placeholder.
+    ItemView *itemView(const QString &itemId) const;
 
 signals:
     // A view opened or closed, another view or item became current: the
     // window saves what is shown.
     void tabsChanged();
-    // A click on the breadcrumb's group, project or task, or Show in Sidebar.
+    // A click on the breadcrumb's group, project or task, or Show in Sidebar:
+    // of what is shown, or of an item in a focus tab group's tab menu.
     void revealRequested(const QString &id);
 
 protected:

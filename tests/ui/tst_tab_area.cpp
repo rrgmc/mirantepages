@@ -2,7 +2,9 @@
 // whose views make no pages: opening and closing views, the shown view, tab
 // groups in the trash, a queued removal, tabsChanged, the breadcrumb's
 // segments and dot, its clicks, its menu and the menu's commands, and the
-// window shortcuts.
+// window shortcuts. Then focus tab groups: their hidden views, loading while
+// hidden, their breadcrumb and its menu, Close that only hides, Show in
+// Focus, and the pages the area's PageOwners moves between its views.
 #include "../support/WebTestMain.h"
 
 #include "bridge/BrowserOpener.h"
@@ -15,6 +17,7 @@
 #include "ui/Breadcrumb.h"
 #include "ui/ColourDot.h"
 #include "ui/EntityActions.h"
+#include "ui/FocusPlaceholder.h"
 #include "ui/PageServices.h"
 #include "ui/SidebarModel.h"
 #include "ui/TabArea.h"
@@ -28,6 +31,7 @@
 #include <QLabel>
 #include <QMenu>
 #include <QPointer>
+#include <QPushButton>
 #include <QSignalSpy>
 #include <QStackedWidget>
 #include <QTemporaryDir>
@@ -66,6 +70,35 @@ public:
     ItemView *createView(ItemContext &context) const override { return new FakeView(context); }
 };
 
+// A page that loads when asked, for the loading of focus tab groups.
+class FakeHeavyView : public ItemView {
+    Q_OBJECT
+public:
+    explicit FakeHeavyView(ItemContext &) {}
+    bool isHeavy() const override { return true; }
+    bool isLoaded() const override { return loaded; }
+    void load() override
+    {
+        loaded = true;
+        emit loadedChanged(true);
+        emit loadFinished();
+    }
+    bool loaded = false;
+};
+
+class FakeHeavyKind : public ItemKind {
+public:
+    QString id() const override { return QStringLiteral("heavy"); }
+    QString name() const override { return QStringLiteral("Heavy"); }
+    QString iconName() const override { return QStringLiteral("page"); }
+    QString address(const QJsonObject &) const override { return {}; }
+    bool acceptsUrl(const QUrl &) const override { return false; }
+    QJsonObject configFromUrl(const QUrl &) const override { return {}; }
+    QJsonObject newConfig() const override { return {}; }
+    QString defaultTitle(const QJsonObject &) const override { return QStringLiteral("Heavy"); }
+    ItemView *createView(ItemContext &context) const override { return new FakeHeavyView(context); }
+};
+
 class FakeNoteKind : public ItemKind {
 public:
     QString id() const override { return QStringLiteral("markdown"); }
@@ -87,6 +120,33 @@ const QString secondId = QStringLiteral("d0000000-0000-4000-8000-000000000002");
 const QString thirdId = QStringLiteral("d0000000-0000-4000-8000-000000000003");    // Mockups, empty
 
 QString pageId(int n) { return QStringLiteral("e0000000-0000-4000-8000-00000000000%1").arg(n); }
+
+const QString focusId = QStringLiteral("f0000000-0000-4000-8000-000000000001");
+const QString otherFocusId = QStringLiteral("f0000000-0000-4000-8000-000000000002");
+const QString entryId = QStringLiteral("10000000-0000-4000-8000-000000000001");
+const QString heavyId = QStringLiteral("e0000000-0000-4000-8000-000000000009");   // in the Inbox
+
+FocusGroup focusGroup(const QString &id, const QStringList &items, int order = 0)
+{
+    FocusGroup group;
+    group.id = id;
+    group.name = QStringLiteral("Deep work");
+    group.colour = QStringLiteral("red");
+    group.order = order;
+    group.items = items;
+    return group;
+}
+
+// An Inbox entry whose item has a page that loads.
+InboxEntry heavyEntry()
+{
+    InboxEntry entry;
+    entry.id = entryId;
+    entry.item.id = heavyId;
+    entry.item.kind = QStringLiteral("heavy");
+    entry.item.title = QStringLiteral("Dashboard");
+    return entry;
+}
 
 Item page(int n)
 {
@@ -190,6 +250,7 @@ private slots:
     {
         kinds.add(std::make_unique<FakeWebKind>());
         kinds.add(std::make_unique<FakeNoteKind>());
+        kinds.add(std::make_unique<FakeHeavyKind>());
         settings = std::make_unique<DeviceSettings>(dir.filePath(QStringLiteral("settings.ini")));
         actions = std::make_unique<EntityActions>(model, *settings, kinds, nullptr);
         actions->setConfirm([this](const QString &question) {
@@ -516,6 +577,153 @@ private slots:
                  (QStringList{QStringLiteral("Show in Sidebar"), QStringLiteral("-"), opener.actionText()}));
         QCOMPARE(opened, QList<QUrl>{QUrl(QStringLiteral("https://example.com/4"))});
         actions->setBrowserOpener(nullptr);
+    }
+
+    // Focus tab groups.
+
+    // Each gets a hidden view that loads its pages; the shown view stays.
+    // One added later gets a view too, and a removed one's view closes.
+    void openAllFocusGroupsLoadsWithoutShowing()
+    {
+        model.setInboxEntry(heavyEntry());
+        model.setFocusGroup(focusGroup(focusId, {pageId(1), heavyId}));
+        TabArea area(*services);
+        area.resize(600, 400);
+        area.show();
+        area.openTabGroup(secondId);
+        QSignalSpy changed(&area, &TabArea::tabsChanged);
+        area.openAllFocusGroups();
+        QCOMPARE(area.currentTab(), secondId);
+        QCOMPARE(area.openTabs(), (QStringList{secondId, focusId}));
+        TabGroupView *view = area.tabGroupView(focusId);
+        QVERIFY(view);
+        QCOMPARE(view->source(), TabGroupView::Source::Focus);
+        QVERIFY(!view->isVisible());
+        auto *dashboard = qobject_cast<FakeHeavyView *>(view->viewOf(heavyId));
+        QVERIFY(dashboard);
+        QVERIFY(dashboard->loaded);
+        QVERIFY(changed.count() > 0);
+
+        // Not twice.
+        area.openAllFocusGroups();
+        QCOMPARE(area.openTabs(), (QStringList{secondId, focusId}));
+
+        model.setFocusGroup(focusGroup(otherFocusId, {}, 1));
+        QVERIFY(area.tabGroupView(otherFocusId));
+        QCOMPARE(area.currentTab(), secondId);
+        model.removeFocusGroup(focusId);
+        QTRY_VERIFY(!area.view(focusId));
+        QCOMPARE(area.openTabs(), (QStringList{secondId, otherFocusId}));
+    }
+
+    // Before openAllFocusGroups(), an added focus tab group opens nothing.
+    void focusGroupsOpenOnlyWhenAsked()
+    {
+        TabArea area(*services);
+        model.setFocusGroup(focusGroup(focusId, {}));
+        QVERIFY(area.openTabs().isEmpty());
+        TabGroupView *view = area.openFocusGroup(focusId);
+        QVERIFY(view);
+        QCOMPARE(area.currentTab(), focusId);
+        QCOMPARE(area.openFocusGroup(QStringLiteral("f0000000-0000-4000-8000-000000000099")), nullptr);
+    }
+
+    // "Focus › Name" with the dot, and its menu.
+    void focusBreadcrumbAndMenu()
+    {
+        model.setFocusGroup(focusGroup(focusId, {pageId(1), pageId(2)}));
+        TabArea area(*services);
+        QSignalSpy reveal(&area, &TabArea::revealRequested);
+        TabGroupView *view = area.openFocusGroup(focusId, pageId(2));
+        QVERIFY(view);
+        QCOMPARE(view->currentItemId(), pageId(2));
+        QCOMPARE(area.currentTabGroupView(), view);
+        QCOMPARE(area.breadcrumb()->texts(), (QStringList{QStringLiteral("Focus"), QStringLiteral("Deep work")}));
+        QCOMPARE(area.breadcrumb()->segments().at(0).id, kFocusId);
+        QCOMPARE(area.breadcrumb()->segments().at(1).id, focusId);
+        QVERIFY(isColourDot(area.breadcrumb()->button(1)->icon()));
+        QVERIFY(area.breadcrumb()->button(0)->icon().isNull());
+        area.breadcrumb()->button(0)->click();
+        QCOMPARE(reveal.count(), 1);
+        QCOMPARE(reveal.at(0).at(0).toString(), kFocusId);
+
+        // A rename reaches the breadcrumb.
+        FocusGroup renamed = focusGroup(focusId, {pageId(1), pageId(2)});
+        renamed.name = QStringLiteral("Release");
+        model.setFocusGroup(renamed);
+        QCOMPARE(area.breadcrumb()->texts(), (QStringList{QStringLiteral("Focus"), QStringLiteral("Release")}));
+
+        QCOMPARE(menuTexts(area),
+                 (QStringList{QStringLiteral("Show in Sidebar"), QStringLiteral("-"),
+                              QStringLiteral("Copy All Addresses"), QStringLiteral("-"),
+                              QStringLiteral("Edit Focus Tab Group…"), QStringLiteral("-"), QStringLiteral("Close")}));
+        menuTexts(area, QStringLiteral("Show in Sidebar"));
+        QCOMPARE(reveal.count(), 2);
+        QCOMPARE(reveal.at(1).at(0).toString(), focusId);
+
+        // Show in Sidebar in a tab's menu reveals the item.
+        emit view->revealRequested(pageId(1));
+        QCOMPARE(reveal.count(), 3);
+        QCOMPARE(reveal.at(2).at(0).toString(), pageId(1));
+    }
+
+    // Close only hides a focus tab group: the empty state shows, and the
+    // view stays open with its pages.
+    void focusCloseHidesOnly()
+    {
+        model.setFocusGroup(focusGroup(focusId, {pageId(1)}));
+        TabArea area(*services);
+        TabGroupView *view = area.openFocusGroup(focusId);
+        QPointer<ItemView> page = view->viewOf(pageId(1));
+        QSignalSpy changed(&area, &TabArea::tabsChanged);
+        menuTexts(area, QStringLiteral("Close"));
+        QCOMPARE(area.currentTab(), QString());
+        QCOMPARE(changed.count(), 1);
+        QCOMPARE(area.openTabs(), QStringList{focusId});
+        QCOMPARE(area.tabGroupView(focusId), view);
+        auto *pages = area.findChild<QStackedWidget *>(QStringLiteral("pages"));
+        QVERIFY(qobject_cast<QLabel *>(pages->currentWidget()));
+        QVERIFY(area.breadcrumb()->texts().isEmpty());
+        QCoreApplication::processEvents();
+        QVERIFY(page);
+        // Opened again: the same view.
+        QCOMPARE(area.openFocusGroup(focusId), view);
+        QCOMPARE(area.currentTab(), focusId);
+    }
+
+    // Show in Focus in a tab group's placeholder shows the focus tab group
+    // at the item. The area's PageOwners moved the page there.
+    void showInFocusOpensTheFocusTabGroup()
+    {
+        TabArea area(*services);
+        TabGroupView *home = area.openTabGroup(firstId, pageId(2));
+        QPointer<ItemView> page = home->viewOf(pageId(2));
+        area.openAllFocusGroups();
+        model.setFocusGroup(focusGroup(focusId, {pageId(1), pageId(2)}));
+        TabGroupView *focus = area.tabGroupView(focusId);
+        QVERIFY(focus);
+        QCOMPARE(focus->viewOf(pageId(2)), page.data());
+        QCOMPARE(area.itemView(pageId(2)), page.data());
+        QCOMPARE(home->viewOf(pageId(2)), nullptr);
+        QCOMPARE(area.currentTab(), firstId);
+
+        auto *stack = home->findChild<QStackedWidget *>(QStringLiteral("views"));
+        auto *placeholder = qobject_cast<FocusPlaceholder *>(stack->currentWidget());
+        QVERIFY(placeholder);
+        placeholder->findChild<QPushButton *>(QStringLiteral("showInFocusButton"))->click();
+        QCOMPARE(area.currentTab(), focusId);
+        QCOMPARE(focus->currentItemId(), pageId(2));
+    }
+
+    // The area puts its PageOwners in the services while it lives.
+    void ownersWhileTheAreaLives()
+    {
+        QCOMPARE(services->owners, nullptr);
+        {
+            TabArea area(*services);
+            QVERIFY(services->owners);
+        }
+        QCOMPARE(services->owners, nullptr);
     }
 
     void menuCopiesAddresses()

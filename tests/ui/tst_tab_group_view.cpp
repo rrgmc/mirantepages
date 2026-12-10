@@ -12,6 +12,12 @@
 // the mouse, close with and without Shift, drops and paste, the tab menu,
 // staged loading, dimmed icons, the view pool, and profiles cleared or
 // removed.
+//
+// Then focus tab groups (M6): a focus view's tabs follow the visible
+// references, its tint, its removal, closing, Keep, menus, drops and
+// reorder, its loading outside the view pool; and in a tab group, the
+// placeholder of an item in a focus tab group. tst_page_owners tests the
+// handoff of pages between the two.
 #include "../support/WebTestMain.h"
 
 #include "bridge/BrowserOpener.h"
@@ -21,6 +27,7 @@
 #include "kinds/ItemContext.h"
 #include "kinds/KindRegistry.h"
 #include "ui/EntityActions.h"
+#include "ui/FocusPlaceholder.h"
 #include "ui/ItemPlaceholder.h"
 #include "ui/LineIcons.h"
 #include "ui/PageServices.h"
@@ -41,6 +48,7 @@
 #include <QPalette>
 #include <QPixmap>
 #include <QPointer>
+#include <QPushButton>
 #include <QSignalSpy>
 #include <QStackedWidget>
 #include <QStyle>
@@ -196,6 +204,12 @@ const QString homeProjectId = QStringLiteral("b0000000-0000-4000-8000-0000000000
 const QString homeTaskId = QStringLiteral("c0000000-0000-4000-8000-000000000004");
 const QString farTabGroupId = QStringLiteral("d0000000-0000-4000-8000-000000000003");
 const QString trashedAt = QStringLiteral("2026-12-07T10:00:00Z");
+// Focus tab groups, an Inbox entry, and an id of no item.
+const QString focusId = QStringLiteral("f0000000-0000-4000-8000-000000000001");
+const QString otherFocusId = QStringLiteral("f0000000-0000-4000-8000-000000000002");
+const QString inboxEntryId = QStringLiteral("10000000-0000-4000-8000-000000000001");
+const QString inboxItemId = QStringLiteral("e0000000-0000-4000-8000-000000000006");
+const QString missingId = QStringLiteral("e0000000-0000-4000-8000-000000000099");
 
 Item makeItem(const QString &id, const QString &kind, const QString &title, const QJsonObject &config = {})
 {
@@ -208,6 +222,26 @@ Item makeItem(const QString &id, const QString &kind, const QString &title, cons
 }
 
 QJsonObject urlConfig(const QString &url) { return {{QStringLiteral("url"), url}}; }
+
+FocusGroup focusGroup(const QString &id, const QStringList &items)
+{
+    FocusGroup group;
+    group.id = id;
+    group.name = QStringLiteral("Focus work");
+    group.colour = QStringLiteral("blue");
+    group.items = items;
+    return group;
+}
+
+// An Inbox entry with a web page.
+InboxEntry inboxEntry()
+{
+    InboxEntry entry;
+    entry.id = inboxEntryId;
+    entry.item = makeItem(inboxItemId, QStringLiteral("web"), QStringLiteral("Inbox page"),
+                          urlConfig(QStringLiteral("https://inbox.example.com/")));
+    return entry;
+}
 
 Group group(const QString &colour)
 {
@@ -724,7 +758,7 @@ private slots:
         // Qt sends the palette change to child widgets; the window holds the
         // view as one.
         QWidget window;
-        TabGroupView &view = *new TabGroupView(*services, tabGroupId, &window);
+        TabGroupView &view = *new TabGroupView(*services, tabGroupId, TabGroupView::Source::TabGroup, &window);
         const QColor light = view.header()->palette().color(QPalette::Window);
         // Qt 6.10 delivers the change from the event loop.
         QApplication::setPalette(darkPalette());
@@ -2075,6 +2109,301 @@ private slots:
         QCOMPARE(view.viewOf(strip->itemAt(3)), inWork.data());
         QCOMPARE(itemIds(model.tabGroup(tabGroupId)), (QStringList{webId, noteId, pdfId}));
         QVERIFY(view.viewOf(webId));
+    }
+
+    // Focus tab groups. EntityActions' focus commands are not called for
+    // their effect here: the model is changed directly instead.
+
+    // The tabs are the visible references, in their order: an id of no item
+    // gives no tab, an item of the Inbox has one, and the item of a trashed
+    // task, or one an earlier focus tab group shows, has none.
+    void focusTabsFollowTheReferences()
+    {
+        addOtherPlaces(model);
+        model.setInboxEntry(inboxEntry());
+        model.setFocusGroup(focusGroup(focusId, {noteId, farItemId, missingId, webId, inboxItemId}));
+        TabGroupView view(*services, focusId, TabGroupView::Source::Focus);
+        TabStrip *strip = view.strip();
+        QCOMPARE(view.source(), TabGroupView::Source::Focus);
+        QCOMPARE(view.tabGroupId(), focusId);
+        QCOMPARE(tabItems(strip), (QStringList{noteId, farItemId, webId, inboxItemId}));
+        QCOMPARE(strip->tabText(0), QStringLiteral("Notes"));
+        QCOMPARE(strip->tabText(3), QStringLiteral("Inbox page"));
+        QVERIFY(heavy(view.viewOf(webId)));
+        QCOMPARE(heavy(view.viewOf(inboxItemId))->url, QUrl(QStringLiteral("https://inbox.example.com/")));
+        QPointer<ItemView> web = view.viewOf(webId);
+        QPointer<ItemView> note = view.viewOf(noteId);
+
+        // A new order: the same views.
+        model.setFocusGroup(focusGroup(focusId, {webId, noteId, farItemId, inboxItemId}));
+        QCOMPARE(tabItems(strip), (QStringList{webId, noteId, farItemId, inboxItemId}));
+        QCOMPARE(view.viewOf(webId), web.data());
+        QCOMPARE(view.viewOf(noteId), note.data());
+
+        // A renamed item, in its home or in the Inbox, renames its tab.
+        Item renamed = *model.item(noteId);
+        renamed.title = QStringLiteral("Meeting notes");
+        model.setItem(tabGroupId, renamed);
+        QCOMPARE(strip->tabText(1), QStringLiteral("Meeting notes"));
+        InboxEntry entry = inboxEntry();
+        entry.item.title = QStringLiteral("Inbox page, renamed");
+        model.setInboxEntry(entry);
+        QCOMPARE(strip->tabText(3), QStringLiteral("Inbox page, renamed"));
+
+        // The far item's task goes to the trash, and comes back.
+        Task far = *model.task(homeTaskId);
+        far.trashedAt = trashedAt;
+        model.setTask(far);
+        QCOMPARE(tabItems(strip), (QStringList{webId, noteId, inboxItemId}));
+        far.trashedAt.clear();
+        model.setTask(far);
+        QCOMPARE(tabItems(strip), (QStringList{webId, noteId, farItemId, inboxItemId}));
+
+        // An earlier focus tab group that names the web page shows it.
+        FocusGroup earlier = focusGroup(otherFocusId, {webId});
+        earlier.order = -1;
+        model.setFocusGroup(earlier);
+        QCOMPARE(tabItems(strip), (QStringList{noteId, farItemId, inboxItemId}));
+        QVERIFY(web.isNull());
+        model.removeFocusGroup(otherFocusId);
+        QCOMPARE(tabItems(strip), (QStringList{webId, noteId, farItemId, inboxItemId}));
+
+        // A removed item and Inbox entry lose their tabs.
+        model.removeItem(noteId);
+        model.removeInboxEntry(inboxEntryId);
+        QCOMPARE(tabItems(strip), (QStringList{webId, farItemId}));
+        QVERIFY(note.isNull());
+    }
+
+    // The header takes the focus tab group's colour, mixed as a group's is;
+    // a rename or a new colour is reported for the breadcrumb.
+    void focusTintAndChanges()
+    {
+        FocusGroup group = focusGroup(focusId, {webId});
+        group.colour = QStringLiteral("red");
+        model.setFocusGroup(group);
+        TabGroupView view(*services, focusId, TabGroupView::Source::Focus);
+        QSignalSpy changed(&view, &TabGroupView::tabGroupChanged);
+        const QPalette palette = QApplication::palette();
+        QCOMPARE(view.header()->palette().color(QPalette::Window),
+                 expectedHeader(tints::tabGroupColour(QStringLiteral("red"), palette)));
+
+        group.colour = QStringLiteral("#00aa00");
+        model.setFocusGroup(group);
+        QCOMPARE(view.header()->palette().color(QPalette::Window), expectedHeader(QColor(QStringLiteral("#00aa00"))));
+        QCOMPARE(changed.count(), 1);
+        group.name = QStringLiteral("Deep work");
+        model.setFocusGroup(group);
+        QCOMPARE(changed.count(), 2);
+        // A change to a group of the hierarchy is not its own.
+        Group work = *model.group(groupId);
+        work.colour = QStringLiteral("#ff0000");
+        model.setGroup(work);
+        QCOMPARE(view.header()->palette().color(QPalette::Window), expectedHeader(QColor(QStringLiteral("#00aa00"))));
+    }
+
+    // A focus tab group gone from the model closes on the next turn of the
+    // event loop, unless it came back meanwhile, as a reload may do.
+    void focusGroupGoneCloses()
+    {
+        model.setFocusGroup(focusGroup(focusId, {webId}));
+        TabGroupView view(*services, focusId, TabGroupView::Source::Focus);
+        QSignalSpy removed(&view, &TabGroupView::tabGroupRemoved);
+        model.removeFocusGroup(focusId);
+        QCOMPARE(view.strip()->count(), 1);
+        model.setFocusGroup(focusGroup(focusId, {webId}));
+        QCoreApplication::processEvents();
+        QCOMPARE(removed.count(), 0);
+
+        model.removeFocusGroup(focusId);
+        QTRY_COMPARE(removed.count(), 1);
+    }
+
+    // Its tabs have close buttons. Closing an item's tab asks nothing and
+    // removes nothing from the workspace; the strip shows what the model
+    // says. A temporary tab closes as in a tab group.
+    void focusTabsClose()
+    {
+        model.setFocusGroup(focusGroup(focusId, {webId, noteId}));
+        TabGroupView view(*services, focusId, TabGroupView::Source::Focus);
+        TabStrip *strip = view.strip();
+        QVERIFY(strip->isClosable());
+        QSignalSpy undo(actions.get(), &EntityActions::undoOffered);
+        emit strip->closeRequested(0);
+        strip->setSelectedIds({webId, noteId});
+        view.closeCurrent();
+        QVERIFY(questions.isEmpty());
+        QCOMPARE(undo.count(), 0);
+        QCOMPARE(itemIds(model.tabGroup(tabGroupId)), (QStringList{webId, noteId, pdfId}));
+        QStringList shown;
+        for (const Item *item : model.focusItems(focusId))
+            shown << item->id;
+        QCOMPARE(tabItems(strip), shown);
+
+        view.setCurrentItem(webId);
+        view.openTemporaryTab(QUrl(QStringLiteral("https://example.com/a")));
+        QCOMPARE(view.temporaryCount(), 1);
+        emit strip->closeRequested(strip->count() - 1);
+        QCOMPARE(view.temporaryCount(), 0);
+    }
+
+    // Keep in a focus tab group puts the new item in the opener's home, right
+    // of the opener there. Adding it to the focus tab group is EntityActions'.
+    void focusKeepGoesToTheOpenersHome()
+    {
+        model.setFocusGroup(focusGroup(focusId, {noteId, webId}));
+        TabGroupView view(*services, focusId, TabGroupView::Source::Focus);
+        heavy(view.viewOf(webId))->context.openTemporaryTab(QUrl(QStringLiteral("https://example.com/kept")));
+        QCOMPARE(view.temporaryCount(), 1);
+        view.keepCurrent();
+        const QStringList ids = itemIds(model.tabGroup(tabGroupId));
+        QCOMPARE(ids.size(), 4);
+        QCOMPARE(ids.at(0), webId);
+        QCOMPARE(ids.at(2), noteId);
+        QCOMPARE(model.item(ids.at(1))->config, urlConfig(QStringLiteral("https://example.com/kept")));
+    }
+
+    void focusTabMenus()
+    {
+        model.setFocusGroup(focusGroup(focusId, {webId, noteId}));
+        TabGroupView view(*services, focusId, TabGroupView::Source::Focus);
+        QSignalSpy reveal(&view, &TabGroupView::revealRequested);
+        QCOMPARE(menuTexts(view, 0),
+                 (QStringList{QStringLiteral("Show in Sidebar"), QStringLiteral("Rename…"), QStringLiteral("-"),
+                              QStringLiteral("Reload"), QStringLiteral("(Back to Saved)"),
+                              QStringLiteral("(Reset Zoom)"), QStringLiteral("Mobile Version"), QStringLiteral("-"),
+                              QStringLiteral("Copy Address"), QStringLiteral("(Open in Browser)"),
+                              QStringLiteral("Move to…"), QStringLiteral("-"), QStringLiteral("Close Tab")}));
+        menuTexts(view, 1, QStringLiteral("Show in Sidebar"));
+        QCOMPARE(reveal.count(), 1);
+        QCOMPARE(reveal.at(0).at(0).toString(), noteId);
+        // No Paste Address: a pasted address does nothing here.
+        QCOMPARE(menuTexts(view, -1), (QStringList{QStringLiteral("New Web Page"), QStringLiteral("New Markdown Note")}));
+        view.strip()->setSelectedIds({webId, noteId});
+        const QStringList selection = menuTexts(view, 1);
+        QCOMPARE(selection.last(), QStringLiteral("Close 2 Tabs"));
+        QVERIFY(!selection.contains(QStringLiteral("Show in Sidebar")));
+    }
+
+    // Addresses dropped or pasted on a focus tab group do nothing.
+    void focusDropsDoNothing()
+    {
+        model.setFocusGroup(focusGroup(focusId, {webId}));
+        TabGroupView view(*services, focusId, TabGroupView::Source::Focus);
+        emit view.strip()->urlsDropped(0, {QUrl(QStringLiteral("https://a.example.com/"))});
+        QCOMPARE(itemIds(model.tabGroup(tabGroupId)), (QStringList{webId, noteId, pdfId}));
+        QCOMPARE(model.inboxEntries().size(), std::size_t(0));
+        QCOMPARE(view.strip()->count(), 1);
+    }
+
+    // A dragged tab: the strip ends in the model's order, as the move asked
+    // of EntityActions left it.
+    void focusReorderFollowsTheModel()
+    {
+        model.setFocusGroup(focusGroup(focusId, {webId, noteId, pdfId}));
+        TabGroupView view(*services, focusId, TabGroupView::Source::Focus);
+        TabStrip *strip = view.strip();
+        view.resize(800, 400);
+        view.show();
+        dragTab(strip, 0, 2);
+        QStringList shown;
+        for (const Item *item : model.focusItems(focusId))
+            shown << item->id;
+        QCOMPARE(tabItems(strip), shown);
+    }
+
+    // In a tab group, an item in a focus tab group shows a placeholder in
+    // place of its view; its tab keeps its title and icon. Show in Focus asks
+    // for the focus tab group at that item. Without PageOwners, the view is
+    // made again when the reference goes.
+    void placeholderForAnItemInFocus()
+    {
+        TabGroupView view(*services, tabGroupId);
+        TabStrip *strip = view.strip();
+        QVERIFY(!strip->isClosable());
+        QPointer<ItemView> web = view.viewOf(webId);
+        model.setFocusGroup(focusGroup(focusId, {webId}));
+        QCOMPARE(view.viewOf(webId), nullptr);
+        QTRY_VERIFY(web.isNull());
+        QCOMPARE(strip->tabText(0), QStringLiteral("MR !13500"));
+        // Not dimmed: its page is not unloaded, it is elsewhere.
+        QCOMPARE(imageOf(strip, strip->tabIcon(0)), imageOf(strip, lineIcon(QStringLiteral("page"))));
+        auto *placeholder = qobject_cast<FocusPlaceholder *>(viewStack(view)->currentWidget());
+        QVERIFY(placeholder);
+        QCOMPARE(placeholder->text(), QStringLiteral("Open in Focus › Focus work"));
+        QCOMPARE(viewStack(view)->count(), 3);
+        QVERIFY(view.findChild<QStackedWidget *>(QStringLiteral("toolbars"))->isHidden());
+
+        QSignalSpy show(&view, &TabGroupView::showInFocusRequested);
+        placeholder->findChild<QPushButton *>(QStringLiteral("showInFocusButton"))->click();
+        QCOMPARE(show.count(), 1);
+        QCOMPARE(show.at(0).at(0).toString(), focusId);
+        QCOMPARE(show.at(0).at(1).toString(), webId);
+
+        // The focus tab group renamed: the placeholder follows.
+        FocusGroup group = focusGroup(focusId, {webId});
+        group.name = QStringLiteral("Deep work");
+        model.setFocusGroup(group);
+        QCOMPARE(placeholder->text(), QStringLiteral("Open in Focus › Deep work"));
+
+        // The reference goes: the item's view is back.
+        model.setFocusGroup(focusGroup(focusId, {}));
+        QVERIFY(heavy(view.viewOf(webId)));
+        QCOMPARE(viewStack(view)->currentWidget(), view.viewOf(webId));
+        QCOMPARE(viewStack(view)->count(), 3);
+
+        // A tab group opened while the item is in focus starts with the placeholder.
+        model.setFocusGroup(focusGroup(focusId, {noteId}));
+        TabGroupView later(*services, tabGroupId);
+        QVERIFY(later.viewOf(webId));
+        QCOMPARE(later.viewOf(noteId), nullptr);
+        later.setCurrentItem(noteId);
+        QVERIFY(qobject_cast<FocusPlaceholder *>(viewStack(later)->currentWidget()));
+    }
+
+    // A focus tab group's pages are not in the view pool and do not count
+    // towards it: its staged loading, started without being shown, loads
+    // them all while the pool is full, and none of them is unloaded.
+    void focusLoadsAllWhileThePoolIsFull()
+    {
+        ViewPool pool;
+        pool.setLimit(1);
+        PageServices local = servicesWith({nullptr, &pool, nullptr, nullptr});
+        model.reset(modelData(pagesTabGroup(6)));
+        auto home = std::make_unique<TabGroupView>(local, tabGroupId);
+        home->resize(400, 300);
+        home->show();
+        QVERIFY(pool.isFull());
+        loadOrder.clear();
+
+        model.setFocusGroup(focusGroup(focusId, {pageId(3), pageId(4), pageId(5), pageId(6)}));
+        TabGroupView focus(local, focusId, TabGroupView::Source::Focus);
+        QVERIFY(loadOrder.isEmpty());
+        focus.startLoading();
+        QCOMPARE(loadOrder, (QStringList{pageUrl(3), pageUrl(4), pageUrl(5)}));
+        heavy(focus.viewOf(pageId(4)))->finish();
+        QCOMPARE(loadOrder.last(), pageUrl(6));
+        for (int n = 3; n <= 6; ++n) {
+            QVERIFY(heavy(focus.viewOf(pageId(n)))->loaded);
+            QVERIFY(!pool.contains(focus.viewOf(pageId(n))));
+        }
+        // Shown and hidden, its pages stay out of the pool.
+        focus.resize(400, 300);
+        focus.show();
+        focus.setCurrentItem(pageId(5));
+        focus.hide();
+        home->setCurrentItem(pageId(2));
+        for (int n = 3; n <= 6; ++n) {
+            QVERIFY(heavy(focus.viewOf(pageId(n)))->loaded);
+            QVERIFY(!pool.contains(focus.viewOf(pageId(n))));
+        }
+
+        // A reference added later loads too.
+        model.setItem(tabGroupId, makeItem(pageId(7), QStringLiteral("web"), QStringLiteral("Page 7"),
+                                           urlConfig(pageUrl(7))));
+        model.setFocusGroup(focusGroup(focusId, {pageId(3), pageId(4), pageId(5), pageId(6), pageId(7)}));
+        QVERIFY(heavy(focus.viewOf(pageId(7)))->loaded);
+        home.reset();
     }
 };
 
