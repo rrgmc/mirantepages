@@ -996,6 +996,18 @@ MainWindow::MainWindow(Model &model, Store &store, DeviceSettings &settings, con
     connect(d->sidebar, &Sidebar::editRequested, actions, &EntityActions::editRow);
     connect(d->sidebar->model(), &SidebarModel::moveRequested, actions, &EntityActions::moveRow);
     connect(d->sidebar->model(), &SidebarModel::fileRequested, actions, &EntityActions::fileEntries);
+    // Focus tab groups: FocusItem rows' menus and Delete name their focus
+    // tab group, and drops add references. See docs/ui.md#focus.
+    d->sidebar->setFocusMenuFiller([actions](QMenu *menu, SidebarModel::Kind kind, const QStringList &ids,
+                                             const QString &focusGroupId) {
+        actions->fillRowsMenu(menu, kind, ids, focusGroupId);
+    });
+    connect(d->sidebar, &Sidebar::removeFromFocusRequested, actions, &EntityActions::removeFromFocus);
+    connect(d->sidebar->model(), &SidebarModel::addToFocusRequested, actions,
+            [actions](const QStringList &itemIds, const QString &focusGroupId, const QString &beforeId) {
+                actions->addToFocus(focusGroupId, itemIds, beforeId);
+            });
+    connect(actions, &EntityActions::revealRequested, d->sidebar, &Sidebar::reveal);
 
     // What the EntityActions ask of the window.
     connect(actions, &EntityActions::created, this,
