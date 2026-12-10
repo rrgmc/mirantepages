@@ -4,6 +4,7 @@
 #include "core/Entities.h"
 #include "ui/SidebarModel.h"
 
+#include <QHash>
 #include <QObject>
 #include <QString>
 #include <QJsonObject>
@@ -198,6 +199,13 @@ public:
     // Takes the page's title while the item's titleFromPage is set. Nothing
     // when the title is empty or equal.
     void setTitleFromPage(const QString &id, const QString &title);
+    // Rename to Page Title: each item of titles, by id, takes its title
+    // there, its page's title, once. titleFromPage stays as it is. Nothing
+    // for an empty title or an equal one.
+    void renameToPageTitles(const QHash<QString, QString> &titles);
+    // The items among ids whose page view, in an open tab group, shows a
+    // title other than the item's, with that title.
+    QHash<QString, QString> pageTitles(const QStringList &ids) const;
     // The tab group's web pages, by their saved addresses, in the browser,
     // with the tab group's name and colour.
     void openInBrowser(const QString &tabGroupId);

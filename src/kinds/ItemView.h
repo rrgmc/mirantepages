@@ -41,6 +41,9 @@ public:
     // The address the view shows now, for Keep, Copy Address and Open in
     // Browser. Empty for none.
     virtual QUrl currentUrl() const { return {}; }
+    // The title of the page the view shows now, for Rename to Page Title:
+    // the last one loaded while the page is unloaded. Empty for none.
+    virtual QString pageTitle() const { return {}; }
 
     // Opens a page's request for a new tab in this view, which must be a
     // new temporary tab's view: calls request.openIn() with its page and
