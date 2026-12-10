@@ -18,34 +18,38 @@ A plugin system moves that code out of the app. The app stays general; each plug
 - **No site-specific code in the app.** The app knows plugins, never the sites they talk to.
 - **Nothing to compile.** A plugin is HTML, JavaScript and CSS. Its author may use a build step, but the app needs none.
 - **A plugin is a page.** Its tab shows a web page, as every other tab does, so it fits tab groups, focus, staged loading and the memory policy as they are.
-- **Synced with the workspace.** A plugin written on one computer reaches the others through the sync tool, as the rest of the workspace does.
-- **Safe when a file arrives by sync.** A plugin file that appears in the workspace folder must not run, or reach anything, until the user approves it on that computer.
+- **Installed on each computer.** The user installs a plugin on each computer that uses it. The workspace carries only the plugin's id and each item's data.
+- **Code never arrives by sync.** Nothing a sync tool writes into the workspace folder can add or change code that runs.
 
 ## Non-goals
 
 - Plugins that change the app's own interface: menus, the sidebar, the toolbar.
 - Plugins in a compiled language, or plugins that run as programs on the computer.
 - A plugin store, or plugins by other people. The design must stay safe if one arrives, but sharing is not a goal.
+- Getting a plugin onto other computers through the workspace, or checking for new versions over the network.
 - Plugins that run with no tab open. See [phases](#phases).
 
 ## Overview
 
 ```
-workspace/plugins/notes-board.mpplugin      a zip file, synced
+<web data folder>/plugins.d/notes-board.mpplugin    installed on this computer, never synced
         │
-        │  read once into memory, checked, hashed; runs only if this computer approved that hash
+        │  read once into memory and checked
         ▼
 Mirante Pages ── mirante-plugin://notes-board/index.html ──▶ the plugin's tab (QWebEngineView)
         ▲                                                        │
         └────────── QWebChannel bridge: data, title, ────────────┘
                     open links, fetch, secrets
+
+workspace (synced): only items {"plugin": "notes-board", "pluginVersion": "1.2.0", "data": {…}}
 ```
 
-- A plugin is one zip file with the extension `.mpplugin`, in the workspace's `plugins/` folder.
-- One general item kind, `plugin`, shows a plugin's page in a tab. Its config names the plugin and holds the plugin's own data for that item.
+- A plugin is one zip file with the extension `.mpplugin`. The user installs it on each computer; the app keeps its own copy, outside every workspace.
+- One general item kind, `plugin`, shows a plugin's page in a tab. Its config names the plugin and holds the plugin's own data for that item. That config is the only part of a plugin that sync carries.
 - The app serves the plugin's files from memory under its own URL scheme, in a browser profile of the plugin's own, with all other network access blocked.
-- The page reaches the app only through a small JavaScript API over `QWebChannel`. Every call is checked against what the user approved.
-- Each computer approves each version of each plugin, by a hash of its content. Approvals and secrets are device settings, never synced.
+- The page reaches the app only through a small JavaScript API over `QWebChannel`. Every call is checked against what the manifest asks for.
+- Installing is the trust decision. There is no other approval.
+- For development, a plugin can also run from a local folder: a [debugging folder](#debugging-folders).
 
 ## The plugin package
 
@@ -55,10 +59,10 @@ Mirante Pages ── mirante-plugin://notes-board/index.html ──▶ the plugi
 |---|---|
 | Format | A zip archive |
 | Extension | `.mpplugin`, matching `workspace.mirantepages` |
-| Place | `plugins/<id>.mpplugin` in the workspace folder. Only files directly in `plugins/` are read; subfolders are ignored. |
-| Id | From the manifest, not the file name. A file whose name differs from its id is still loaded, and the Plugins dialog shows a warning. |
+| Where it comes from | Anywhere the user keeps it. Installing copies it, so later changes to the source do nothing until it is installed again. |
+| Id | From the manifest, not the file name |
 
-A single file arrives whole through the sync tool, or the sync tool makes a conflict copy. A folder could arrive in parts, and the app could load a mix of two versions.
+A zip file is one thing to carry between computers, and the installed copy is one file that only the app writes.
 
 ### Manifest
 
@@ -70,6 +74,8 @@ A single file arrives whole through the sync tool, or the sync tool makes a conf
   "id": "notes-board",
   "name": "Notes board",
   "version": "1.2.0",
+  "minAppVersion": "1.5.0",
+  "updateUrl": "https://example.com/notes-board/",
   "entry": "index.html",
   "icon": "icon.svg",
   "hosts": ["api.example.com"],
@@ -82,15 +88,30 @@ A single file arrives whole through the sync tool, or the sync tool makes a conf
 | `manifestVersion` | yes | The integer `1`. Any other value: the plugin is refused with "made for a newer Mirante Pages". |
 | `id` | yes | Matches `^[a-z0-9][a-z0-9-]{0,63}$`. Never changed once used: items name it. |
 | `name` | yes | 1 to 80 characters after trimming. |
-| `version` | yes | 1 to 32 characters. Shown only; the hash decides what is approved. |
+| `version` | yes | A [version](#versions): [SemVer 2.0.0](https://semver.org), at most 64 characters. |
+| `minAppVersion` | no | The oldest Mirante Pages version the plugin works with, as a [version](#versions). On an older app the plugin is refused with "needs Mirante Pages 1.5.0 or later". `manifestVersion` covers the manifest's format; this covers what the plugin uses, such as an API call added later. |
+| `updateUrl` | no | Where to get a new version. An `https` URL of at most 2,048 characters. The app never fetches it; it only opens it in the browser. |
 | `entry` | yes | The path of an entry of the archive, ending in `.html`. |
 | `icon` | no | The path of an entry ending in `.svg` or `.png`, at most 256 KB. |
 | `hosts` | no | At most 32 host names, lower case, matching `^[a-z0-9.-]+$`, with at least one dot. No ports, schemes, paths or wildcards. Defaults to `[]`. |
 | `permissions` | no | Values from `fetch`, `secrets`; later `addItems`. Unknown values refuse the plugin. Defaults to `[]`. |
 
-Unknown fields are ignored and kept, so a newer manifest still loads in an older app when its `manifestVersion` is the same. `fetch` without any host is allowed but useless; the dialog says so.
+Unknown fields are ignored and kept, so a newer manifest still loads in an older app when its `manifestVersion` is the same. `fetch` without any host is allowed but useless; the install dialog says so.
 
-The manifest asks; it grants nothing. What a plugin may do on a computer is what the user approved there.
+Installing grants everything the manifest asks for. The install dialog shows the hosts and permissions so the user knows what they install, but offers no choice of a part of them: a plugin is the user's own, and stored grants would bring back state that sync and updates must reconcile.
+
+### Versions
+
+`version` is a SemVer 2.0.0 version: `MAJOR.MINOR.PATCH`, each a number without leading zeros, then an optional pre-release part (`-beta.2`) and optional build metadata (`+abc123`). Any other value refuses the plugin.
+
+Versions are compared by SemVer's precedence: by major, minor and patch as numbers; a version with a pre-release part comes before the same version without one; pre-release parts are compared identifier by identifier, numbers as numbers and others as ASCII text, numbers before text, and a shorter list before a longer one when the rest is equal. Build metadata is ignored, so `1.2.0+a` and `1.2.0+b` are equal.
+
+The comparison is used in three places:
+
+- **`minAppVersion`** against the app's own version, which is SemVer too.
+
+- **The install dialog** names what installing does: **Install**, **Update from 1.2.0 to 1.3.0**, **Reinstall 1.3.0** for an equal version, or **Downgrade from 1.3.0 to 1.2.0**, which asks for confirmation. Reinstalling an equal version is allowed, since a plugin under development is often packed again without a new version.
+- **The version bar** on a tab, when an item was last saved by a newer version on another computer. See [the plugin item kind](#the-plugin-item-kind).
 
 ### Archive rules
 
@@ -103,7 +124,7 @@ The archive is untrusted input. The whole plugin is refused, with the first rule
 | One entry, unpacked | at most 20 MB |
 | All entries, unpacked | at most 100 MB |
 | Methods | stored (0) or deflate (8) only; no encryption, no multi-part archives |
-| Names | UTF-8, relative, separated by `/`, no `..`, `.` or empty segment, no `\`, no `:`, no leading `/`, at most 512 bytes, unique after removing a trailing `/` |
+| Names | UTF-8, relative, separated by `/`, no `..`, `.` or empty segment, no `\`, no `:`, no control character (U+0000 to U+001F and U+007F), no leading `/`, at most 512 bytes, unique after removing a trailing `/` |
 | Links | entries whose external attributes mark a symbolic link are refused |
 | Reserved | no entry under `_mirante/` |
 | Manifest | `manifest.json` at the root. An archive whose entries are all inside one folder is refused with "the files are inside a folder; zip the folder's contents instead". |
@@ -111,15 +132,18 @@ The archive is untrusted input. The whole plugin is refused, with the first rule
 
 Folder entries (names ending in `/`) are allowed and skipped.
 
-### Content hash
+## Installing
 
-A plugin's identity for approval is a hash of its content, not of the archive's bytes, so packing the same files again does not ask for approval again:
+The Plugins dialog lists the plugins of this computer. It is opened from Settings and from a plugin tab's placeholder.
 
-1. For each file entry (folders skipped), the SHA-256 of its unpacked content, as lower-case hex.
-2. The entries sorted by name, compared as UTF-8 bytes, each written as `<name>\0<hex>\n`.
-3. The SHA-256 of that text, as lower-case hex: the plugin's content hash.
+- **Install Plugin…** asks for a `.mpplugin` file, reads and checks it, and shows the install dialog: the plugin's name, id, version, the action from [versions](#versions), its `updateUrl`, and the hosts and permissions it asks for. A file that breaks a rule shows the reason and cannot be installed. Confirming copies the file's bytes, as read, to `<web data folder>/plugins.d/<id>.mpplugin` through `QSaveFile`.
+- **Get New Version** opens the plugin's `updateUrl` in the browser, for a plugin that has one.
+- **Uninstall** removes the installed file, after confirmation. A check box, off by default, also forgets the plugin's secrets on this computer. Items that use the plugin keep their config and show "not installed".
+- **Forget Secrets** removes the plugin's secrets on this computer for every workspace.
 
-Timestamps, compression level, comments and entry order in the archive change nothing.
+Installed plugins belong to the computer, not to a workspace: items in any workspace can use any installed plugin.
+
+The plugins live in the [web data folder](../web-views.md), so a second instance started with `--web-data` has plugins of its own, as a second computer would. Its folder is `plugins.d`: a workspace's profiles are in a folder named by the workspace's id, and an id never contains a `.`, so the two cannot collide.
 
 ## The plugin item kind
 
@@ -130,6 +154,7 @@ Id: `plugin`. Uses no login profile: each plugin has a browser profile of its ow
 | Key | Type | Description |
 |---|---|---|
 | `plugin` | string | The plugin's id. |
+| `pluginVersion` | string | Optional. The version of the plugin that last saved `data`. Written by the app, never by the page. |
 | `data` | object | Optional. The plugin's own data for this item, written only through the API. At most 256 KB as compact JSON. |
 
 - **New items.** The `+` menu and the new-item choices list one entry per plugin that runs on this computer, by name and icon, after the built-in kinds. Choosing one makes an item `{"plugin": "<id>"}` titled with the plugin's name.
@@ -137,30 +162,53 @@ Id: `plugin`. Uses no login profile: each plugin has a browser profile of its ow
 - **Title.** The plugin's name, with `titleFromPage` set, so `setTitle` from the page updates it until the user renames the item, as a web page's title does.
 - **Icon.** The item's own icon if it has one, else the plugin's manifest icon, else the kind's line icon `plugin`.
 - **View.** A heavy view: it starts unloaded and has `load()` and `unload()`, so [staged loading](../ui.md#open-tab-groups) and the [memory policy](../web-views.md#memory-policy) treat it as a web page. `data` is a view key: the page writes it, and a change made on another computer reaches the page as an event, without loading it again.
-- **Not runnable.** When the plugin is missing, refused, a duplicate, or not approved on this computer, the tab shows a placeholder with the reason and, where it applies, **Approve…** or **Plugins…**. The item's config is kept unchanged. When the plugin becomes runnable, the placeholder turns into the page.
+- **Not runnable.** When the plugin does not run on this computer, the tab shows a placeholder with the item's title, the plugin's id, the reason, and **Plugins…**. The item's config is kept unchanged. When the plugin becomes runnable, the placeholder turns into the page.
+
+  | Reason | Placeholder text |
+  |---|---|
+  | Not installed | "This plugin is not installed on this computer." |
+  | Refused | The rule the installed file or debugging folder breaks, as after an app update that changes a rule |
+  | Duplicate | "Two debugging folders have this plugin's id." |
+  | Inside a workspace | "This plugin's debugging folder is inside a workspace folder." |
+
+- **The version bar.** When the item's `pluginVersion` is a valid version newer than the version that runs on this computer, the tab shows a bar above the page: "Saved by version 1.3.0 on another computer. This computer has 1.2.0." It has **Get New Version** when the plugin has an `updateUrl`, and a close button that hides it until the tab loads again. The page still runs: reading data that a newer version wrote is the plugin's job, and `app.info.savedByVersion` tells it which version that was.
 - Two items of the same plugin are two pages with their own `data`. They share the plugin's browser profile and secrets.
 
 ## Loading and serving
 
-- The app reads `plugins/*.mpplugin` when it opens a workspace and when that folder changes. Each file is read **once** into memory, checked against the archive rules, hashed, and kept as an immutable snapshot. Every request is served from a snapshot; files are never read again for a request and never unpacked to disk. A file that the sync tool replaces between the check and a request therefore cannot change what runs.
-- When a file changes, a new snapshot is made. A loaded page keeps the snapshot it started with until it loads again. If the new snapshot is approved, the page's next load uses it; if not, the page is unloaded and its tab shows the "changed" placeholder.
+- The app reads every `plugins.d/*.mpplugin` file at startup, and a file again when it installs it. Each file is read **once** into memory, checked against the archive rules, and kept as an immutable snapshot. Every request is served from a snapshot; files are never read again for a request and never unpacked to disk.
+- Only the app writes `plugins.d`, so it is not watched. A file there whose name is not its manifest's id followed by `.mpplugin` was not written by the app and is refused.
+- When a plugin is installed again or uninstalled, the pages of that plugin unload, and a tab that is shown loads again from the new snapshot, or shows its placeholder.
 - The scheme `mirante-plugin` serves `mirante-plugin://<id>/<path>` from that plugin's snapshot only. Its host is the plugin id.
+- A URL's path is only a key into the snapshot's map of files; it never becomes a path on disk. Debugging folders are read into a snapshot too. So a path such as `%2f..%2fsecret`, which escaped VS Code's root check for webviews ([CVE-2022-41042](https://blog.trailofbits.com/2023/02/23/escaping-well-configured-vscode-extensions-for-profit/)), can only miss.
 - `/_mirante/` is reserved for the app's own files: the bridge's scripts.
 
 ## The sandbox
 
-A plugin page runs in Chromium's renderer sandbox, as any web page does: it cannot read files or start programs. The app adds these limits:
+A plugin page runs in Chromium's renderer sandbox, as any web page does: it cannot read files or start programs. The app adds these limits. They hold even though the user trusts their own plugins: they bound what a bug, or a crafted answer from an API, can do, and they give the app one place where every request is checked.
 
 | Limit | How |
 |---|---|
 | A browser profile per plugin | An off-the-record `QWebEngineProfile` per plugin id, made on first use. No cookies, cache or storage are shared with the login profiles or other plugins. Storage does not outlive the app: lasting data goes in `data` or secrets. |
-| No network | A request interceptor on that profile blocks every request whose scheme is not `mirante-plugin` or whose host is not the plugin's id. Images, scripts, styles and fonts must be in the archive. |
-| No navigation | The page cannot leave its plugin: navigations to other addresses are refused, and requests for new windows are refused. Links go through `openInBrowser` or `openHere`. |
+| No network | A request interceptor on that profile blocks every request whose scheme is not `mirante-plugin` or whose host is not the plugin's id. WebSocket connections reach the interceptor too (`ResourceTypeWebSocket`, Qt 6.4). Images, scripts, styles and fonts must be in the archive. |
+| No service workers | The scheme is registered without `ServiceWorkersAllowed`, so a page cannot install one. |
+| No downloads | Plugin profiles have no handler for `downloadRequested`, and a download that is not accepted is cancelled. |
+| WebRTC limited, not removed | WebRTC's peer connections reach the network around the interceptor and the content security policy, and Qt has no setting to turn WebRTC off. Plugin pages set `WebRTCPublicInterfacesOnly`, and a script injected at document creation, in every frame, removes `RTCPeerConnection` and its prefixed forms before the page's own scripts run. That script is best effort: a page can get the original back from a new frame's `contentWindow`, a [known bypass](https://issues.adblockplus.org/ticket/5207.html) of this technique. See [what the sandbox does not stop](#what-the-sandbox-does-not-stop). |
+| No navigation | The page cannot leave its plugin: navigations to other addresses are refused, and requests for new windows are refused. Links go through `openInBrowser` or `openHere`. The settings `JavascriptCanOpenWindows` and `NavigateOnDropEnabled` are off, and `DnsPrefetchEnabled` stays off, its default. |
 | No device permissions | Every permission request (camera, microphone, location, notifications, clipboard reading, screen sharing and the like) is denied without asking. |
-| A content security policy | Replies carry `Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'`. The interceptor is the real boundary; the policy is a second layer. |
+| A content security policy | Every reply, scripts included, since a worker takes its policy from its own script's reply, carries `Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; webrtc 'block'`. `script-src 'self'` allows no inline script, no `eval` and no WebAssembly, so text from `data` or from an API answer cannot become code even when a plugin inserts it wrongly. `webrtc 'block'` is not enforced by the Chromium in Qt 6.10 and costs nothing until it is. The interceptor is the real boundary; the policy is a second layer. |
 | Limits on the bridge | On `data`, secrets, `fetch`, and the rate of calls. |
 
-Qt WebEngine runs several Chromium versions behind Chrome, so it misses some security fixes. That is already true of every page the app shows. A plugin page cannot reach the network on its own, so a page that tries to use such a flaw would have to arrive in an approved plugin.
+Qt WebEngine runs several Chromium versions behind Chrome, so it misses some security fixes. That is already true of every page the app shows. A plugin page cannot reach the network on its own, so a page that tries to use such a flaw would have to arrive in an installed plugin.
+
+### What the sandbox does not stop
+
+The sandbox bounds what a bug or a crafted answer can make a plugin do. It is not a boundary against a plugin written to do harm:
+
+- A plugin that means to can reach the network through WebRTC, by the bypass above.
+- `<link rel="preconnect">` and `<link rel="dns-prefetch">` are outside the content security policy, and a DNS lookup can carry a few bytes to a name server. A test checks whether they reach the interceptor; if they do not, this stays open.
+
+That is why installing is the trust decision: the sandbox protects the user from their plugin's mistakes, and only installing protects them from a plugin they should not run.
 
 ## The API
 
@@ -177,18 +225,20 @@ await app.setTitle("Open items (4)");
 | Call | Permission | Phase | Does |
 |---|---|---|---|
 | `mirante.connect()` | always | 1 | Resolves to the `app` object once the bridge is ready. |
-| `app.info` | always | 1 | `{pluginId, pluginVersion, itemId, appVersion, apiVersion: 1}`. A plain object, not a call. |
+| `app.info` | always | 1 | `{pluginId, pluginVersion, savedByVersion, itemId, appVersion, apiVersion: 1}`. `savedByVersion` is the item's `pluginVersion`, or `null`. A plain object, not a call. |
 | `app.data.get()` | always | 1 | The item's `data`, `{}` when missing. |
-| `app.data.set(object)` | always | 1 | Replaces `data`. Saved like any item change, with the usual 500 ms delay. Over 256 KB: `tooLarge`. |
+| `app.data.set(object)` | always | 1 | Replaces `data`, and sets the item's `pluginVersion` to the running version. Saved like any item change, with the usual 500 ms delay. Over 256 KB: `tooLarge`. |
 | `app.data.onChanged(fn)` | always | 1 | `fn(data)` when `data` changes from outside this page. Not called for the page's own `set`. |
 | `app.setTitle(text)` | always | 1 | Sets the item's title while `titleFromPage` is set, at most 200 characters. |
 | `app.openInBrowser(url)` | always | 1 | `http` or `https` only, else `badRequest`. As [Open in Browser](../web-views.md#opening-pages-in-the-browser). |
 | `app.openHere(url)` | always | 1 | `http` or `https` only. A temporary tab opened from this tab, in the tab group's login profile. |
-| `app.fetch(url, options)` | `fetch` | 2 | An HTTPS request to an approved host. See [fetch](#fetch). |
+| `app.fetch(url, options)` | `fetch` | 2 | An HTTPS request to a host the manifest lists. See [fetch](#fetch). |
 | `app.secrets.get(name)`, `.set(name, value)`, `.remove(name)` | `secrets` | 2 | Values kept on this computer for this plugin. See [secrets](#secrets). |
 | `app.addItems(target, items)` | `addItems` | 3 | Adds web page items to the Inbox, with the checks of the extension's [`addItems`](../browser-extension.md#protocol). |
 
 A call to an API of a later phase than the app implements rejects with `unknownMethod`.
+
+**`data` is untrusted input.** It is synced, so anyone who can write to the workspace folder can change it, and the page then reads it with the plugin's `fetch` and secrets at hand. A plugin must never insert values from `data` into the page as HTML or run them as code, and must check their shape before using them.
 
 ### fetch
 
@@ -204,7 +254,7 @@ const res = await app.fetch("https://api.example.com/v1/items?limit=20", {
 ```
 
 - Made by the app with `QNetworkAccessManager`, not by the page, so CORS does not apply and the app sees every request.
-- `https` only, to a host in the approved list, exact match, default port only. Redirects are followed only within approved hosts; a redirect elsewhere rejects with `hostNotApproved`.
+- `https` only, to a host in the manifest's `hosts`, exact match, default port only. Redirects are followed only within those hosts; a redirect elsewhere rejects with `hostNotAllowed`.
 - Methods: `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE`.
 - No cookie jar and no cache. The headers `Cookie`, `Host`, `Origin`, `Referer`, `Content-Length`, `Connection`, `Transfer-Encoding`, `Proxy-*` and `Sec-*` cannot be set: `badRequest`. The request gets the app's user agent.
 - At most 4 requests at a time per plugin; more wait in order. A body sent may be at most 10 MB; an answer larger than 10 MB rejects with `tooLarge`.
@@ -213,9 +263,9 @@ const res = await app.fetch("https://api.example.com/v1/items?limit=20", {
 ### secrets
 
 - For tokens and keys that a plugin needs on this computer. Never written in the workspace, never synced.
-- Kept per workspace and plugin id. Names match `^[A-Za-z0-9_.-]{1,64}$`; values are strings of at most 16 KB; at most 32 secrets per plugin.
-- A plugin whose current version is not approved cannot read them: its page does not run.
+- Kept per workspace and plugin id, so two workspaces can use two accounts of one service. Names match `^[A-Za-z0-9_.-]{1,64}$`; values are strings of at most 16 KB; at most 32 secrets per plugin and workspace.
 - Storage: the system's key store, through the QtKeychain library: macOS Keychain, Windows Credential Manager, Secret Service on Linux. When the key store is not available, as on a Linux desktop without Secret Service, the calls reject with `unavailable`; secrets are never written in plain text.
+- Uninstalling keeps them unless the user asks otherwise, so installing again finds them.
 
 ### Error codes
 
@@ -223,88 +273,81 @@ const res = await app.fetch("https://api.example.com/v1/items?limit=20", {
 |---|---|
 | `badRequest` | A missing or wrongly typed argument, a bad URL or scheme, a forbidden header |
 | `unknownMethod` | A call this app does not implement |
-| `notPermitted` | The approval on this computer does not grant the call's permission |
-| `hostNotApproved` | `fetch` to a host not approved, or a redirect to one |
+| `notPermitted` | The manifest does not ask for the call's permission |
+| `hostNotAllowed` | `fetch` to a host the manifest does not list, or a redirect to one |
 | `tooLarge` | `data`, a secret, a request body or an answer over its limit |
 | `rateLimited` | More than 50 calls per second from one page |
 | `network`, `timeout` | `fetch` failed, or took longer than its timeout |
 | `unavailable` | The service cannot be used here now, such as secrets without a key store, or `openHere` in a view without a tab group |
 
-## Trust and approval
+## Trust
 
 ### Threat
 
-Anyone who can write to the workspace folder could add a plugin or change one: a person with access to the sync account, malware on one of the user's computers, or a person the folder is shared with. Without approval, a file arriving by sync would run on every computer, and could read the secrets of the plugin it replaced and send them to a host it lists itself. The manifest cannot protect against this, since it arrives in the same file.
+Anyone who can write to the workspace folder can change what sync delivers to every computer: a person with access to the sync account, malware on one of the user's computers, or a person the folder is shared with. If plugins lived in the workspace, such a person could add or replace one, and its code would run on every computer with the secrets kept there.
 
-### Approval
+### What the design does
 
-Each computer keeps, per workspace, one approval per plugin id:
+- **Installing is the trust decision.** Code runs only from a file the user installed on that computer, or from a debugging folder the user added there.
+- **Sync carries no code.** It carries only items' config: a plugin id, a version and `data`. An id runs nothing on a computer that has not installed that plugin.
+- **`data` is the one way in.** A crafted `data` reaches a trusted plugin as input. The API section tells plugin authors to treat it so.
+- **Debugging folders must be outside every workspace folder.** See [debugging folders](#debugging-folders).
+- **Text from a plugin or from `data` stays text.** A plugin's name, version and reasons, and item titles set by `setTitle`, are shown in the app's interface with `Qt::PlainText`, never as rich text, which `QLabel` would otherwise guess. A service name shown as HTML is how Rambox's recipes reached code execution (CVE-2019-17625).
+- **A folder the app cannot know about.** A debugging folder, or a file installed from a folder, inside some other synced folder that is not a workspace, such as a folder of a sync service, cannot be detected. Installing copies the file, so only debugging folders are affected. The plugin authors' guide says so.
 
-| Field | Description |
-|---|---|
-| `contentHash` | The [content hash](#content-hash) approved |
-| `hosts` | The hosts granted, a subset of the manifest's |
-| `permissions` | The permissions granted, a subset of the manifest's |
-| `version`, `name` | The manifest's, for the "what changed" view |
-| `files` | Each entry's name and hash, for the "what changed" view |
-| `approvedAt` | ISO 8601 UTC |
+### What it costs
 
-A plugin **runs** when it was read without error, its id is not a duplicate, and its content hash equals its approval's. A plugin's state on a computer is the first of these that applies:
-
-| State | Meaning | Its tabs | Its secrets |
-|---|---|---|---|
-| Refused | The archive or manifest breaks a rule | Placeholder with the reason | Kept, not used |
-| Duplicate | Another file declares the same id | Placeholder: "Two files have this plugin's id", with **Plugins…** | Kept, not used |
-| New | No approval | Placeholder with **Approve…** | None |
-| Changed | An approval with another hash | Placeholder with **Review Change…** | Kept, not used |
-| Runs | The hash is approved | The page | Readable, if granted |
-| Missing | No file declares an id that items name | Placeholder: "The plugin is not in this workspace" | Kept, not used |
-
-The approval dialog shows the plugin's name, id, version and file, and the hosts and permissions it asks for, each with a check box, all checked by default. For a changed plugin it also shows what differs from the approved version: version, hosts and permissions added or removed, and files added, removed or changed. **Approve** writes the approval with the hash shown in the dialog, which is the hash of the snapshot the dialog read. If the file changed while the dialog was open, Approve is disabled and the dialog says so. The page cannot ask for approval; only the user can open the dialog.
-
-### What this gives
-
-- A plugin file that arrives by sync does nothing until the user approves it on that computer.
-- A changed plugin stops until it is approved again, with the change shown.
-- A secret is readable only by a version of the plugin that the user approved on that computer.
-- The cost is one approval per computer for each new version: one click after each change, for a plugin the user writes.
-
-Signing plugins was considered and left out: with the user as the only author, a signature would only move the same trust decision to a key the user would also keep on each computer.
+Each new version of a plugin is installed by hand on each computer. For plugins the user writes, that is a copy and an install, or a `git pull` and an install. The [version bar](#the-plugin-item-kind) tells a computer that it is behind as soon as another computer has saved an item with a newer version.
 
 ## Sync
 
-- **Duplicates.** When two files in `plugins/` declare the same id, as after a conflict copy of the sync tool, which keeps the `.mpplugin` extension, neither runs. The Plugins dialog shows both files with their versions and modification times, and **Show in Folder**, so the user deletes one.
-- **A plugin file that arrives after its items.** Its items show "missing", and turn into pages when the file arrives and is approved.
-- **A removed plugin file.** Its items show "missing" and keep their `data`. The approval and the secrets stay until the user removes them from the Plugins dialog.
-- **Two versions on two computers.** Each item's `data` is written by whichever version a computer runs. A plugin that changes the shape of its `data` keeps a version number inside it and reads older shapes.
+- **A plugin missing on a computer.** Its items show "not installed" and keep their config, and turn into pages once the plugin is installed.
+- **Two versions on two computers.** Each item's `data` is written by whichever version a computer runs, and `pluginVersion` records which. A plugin that changes the shape of its `data` keeps a version number inside it, reads older shapes, and can use `app.info.savedByVersion` to avoid overwriting data that a newer version wrote.
+- **Conflict copies.** A sync tool's conflict copy of the task file is handled as for any item. No plugin files are in the workspace, so sync cannot make duplicate plugins.
 
-## Developing a plugin
+## Debugging folders
 
-- **Unpacked plugins.** A device setting lists local folders, each with a `manifest.json` at its top, as Chrome's "Load unpacked" does. Such a plugin is read from its folder, with the same rules and limits, at each page load and when Reload is chosen. It is never synced and needs no approval on that computer: the user chose the folder. When an unpacked plugin and a packaged one have the same id, the unpacked one is used on that computer, and the Plugins dialog says so.
-- **Developer tools.** The tab menu offers Inspect for unpacked plugins only, opening `QWebEngineView` developer tools in a window.
-- **Packing.** **Pack…** in the Plugins dialog writes an unpacked plugin's folder, by the archive rules, into `plugins/<id>.mpplugin` of the open workspace, replacing a file of that name after confirmation. Entries are written sorted by name, deflated, with a fixed timestamp, so packing the same files twice gives the same bytes. Hidden files and folders (names starting with `.`) are left out.
+- A device setting lists local folders, each with a `manifest.json` at its top, as Chrome's "Load unpacked" does. They are for developing a plugin, not for using one.
+- Such a plugin is read from its folder, with the same rules and limits as an archive, at each page load and when Reload is chosen. Names starting with `.` are skipped, and symbolic links are refused.
+- **Outside every workspace.** A folder inside a workspace folder would let sync change code that runs. The app compares canonical paths (`QFileInfo::canonicalFilePath()`, which resolves symbolic links and `..`) of the folder against the open workspace and every workspace in the recent list. It checks when the folder is added, when a workspace opens, and before each page load. A folder that fails the check does not run and shows "inside a workspace folder".
+- When a debugging folder and an installed plugin have the same id, the debugging folder is used on that computer, and the Plugins dialog marks it **Debugging**. Two debugging folders with one id are a duplicate, and neither runs.
+- **Developer tools.** The tab menu offers Inspect for plugins from debugging folders only, opening `QWebEngineView` developer tools in a window, and their console messages go to the app's log.
+- **Packing.** **Pack…** in the Plugins dialog writes a debugging folder, by the archive rules, into a `.mpplugin` file the user chooses, replacing it after confirmation. Entries are written sorted by name, deflated, with a fixed timestamp, so packing the same files twice gives the same bytes. Hidden files and folders are left out.
 
 ## An example
 
-A plugin that lists the messages a user marked "for later" in a chat service, such as Slack. Its manifest names the service's API host and asks for `fetch` and `secrets`. On first use, the page asks for the user's access token and keeps it with `secrets.set`. It lists the marked messages, opens one with `openInBrowser` so the chat's desktop app takes it, and keeps its filter in `data`. The app knows nothing about the service: the host, the token handling and the code are all in the plugin.
+A plugin that lists the messages a user marked "for later" in a chat service, such as Slack. Its manifest names the service's API host and asks for `fetch` and `secrets`. The user installs it on each computer. On first use there, the page asks for the user's access token and keeps it with `secrets.set`. It lists the marked messages, opens one with `openInBrowser` so the chat's desktop app takes it, and keeps its filter in `data`. The app knows nothing about the service: the host, the token handling and the code are all in the plugin.
+
+## Lessons from other systems
+
+| System | What happened | What this design does |
+|---|---|---|
+| Obsidian | Plugins run unsandboxed and can sync with a vault. [Elastic Security Labs](https://www.elastic.co/security-labs/phantom-in-the-vault) describes attackers sharing a vault whose synced configuration made a legitimate plugin, Shell Commands, run their commands when the victim opened it. | Code never arrives by sync, and `data` is untrusted input. Obsidian's manifest also has `minAppVersion`, which this manifest copies. |
+| VS Code webviews | A path decoded after the browser had normalized it let `%2f..` escape the allowed folder ([CVE-2022-41042](https://blog.trailofbits.com/2023/02/23/escaping-well-configured-vscode-extensions-for-profit/)). | Paths are keys into a snapshot in memory, never paths on disk. |
+| VS Code secrets | On Linux, the key store is often not found, and the fallback keeps secrets in a weakly protected file. | Secrets reject with `unavailable` instead; QtKeychain's insecure fallback stays off. |
+| Figma | Plugin code [reaches the outside only through an allow-listed API](https://www.figma.com/blog/how-we-built-the-figma-plugin-system/); its first sandbox, a JavaScript shim, had a flaw, and Figma moved to a separate interpreter. | One bridge method checked in one place, and a sandbox that is Chromium's own renderer process rather than a shim. |
+| Electron | Its [security checklist](https://www.electronjs.org/docs/latest/tutorial/security) asks for a custom protocol instead of `file:`, refused navigation and new windows, a check of which frame sent each message, and URLs parsed rather than compared as text. | All four. Qt's web channel already takes messages only from the main frame. `acceptNavigationRequest` compares `QUrl`'s scheme and host, never a text prefix. |
+| Ferdium, Franz, Rambox | Their site-specific "recipes" are scripts injected into the service's page, updated by a version in their package file. Recipes that needed a newer app broke on older ones. | Plugins are pages of their own, not scripts in a site's page; `minAppVersion` refuses a plugin the app is too old for. |
+| Chrome extensions | An update that asks for more permissions is turned off until the user accepts. | The install dialog marks the hosts and permissions an update adds, before the user installs it. |
 
 ## Alternatives
 
 | Alternative | Why not, for now |
 |---|---|
+| **Plugins in the workspace, approved on each computer by a hash of their content** | Plugins would reach every computer by sync, but a file arriving by sync could carry any code, so each computer would need an approval per version, a content hash, states for new, changed and duplicate plugins, and an approval dialog showing what changed. For plugins one person writes, installing on each computer gives the same safety with far less code. This was this document's first version. |
+| **Signed plugins in the workspace** | One trust step per computer for a key instead of one per version. It still needs plugins in the workspace and their states, plus a key to keep off the synced folder and a way to recover from losing it. |
+| **Installed plugins as folders** instead of zip files | The source folder could change behind the app's back, and a folder is not one thing to carry between computers. Folders stay for debugging. |
+| **An automatic check for new versions** | The app would fetch `updateUrl` on a schedule, need a format for the latest version, and decide whether to download it, which brings back code arriving without the user's action. The user writes the plugins and knows when there is a new version; the version bar covers the rest. |
+| **Choosing a part of the hosts and permissions at install** | The app would store grants per plugin and reconcile them on each update. The user installs their own plugins. |
 | **Plugins as local programs**, started by the app, serving a page on `localhost` | Any language and full access, but the app would manage processes, each computer needs the runtime, and a program on the computer cannot be sandboxed by the app. A user can already run such a program and add its address as a web page item. |
 | **Scripts inside the app** with `QJSEngine` | No separate page, but an API for everything the page would draw, and no HTML or CSS. A plugin that is a page fits the tabs as they are. |
-| **Plugins installed on each computer**, outside the workspace | Safe by default, but each new version is installed by hand on each computer. Approval by hash keeps the safety and the sync. |
-| **A folder per plugin** instead of a zip | Easier to edit, but the sync tool can deliver it in parts. Unpacked plugins keep the easy editing on one computer. |
-| **A hash of the archive's bytes** | Simpler, but packing the same files again would ask for approval again. |
 | **Network access from the page**, limited by the content security policy | Fewer API calls, but CORS blocks many APIs, and the app would not see what the page sends. |
 | **Secrets in device settings, in plain text** | No new dependency, but tokens on disk in a settings file that backups and other programs read. |
-| **Signed plugins** | See [approval](#approval). |
 
 ## Phases
 
-1. **Pages.** The package and its rules, the plugin library, approval, the `plugin` kind and its view, serving, the sandbox, and the calls `info`, `data`, `setTitle`, `openInBrowser` and `openHere`. Unpacked plugins, Inspect and Pack. A plugin can show and keep its own data, but reach nothing outside.
-2. **Network.** `fetch` and `secrets`, with hosts in the approval, and QtKeychain.
+1. **Pages.** The package and its rules, versions, installing and uninstalling, debugging folders, Inspect and Pack, the `plugin` kind and its view with the version bar, serving, the sandbox, and the calls `info`, `data`, `setTitle`, `openInBrowser` and `openHere`. A plugin can show and keep its own data, but reach nothing outside.
+2. **Network.** `fetch` and `secrets`, with QtKeychain.
 3. **Later, if a plugin needs it.** `addItems`; a badge on the tab and sidebar row; plugins that run with no tab open; opening a `.mpplugin` file from the system to install it.
 
 # Part 2: Implementation
@@ -316,28 +359,28 @@ This part follows the repository's rules in [CLAUDE.md](../../CLAUDE.md): one br
 ```
 third_party/miniz/            vendored miniz (MIT): miniz.c, miniz.h, LICENSE, VERSION
 src/plugins/                  new library mp_plugins: Qt Core and miniz only
+  PluginVersion.h/.cpp        parse and compare SemVer 2.0.0 versions
   PluginManifest.h/.cpp       parse and check manifest.json
-  PluginArchive.h/.cpp        read a zip from memory by the archive rules; content hash
-  PluginFolder.h/.cpp         read an unpacked folder into the same snapshot type
+  PluginArchive.h/.cpp        read a zip from memory by the archive rules
+  PluginFolder.h/.cpp         read a debugging folder into the same snapshot type
   PluginPacker.h/.cpp         write a folder into a .mpplugin by the packing rules
-  PluginSnapshot.h            the immutable result: manifest, files, hashes
-  PluginApprovals.h/.cpp      approvals in QSettings, per workspace
-  PluginLibrary.h/.cpp        the plugins of the open workspace, their states, the watcher
+  PluginSnapshot.h            the immutable result: manifest and files
+  PluginLibrary.h/.cpp        installed plugins and debugging folders, their states, install and uninstall
 src/web/
   PluginScheme.h/.cpp         scheme registration and the scheme handler
   PluginProfiles.h/.cpp       one off-the-record profile per plugin, with its interceptor
-  PluginPage.h/.cpp           the page: navigation, windows, permissions
+  PluginPage.h/.cpp           the page: navigation, windows, permissions, WebRTC
   PluginNetwork.h/.cpp        phase 2: fetch
   PluginSecrets.h/.cpp        phase 2: secrets over QtKeychain
 src/kinds/plugin/
   PluginKind.h/.cpp           the item kind
-  PluginView.h/.cpp           the tab's view: the page, or a placeholder
+  PluginView.h/.cpp           the tab's view: the page or a placeholder, and the version bar
   PluginBridge.h/.cpp         the QObject published on the web channel
 resources/plugin-api/
   api.js                      the page's API, compiled into the app as :/plugin-api/api.js
 src/ui/
-  PluginsDialog.h/.cpp        the list of plugins: states, Approve, Revoke, unpacked folders, Pack
-  PluginApprovalDialog.h/.cpp approve a new or changed plugin
+  PluginsDialog.h/.cpp        the list of plugins: install, uninstall, secrets, debugging folders, Pack
+  PluginInstallDialog.h/.cpp  install, update, reinstall or downgrade one plugin
 tests/plugins/                tests of mp_plugins
 tests/data/plugins/           plugin folders and archives used by the tests
 ```
@@ -345,7 +388,7 @@ tests/data/plugins/           plugin folders and archives used by the tests
 ## Build changes
 
 - **miniz.** Vendor the latest release's amalgamated `miniz.c` and `miniz.h` in `third_party/miniz/`, with its `LICENSE` and a `VERSION` file naming the release. Add `third_party/miniz/CMakeLists.txt` with a static C library `mp_miniz`, compiled with warnings off for that target only. Define `MINIZ_NO_STDIO` (archives are read from and written to memory); do not define `MINIZ_NO_TIME`, `MINIZ_NO_ARCHIVE_APIS` or `MINIZ_NO_ARCHIVE_WRITING_APIS` (Pack writes archives with a fixed time). Add the folder from the top `CMakeLists.txt` before `src/`. List it in `docs/architecture.md` with the code copied from elsewhere.
-- **mp_plugins.** `mp_add_library(mp_plugins LIBS mp_core mp_miniz Qt6::Core)` in `src/plugins/CMakeLists.txt`, added from `src/CMakeLists.txt` after `core`. `mp_web` and `mp_kinds` link it.
+- **mp_plugins.** `mp_add_library(mp_plugins LIBS mp_core mp_miniz Qt6::Core)` in `src/plugins/CMakeLists.txt`, added from `src/CMakeLists.txt` after `core`. `mp_web`, `mp_kinds` and `mp_ui` link it.
 - **Qt WebChannel.** `Qt6::WebChannel`, linked to `mp_kinds`, following [decision 0024](../decisions/0024-qt-from-qt-root-dir-and-modules-when-used.md): add `WebChannel` to the Qt modules that `scripts/setup.sh` and `scripts/setup.ps1` install and that the deploy step copies, and check that the packages carry it.
 - **Resources.** `qt_add_resources(mp_kinds plugin_api PREFIX /plugin-api BASE resources/plugin-api FILES resources/plugin-api/api.js)`. The line icon `plugin.svg` is added to `resources/icons/` with the icon tool, as the other line icons.
 - **Phase 2: QtKeychain.** Added with `FetchContent` at a pinned tag, built static, with `BUILD_WITH_QT6=ON`, linked to `mp_web`. On Linux it needs `libsecret-1-dev` at build time; add it to the CI image and to the `.deb`'s dependencies (`libsecret-1-0`).
@@ -355,12 +398,35 @@ tests/data/plugins/           plugin folders and archives used by the tests
 
 All classes are in `namespace mirantepages`. Error texts that the user sees go through `QCoreApplication::translate("Plugins", …)`, as this library has no QObject of its own for `tr()`.
 
+### PluginVersion
+
+```cpp
+// A SemVer 2.0.0 version. See docs/research/plugin-system.md#versions.
+class PluginVersion {
+public:
+    static std::optional<PluginVersion> parse(const QString &text);   // nullopt when not SemVer
+    QString toString() const;                                         // as written, build metadata included
+    // SemVer precedence; build metadata ignored.
+    friend std::strong_ordering operator<=>(const PluginVersion &a, const PluginVersion &b);
+    friend bool operator==(const PluginVersion &a, const PluginVersion &b);
+private:
+    quint64 m_major = 0, m_minor = 0, m_patch = 0;
+    QStringList m_preRelease;   // identifiers, empty for a release
+    QString m_text;
+};
+```
+
+Parsing follows the grammar of SemVer 2.0.0: numeric parts without leading zeros and within `quint64`, pre-release identifiers of `[0-9A-Za-z-]` that are not empty and, when numeric, have no leading zero, build identifiers of `[0-9A-Za-z-]` that are not empty. The whole text is at most 64 characters. Written by hand, about 60 lines; no library.
+
 ### PluginManifest
 
 ```cpp
 struct PluginManifest {
     int manifestVersion = 0;
-    QString id, name, version, entry, icon;   // icon may be empty
+    QString id, name, entry, icon;            // icon may be empty
+    PluginVersion version;
+    std::optional<PluginVersion> minAppVersion;
+    QUrl updateUrl;                           // may be empty
     QStringList hosts, permissions;           // as written, checked
     QJsonObject raw;                          // the whole object, unknown fields included
 };
@@ -378,23 +444,18 @@ ManifestResult parseManifest(const QByteArray &json, const QSet<QString> &files)
 ### PluginSnapshot
 
 ```cpp
-struct PluginFile {
-    QByteArray content;   // unpacked
-    QString sha256;       // lower-case hex
-};
-
 // One read of one plugin, never changed after it is made. Shared by
 // std::shared_ptr<const PluginSnapshot> between the library, the scheme
 // handler and the pages that loaded it.
 struct PluginSnapshot {
-    enum class Source { Packaged, Unpacked };
-    Source source = Source::Packaged;
-    QString path;                        // the .mpplugin file or the unpacked folder
-    QDateTime modified;                  // of that file or folder's manifest
-    QString error;                       // empty when read and checked without error
-    PluginManifest manifest;             // valid only when error is empty
-    std::map<QString, PluginFile> files; // by entry name, folders excluded
-    QString contentHash;                 // valid only when error is empty
+    enum class Source { Installed, Debugging };
+    Source source = Source::Installed;
+    QString path;                          // the installed file or the debugging folder
+    QByteArray bytes;                      // the archive as read; empty for a folder. install() writes it.
+    QString error;                         // empty when read and checked without error
+    PluginManifest manifest;               // valid only when error is empty
+    std::map<QString, QByteArray> files;   // unpacked content by entry name, folders excluded
+    QImage icon;                           // decoded manifest icon, or null
 };
 ```
 
@@ -403,12 +464,10 @@ struct PluginSnapshot {
 ```cpp
 namespace plugins {
 // Reads an archive already in memory. Never touches the disk.
-std::shared_ptr<const PluginSnapshot> readArchive(const QByteArray &bytes, const QString &path, const QDateTime &modified);
-// Reads an unpacked folder with the same rules and limits, skipping names
+std::shared_ptr<const PluginSnapshot> readArchive(const QByteArray &bytes, const QString &path);
+// Reads a debugging folder with the same rules and limits, skipping names
 // that start with "." and refusing symbolic links.
 std::shared_ptr<const PluginSnapshot> readFolder(const QString &dir);
-// The content hash of docs/research/plugin-system.md#content-hash.
-QString contentHash(const std::map<QString, PluginFile> &files);
 }
 ```
 
@@ -416,9 +475,8 @@ QString contentHash(const std::map<QString, PluginFile> &files);
 
 1. `mz_zip_reader_init_mem` on the bytes; refuse if it fails.
 2. For each index up to `mz_zip_reader_get_num_files`: `mz_zip_reader_file_stat`; check the name rules, the method (`m_method` 0 or 8), `m_is_encrypted`, the link bit (`(m_external_attr >> 16) & 0170000) == 0120000` when made on Unix), the declared sizes against the limits, and keep a running total.
-3. Only after every entry passed, extract each file with `mz_zip_reader_extract_to_heap`, check the size it gives equals the declared one, hash it with `QCryptographicHash::Sha256`, and store it.
-4. Find `manifest.json`, or report the "inside a folder" error when every entry shares one first segment and `<segment>/manifest.json` exists. Parse it.
-5. Compute the content hash.
+3. Only after every entry passed, extract each file with `mz_zip_reader_extract_to_heap`, check the size it gives equals the declared one, and store it.
+4. Find `manifest.json`, or report the "inside a folder" error when every entry shares one first segment and `<segment>/manifest.json` exists. Parse it, and decode the icon.
 
 The file itself is read by the caller: `PluginLibrary` checks its size with `QFileInfo` first, refuses it over 20 MB without reading, then reads it with one `QFile::readAll()`.
 
@@ -433,99 +491,76 @@ QString pack(const QString &dir, const QString &target);
 }
 ```
 
-With `mz_zip_writer_init_heap`, `mz_zip_writer_add_mem_ex_v2` (passing a fixed `last_modified`), `mz_zip_writer_finalize_heap_archive`. A test checks that packing twice gives the same bytes and that `readArchive` of the result has the folder's content hash.
+With `mz_zip_writer_init_heap`, `mz_zip_writer_add_mem_ex_v2` (passing a fixed `last_modified`), `mz_zip_writer_finalize_heap_archive`. A test checks that packing twice gives the same bytes and that `readArchive` of the result has the folder's files.
 
-### PluginApprovals
+### Device settings
 
-Device settings, in the app's `QSettings`, under the workspace's key that `DeviceSettings` already uses for per-workspace settings (a hash of the workspace's cleaned path):
+New methods of `DeviceSettings`, so the ini-file constructor of tests keeps working and `tst_device_settings` covers them:
 
 ```
-workspaces/<key>/plugins/approvals/<plugin id>  = JSON text of the approval object
-devices/unpackedPlugins                         = JSON array of absolute folder paths, for every workspace
+plugins/debugFolders                                        JSON array of absolute folder paths
+plugins/secretNames/<workspace id>/<plugin id>              JSON array of secret names, phase 2
 ```
 
-The approval object:
+- `debugPluginFolders()`, `setDebugPluginFolders()`.
+- Phase 2: `pluginSecretNames(workspaceId, pluginId)`, `setPluginSecretNames(…)`, and `pluginSecretWorkspaces(pluginId)` for Forget Secrets across workspaces. A workspace id that is not a plain name is hashed into the key, as `ProfileManager` does for folders.
 
-```json
-{
-  "contentHash": "…",
-  "name": "Notes board",
-  "version": "1.2.0",
-  "hosts": ["api.example.com"],
-  "permissions": ["fetch", "secrets"],
-  "files": {"index.html": "…sha256…", "app.js": "…"},
-  "approvedAt": "2026-12-10T12:00:00Z"
-}
-```
-
-```cpp
-struct PluginApproval {
-    QString contentHash, name, version;
-    QStringList hosts, permissions;
-    std::map<QString, QString> files;   // name to sha256
-    QDateTime approvedAt;
-};
-
-class PluginApprovals {
-public:
-    explicit PluginApprovals(DeviceSettings &settings);
-    std::optional<PluginApproval> find(const QString &workspaceDir, const QString &id) const;
-    // Approves the snapshot's hash with the hosts and permissions given,
-    // which must be subsets of its manifest's.
-    void approve(const QString &workspaceDir, const PluginSnapshot &snapshot,
-                 const QStringList &hosts, const QStringList &permissions);
-    void revoke(const QString &workspaceDir, const QString &id);
-    QStringList unpackedFolders() const;
-    void setUnpackedFolders(const QStringList &dirs);
-};
-```
-
-The storage goes through new methods of `DeviceSettings` (`pluginApproval()`, `setPluginApproval()`, `removePluginApproval()`, `unpackedPlugins()`, `setUnpackedPlugins()`), so the ini-file constructor of tests keeps working and `tst_device_settings` covers them.
+Installed plugins need no setting: they are the files in `plugins.d`.
 
 ### PluginLibrary
 
 ```cpp
-enum class PluginState { Refused, Duplicate, New, Changed, Runs };
+enum class PluginState { Runs, Refused, Duplicate, InsideWorkspace };
 
 struct PluginEntry {
-    QString id;                                         // the manifest's, or the file's base name when refused
+    QString id;                                              // the manifest's, or the file or folder name when refused
     PluginState state;
-    std::shared_ptr<const PluginSnapshot> snapshot;     // the one that runs or would run
-    QList<std::shared_ptr<const PluginSnapshot>> duplicates;  // for Duplicate: every snapshot of the id
-    std::optional<PluginApproval> approval;
-    PluginApproval granted() const;                     // empty unless Runs; unpacked: everything the manifest asks
+    std::shared_ptr<const PluginSnapshot> snapshot;          // the one that runs or would run
+    std::shared_ptr<const PluginSnapshot> installed;         // the installed one, also when a debugging folder replaces it
+    QList<std::shared_ptr<const PluginSnapshot>> duplicates; // for Duplicate: every debugging folder of the id
+};
+
+struct InstallCheck {
+    std::shared_ptr<const PluginSnapshot> snapshot;   // the file as read
+    QString error;                                    // for people; empty when it can be installed
+    enum class Action { Install, Update, Reinstall, Downgrade } action;
+    std::optional<PluginVersion> installedVersion;
 };
 
 class PluginLibrary : public QObject {
     Q_OBJECT
 public:
-    PluginLibrary(PluginApprovals &approvals, QObject *parent = nullptr);
-    void openWorkspace(const QString &dir);   // empty for none, or the read-only sample
-    QString workspaceDir() const;
+    // folder: <web data folder>/plugins.d, made when the first plugin is installed.
+    PluginLibrary(QString folder, DeviceSettings &settings, QObject *parent = nullptr);
+    void load();                                   // reads plugins.d and the debugging folders, at startup
 
-    std::vector<PluginEntry> all() const;     // sorted by name
+    std::vector<PluginEntry> all() const;          // sorted by name
     std::optional<PluginEntry> find(const QString &id) const;
     // The snapshot to serve for a new page load of id, or null when it
-    // does not run. Unpacked plugins are read again from their folder here.
+    // does not run. Debugging folders are read again, and checked against
+    // the known workspaces, here.
     std::shared_ptr<const PluginSnapshot> snapshotForLoad(const QString &id);
 
-    void approve(const QString &id, const std::shared_ptr<const PluginSnapshot> &shown,
-                 const QStringList &hosts, const QStringList &permissions);  // no-op if shown is no longer current
-    void revoke(const QString &id);
-    void forget(const QString &id);           // revoke and drop the secrets (phase 2)
-    void reloadUnpacked();                    // after the folders setting changes
+    InstallCheck check(const QString &file) const;  // reads and checks a file to install
+    QString install(const InstallCheck &checked);   // writes checked.snapshot->bytes; error for people, empty on success
+    QString uninstall(const QString &id);
+
+    void setDebugFolders(const QStringList &dirs);
+    // The open workspace and the recent ones, canonical. MainWindow sets it
+    // when a workspace opens and when the recent list changes.
+    void setKnownWorkspaces(const QStringList &dirs);
 
 signals:
-    // Any plugin's state, snapshot or approval changed. Views check
-    // whether their plugin is affected.
+    // Any plugin's state or snapshot changed. Views check whether their
+    // plugin is affected.
     void changed();
 };
 ```
 
-- **Watching.** A `QFileSystemWatcher` on `<workspace>/plugins` (created lazily when it appears: also watch the workspace folder for it) and on each unpacked folder. Changes are read after 300 ms of quiet, as `FolderWatcher` does. Files ending in `.mpplugin` only; others are ignored.
-- **Reading.** Every `.mpplugin` file is read and checked on the thread pool with `QtConcurrent::run`, and the results applied on the main thread, so a 20 MB archive does not stall the interface. A file whose size and modification time did not change is not read again.
-- **States.** Computed in `refresh()` from the snapshots, the unpacked folders and the approvals, by the table in [approval](#approval). An unpacked plugin replaces packaged ones of its id and is never `Duplicate` with them; two unpacked folders with one id are `Duplicate`.
-- **The sample workspace and read-only workspaces** have no plugins.
+- **Reading.** `load()` reads every `.mpplugin` file in `plugins.d` on the thread pool with `QtConcurrent::run`, and applies the results on the main thread, so large archives do not stall the start. Views of plugins not read yet show "loading" until `changed()`.
+- **Installing.** `install()` writes the bytes that `check()` read through `QSaveFile` to `plugins.d/<id>.mpplugin`, replaces the entry's installed snapshot with the one checked, and emits `changed()`. A debugging folder of the same id still wins.
+- **States.** Computed in `refresh()` from the installed snapshots, the debugging folders and the known workspaces. A debugging folder replaces an installed plugin of its id. Two debugging folders with one id are `Duplicate`. A debugging folder whose canonical path is a known workspace's canonical path, or inside one, is `InsideWorkspace`. "Not installed" is not a state: `find()` gives nothing.
+- **The sample workspace and read-only workspaces** can show plugin items like any workspace: plugins belong to the computer.
 
 ## mp_web
 
@@ -553,13 +588,13 @@ public:
   ```cpp
   QWebEngineUrlScheme scheme("mirante-plugin");
   scheme.setSyntax(QWebEngineUrlScheme::Syntax::Host);
-  scheme.setFlags(QWebEngineUrlScheme::SecureScheme);
+  scheme.setFlags(QWebEngineUrlScheme::SecureScheme | QWebEngineUrlScheme::FetchApiAllowed);
   QWebEngineUrlScheme::registerScheme(scheme);
   ```
 
-  Only `SecureScheme`, so the page is a secure context; not `LocalScheme`, `LocalAccessAllowed`, `CorsEnabled` or `ContentSecurityPolicyIgnored`. Add the call to `main.cpp` before `QApplication app(...)`, and to the `main()` of every test executable that makes plugin pages, through a helper in `tests/support/`.
-- `requestStarted`: fail the job with `QWebEngineUrlRequestJob::UrlInvalid` unless the URL's host equals the plugin id and the method is `GET`. Paths are percent-decoded, a leading `/` dropped, and `""` maps to the manifest's `entry`. `_mirante/api.js` and `_mirante/qwebchannel.js` come from `:/plugin-api/api.js` and Qt's `:/qtwebchannel/qwebchannel.js`. Anything else comes from the snapshot that the page loaded with (the view passes it to the handler through the profile, see below), else `UrlNotFound`.
-- The reply: a `QBuffer` owned by the job, the MIME type from the extension (`html`, `js`, `mjs`, `css`, `json`, `svg`, `png`, `jpg`, `jpeg`, `gif`, `webp`, `ico`, `woff`, `woff2`, `ttf`, `txt`, `wasm`; else `application/octet-stream`), and the content security policy of [the sandbox](#the-sandbox) as an additional response header. **Verify** that the Qt version in use has `QWebEngineUrlRequestJob::setAdditionalResponseHeaders()`; if not, the scheme handler adds the policy as a `<meta http-equiv="Content-Security-Policy">` at the start of `<head>` of HTML files it serves, and a test covers that.
+  `SecureScheme` makes the page a secure context, and `FetchApiAllowed` (Qt 6.6) lets it `fetch()` its own files, such as `./strings.json`. Not `LocalScheme`, `LocalAccessAllowed`, `ServiceWorkersAllowed`, `ContentSecurityPolicyIgnored` or `CorsEnabled`. Whether module scripts (`<script type="module">`, as Vite builds them) load without `CorsEnabled` is not known yet; a test decides, and if they need it, the flag is added, since the interceptor still keeps every request inside the plugin. Add the call to `main.cpp` before `QApplication app(...)`, and to the `main()` of every test executable that makes plugin pages, through a helper in `tests/support/`.
+- `requestStarted`: fail the job with `QWebEngineUrlRequestJob::UrlInvalid` unless the URL's host equals the plugin id and the method is `GET`. Paths are percent-decoded, a leading `/` dropped, and `""` maps to the manifest's `entry`. `_mirante/api.js` and `_mirante/qwebchannel.js` come from `:/plugin-api/api.js` and Qt's `:/qtwebchannel/qwebchannel.js`. Anything else comes from the plugin's current snapshot, else `UrlNotFound`.
+- The reply: a `QBuffer` owned by the job, the MIME type from the extension (`html`, `js`, `mjs`, `css`, `json`, `svg`, `png`, `jpg`, `jpeg`, `gif`, `webp`, `ico`, `woff`, `woff2`, `ttf`, `txt`; else `application/octet-stream`), and the content security policy of [the sandbox](#the-sandbox) on every reply, through `QWebEngineUrlRequestJob::setAdditionalResponseHeaders()` (Qt 6.6). WebAssembly is not served as such: the policy does not allow it.
 
 ### PluginProfiles
 
@@ -570,15 +605,13 @@ public:
     // The profile of a plugin, made on first use: off-the-record, with the
     // plugin's scheme handler and request interceptor installed.
     QWebEngineProfile *profile(const QString &pluginId);
-    // Drops every profile, when the workspace changes. Pages must be gone.
-    void clear();
 };
 ```
 
 - `new QWebEngineProfile(this)` makes an off-the-record profile. Set its HTTP cache to `NoCache`, its persistent cookies policy to `NoPersistentCookies`, and its user agent to the app's.
-- `installUrlSchemeHandler("mirante-plugin", handler)`.
+- `installUrlSchemeHandler("mirante-plugin", handler)`. The handler serves from the snapshot the library last gave out for the plugin through `snapshotForLoad()`. `PluginView` unloads every page of a plugin whose snapshot changed, so no page shows an older snapshot.
 - `setUrlRequestInterceptor(interceptor)`. The interceptor calls `info.block(true)` for every request whose `requestUrl()` scheme is not `mirante-plugin` or whose host is not the plugin id. `data:` and `blob:` URLs do not reach interceptors; the content security policy limits them.
-- The snapshot a page serves from: the profile keeps a map from page to snapshot, set by `PluginView` before it loads the page. Since all pages of a plugin load the snapshot current at their load, the handler may serve from the newest snapshot the library gave out for that plugin; the map is needed only to keep an old snapshot alive while an older page still shows it. Simplest correct rule: the handler serves from the snapshot the profile last received from `snapshotForLoad()`, and `PluginView` unloads pages of a plugin whose snapshot changed.
+- Profiles live as long as the app: plugins belong to the computer, not to a workspace.
 
 ### PluginPage
 
@@ -592,16 +625,18 @@ protected:
 };
 ```
 
-- `acceptNavigationRequest` returns true only for `mirante-plugin://<pluginId>/…`. A refused `http` or `https` link clicked by the user (`NavigationTypeLinkClicked`) is not opened: plugins use the API, so links behave the same way everywhere.
-- Permissions: connect `permissionRequested(QWebEnginePermission)` and call `deny()` on each. **Verify** the name and form of this signal in the Qt version in use (it replaced `featurePermissionRequested` in Qt 6.8).
+- `acceptNavigationRequest` returns true only when the `QUrl`'s scheme is `mirante-plugin` and its host is the plugin id, compared as parts, never as a text prefix. A refused `http` or `https` link clicked by the user (`NavigationTypeLinkClicked`) is not opened: plugins use the API, so links behave the same way everywhere.
+- Permissions: connect `permissionRequested(QWebEnginePermission)` (Qt 6.8, replacing `featurePermissionRequested`) and call `deny()` on each.
+- Settings: `JavascriptCanOpenWindows` and `NavigateOnDropEnabled` off, `WebRTCPublicInterfacesOnly` on, `DnsPrefetchEnabled` left off.
 - Also deny `fileSystemAccessRequested`, `desktopMediaRequested` and `webAuthUxRequested`, and refuse `registerProtocolHandlerRequested`.
-- `javaScriptConsoleMessage` goes to the app's log with the plugin id, for unpacked plugins only.
+- WebRTC, as [the sandbox](#the-sandbox) says: a `QWebEngineScript` at `DocumentCreation`, in the main world, with `setRunsOnSubFrames(true)`, that deletes `RTCPeerConnection`, `webkitRTCPeerConnection` and `RTCDataChannel` from `window`. Best effort; a test records whether a new frame's `contentWindow` still has them.
+- `javaScriptConsoleMessage` goes to the app's log with the plugin id, for debugging folders only.
 
 ### Phase 2: PluginNetwork and PluginSecrets
 
-`PluginNetwork` owns a `QNetworkAccessManager` with no cookie jar and no cache, and a queue per plugin. `request(pluginId, granted hosts, method, url, headers, body, responseType, timeout)` returns a `QFuture` or reports through a callback. It sets `QNetworkRequest::RedirectPolicyAttribute` to `ManualRedirectPolicy` and follows redirects itself, at most 5, each checked against the hosts. It reads the answer in chunks and aborts at 10 MB.
+`PluginNetwork` owns a `QNetworkAccessManager` with no cookie jar and no cache, and a queue per plugin. `request(pluginId, hosts, method, url, headers, body, responseType, timeout)` returns a `QFuture` or reports through a callback. It sets `QNetworkRequest::RedirectPolicyAttribute` to `ManualRedirectPolicy` and follows redirects itself, at most 5, each checked against the hosts. It reads the answer in chunks and aborts at 10 MB.
 
-`PluginSecrets` wraps QtKeychain jobs. The service name is `Mirante Pages plugins`, and each secret's key is `<workspace id>/<plugin id>/<name>`, using the workspace's `id` from `workspace.mirantepages`, so a moved folder keeps its secrets. An index of names per plugin, without values, is kept in device settings so `forget()` can delete them all.
+`PluginSecrets` wraps QtKeychain jobs. The service name is `Mirante Pages plugins`, and each secret's key is `<workspace id>/<plugin id>/<name>`, using the workspace's `id` from `workspace.mirantepages`, so a moved folder keeps its secrets. The names are indexed in device settings, without values, so Forget Secrets can delete them all.
 
 ## mp_kinds
 
@@ -619,17 +654,17 @@ public:
     QJsonObject configFromUrl(const QUrl &) const override { return {}; }
     QJsonObject newConfig() const override { return {}; }   // not offered: see newItemChoices()
     QString defaultTitle(const QJsonObject &config) const override;  // the plugin's name, else its id
-    QStringList viewKeys() const override { return {QStringLiteral("data")}; }
+    QStringList viewKeys() const override { return {QStringLiteral("data"), QStringLiteral("pluginVersion")}; }
     std::vector<NewItemChoice> newItemChoices() const override;
     ItemView *createView(ItemContext &context) const override;
 };
 ```
 
-`PluginServices` is a struct of pointers that `main.cpp` fills and tests may leave null: `PluginLibrary *library`, `PluginProfiles *profiles`, `PluginNetwork *network`, `PluginSecrets *secrets`. With a null library the kind offers no choices and every view is a "missing" placeholder.
+`PluginServices` is a struct of pointers that `main.cpp` fills and tests may leave null: `PluginLibrary *library`, `PluginProfiles *profiles`, `PluginNetwork *network`, `PluginSecrets *secrets`, and a callback `std::function<void()> showPlugins` that `MainWindow` fills, since `mp_kinds` does not link `mp_ui`. With a null library the kind offers no choices and every view is a "not installed" placeholder.
 
 ### Changes to the kind interface
 
-Two additions to `ItemKind`, both general:
+One addition to `ItemKind`, general:
 
 ```cpp
 struct NewItemChoice {
@@ -644,7 +679,7 @@ struct NewItemChoice {
 virtual std::vector<NewItemChoice> newItemChoices() const;
 ```
 
-- `EntityActions` (the places that call `kind->newConfig()` for new items, around lines 760 and 2637 at the time of writing) and the `+` menus build their entries from `newItemChoices()` instead of one entry per kind. Web page and Markdown keep the default.
+- `EntityActions` (the places that call `kind->newConfig()` for new items) and the `+` menus build their entries from `newItemChoices()` instead of one entry per kind. Web page and Markdown keep the default.
 - `registerKinds(KindRegistry &registry, const PluginServices &plugins)` adds `PluginKind` after Markdown. `tst_kind_registry` and every caller are updated; tests pass an empty `PluginServices`.
 - `ItemContext` needs no change for titles: `setPageTitle()` already goes to `EntityActions::setTitleFromPage()`, which applies the title while the item's `titleFromPage` is set. `setTitle` from the page calls it.
 
@@ -660,17 +695,18 @@ public:
     void load() override;
     void unload() override;
     void reload() override;
-    void configChanged() override;   // data changed: tell the page, unless it is its own write
+    void configChanged() override;   // data changed: tell the page, unless it is its own write; pluginVersion: the bar
     QUrl currentUrl() const override { return {}; }   // nothing to Keep, copy or open in a browser
 };
 ```
 
-- The view is a `QStackedLayout` of a placeholder widget and, when loaded, a `QWebEngineView` with a `PluginPage`.
+- The view is a `QVBoxLayout` of the version bar, hidden unless it applies, above a `QStackedLayout` of a placeholder widget and, when loaded, a `QWebEngineView` with a `PluginPage`.
 - `load()`: ask `library.snapshotForLoad(id)`. Null: show the placeholder for the plugin's state, emit `loadFinished()` and stay "loaded" as a light view would, so staged loading moves on. Else make the `PluginPage` in `profiles.profile(id)`, a `QWebChannel` with a `PluginBridge` registered as `"mirante"`, `page->setWebChannel(channel)`, and load `mirante-plugin://<id>/`. Emit `loadFinished()` on the page's `loadFinished`.
 - `unload()`: delete the page, the channel and the bridge; keep the placeholder for "unloaded".
-- On `library.changed()`: if this plugin's state is no longer `Runs`, or its snapshot's hash differs from the one loaded, unload and show the placeholder for the new state. A plugin that becomes `Runs` while its placeholder shows loads when the tab is shown, as any unloaded tab does.
-- The placeholder reuses `ItemPlaceholder`'s look: the plugin's name, the reason, and the buttons. **Approve…** and **Review Change…** open `PluginApprovalDialog`; **Plugins…** opens `PluginsDialog`. They reach the UI through a callback that `PluginServices` carries (`std::function<void(QString pluginId)> showApproval`, `std::function<void()> showPlugins`), filled by `MainWindow`, since `mp_kinds` does not link `mp_ui`.
-- The tab menu's Inspect, for unpacked plugins, opens `page->setDevToolsPage()` in a top-level `QWebEngineView` window that the view owns.
+- On `library.changed()`: if this plugin no longer runs, or its snapshot differs from the one loaded, unload and show the placeholder for the new state, or load again if the tab is shown and the plugin runs. A plugin that starts running while its placeholder shows loads when the tab is shown, as any unloaded tab does.
+- The version bar: shown when `PluginVersion::parse(config["pluginVersion"])` is newer than the running snapshot's version. **Get New Version** opens `updateUrl` through `ItemContext::openInBrowser()`.
+- The placeholder reuses `ItemPlaceholder`'s look: the item's title, the plugin's id, the reason, and **Plugins…**, which calls `showPlugins`.
+- The tab menu's Inspect, for debugging folders, opens `page->setDevToolsPage()` in a top-level `QWebEngineView` window that the view owns.
 
 ### PluginBridge and the wire protocol
 
@@ -700,8 +736,9 @@ signals:
 | `secrets.set` (2) | `{"name", "value"}` | `null` |
 | `secrets.remove` (2) | `{"name"}` | `null` |
 
-- `call` checks, in order: the rate (a token bucket of 50 per second, burst 100), that `method` is known in this build, the permission from the library's `granted()` for the plugin, then the arguments. Every refusal is a `reply` with `ok: false`.
-- `data.set` calls `ItemContext::updateConfig()` with `data` replaced, after checking its compact size, and remembers the object it wrote, so `configChanged()` can tell its own write from another computer's and only emits `dataChanged` for the latter.
+- `call` checks, in order: the rate (a token bucket of 50 per second, burst 100), that `method` is known in this build, the permission against the running snapshot's manifest, then the arguments. Every refusal is a `reply` with `ok: false`.
+- `data.set` calls `ItemContext::updateConfig()` with `data` replaced and `pluginVersion` set to the running version, after checking the compact size of `data`, and remembers the object it wrote, so `configChanged()` can tell its own write from another computer's and only emits `dataChanged` for the latter.
+- `info.savedByVersion` is read when the page loads. A later change of `pluginVersion` from another computer updates the bar, not `info`.
 - `openHere` calls `ItemContext::openTemporaryTab()`; `openInBrowser` calls `ItemContext::openInBrowser()`.
 - Binary bodies cross the channel as base64, since `QWebChannel` carries JSON.
 
@@ -714,39 +751,40 @@ A plain script, no build step, under 200 lines, that:
 3. Defines `window.mirante = { connect }`, where `connect()` resolves once the channel is ready to an object with `info` and the calls of [the API](#the-api). `fetch` converts an `ArrayBuffer` body to base64 and back.
 4. Rejects with `Error` objects that carry `code`.
 
-The script is the API's only documentation for plugin authors besides this document, so its calls carry JSDoc comments.
+The script is the API's only documentation for plugin authors besides `docs/plugins.md`, so its calls carry JSDoc comments.
 
 ## mp_ui
 
 ### PluginsDialog
 
-Opened from Settings (a **Plugins…** button in a new "Plugins" row) and from placeholders. A list with one row per `PluginEntry`: icon, name, id, version, source (file name, or "Unpacked: <folder>"), and state with its reason. Buttons for the selected row: **Approve…** / **Review Change…**, **Revoke**, **Forget Secrets** (phase 2), **Show in Folder**, **Pack…** (unpacked only, enabled when a workspace that can be written is open). Below the list: **Add Unpacked Folder…** and **Remove Unpacked Folder**. It updates on `library.changed()`.
+Opened from Settings (a **Plugins…** button in a new "Plugins" row) and from placeholders. A list with one row per `PluginEntry`: icon, name, id, version, source (installed, or "Debugging: <folder>"), and state with its reason. Buttons for the selected row: **Get New Version** (when it has an `updateUrl`), **Uninstall** (installed plugins), **Forget Secrets** (phase 2), **Show in Folder**, **Pack…** (debugging folders). Above the list: **Install Plugin…**. Below it: **Add Debugging Folder…** and **Remove Debugging Folder**. It updates on `library.changed()`.
 
-### PluginApprovalDialog
+### PluginInstallDialog
 
-Built from the entry's current snapshot, which it keeps. It shows the plugin's name, id, version and file; the hosts and permissions with check boxes; and for a changed plugin a "Changes since the approved version" section listing version, hosts and permissions added or removed, and file names added, removed and changed, compared with the approval's `files`. **Approve** calls `library.approve()` with the snapshot it shows; if `library.changed()` reports a new snapshot for the id while it is open, it disables Approve and says "The plugin changed while this dialog was open. Close it and review again."
+Built from an `InstallCheck`. It shows the plugin's name, id and version; the action, as **Install**, **Update from X to Y**, **Reinstall Y** or **Downgrade from X to Y**; the `updateUrl`; and the hosts and permissions the manifest asks for, as a list without check boxes. For an update, it marks hosts and permissions added or removed since the installed version. The confirm button carries the action's name; a downgrade asks once more. A check with an error shows only the error and a Close button.
 
 ### Other UI points
 
-- `ItemIcons` takes the plugin's manifest icon for `plugin` items without an icon of their own: `PluginLibrary` exposes the decoded icon of a running plugin.
+- `ItemIcons` takes the plugin's manifest icon for `plugin` items without an icon of their own, from the running snapshot's `icon`.
 - `DisplayNames` and the switcher show plugin items by title, as other items.
-- `MainWindow` opens the workspace's plugins with `library.openWorkspace()` when it opens a workspace, before tabs are restored, and calls `profiles.clear()` after closing all tabs when it leaves one.
+- Every label that shows a plugin's name, version, reason or a title from `setTitle` sets `Qt::PlainText`, as [trust](#what-the-design-does) asks.
+- `MainWindow` calls `library.setKnownWorkspaces()` when a workspace opens and when the recent list changes.
 
 ## main.cpp
 
 1. `plugins::registerScheme()` before `QApplication`.
-2. After `DeviceSettings`: `PluginApprovals approvals(settings); PluginLibrary pluginLibrary(approvals); PluginProfiles pluginProfiles(pluginLibrary);` and, in phase 2, `PluginNetwork` and `PluginSecrets`.
+2. After `DeviceSettings` and the web data folder: `PluginLibrary pluginLibrary(webDataFolder + "/plugins.d", settings); pluginLibrary.load(); PluginProfiles pluginProfiles(pluginLibrary);` and, in phase 2, `PluginNetwork` and `PluginSecrets`.
 3. `registerKinds(kinds, PluginServices{…})`.
-4. Hand the library to `MainWindow` for the dialogs and the workspace changes.
+4. Hand the library to `MainWindow` for the dialogs and the known workspaces.
 
 ## Documentation to update with the code
 
 - `docs/item-kinds.md`: the `plugin` kind, `newItemChoices()`, and the change to `registerKinds`.
-- `docs/data-model.md`: the `plugins/` folder in the file tree, the `plugin` kind's config, and device settings for approvals and unpacked folders.
-- `docs/web-views.md`: plugin profiles, the scheme, the sandbox.
-- `docs/ui.md`: the Plugins dialog, the approval dialog, the placeholders.
+- `docs/data-model.md`: the `plugin` kind's config, `plugins.d` in the web data folder, and the device settings for debugging folders and secret names.
+- `docs/web-views.md`: plugin profiles, the scheme, the sandbox, and `plugins.d` in the web data folder.
+- `docs/ui.md`: the Plugins dialog, the install dialog, the placeholders and the version bar.
 - `docs/architecture.md`: `src/plugins/`, `third_party/miniz/`, the new classes, the new test area.
-- A new `docs/plugins.md` for plugin authors, from Part 1's package, manifest and API sections, with a minimal example plugin. This research document then points to it.
+- A new `docs/plugins.md` for plugin authors, from Part 1's package, manifest, versions, API and debugging sections, with a minimal example plugin and the rule that `data` is untrusted. This research document then points to it.
 - `docs/roadmap.md`: a milestone per phase, with the checks below.
 - A changelog fragment per phase in `changelog.d/`.
 
@@ -756,37 +794,37 @@ One executable per file, as the repository does. Test data lives in `tests/data/
 
 | Area | File | Cases |
 |---|---|---|
-| plugins | `tst_plugin_manifest.cpp` | Every required field missing; each rule's bad value; unknown fields kept; `manifestVersion` 2 refused with its message; `entry` and `icon` must name files; unknown permission refused; hosts with ports, schemes, upper case or wildcards refused. |
-| plugins | `tst_plugin_archive.cpp` | A good archive reads; each archive rule broken in its own archive: size, entry count, entry size, total size, method, encryption, `..`, `\`, absolute name, duplicate names, symbolic link, `_mirante/`, files inside one folder, declared size that lies; folder entries skipped; content hash stable across entry order, timestamps and compression level, and different for one changed byte. |
-| plugins | `tst_plugin_folder.cpp` | Reads like the archive; hidden files skipped; a link refused; same hash as its packed archive. |
-| plugins | `tst_plugin_packer.cpp` | Packing twice gives identical bytes; the result reads back with the folder's hash; a folder that breaks a rule is not packed and the target is untouched. |
-| plugins | `tst_plugin_approvals.cpp` | Approve, find, revoke per workspace; two workspaces keep separate approvals; hosts and permissions must be subsets; unpacked folders round-trip. |
-| plugins | `tst_plugin_library.cpp` | Each state of the state table; a new file becomes New, then Runs after approval; a changed file becomes Changed and its approval is kept; two files with one id are Duplicate and neither runs; removing one of them makes the other run again; an unpacked plugin wins over a packaged one and needs no approval; a file that is replaced while being read gives the snapshot of the bytes read; `approve()` with a stale snapshot does nothing; non-`.mpplugin` files ignored. |
-| core | `tst_device_settings.cpp` | The new approval and unpacked-folder methods. |
-| web | `tst_plugin_scheme.cpp` | Serves entry for `/`, files by path, MIME types, `404` for missing files and other plugins' hosts, the API scripts at `/_mirante/`, the policy header or meta tag. Needs a `QApplication` and the scheme registered in the test's `main`. |
-| web | `tst_plugin_page.cpp` | A page cannot load an `https` image (the interceptor blocks it, checked with a page that reports `onerror`); cannot navigate away; `window.open` gives `null`; a permission request is denied. |
+| plugins | `tst_plugin_version.cpp` | Valid and invalid versions from the SemVer grammar: leading zeros, empty identifiers, overflow, length; the precedence examples of the SemVer specification in order; build metadata ignored in comparison and kept in `toString()`. |
+| plugins | `tst_plugin_manifest.cpp` | Every required field missing; each rule's bad value; unknown fields kept; `manifestVersion` 2 refused with its message; `version` not SemVer refused; `minAppVersion` newer than the app refused with its message, equal or older accepted; `updateUrl` not `https` or too long refused; `entry` and `icon` must name files; unknown permission refused; hosts with ports, schemes, upper case or wildcards refused. |
+| plugins | `tst_plugin_archive.cpp` | A good archive reads; each archive rule broken in its own archive: size, entry count, entry size, total size, method, encryption, `..`, `\`, a control character, absolute name, duplicate names, symbolic link, `_mirante/`, files inside one folder, declared size that lies; folder entries skipped. |
+| plugins | `tst_plugin_folder.cpp` | Reads like the archive; hidden files skipped; a link refused; the same files as its packed archive. |
+| plugins | `tst_plugin_packer.cpp` | Packing twice gives identical bytes; the result reads back with the folder's files; a folder that breaks a rule is not packed and the target is untouched. |
+| plugins | `tst_plugin_library.cpp` | `load()` reads installed files; a file whose name is not its id is refused; `check()` gives Install, Update, Reinstall and Downgrade by version; `install()` writes the bytes checked and the entry runs; a file changed after `check()` is installed as checked; a refused file cannot be installed and nothing is written; `uninstall()` removes the file; a debugging folder replaces an installed plugin and two with one id are `Duplicate`; a debugging folder inside a known workspace is `InsideWorkspace`, also through a symbolic link, and runs again once outside; `snapshotForLoad()` reads a debugging folder again; non-`.mpplugin` files ignored. |
+| core | `tst_device_settings.cpp` | The debugging-folder methods, and in phase 2 the secret-name methods. |
+| web | `tst_plugin_scheme.cpp` | Serves entry for `/`, files by path, MIME types, `404` for missing files, other plugins' hosts and percent-encoded `..` paths, the API scripts at `/_mirante/`, the policy header on every reply; `fetch()` of the plugin's own file works; a page of module scripts built by Vite loads, which decides `CorsEnabled`. Needs a `QApplication` and the scheme registered in the test's `main`. |
+| web | `tst_plugin_page.cpp` | A page cannot load an `https` image (the interceptor blocks it, checked with a page that reports `onerror`); cannot open a WebSocket to another host; a dedicated worker's `fetch` to another host is blocked; no service worker registers; `eval` and an inline script are refused; has no `RTCPeerConnection`, and whether a new frame's `contentWindow` has one is recorded; whether `<link rel="preconnect">` and `dns-prefetch` reach the interceptor is recorded; cannot navigate away; `window.open` gives `null`; a download is cancelled; a permission request is denied. |
 | kinds | `tst_plugin_kind.cpp` | Choices list running plugins only; config and title of a choice; no address accepted; a null library gives no choices and a placeholder view. |
-| kinds | `tst_plugin_view.cpp` | Load shows the page and emits `loadFinished` once; unload drops it; a plugin that stops running unloads and shows its placeholder; `data.set` from the page updates the config through `FakeItemContext`; a config change from outside reaches the page as `dataChanged` and the page's own write does not; `setTitle`, `openInBrowser`, `openHere` reach the context; bad URLs and unknown methods reject with their codes; the rate limit rejects. These use a small plugin in `tests/data/plugins/bridge-probe/` whose page runs the calls and reports results through `document.title` or a `QWebChannel` test object. |
+| kinds | `tst_plugin_view.cpp` | Load shows the page and emits `loadFinished` once; unload drops it; a plugin that stops running unloads and shows its placeholder; installing a new version reloads a shown tab; `data.set` from the page updates `data` and `pluginVersion` through `FakeItemContext`; a config change from outside reaches the page as `dataChanged` and the page's own write does not; a newer `pluginVersion` shows the bar and an older or invalid one does not; `info.savedByVersion`; `setTitle`, `openInBrowser`, `openHere` reach the context; bad URLs and unknown methods reject with their codes; the rate limit rejects. These use a small plugin in `tests/data/plugins/bridge-probe/` whose page runs the calls and reports results through `document.title` or a `QWebChannel` test object. |
 | web (2) | `tst_plugin_network.cpp` | With a local `QTcpServer` speaking HTTPS through a test certificate, or with the request checks tested apart from the network: host check, redirect to another host refused, forbidden headers, size limit, timeout, queueing of 4. |
-| web (2) | `tst_plugin_secrets.cpp` | Behind a fake key store interface, so CI needs no key store: names and limits, per workspace and plugin, forget drops all. |
+| web (2) | `tst_plugin_secrets.cpp` | Behind a fake key store interface, so CI needs no key store: names and limits, per workspace and plugin, Forget Secrets drops all across workspaces. |
 | extension | none | The extension does not change. |
 
 ## Checks that end phase 1
 
 Automated: every test above for phase 1 passes on macOS, Windows and Linux in CI.
 
-By hand, on each system, with a plugin made for the check (`tests/data/plugins/hello/`: a page that shows `app.info`, a counter kept in `data`, a field that sets the title, and two links using `openInBrowser` and `openHere`):
+By hand, on each system, with a plugin made for the check (`tests/data/plugins/hello/`: a page that shows `app.info`, a counter kept in `data`, a field that sets the title, and two links using `openInBrowser` and `openHere`), and a second instance started with `--settings` and `--web-data` on the same workspace as the second computer:
 
-- [ ] With the plugin unpacked: it appears in the Plugins dialog as Runs, in the `+` menu, and opens in a tab without approval.
+- [ ] Added as a debugging folder on the first instance: it shows **Debugging** in the Plugins dialog, appears in the `+` menu, and opens in a tab.
+- [ ] A debugging folder inside the workspace folder, or reached through a symbolic link into it, is refused with "inside a workspace folder".
 - [ ] The counter survives closing and reopening the tab group and restarting the app.
-- [ ] Changing the counter in the task file on another computer, or by editing the file, updates the open page without reloading it.
 - [ ] The title follows `setTitle` until the item is renamed.
 - [ ] Both links open where they should; a plain `<a href="https://…">` does nothing.
-- [ ] Pack writes `plugins/hello.mpplugin`; on a second computer (or a second instance with `--web-data`), the item shows New with **Approve…**, and runs after approval.
-- [ ] Changing one file and packing again shows Changed on the second computer, with that file listed in the approval dialog, and the page does not run until approved.
-- [ ] Packing the same files again without changes asks for nothing.
-- [ ] A copy of the file under another name shows Duplicate on both, and deleting it makes the plugin run again.
-- [ ] Inspect opens developer tools for the unpacked plugin only.
+- [ ] Pack writes `hello.mpplugin`. On the second instance, the item shows "not installed"; after **Install Plugin…** with that file, it runs, and changing the counter on one instance updates the open page on the other without reloading it.
+- [ ] Packing version 1.1.0 and installing it on the first instance only: once the first instance saves the counter, the second shows the version bar with **Get New Version**, which opens `updateUrl`, and the page still runs.
+- [ ] Installing 1.1.0 on the second instance says **Update from 1.0.0 to 1.1.0** and the bar goes; installing the same file again says **Reinstall**; installing 1.0.0 says **Downgrade** and asks again.
+- [ ] Uninstalling shows "not installed" in the open tab, and the item keeps its counter for when it is installed again.
+- [ ] Inspect opens developer tools for the debugging folder only.
 - [ ] Unloading by the hidden page limit, and staged loading of a tab group with several plugin tabs, behave as with web pages.
 
 ## Decisions this would need
@@ -794,10 +832,12 @@ By hand, on each system, with a plugin made for the check (`tests/data/plugins/h
 Records to write, as Proposed, before the code:
 
 1. Plugins are web pages in one general `plugin` item kind, and the app has no site-specific code.
-2. A plugin is a `.mpplugin` zip file in the workspace's `plugins/` folder, identified by a content hash.
-3. Each computer approves each version of a plugin; approvals and secrets are device settings, and secrets are kept in the system's key store.
-4. Plugin pages run in an off-the-record profile per plugin, with no network but the API's `fetch`.
-5. The plugin API: one `QWebChannel` object with one call method, its error codes and limits.
-6. Unpacked plugins for development, without approval on the computer that adds them.
-7. `ItemKind::newItemChoices()`, so one kind can offer several entries in the `+` menu.
-8. miniz vendored for zip files, and QtKeychain for secrets.
+2. A plugin is a `.mpplugin` zip file installed on each computer in the web data folder; the workspace carries only the plugin id, the version that last saved, and the item's data.
+3. Installing is the only trust decision: no approvals, everything the manifest asks for is granted, and no automatic check for new versions.
+4. Plugin versions are SemVer 2.0.0, compared at install and against the version that last saved an item.
+5. Plugin pages run in an off-the-record profile per plugin, with no network but the API's `fetch`, WebRTC limited as far as Qt allows, and a sandbox that guards against a plugin's mistakes, not against a plugin written to do harm.
+6. The plugin API: one `QWebChannel` object with one call method, its error codes and limits.
+7. Debugging folders, outside every workspace folder, are the only plugins that are not installed files.
+8. Secrets are kept in the system's key store, per workspace and plugin.
+9. `ItemKind::newItemChoices()`, so one kind can offer several entries in the `+` menu.
+10. miniz vendored for zip files, and QtKeychain for secrets.
