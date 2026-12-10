@@ -1,1 +1,0 @@
-- The app no longer crashes on macOS when you click in some web pages while another app reads windows through accessibility, such as a window manager or a screen reader.

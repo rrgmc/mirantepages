@@ -1,1 +1,0 @@
-- Every page, focus tab groups' too, unloads when the window stays hidden in the tray, minimised or with the app for 5 minutes, to free memory. Settings… changes the delay or turns it off.
