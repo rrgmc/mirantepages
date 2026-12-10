@@ -3,12 +3,13 @@
 // service worker holds the native port.
 
 import type { ConnectionStatus } from "./connection";
-import type { AddItemsAnswer, Destinations, Item, Target } from "./protocol";
+import type { AddItemsAnswer, Destinations, Item, Place, Target } from "./protocol";
 
 export type PageRequest =
   | { kind: "status" }
   | { kind: "listDestinations" }
   | { kind: "addItems"; target: Target; items: Item[] }
+  | { kind: "findPages"; urls: string[] }
   | { kind: "startApp" }
   | { kind: "openInApp"; tabGroupId: string };
 
@@ -41,6 +42,8 @@ export type AddItemsResponse =
       waiting?: number;
     }
   | Failure;
+/** found: the places of each address asked about, in order; an empty list when it is not saved. */
+export type FindPagesResponse = { ok: true; found: Place[][] } | Failure;
 export type StartAppResponse = { ok: true; running: boolean } | Failure;
 export type OpenInAppResponse = { ok: true } | Failure;
 
@@ -60,9 +63,11 @@ type ResponseOf<R extends PageRequest> = R extends { kind: "status" }
     ? DestinationsResponse
     : R extends { kind: "addItems" }
       ? AddItemsResponse
-      : R extends { kind: "startApp" }
-        ? StartAppResponse
-        : OpenInAppResponse;
+      : R extends { kind: "findPages" }
+        ? FindPagesResponse
+        : R extends { kind: "startApp" }
+          ? StartAppResponse
+          : OpenInAppResponse;
 
 /** Sends a request to the service worker and gives its response. */
 export async function ask<R extends PageRequest>(

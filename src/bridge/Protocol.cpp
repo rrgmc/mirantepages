@@ -9,6 +9,7 @@
 #include "core/Store.h"
 #include "host/ExtensionNames.h"
 
+#include <QHash>
 #include <QJsonArray>
 #include <QSet>
 #include <QUrl>
@@ -75,6 +76,19 @@ QUrl pageAddress(const QJsonValue &entry)
         || (scheme != QLatin1String("http") && scheme != QLatin1String("https")))
         return {};
     return address;
+}
+
+// The form of an address that findPages compares: without a trailing slash
+// at the end of its path, without an empty fragment ("#"), and fully
+// encoded. Two addresses with the same form are the same page.
+QString addressKey(const QUrl &address)
+{
+    QUrl url = address.adjusted(QUrl::StripTrailingSlash | QUrl::NormalizePathSegments);
+    if (url.path() == QLatin1String("/"))   // StripTrailingSlash keeps a lone "/"
+        url.setPath(QString());
+    if (url.fragment().isEmpty())
+        url.setFragment(QString());
+    return url.toString(QUrl::FullyEncoded);
 }
 
 } // namespace
@@ -361,6 +375,74 @@ struct ProtocolHandler::Private {
         return reply(request, fields);
     }
 
+    // Where each address the extension asks about is saved: in which tab
+    // groups, of active and closed tasks, and in the Inbox. Items in the
+    // trash are left out. The answer names places only; it gives no
+    // addresses beyond those asked about.
+    QJsonObject findPages(const Request &request) const
+    {
+        const QJsonValue urlsValue = request.message->value(QStringLiteral("urls"));
+        if (!urlsValue.isArray())
+            return badRequest(request.id, ProtocolHandler::tr("findPages needs a list of addresses."));
+        const QJsonArray urls = urlsValue.toArray();
+        if (urls.size() > protocol::kMaxItems)
+            return protocol::errorReply(
+                request.id, QLatin1String(protocol::kTooManyItems),
+                ProtocolHandler::tr("At most %1 addresses can be looked up at once.").arg(protocol::kMaxItems));
+        if (!hasWorkspace())
+            return noWorkspace(request.id);
+
+        // The keys asked about, so only their places are gathered.
+        QHash<QString, QJsonArray> places;
+        std::vector<QString> keys;
+        keys.reserve(urls.size());
+        for (const QJsonValue &url : urls) {
+            const QUrl address = pageAddress(QJsonObject{{kUrl, url}});
+            const QString key = address.isEmpty() ? QString() : addressKey(address);
+            keys.push_back(key);
+            if (!key.isEmpty())
+                places.insert(key, {});
+        }
+
+        const auto keyOf = [](const Item &item) {
+            if (item.kind != kWebKind)
+                return QString();
+            const QUrl address = pageAddress(QJsonObject{{kUrl, item.config.value(kUrl)}});
+            return address.isEmpty() ? QString() : addressKey(address);
+        };
+        const auto addPlace = [&places](const QString &key, const QJsonObject &place) {
+            const auto it = places.find(key);
+            if (it == places.end())
+                return;
+            // A tab group that holds the page twice is named once.
+            if (!it->contains(place))
+                it->append(place);
+        };
+
+        if (!places.isEmpty()) {
+            for (const Group *group : sorting::sortedGroups(model.groups())) {
+                for (const Project *project : sorting::sortedProjects(model.projectsOfGroup(group->id))) {
+                    for (const Task *task : sorting::sortedTasks(model.tasksOfProject(project->id), true)) {
+                        const QJsonArray path{group->name, project->name, task->title};
+                        for (const TabGroup &tabGroup : task->tabGroups) {
+                            const QJsonObject place{
+                                {kTabGroupId, tabGroup.id}, {kName, tabGroup.name}, {QStringLiteral("path"), path}};
+                            for (const Item &item : tabGroup.items)
+                                addPlace(keyOf(item), place);
+                        }
+                    }
+                }
+            }
+            for (const InboxEntry *entry : model.inboxEntries())
+                addPlace(keyOf(entry->item), QJsonObject{{kInbox, true}});
+        }
+
+        QJsonArray found;
+        for (const QString &key : keys)
+            found.append(key.isEmpty() ? QJsonArray() : places.value(key));
+        return reply(request, QJsonObject{{QStringLiteral("found"), found}});
+    }
+
     QJsonObject openInApp(const Request &request)
     {
         const QJsonValue id = request.message->value(kTabGroupId);
@@ -409,6 +491,8 @@ QJsonObject ProtocolHandler::handle(const QJsonObject &message, ConnectionInfo &
         return d->listDestinations(request);
     if (request.type == QLatin1String("addItems"))
         return d->addItems(request);
+    if (request.type == QLatin1String("findPages"))
+        return d->findPages(request);
     if (request.type == QLatin1String("openInApp"))
         return d->openInApp(request);
     if (request.type == QLatin1String("startApp"))

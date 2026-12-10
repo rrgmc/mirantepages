@@ -50,12 +50,25 @@ The toolbar button opens a popup. See [decision 0013](decisions/0013-destination
 ```
 
 - **What to send.** The choices that apply are shown: this tab; the selected tabs, when there are several; the current tab's Chrome tab group, when it is in one. The default is the tab group when the tab is in one, else the selected tabs, else this tab.
+- **Pages already saved.** Below the choices, the popup says where the pages to send are saved already, as [below](#pages-already-saved).
 - **Where to send it.** A search field, recent destinations, then the tree of groups, projects, active tasks and tab groups. Clicking a tab group sends at once. The popup does not make new tab groups: that would add a row under every task and make the list too long. A new tab group is made in the app, or from the [import page](#importing-chromes-tab-groups).
 - **Send to Inbox** sends without choosing.
 - **Import Tab Groups…**, at the bottom, opens the [import page](#importing-chromes-tab-groups).
 - After sending, the popup shows "Sent 6 pages to Review MR 13500" with **Open in app**, and closes after two seconds.
 - The tree comes from the app each time the popup opens. The last copy is kept in `chrome.storage.session` so the popup draws at once, and is replaced when the answer arrives.
 - **When the app is not running**, the popup says so, with **Start Mirante Pages**, and still offers **Send to Inbox**. Pages sent to the Inbox while the app cannot be reached wait in `chrome.storage.local` and are sent when it can, in order. The badge on the button shows how many wait. A waiting send leaves the queue when the app answers it; one the app refuses for good, such as a bad request, is dropped so it cannot block the others. If the connection drops after the app saved a send but before its answer arrived, the send goes again, so the Inbox may get the same page twice; a page is never lost.
+
+## Pages already saved
+
+The popup warns when pages to send are in the workspace already. It still lets them be sent. See [decision 0061](decisions/0061-the-popup-says-where-pages-are-saved.md).
+
+- When the app is running, the popup sends `findPages` once, with the addresses of every choice. Without an answer, such as from an app that does not know `findPages`, it says nothing.
+- For one page, the note under the choices names the first place that holds it and how many others do: "Already in Logs (Work › backend › SW-1234) and 1 other place." For several, it counts the saved pages and names the places: "2 of 6 pages are already saved, in Logs and the Inbox."
+- A tab group's row in the tree says "Already here" when it holds every page to send, or "2 of 6 here" when it holds some.
+- The note and the rows change with the choice of what to send.
+- Places are tab groups, of active and of closed tasks, and the Inbox. Tasks in the trash are left out.
+- Two addresses are the same page when they match after dropping a trailing `/` at the end of the path and an empty fragment (`#`). The host's case and percent-encoding do not matter. The scheme, the query and a fragment must match.
+- The context menu and the keyboard shortcut send without the popup, so they do not warn.
 
 ## Importing Chrome's tab groups
 
@@ -153,6 +166,7 @@ Every message is a JSON object with a `type`. A request has an `id`, chosen by t
 | `hello` | `protocol` (1), `extensionVersion` | `protocol`, `appVersion`, `workspace` (`id`, `name`) |
 | `listDestinations` | | `groups`: the tree of groups, projects, active tasks and tab groups, each with `id`, `name` and, for groups and tab groups, `colour`, a Chrome colour name or `"#rrggbb"`; `recent`: tab group ids |
 | `addItems` | `target`, `items` | `tabGroupId` (or `inbox: true`), `added`, `skipped` |
+| `findPages` | `urls`: at most 500 addresses | `found`: one list per address, in order, of the places that hold it: `{"tabGroupId", "name", "path"}`, where `path` is the names of its group, project and task, or `{"inbox": true}`. An address that is not saved, or not `http` or `https`, gets an empty list |
 | `openInApp` | `tabGroupId` | none |
 | `startApp` | | `running` |
 
@@ -183,7 +197,7 @@ An error answer is `{"type": "error", "replyTo": id, "code": "…", "message": "
 | `noWorkspace` | No workspace is open |
 | `readOnly` | The workspace, such as the sample, or the file to change cannot be changed |
 | `unknownTabGroup`, `unknownTask` | The id names nothing, or a task in the trash; for a new tab group, also a task that is done or archived |
-| `tooManyItems` | More than 500 items |
+| `tooManyItems` | More than 500 items, or more than 500 addresses for `findPages` |
 | `appNotRunning` | From the host: the app cannot be reached |
 | `tooLarge` | From the host: the answer is larger than the 1 MB Chrome takes |
 
@@ -191,6 +205,6 @@ An error answer is `{"type": "error", "replyTo": id, "code": "…", "message": "
 
 - The app answers `hello` with its own `protocol`. If the two differ in their major number, the popup says which side to update.
 - The app accepts only `http` and `https` addresses, at most 500 items per request, and cuts titles to 500 characters.
-- The protocol gives the extension names only: no item addresses and no Markdown text. It cannot delete or change anything except by adding items.
+- The protocol gives the extension names only: no item addresses and no Markdown text. `findPages` answers only about addresses the extension sends. The extension cannot delete or change anything except by adding items.
 - `addItems` is saved like any other change. If no workspace is open, the app answers with the error `noWorkspace`.
 - `recent` is kept in the app's device settings, so it is the same for the popup and the app's own "Move to…".

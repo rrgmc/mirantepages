@@ -203,6 +203,18 @@ select {
   text-align: right;
 }
 
+.row .held {
+  flex: none;
+  margin-left: auto;
+  color: var(--accent);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.note.saved {
+  color: var(--fg);
+}
+
 .row.branch {
   font-weight: 500;
 }

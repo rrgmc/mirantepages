@@ -27,7 +27,7 @@ inline constexpr char kTooManyItems[] = "tooManyItems";
 inline constexpr char kAppNotRunning[] = "appNotRunning";
 inline constexpr char kTooLarge[] = "tooLarge";
 
-inline constexpr int kMaxItems = 500;        // per addItems request
+inline constexpr int kMaxItems = 500;        // per addItems request, and addresses per findPages
 inline constexpr int kMaxTitleLength = 500;  // titles and tab group names are cut to it
 
 // {"type": "error", "replyTo": id, "code": code, "message": message}.

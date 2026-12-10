@@ -1,0 +1,1 @@
+- The extension's popup says where the pages to send are saved already, and marks the tab groups that hold them.

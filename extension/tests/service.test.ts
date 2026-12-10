@@ -221,6 +221,39 @@ describe("Service sending", () => {
     expect(fake.runtime.broadcasts.at(-1)).toMatchObject({ kind: "statusChanged", status: { state: "appNotRunning" } });
   });
 
+  it("asks where pages are saved, 500 addresses per request", async () => {
+    const { fake, service } = await connected();
+    const urls = Array.from({ length: 501 }, (_, n) => page(n).url);
+    const place = { tabGroupId: "tg-logs", name: "Logs", path: ["Work", "backend", "SW-1234"] };
+    const pending = service.handle({ kind: "findPages", urls });
+    await settle();
+    fake.runtime.port.answer("findPages", { found: urls.slice(0, 500).map((_, n) => (n === 0 ? [place] : [])) });
+    await settle();
+    fake.runtime.port.answer("findPages", { found: [[{ inbox: true }]] });
+    const response = await pending;
+    const requests = fake.runtime.port.requests("findPages");
+    expect(requests.map((request) => request.urls.length)).toEqual([500, 1]);
+    expect(response.ok).toBe(true);
+    if (!response.ok || !("found" in response)) return;
+    expect(response.found).toHaveLength(501);
+    expect(response.found[0]).toEqual([place]);
+    expect(response.found[500]).toEqual([{ inbox: true }]);
+  });
+
+  it("refuses places it cannot read, and passes on an app that does not know findPages", async () => {
+    const { fake, service } = await connected();
+    const bad = service.handle({ kind: "findPages", urls: [page(1).url] });
+    await settle();
+    fake.runtime.port.answer("findPages", { found: [] });
+    expect(await bad).toMatchObject({ ok: false, code: "badRequest" });
+
+    const old = service.handle({ kind: "findPages", urls: [page(1).url] });
+    await settle();
+    const request = fake.runtime.port.requests("findPages").at(-1)!;
+    fake.runtime.port.receive({ type: "error", replyTo: request.id, code: "unknownType", message: "Unknown." });
+    expect(await old).toMatchObject({ ok: false, code: "unknownType" });
+  });
+
   it("asks the host to start the app", async () => {
     const { fake, service } = setup();
     fake.runtime.port.receive({ type: "appStatus", running: false });

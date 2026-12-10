@@ -10,6 +10,7 @@ import {
   type AddItemsResponse,
   type DestinationsResponse,
   type Failure,
+  type FindPagesResponse,
   type OpenInAppResponse,
   type PageRequest,
   type StartAppResponse,
@@ -28,9 +29,11 @@ import {
   type AddItemsAnswer,
   type IncomingMessage,
   type Item,
+  type Place,
   type Target,
 } from "./protocol";
 import { InboxQueue } from "./queue";
+import { isPlaceLists } from "./saved";
 import { isDestinations } from "./tree";
 
 export const MENU_PAGE = "send-to-inbox-page";
@@ -50,7 +53,13 @@ export interface ServiceApi {
   contextMenus: Pick<typeof chrome.contextMenus, "create" | "removeAll">;
 }
 
-type Response = StatusResponse | DestinationsResponse | AddItemsResponse | StartAppResponse | OpenInAppResponse;
+type Response =
+  | StatusResponse
+  | DestinationsResponse
+  | AddItemsResponse
+  | FindPagesResponse
+  | StartAppResponse
+  | OpenInAppResponse;
 
 function failure(error: unknown): Failure {
   if (error instanceof RequestError) {
@@ -113,6 +122,8 @@ export class Service {
           if ("inbox" in target) return await this.sendToInbox(request.items, target.suggestedName);
           return { ok: true, answer: await this.sendToTabGroup(target, request.items) };
         }
+        case "findPages":
+          return await this.findPages(request.urls);
         case "startApp": {
           const answer = await this.connection.request("startApp", {}, START_APP_TIMEOUT_MS);
           return { ok: true, running: answer.running === true };
@@ -225,6 +236,20 @@ export class Service {
       added: typeof answer.added === "number" ? answer.added : items.length,
       skipped: typeof answer.skipped === "number" ? answer.skipped : 0,
     };
+  }
+
+  /** Asks where the addresses are saved, at most 500 per request. */
+  private async findPages(urls: string[]): Promise<FindPagesResponse> {
+    const found: Place[][] = [];
+    for (const chunk of chunkItems(urls)) {
+      if (chunk.length === 0) continue;
+      const answer = await this.connection.request("findPages", { urls: chunk });
+      if (!isPlaceLists(answer.found, chunk.length)) {
+        return { ok: false, code: ErrorCode.badRequest, message: "Mirante Pages sent places the extension cannot read." };
+      }
+      found.push(...answer.found);
+    }
+    return { ok: true, found };
   }
 
   private async listDestinations(): Promise<DestinationsResponse> {

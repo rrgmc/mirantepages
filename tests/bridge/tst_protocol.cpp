@@ -11,6 +11,7 @@
 
 #include "Version.h"
 #include "core/DeviceSettings.h"
+#include "core/Edits.h"
 #include "core/GroupColours.h"
 #include "core/Model.h"
 #include "core/Store.h"
@@ -256,6 +257,37 @@ class TestProtocol : public QObject {
         QCOMPARE(answer.value(QStringLiteral("replyTo")).toString(), QStringLiteral("7"));
         QCOMPARE(code(answer), QLatin1String(expected));
         QVERIFY(!answer.value(QStringLiteral("message")).toString().isEmpty());
+    }
+
+    QJsonObject findPages(const QJsonArray &urls)
+    {
+        return handle(message(QStringLiteral("findPages"), {{QStringLiteral("urls"), urls}}));
+    }
+
+    // Adds a web item with the address to the tab group of the task.
+    void addSaved(const QString &taskId, const QString &tabGroupId, const QString &url)
+    {
+        Item saved = item(edits::newId(), QStringLiteral("Saved"));
+        saved.config.insert(QStringLiteral("url"), url);
+        const Task *owner = model->task(taskId);
+        QVERIFY(owner);
+        model->setTask(edits::insertItem(*owner, tabGroupId, saved, -1));
+    }
+
+    void addInbox(const QString &url)
+    {
+        InboxEntry entry;
+        entry.id = edits::newId();
+        entry.item = item(edits::newId(), QStringLiteral("Inbox"));
+        entry.item.config.insert(QStringLiteral("url"), url);
+        model->setInboxEntry(entry);
+    }
+
+    static QJsonObject placeJson(const QString &tabGroupId, const QString &name, const QStringList &path)
+    {
+        return QJsonObject{{QStringLiteral("tabGroupId"), tabGroupId},
+                           {QStringLiteral("name"), name},
+                           {QStringLiteral("path"), QJsonArray::fromStringList(path)}};
     }
 
 private slots:
@@ -861,6 +893,87 @@ private slots:
                         protocol::kUnknownTabGroup);
         }
         QCOMPARE(requested.count(), 2);
+    }
+
+    // Each address gets the places that hold it, in the tree's order, with
+    // the Inbox last. Closed tasks count; the trash does not.
+    void findPagesNamesPlaces()
+    {
+        const QString shared = QStringLiteral("https://shared.example/page");
+        addSaved(loginId, reviewId, shared);
+        addSaved(loginId, reviewId, shared);   // twice in one tab group: named once
+        addSaved(deployId, shippedId, shared);
+        addSaved(legacyId, goneId, shared);    // a task in the trash
+        addSaved(oldTaskId, specId, shared);   // a task of a project in the trash
+        addSaved(plantsId, seedsId, shared);
+        addInbox(shared);
+
+        const QJsonObject answer = findPages({QStringLiteral("https://example.com/A"), shared,
+                                              QStringLiteral("https://nowhere.example/"), QStringLiteral("chrome://settings"),
+                                              5});
+        QCOMPARE(answer.value(QStringLiteral("type")).toString(), QStringLiteral("findPages"));
+        QCOMPARE(answer.value(QStringLiteral("replyTo")).toString(), QStringLiteral("7"));
+        const QStringList login{QStringLiteral("Work"), QStringLiteral("Backend"), QStringLiteral("Login")};
+        const QJsonArray expected{
+            QJsonArray{placeJson(docsId, QStringLiteral("Docs"), login)},
+            QJsonArray{placeJson(reviewId, QStringLiteral("Review"), login),
+                       placeJson(shippedId, QStringLiteral("Shipped"),
+                                 {QStringLiteral("Work"), QStringLiteral("Backend"), QStringLiteral("Deploy")}),
+                       placeJson(seedsId, QStringLiteral("Seeds"),
+                                 {QStringLiteral("Home"), QStringLiteral("Garden"), QStringLiteral("Plants")}),
+                       QJsonObject{{QStringLiteral("inbox"), true}}},
+            QJsonArray(),
+            QJsonArray(),
+            QJsonArray(),
+        };
+        QCOMPARE(answer.value(QStringLiteral("found")).toArray(), expected);
+    }
+
+    // A trailing slash, an empty fragment, the host's case and the
+    // encoding do not matter; the scheme, the query and a fragment do.
+    void findPagesMatching_data()
+    {
+        QTest::addColumn<QString>("saved");
+        QTest::addColumn<QString>("asked");
+        QTest::addColumn<bool>("same");
+        QTest::newRow("exact") << "https://a.example/x" << "https://a.example/x" << true;
+        QTest::newRow("trailing slash") << "https://a.example/x/" << "https://a.example/x" << true;
+        QTest::newRow("root") << "https://a.example" << "https://a.example/" << true;
+        QTest::newRow("empty fragment") << "https://a.example/x#" << "https://a.example/x" << true;
+        QTest::newRow("host case") << "https://A.Example/x" << "https://a.example/x" << true;
+        QTest::newRow("encoding") << "https://a.example/a%20b" << "https://a.example/a b" << true;
+        QTest::newRow("scheme") << "http://a.example/x" << "https://a.example/x" << false;
+        QTest::newRow("query") << "https://a.example/x?a=1" << "https://a.example/x?a=2" << false;
+        QTest::newRow("fragment") << "https://a.example/#/one" << "https://a.example/#/two" << false;
+        QTest::newRow("path case") << "https://a.example/X" << "https://a.example/x" << false;
+    }
+
+    void findPagesMatching()
+    {
+        QFETCH(QString, saved);
+        QFETCH(QString, asked);
+        QFETCH(bool, same);
+        addInbox(saved);
+        const QJsonArray found = findPages({asked}).value(QStringLiteral("found")).toArray();
+        QCOMPARE(found.size(), 1);
+        QCOMPARE(found.at(0).toArray().size(), same ? 1 : 0);
+    }
+
+    void findPagesErrors()
+    {
+        verifyError(handle(message(QStringLiteral("findPages"))), protocol::kBadRequest);
+        verifyError(handle(message(QStringLiteral("findPages"), {{QStringLiteral("urls"), QStringLiteral("x")}})),
+                    protocol::kBadRequest);
+
+        QJsonArray tooMany;
+        for (int i = 0; i <= protocol::kMaxItems; ++i)
+            tooMany.append(QStringLiteral("https://a.example/%1").arg(i));
+        verifyError(findPages(tooMany), protocol::kTooManyItems);
+        tooMany.removeLast();
+        QCOMPARE(findPages(tooMany).value(QStringLiteral("found")).toArray().size(), protocol::kMaxItems);
+
+        model->reset(ModelData());
+        verifyError(findPages({QStringLiteral("https://a.example/")}), protocol::kNoWorkspace);
     }
 
     void startApp()

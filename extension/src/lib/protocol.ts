@@ -76,6 +76,12 @@ export interface DestGroup {
   projects: DestProject[];
 }
 
+/**
+ * A place that holds a page, from findPages: a tab group, with the names of
+ * its group, project and task, or the Inbox.
+ */
+export type Place = { tabGroupId: string; name: string; path: string[] } | { inbox: true };
+
 /** The answer to listDestinations. */
 export interface Destinations {
   groups: DestGroup[];
