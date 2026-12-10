@@ -226,10 +226,10 @@ For a web page with an address, a check box under it reads **Use for every page 
 
 ## Switcher
 
-`Ctrl+K`, or View > Go To…, opens a switcher over the main window. It finds tab groups by name, and items by title or address, across the workspace. Choosing a tab group opens it. Choosing an item opens its tab group at that tab. The window comes to the front.
+`Ctrl+K`, or View > Go To…, opens a switcher over the main window. It finds tab groups and focus tab groups by name, and items by title or address, across the workspace. Choosing a tab group or a focus tab group opens it. Choosing an item opens its tab group at that tab. The window comes to the front.
 
-- The list holds every tab group and item except those in the trash. Those of done and archived tasks are dimmed and come after the others.
-- Each row shows the name or title, with the matched letters in bold, and where it is, such as "Work › backend › SW-1234".
+- The list holds the focus tab groups first, then every tab group and item except those in the trash. Those of done and archived tasks are dimmed and come after the others.
+- Each row shows the name or title, with the matched letters in bold, and where it is, such as "Work › backend › SW-1234", or "Focus" for a focus tab group.
 - Up and Down move the selection, `Enter` or a click chooses, and `Escape` closes the switcher.
 - The selected row is filled with the highlight colour, with its text in the highlighted text colour, as the sidebar's selected row, on every system.
 
