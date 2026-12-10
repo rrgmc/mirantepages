@@ -12,6 +12,7 @@ Group
          └─ Item       (web page, Markdown, ...)
 
 Inbox                  (outside the hierarchy; items not yet filed)
+Focus tab group        (outside the hierarchy; references to items)
 ```
 
 Only tasks hold tab groups, and only tab groups hold items. Links for a whole project go in an ordinary task, such as one named "Overview". See [decision 0003](decisions/0003-tab-groups-only-in-tasks.md).
@@ -114,7 +115,22 @@ The Inbox holds items that the extension, or the user, has not filed yet. Each e
 
 Filing an entry adds its item to a tab group, writes the task file, and then deletes the entry's file.
 
-## Profile
+## Focus tab group
+
+A focus tab group holds references to items of tab groups, to keep them together and loaded. See [decision 0055](decisions/0055-focus-tab-groups-of-item-references.md) and [focus](ui.md#focus). Each one is its own file.
+
+| Field | Description |
+|---|---|
+| `id` | UUID |
+| `name` | For example "Release week" |
+| `colour` | As a [tab group](#tab-group)'s colour |
+| `order` | Manual position in the Focus section |
+| `items` | List of item ids, in tab order. An id appears at most once. |
+
+- An item is found by its id across every task file. An id that matches no item, or an item of a task in the trash, shows no tab but is kept in the file, so restoring a task, or a task file that arrives later from another computer, brings the tab back. Removing an item in the app drops its id from every focus tab group, in the same change as the removal, so Undo restores both.
+- Moving an item to another tab group or task keeps its id, so it stays in focus.
+- An Inbox entry's item can be referenced: `+` in a focus tab group makes one. Filing the entry keeps the item's id, so its tab stays.
+
 
 A profile is a named set of web logins. The list is kept in `workspace.mirantepages`, under `profiles`, with `defaultProfile` naming one of them. There is always at least one profile.
 
@@ -145,6 +161,7 @@ A project or task with a `trashedAt` value is in the trash, as in Mirante. A pro
   projects/<uuid>.json
   tasks/<uuid>.json           the task, its tab groups and their items
   inbox/<uuid>.json           one Inbox entry
+  focus/<uuid>.json           one focus tab group
   icons/<hash>.<ext>          an image file chosen as an icon
 ```
 

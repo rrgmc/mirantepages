@@ -62,6 +62,7 @@ Each file records one design decision: what was decided, what else was considere
 | [0052](0052-check-for-updates-with-personal-ai-shared.md) | Check for updates with personal-ai-shared's update-check | Proposed |
 | [0053](0053-the-windows-setup-closes-the-running-app.md) | The Windows setup closes the running app | Accepted |
 | [0054](0054-profile-setting-to-report-a-newer-chrome-version.md) | A profile setting reports a newer Chrome version | Proposed |
+| [0055](0055-focus-tab-groups-of-item-references.md) | Focus tab groups hold references to items | Proposed |
 
 ## Template
 

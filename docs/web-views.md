@@ -28,7 +28,7 @@ Some identity providers, Google in particular, refuse to sign in inside an embed
 
 ## Views
 
-- Each tab of an open tab group has its own view. A tab group is open at most once, in the main window ([decision 0038](decisions/0038-one-shown-tab-group-with-a-breadcrumb.md)), so each item has at most one page.
+- Each tab of an open tab group has its own view. A tab group is open at most once, in the main window ([decision 0038](decisions/0038-one-shown-tab-group-with-a-breadcrumb.md)). An item in a [focus tab group](ui.md#focus) has its page there, and its home tab group shows a placeholder for it, so each item has at most one page ([decision 0055](decisions/0055-focus-tab-groups-of-item-references.md)).
 - A view is made when its tab first loads (see [loading](ui.md#open-tab-groups)), and dropped when its tab or tab group closes.
 - A change to the item's saved address does not reload the page. A change of the item's profile makes the page again in the new profile.
 
@@ -37,6 +37,7 @@ Some identity providers, Google in particular, refuse to sign in inside an embed
 A heavy page uses a few hundred MB, and a tab group can hold many pages.
 
 - The current tab of each window is never unloaded.
+- Pages of focus tab groups are never unloaded, and do not count as hidden pages for the limit.
 - When more than a set number of loaded pages are hidden (12 by default), the ones hidden longest are unloaded. Their tabs stay, with a dimmed icon, and load again when shown. Mirante's `ViewPool` does this.
 - An unloaded page remembers its current address, so it reloads where the user was, not at the saved address.
 - A tab group that loads its tabs in stages stops before it would pass the limit, so it never unloads pages it has just loaded. See [decision 0021](decisions/0021-load-all-tabs-a-few-at-a-time.md).
