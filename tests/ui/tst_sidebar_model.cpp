@@ -2,7 +2,8 @@
 //
 // Tests SidebarModel on a model made by hand, shaped like the sample
 // workspace: structure and order, hidden and closed tasks, roles, indexes,
-// how it follows the model's signals, the Trash row, and drag and drop.
+// how it follows the model's signals, the Trash row, the Focus section, and
+// drag and drop.
 #include "core/GroupColours.h"
 #include "core/Model.h"
 #include "kinds/KindRegistry.h"
@@ -164,6 +165,35 @@ ModelData sampleData()
     return data;
 }
 
+const QString today = QStringLiteral("fg-today");   // order 0: mrPage, i-e-1, airline; a missing id
+const QString later = QStringLiteral("fg-later");   // order 1: airline (hidden: Today holds it), hotel
+const QString inboxItem = QStringLiteral("i-e-1");   // the item of the Inbox entry e-1
+const QString otherInboxItem = QStringLiteral("i-e-2");
+
+FocusGroup focusGroup(const QString &id, const QString &name, const QString &colour, int order,
+                      const QStringList &items)
+{
+    FocusGroup g;
+    g.id = id;
+    g.name = name;
+    g.colour = colour;
+    g.order = order;
+    g.items = items;
+    return g;
+}
+
+// The sample with two focus tab groups, stored in the wrong order.
+ModelData focusData()
+{
+    ModelData data = sampleData();
+    data.focusGroups = {
+        focusGroup(later, QStringLiteral("Later"), QStringLiteral("cyan"), 1, {airline, hotel}),
+        focusGroup(today, QStringLiteral("Today"), QStringLiteral("purple"), 0,
+                   {mrPage, QStringLiteral("i-missing"), inboxItem, airline}),
+    };
+    return data;
+}
+
 QStringList childIds(const SidebarModel &model, const QModelIndex &parent)
 {
     QStringList ids;
@@ -194,15 +224,19 @@ struct Fixture {
     std::unique_ptr<SidebarModel> sidebar;
     std::unique_ptr<QAbstractItemModelTester> tester;
 
-    Fixture()
+    explicit Fixture(ModelData data = sampleData())
     {
-        model.reset(sampleData());
+        model.reset(std::move(data));
         sidebar = std::make_unique<SidebarModel>(model, kinds);
         tester = std::make_unique<QAbstractItemModelTester>(
             sidebar.get(), QAbstractItemModelTester::FailureReportingMode::QtTest);
     }
 
     QModelIndex at(const QString &id) const { return sidebar->indexOf(id); }
+    QModelIndex focusAt(const QString &focusGroupId, const QString &itemId) const
+    {
+        return sidebar->indexOfFocusItem(focusGroupId, itemId);
+    }
 
     // Whether data can be dropped at row under the row with parentId; an
     // empty parentId is the top level.
@@ -216,6 +250,18 @@ struct Fixture {
 std::unique_ptr<QMimeData> rowData(SidebarModel::Kind kind, const QString &id)
 {
     return std::unique_ptr<QMimeData>(dragdata::makeRow({kind, id, {}}));
+}
+
+// FocusItem rows of a focus tab group, as the sidebar drags them.
+std::unique_ptr<QMimeData> focusItemData(const QString &focusGroupId, const QStringList &itemIds)
+{
+    return std::unique_ptr<QMimeData>(
+        dragdata::makeRow({SidebarModel::Kind::FocusItem, itemIds.first(), itemIds.mid(1), focusGroupId}));
+}
+
+std::unique_ptr<QMimeData> itemData(const QStringList &itemIds)
+{
+    return std::unique_ptr<QMimeData>(dragdata::makeRow({SidebarModel::Kind::Item, itemIds.first(), itemIds.mid(1)}));
 }
 
 std::unique_ptr<QMimeData> inboxData(const QStringList &entryIds)
@@ -277,6 +323,16 @@ private slots:
     void dropBeforeIdWithHiddenSiblings();
     void dropFilesWithBeforeId();
     void refusedDropEmitsNothing();
+    void focusHeadingAlwaysShown();
+    void focusRows();
+    void focusHiddenReferences();
+    void focusFollowsChanges();
+    void focusDragFlags();
+    void focusMimeData();
+    void dropFocusGroups();
+    void dropItemsOnFocus();
+    void dropFocusItems();
+    void dropRefusedOnFocus();
 };
 
 void TestSidebarModel::initTestCase() { originalPalette = QApplication::palette(); }
@@ -287,7 +343,7 @@ void TestSidebarModel::cleanup() { QApplication::setPalette(originalPalette); }
 void TestSidebarModel::structure()
 {
     Fixture f;
-    QCOMPARE(childIds(*f.sidebar, {}), (QStringList{kInboxId, kTrashId, work, personal}));
+    QCOMPARE(childIds(*f.sidebar, {}), (QStringList{kInboxId, kTrashId, kFocusId, work, personal}));
     const QModelIndex inbox = f.sidebar->index(0, 0);
     QCOMPARE(inbox.data(SidebarModel::KindRole).toInt(), int(SidebarModel::Kind::Inbox));
     QCOMPARE(inbox.data().toString(), QStringLiteral("Inbox"));
@@ -585,7 +641,7 @@ void TestSidebarModel::modelResetResets()
     data.groups.pop_back();   // the work group
     f.model.reset(data);
     QCOMPARE(reset.count(), 1);
-    QCOMPARE(childIds(*f.sidebar, {}), (QStringList{kInboxId, kTrashId, personal}));
+    QCOMPARE(childIds(*f.sidebar, {}), (QStringList{kInboxId, kTrashId, kFocusId, personal}));
 }
 
 // The tester stays attached through every kind of change.
@@ -601,7 +657,7 @@ void TestSidebarModel::testerThroughChanges()
     f.model.removeGroup(personal);
     f.sidebar->setShowClosedTasks(false);
     f.model.reset(sampleData());
-    QCOMPARE(childIds(*f.sidebar, {}), (QStringList{kInboxId, kTrashId, work, personal}));
+    QCOMPARE(childIds(*f.sidebar, {}), (QStringList{kInboxId, kTrashId, kFocusId, work, personal}));
 }
 
 // The Trash row: after the Inbox, with the number of projects and tasks in
@@ -643,12 +699,12 @@ void TestSidebarModel::trashRowFollowsTrashing()
     trashed.trashedAt.clear();
     f.model.setTask(trashed);
     QVERIFY(!f.at(kTrashId).isValid());
-    QCOMPARE(childIds(*f.sidebar, {}), (QStringList{kInboxId, work, personal}));
+    QCOMPARE(childIds(*f.sidebar, {}), (QStringList{kInboxId, kFocusId, work, personal}));
 
     Task fix = *f.model.task(fixLogin);
     fix.trashedAt = QStringLiteral("2026-12-01T00:00:00Z");
     f.model.setTask(fix);
-    QCOMPARE(childIds(*f.sidebar, {}), (QStringList{kInboxId, kTrashId, work, personal}));
+    QCOMPARE(childIds(*f.sidebar, {}), (QStringList{kInboxId, kTrashId, kFocusId, work, personal}));
     QCOMPARE(f.at(kTrashId).data(SidebarModel::CountRole).toInt(), 1);
     QVERIFY(!f.at(fixLogin).isValid());
 
@@ -721,7 +777,8 @@ void TestSidebarModel::mimeDataRoundTrip()
     QVERIFY(!f.sidebar->mimeData({}));
 }
 
-// Groups go between groups only, after the Inbox and the Trash.
+// Groups go between groups only, after the Inbox, the Trash and the Focus
+// heading.
 void TestSidebarModel::dropGroups()
 {
     Fixture f;
@@ -730,11 +787,13 @@ void TestSidebarModel::dropGroups()
     QVERIFY(f.canDrop(*data, -1, {}));                  // on the empty space: at the end
     QVERIFY(!f.canDrop(*data, 0, {}));                  // before the Inbox
     QVERIFY(!f.canDrop(*data, 1, {}));                  // before the Trash
+    QVERIFY(!f.canDrop(*data, 2, {}));                  // before the Focus heading
+    QVERIFY(!f.canDrop(*data, -1, kFocusId));           // on it
     QVERIFY(f.canDrop(*data, -1, work));                // on a group: before it
     QVERIFY(!f.canDrop(*data, 0, work));                // among projects
     QVERIFY(!f.canDrop(*data, -1, backend));
     const auto workData = rowData(Kind::Group, work);
-    QVERIFY(f.canDrop(*workData, 4, {}));               // after Personal: the end
+    QVERIFY(f.canDrop(*workData, 5, {}));               // after Personal: the end
 }
 
 void TestSidebarModel::dropProjects()
@@ -1098,6 +1157,420 @@ void TestSidebarModel::refusedDropEmitsNothing()
     QVERIFY(!f.sidebar->dropMimeData(rowData(Kind::Task, fixLogin).get(), Qt::CopyAction, -1, 0, f.at(home)));
     QVERIFY(!f.sidebar->dropMimeData(inboxData({QStringLiteral("e-1")}).get(), Qt::MoveAction, -1, 0,
                                      f.at(kInboxId)));
+    QCOMPARE(moves.count(), 0);
+    QCOMPARE(files.count(), 0);
+}
+
+// The Focus heading shows after the Inbox and the Trash, before the groups,
+// even without a focus tab group, so a first one can be made from its menu.
+void TestSidebarModel::focusHeadingAlwaysShown()
+{
+    Fixture f;
+    const QModelIndex focus = f.at(kFocusId);
+    QVERIFY(focus.isValid());
+    QCOMPARE(focus.row(), 2);
+    QVERIFY(!focus.parent().isValid());
+    QCOMPARE(focus.data(SidebarModel::KindRole).toInt(), int(Kind::Focus));
+    QCOMPARE(focus.data().toString(), QStringLiteral("Focus"));
+    QVERIFY(focus.data(Qt::FontRole).value<QFont>().bold());
+    QVERIFY(!focus.data(SidebarModel::CountRole).isValid());
+    QVERIFY(!focus.data(Qt::DecorationRole).isValid());
+    QCOMPARE(f.sidebar->rowCount(focus), 0);
+
+    // Without the Trash, it follows the Inbox.
+    Fixture restored(focusData());
+    Project old = *restored.model.project(oldProject);
+    old.trashedAt.clear();
+    restored.model.setProject(old);
+    Task trashed = *restored.model.task(trashedTask);
+    trashed.trashedAt.clear();
+    restored.model.setTask(trashed);
+    QCOMPARE(childIds(*restored.sidebar, {}), (QStringList{kInboxId, kFocusId, work, personal}));
+}
+
+void TestSidebarModel::focusRows()
+{
+    Fixture f(focusData());
+    // Focus tab groups in order, each with its visible references in tab order.
+    QCOMPARE(childIds(*f.sidebar, f.at(kFocusId)), (QStringList{today, later}));
+    QCOMPARE(childIds(*f.sidebar, f.at(today)), (QStringList{mrPage, inboxItem, airline}));
+    QCOMPARE(childIds(*f.sidebar, f.at(later)), QStringList{hotel});
+
+    const QModelIndex group = f.at(today);
+    QCOMPARE(group.parent(), f.at(kFocusId));
+    QCOMPARE(group.data(SidebarModel::KindRole).toInt(), int(Kind::FocusGroup));
+    QCOMPARE(group.data().toString(), QStringLiteral("Today"));
+    QCOMPARE(group.data(SidebarModel::FocusGroupIdRole).toString(), today);
+    QCOMPARE(group.data(SidebarModel::CountRole).toInt(), 3);
+    QCOMPARE(f.at(later).data(SidebarModel::CountRole).toInt(), 1);
+    QCOMPARE(group.data(Qt::ToolTipRole).toString(), QStringLiteral("3 tabs"));
+    // The colour as a tab group's: the dot and the rail.
+    const QColor purple = tints::tabGroupColour(QStringLiteral("purple"), QApplication::palette());
+    QCOMPARE(group.data(SidebarModel::TabGroupColourRole).value<QColor>(), purple);
+    const QImage dot = iconImage(group.data(Qt::DecorationRole).value<QIcon>());
+    QCOMPARE(dot.pixelColor(dot.width() / 2, dot.height() / 2).rgb(), purple.rgb());
+    QVERIFY(!group.data(SidebarModel::TaskIdRole).isValid());
+    QVERIFY(!group.data(SidebarModel::TabGroupIdRole).isValid());
+
+    // A FocusItem row: its id is the item's, it names its focus tab group,
+    // and it shows its item as the home row does.
+    const QModelIndex reference = f.focusAt(today, mrPage);
+    QVERIFY(reference.isValid());
+    QCOMPARE(reference.parent(), group);
+    QCOMPARE(reference.row(), 0);
+    QCOMPARE(reference.data(SidebarModel::KindRole).toInt(), int(Kind::FocusItem));
+    QCOMPARE(reference.data(SidebarModel::IdRole).toString(), mrPage);
+    QCOMPARE(reference.data(SidebarModel::FocusGroupIdRole).toString(), today);
+    QCOMPARE(reference.data().toString(), QStringLiteral("MR 13500"));
+    QCOMPARE(reference.data(Qt::ToolTipRole), f.at(mrPage).data(Qt::ToolTipRole));
+    QVERIFY(!reference.data(Qt::DecorationRole).value<QIcon>().isNull());
+    QVERIFY(!reference.data(SidebarModel::CountRole).isValid());
+    QCOMPARE(f.sidebar->rowCount(reference), 0);
+    // An Inbox entry's item shows too.
+    QCOMPARE(f.focusAt(today, inboxItem).data().toString(), QStringLiteral("e-1"));
+
+    // indexOf() keeps finding the home row of an item, and finds focus tab
+    // groups by id; indexOfFocusItem() finds the other row.
+    QCOMPARE(f.at(mrPage).data(SidebarModel::KindRole).toInt(), int(Kind::Item));
+    QCOMPARE(f.at(mrPage).parent(), f.at(reviewMr));
+    QCOMPARE(f.at(later).data(SidebarModel::KindRole).toInt(), int(Kind::FocusGroup));
+    QVERIFY(!f.at(inboxItem).isValid());
+    QVERIFY(!f.focusAt(later, mrPage).isValid());
+    QVERIFY(!f.focusAt(QString(), mrPage).isValid());
+    QVERIFY(!f.focusAt(today, QStringLiteral("i-missing")).isValid());
+    for (const QModelIndex &index : {group, reference, f.focusAt(later, hotel)})
+        QCOMPARE(f.sidebar->index(index.row(), 0, index.parent()), index);
+}
+
+// References whose item is gone, whose task is in the trash, or that an
+// earlier focus tab group holds, show no row.
+void TestSidebarModel::focusHiddenReferences()
+{
+    Fixture f(focusData());
+    QVERIFY(!f.focusAt(today, QStringLiteral("i-missing")).isValid());
+    QVERIFY(!f.focusAt(later, airline).isValid());
+    QVERIFY(f.focusAt(today, airline).isValid());
+
+    // Today after Later: Later's reference shows instead.
+    FocusGroup moved = *f.model.focusGroup(today);
+    moved.order = 2;
+    f.model.setFocusGroup(moved);
+    QCOMPARE(childIds(*f.sidebar, f.at(kFocusId)), (QStringList{later, today}));
+    QCOMPARE(childIds(*f.sidebar, f.at(later)), (QStringList{airline, hotel}));
+    QCOMPARE(childIds(*f.sidebar, f.at(today)), (QStringList{mrPage, inboxItem}));
+
+    // Holidays to the trash hides its items, and back again shows them.
+    Task trip = *f.model.task(holidays);
+    trip.trashedAt = QStringLiteral("2026-12-01T00:00:00Z");
+    f.model.setTask(trip);
+    QCOMPARE(f.sidebar->rowCount(f.at(later)), 0);
+    QCOMPARE(f.at(later).data(SidebarModel::CountRole).toInt(), 0);
+    trip.trashedAt.clear();
+    f.model.setTask(trip);
+    QCOMPARE(childIds(*f.sidebar, f.at(later)), (QStringList{airline, hotel}));
+
+    // A done task keeps its references.
+    Task done = *f.model.task(fixLogin);
+    done.state = TaskState::Done;
+    f.model.setTask(done);
+    QVERIFY(f.focusAt(today, mrPage).isValid());
+    QVERIFY(!f.focusAt(today, mrPage).data(SidebarModel::ClosedRole).toBool());
+}
+
+// Focus tab groups added, changed and removed, and changes to the items they
+// show, through tasks and the Inbox.
+void TestSidebarModel::focusFollowsChanges()
+{
+    Fixture f;
+    QSignalSpy reset(f.sidebar.get(), &QAbstractItemModel::modelReset);
+    QSignalSpy changed(f.sidebar.get(), &QAbstractItemModel::dataChanged);
+    const auto sawChange = [&](const QModelIndex &index) {
+        for (const QList<QVariant> &args : std::as_const(changed)) {
+            if (args.at(0).value<QModelIndex>() == index)
+                return true;
+        }
+        return false;
+    };
+
+    f.model.setFocusGroup(focusGroup(today, QStringLiteral("Today"), QStringLiteral("purple"), 0, {mrPage}));
+    QCOMPARE(reset.count(), 1);
+    QCOMPARE(childIds(*f.sidebar, f.at(today)), QStringList{mrPage});
+
+    // A new name repaints the row and its rows; the shape stays.
+    changed.clear();
+    f.model.setFocusGroup(focusGroup(today, QStringLiteral("Now"), QStringLiteral("red"), 0, {mrPage}));
+    QCOMPARE(reset.count(), 1);
+    QVERIFY(sawChange(f.at(today)));
+    QVERIFY(sawChange(f.focusAt(today, mrPage)));
+    QCOMPARE(f.at(today).data().toString(), QStringLiteral("Now"));
+
+    // A new reference adds a row.
+    f.model.setFocusGroup(focusGroup(today, QStringLiteral("Now"), QStringLiteral("red"), 0, {mrPage, inboxItem}));
+    QCOMPARE(reset.count(), 2);
+    QCOMPARE(childIds(*f.sidebar, f.at(today)), (QStringList{mrPage, inboxItem}));
+
+    // A renamed item repaints its focus row too.
+    changed.clear();
+    Item renamed = *f.model.item(mrPage);
+    renamed.title = QStringLiteral("MR 13501");
+    f.model.setItem(reviewMr, renamed);
+    QCOMPARE(reset.count(), 2);
+    QVERIFY(sawChange(f.focusAt(today, mrPage)));
+    QCOMPARE(f.focusAt(today, mrPage).data().toString(), QStringLiteral("MR 13501"));
+
+    // So does a changed Inbox entry; a removed one takes its row away.
+    changed.clear();
+    InboxEntry entry = *f.model.inboxEntry(QStringLiteral("e-1"));
+    entry.item.title = QStringLiteral("First");
+    f.model.setInboxEntry(entry);
+    QCOMPARE(reset.count(), 2);
+    QVERIFY(sawChange(f.focusAt(today, inboxItem)));
+    QCOMPARE(f.focusAt(today, inboxItem).data().toString(), QStringLiteral("First"));
+    f.model.removeInboxEntry(QStringLiteral("e-1"));
+    QCOMPARE(reset.count(), 3);
+    QCOMPARE(childIds(*f.sidebar, f.at(today)), QStringList{mrPage});
+
+    f.model.removeFocusGroup(today);
+    QCOMPARE(reset.count(), 4);
+    QVERIFY(!f.at(today).isValid());
+    QVERIFY(f.at(kFocusId).isValid());
+}
+
+// The heading takes drops but is not dragged; focus tab groups and their
+// rows are dragged and take drops.
+void TestSidebarModel::focusDragFlags()
+{
+    Fixture f(focusData());
+    const Qt::ItemFlags heading = f.sidebar->flags(f.at(kFocusId));
+    QVERIFY(!(heading & Qt::ItemIsDragEnabled));
+    QVERIFY(heading & Qt::ItemIsDropEnabled);
+    QVERIFY(heading & Qt::ItemIsSelectable);
+    QVERIFY(!(heading & Qt::ItemNeverHasChildren));
+    for (const QModelIndex &index : {f.at(today), f.focusAt(today, mrPage)}) {
+        QVERIFY(f.sidebar->flags(index) & Qt::ItemIsDragEnabled);
+        QVERIFY(f.sidebar->flags(index) & Qt::ItemIsDropEnabled);
+        QVERIFY(f.sidebar->flags(index) & Qt::ItemIsSelectable);
+    }
+    QVERIFY(!(f.sidebar->flags(f.at(today)) & Qt::ItemNeverHasChildren));
+    QVERIFY(f.sidebar->flags(f.focusAt(today, mrPage)) & Qt::ItemNeverHasChildren);
+    QVERIFY(!f.sidebar->mimeData({f.at(kFocusId)}));
+}
+
+// FocusItem rows are dragged with their focus tab group; only the rows of
+// the first one's go together.
+void TestSidebarModel::focusMimeData()
+{
+    Fixture f(focusData());
+    const std::unique_ptr<QMimeData> data(f.sidebar->mimeData(
+        {f.focusAt(today, airline), f.focusAt(later, hotel), f.focusAt(today, mrPage), f.at(pipeline)}));
+    QVERIFY(data);
+    const std::optional<dragdata::Row> row = dragdata::readRow(data.get());
+    QVERIFY(row);
+    QCOMPARE(row->kind, Kind::FocusItem);
+    QCOMPARE(row->ids(), (QStringList{mrPage, airline}));
+    QCOMPARE(row->parentId, today);
+
+    const std::unique_ptr<QMimeData> groups(f.sidebar->mimeData({f.at(later), f.at(today)}));
+    const std::optional<dragdata::Row> groupRow = dragdata::readRow(groups.get());
+    QVERIFY(groupRow);
+    QCOMPARE(groupRow->kind, Kind::FocusGroup);
+    QCOMPARE(groupRow->ids(), (QStringList{today, later}));
+    QVERIFY(groupRow->parentId.isEmpty());
+
+    // Item rows have no parent; a damaged parent makes the drag damaged.
+    const std::unique_ptr<QMimeData> items(f.sidebar->mimeData({f.at(mrPage)}));
+    QVERIFY(dragdata::readRow(items.get())->parentId.isEmpty());
+    QMimeData damaged;
+    damaged.setData(dragdata::rowMimeType(), QByteArray(R"({"kind":"FocusItem","id":"i-hotel","parent":3})"));
+    QVERIFY(!dragdata::readRow(&damaged));
+}
+
+// Focus tab groups reorder among themselves, under the Focus heading.
+void TestSidebarModel::dropFocusGroups()
+{
+    const QString third = QStringLiteral("fg-third");
+    ModelData data = focusData();
+    data.focusGroups.push_back(focusGroup(third, QStringLiteral("Third"), QStringLiteral("grey"), 2, {}));
+    Fixture f(std::move(data));
+    QSignalSpy moves(f.sidebar.get(), &SidebarModel::moveRequested);
+    QSignalSpy adds(f.sidebar.get(), &SidebarModel::addToFocusRequested);
+    const auto expectMove = [&](const QStringList &ids, const QString &beforeId) {
+        QCOMPARE(moves.count(), ids.size());
+        for (int i = 0; i < ids.size(); ++i) {
+            QCOMPARE(moves.at(i).at(0).value<Kind>(), Kind::FocusGroup);
+            QCOMPARE(moves.at(i).at(1).toString(), ids.at(i));
+            QCOMPARE(moves.at(i).at(2).toString(), kFocusId);
+            QCOMPARE(moves.at(i).at(3).toString(), beforeId);
+        }
+        moves.clear();
+    };
+    const auto drop = [&](const QMimeData &mime, int row, const QModelIndex &parent) {
+        QVERIFY(f.sidebar->canDropMimeData(&mime, Qt::MoveAction, row, 0, parent));
+        QVERIFY(!f.sidebar->dropMimeData(&mime, Qt::MoveAction, row, 0, parent));
+    };
+
+    const auto thirdData = rowData(Kind::FocusGroup, third);
+    drop(*thirdData, 0, f.at(kFocusId));            // before Today
+    expectMove({third}, today);
+    drop(*thirdData, -1, f.at(later));              // on Later: before it
+    expectMove({third}, later);
+    const auto todayData = rowData(Kind::FocusGroup, today);
+    drop(*todayData, 3, f.at(kFocusId));            // after Third: the end
+    expectMove({today}, QString());
+    drop(*todayData, -1, f.at(kFocusId));           // on the heading: the end
+    expectMove({today}, QString());
+    const std::unique_ptr<QMimeData> several(dragdata::makeRow({Kind::FocusGroup, today, {later}}));
+    drop(*several, 3, f.at(kFocusId));
+    expectMove({today, later}, QString());
+
+    // In place, at the top level, among groups, on a focus tab group's rows.
+    QVERIFY(!f.canDrop(*todayData, 0, kFocusId));
+    QVERIFY(!f.canDrop(*todayData, 1, kFocusId));
+    QVERIFY(!f.canDrop(*todayData, -1, today));
+    QVERIFY(!f.canDrop(*todayData, -1, {}));
+    QVERIFY(!f.canDrop(*todayData, rowOf(f, work), {}));
+    QVERIFY(!f.canDrop(*todayData, -1, work));
+    QVERIFY(!f.canDrop(*todayData, 0, later));
+    QVERIFY(!f.sidebar->canDropMimeData(todayData.get(), Qt::MoveAction, -1, 0, f.focusAt(later, hotel)));
+    QCOMPARE(adds.count(), 0);
+}
+
+// Item rows and tabs dropped on a focus tab group are added at its end;
+// between its rows, or on one of them, before that row.
+void TestSidebarModel::dropItemsOnFocus()
+{
+    Fixture f(focusData());
+    QSignalSpy adds(f.sidebar.get(), &SidebarModel::addToFocusRequested);
+    QSignalSpy moves(f.sidebar.get(), &SidebarModel::moveRequested);
+    const auto expectAdd = [&](const QStringList &ids, const QString &focusGroupId, const QString &beforeId) {
+        QCOMPARE(adds.count(), 1);
+        const QList<QVariant> args = adds.takeFirst();
+        QCOMPARE(args.at(0).toStringList(), ids);
+        QCOMPARE(args.at(1).toString(), focusGroupId);
+        QCOMPARE(args.at(2).toString(), beforeId);
+    };
+    const auto drop = [&](const QMimeData &mime, int row, const QModelIndex &parent) {
+        QVERIFY(f.sidebar->canDropMimeData(&mime, Qt::MoveAction, row, 0, parent));
+        QVERIFY(!f.sidebar->dropMimeData(&mime, Qt::MoveAction, row, 0, parent));
+    };
+
+    const auto pipelineData = itemData({pipeline});
+    drop(*pipelineData, -1, f.at(today));                    // on it: the end
+    expectAdd({pipeline}, today, QString());
+    drop(*pipelineData, 1, f.at(today));                     // between its rows
+    expectAdd({pipeline}, today, inboxItem);
+    drop(*pipelineData, 3, f.at(today));                     // after the last
+    expectAdd({pipeline}, today, QString());
+    drop(*pipelineData, -1, f.focusAt(later, hotel));        // on a row: before it
+    expectAdd({pipeline}, later, hotel);
+
+    // Several, from anywhere; an item already shown in another focus tab
+    // group; a tab of an Inbox entry, which has no item row.
+    drop(*itemData({hotel, readme, otherInboxItem}), 0, f.at(today));
+    expectAdd({hotel, readme, otherInboxItem}, today, mrPage);
+    drop(*itemData({otherInboxItem}), -1, f.at(later));
+    expectAdd({otherInboxItem}, later, QString());
+
+    // An item already in the focus tab group, dropped just above or below
+    // its own row, stays: refused. Elsewhere in it, it moves.
+    const auto mrData = itemData({mrPage});
+    QVERIFY(!f.sidebar->canDropMimeData(mrData.get(), Qt::MoveAction, 0, 0, f.at(today)));
+    QVERIFY(!f.sidebar->canDropMimeData(mrData.get(), Qt::MoveAction, 1, 0, f.at(today)));
+    QVERIFY(!f.sidebar->canDropMimeData(mrData.get(), Qt::MoveAction, -1, 0, f.focusAt(today, mrPage)));
+    QVERIFY(!f.sidebar->canDropMimeData(mrData.get(), Qt::MoveAction, -1, 0, f.focusAt(today, inboxItem)));
+    drop(*mrData, 3, f.at(today));
+    expectAdd({mrPage}, today, QString());
+
+    // Not between focus tab groups, nor on the heading.
+    QVERIFY(!f.canDrop(*pipelineData, 1, kFocusId));
+    QVERIFY(!f.canDrop(*pipelineData, -1, kFocusId));
+    QCOMPARE(moves.count(), 0);
+    QCOMPARE(adds.count(), 0);
+}
+
+// FocusItem rows reorder in their focus tab group or move to another one;
+// they go nowhere else.
+void TestSidebarModel::dropFocusItems()
+{
+    Fixture f(focusData());
+    QSignalSpy adds(f.sidebar.get(), &SidebarModel::addToFocusRequested);
+    QSignalSpy moves(f.sidebar.get(), &SidebarModel::moveRequested);
+    QSignalSpy files(f.sidebar.get(), &SidebarModel::fileRequested);
+    const auto expectAdd = [&](const QStringList &ids, const QString &focusGroupId, const QString &beforeId) {
+        QCOMPARE(adds.count(), 1);
+        const QList<QVariant> args = adds.takeFirst();
+        QCOMPARE(args.at(0).toStringList(), ids);
+        QCOMPARE(args.at(1).toString(), focusGroupId);
+        QCOMPARE(args.at(2).toString(), beforeId);
+    };
+    const auto drop = [&](const QMimeData &mime, int row, const QModelIndex &parent) {
+        QVERIFY(f.sidebar->canDropMimeData(&mime, Qt::MoveAction, row, 0, parent));
+        QVERIFY(!f.sidebar->dropMimeData(&mime, Qt::MoveAction, row, 0, parent));
+    };
+
+    // Reordered in the same focus tab group.
+    const auto airlineData = focusItemData(today, {airline});
+    drop(*airlineData, 0, f.at(today));
+    expectAdd({airline}, today, mrPage);
+    drop(*airlineData, -1, f.focusAt(today, inboxItem));
+    expectAdd({airline}, today, inboxItem);
+    QVERIFY(!f.sidebar->canDropMimeData(airlineData.get(), Qt::MoveAction, 2, 0, f.at(today)));
+    QVERIFY(!f.sidebar->canDropMimeData(airlineData.get(), Qt::MoveAction, 3, 0, f.at(today)));
+    QVERIFY(!f.sidebar->canDropMimeData(airlineData.get(), Qt::MoveAction, -1, 0, f.focusAt(today, airline)));
+
+    // Several gather before the next row that is not dragged.
+    const auto two = focusItemData(today, {mrPage, inboxItem});
+    drop(*two, 1, f.at(today));
+    expectAdd({mrPage, inboxItem}, today, airline);
+
+    // Moved to another focus tab group.
+    drop(*airlineData, -1, f.at(later));
+    expectAdd({airline}, later, QString());
+    drop(*two, 0, f.at(later));
+    expectAdd({mrPage, inboxItem}, later, hotel);
+
+    // Refused on the hierarchy: they move nothing there.
+    for (const QString &target : {flights, reviewMr, airline, fixLogin, home, work, kInboxId, kTrashId, kFocusId})
+        QVERIFY2(!f.canDrop(*airlineData, -1, target), qPrintable(target));
+    QVERIFY(!f.canDrop(*airlineData, 0, flights));
+    QVERIFY(!f.canDrop(*airlineData, -1, {}));
+    QVERIFY(!f.canDrop(*airlineData, rowOf(f, work), {}));
+    QVERIFY(!f.canDrop(*airlineData, 1, kFocusId));
+    QCOMPARE(moves.count(), 0);
+    QCOMPARE(files.count(), 0);
+    QCOMPARE(adds.count(), 0);
+}
+
+// Nothing else goes on the focus rows: groups, projects, tasks, tab groups,
+// Inbox entries, and items that do not exist.
+void TestSidebarModel::dropRefusedOnFocus()
+{
+    Fixture f(focusData());
+    QSignalSpy adds(f.sidebar.get(), &SidebarModel::addToFocusRequested);
+    QSignalSpy moves(f.sidebar.get(), &SidebarModel::moveRequested);
+    QSignalSpy files(f.sidebar.get(), &SidebarModel::fileRequested);
+    const std::pair<Kind, QString> dragged[] = {{Kind::Group, personal}, {Kind::Project, backend},
+                                                {Kind::Task, fixLogin}, {Kind::TabGroup, reviewMr}};
+    const QModelIndex targets[] = {f.at(kFocusId), f.at(today), f.focusAt(today, mrPage)};
+    for (const auto &[kind, id] : dragged) {
+        const auto data = rowData(kind, id);
+        for (const QModelIndex &target : targets) {
+            QVERIFY2(!f.sidebar->canDropMimeData(data.get(), Qt::MoveAction, -1, 0, target), qPrintable(id));
+            QVERIFY2(!f.sidebar->dropMimeData(data.get(), Qt::MoveAction, -1, 0, target), qPrintable(id));
+            QVERIFY2(!f.sidebar->canDropMimeData(data.get(), Qt::MoveAction, 0, 0, target), qPrintable(id));
+        }
+    }
+    const auto entries = inboxData({QStringLiteral("e-2")});
+    for (const QModelIndex &target : targets) {
+        QVERIFY(!f.sidebar->canDropMimeData(entries.get(), Qt::MoveAction, -1, 0, target));
+        QVERIFY(!f.sidebar->canDropMimeData(entries.get(), Qt::MoveAction, 0, 0, target));
+    }
+    // An item no one has; only a move.
+    QVERIFY(!f.canDrop(*itemData({QStringLiteral("i-none")}), -1, today));
+    QVERIFY(!f.canDrop(*focusItemData(today, {QStringLiteral("i-none")}), -1, later));
+    QVERIFY(!f.canDrop(*itemData({pipeline}), -1, today, Qt::CopyAction));
+    QVERIFY(!f.sidebar->dropMimeData(itemData({pipeline}).get(), Qt::CopyAction, -1, 0, f.at(today)));
+    QCOMPARE(adds.count(), 0);
     QCOMPARE(moves.count(), 0);
     QCOMPARE(files.count(), 0);
 }

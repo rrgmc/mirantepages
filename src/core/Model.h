@@ -18,6 +18,7 @@ struct ModelData {
     std::vector<Project> projects;
     std::vector<Task> tasks;
     std::vector<InboxEntry> inbox;
+    std::vector<FocusGroup> focusGroups;
 };
 
 // The workspace in memory. The UI reads only from it. Signals carry ids only;
@@ -43,6 +44,10 @@ public:
     const Item *item(const QString &id) const;
     const TabGroup *tabGroupOfItem(const QString &itemId) const;
     const InboxEntry *inboxEntry(const QString &id) const;
+    // The item with the id in a task, else in an Inbox entry; item() looks
+    // in tasks only, since its callers expect a tab group.
+    const Item *anyItem(const QString &id) const;
+    const FocusGroup *focusGroup(const QString &id) const;
 
     std::vector<const Group *> groups() const;                              // unsorted
     std::vector<const Project *> projectsOfGroup(const QString &groupId) const;
@@ -50,6 +55,19 @@ public:
     std::vector<const InboxEntry *> inboxEntries() const;                   // by addedAt, then id
     std::vector<const Project *> projects() const;   // all, trashed included, unsorted
     std::vector<const Task *> tasks() const;         // all, trashed included, unsorted
+    std::vector<const FocusGroup *> focusGroups() const;   // by order, then id
+
+    // Focus tab groups hold references to items (docs/data-model.md#focus-tab-group).
+    // A reference is visible, and shows a tab, when its item exists
+    // (anyItem()), the item's task and its project are not in the trash, and
+    // no focus tab group earlier in order names the same id.
+    //
+    // The focus tab group of the item's visible reference, or nullptr.
+    const FocusGroup *focusGroupOfItem(const QString &itemId) const;
+    // The items of the visible references of a focus tab group, in tab order.
+    std::vector<const Item *> focusItems(const QString &focusGroupId) const;
+    // Every focus tab group that names the item, visible or not, by order.
+    std::vector<const FocusGroup *> focusGroupsNaming(const QString &itemId) const;
 
     // True when the task, or its project, is in the trash.
     bool taskInTrash(const QString &taskId) const;
@@ -61,10 +79,12 @@ public:
     void setTabGroup(const QString &taskId, const TabGroup &tabGroup);  // add or replace, then taskChanged
     void setItem(const QString &tabGroupId, const Item &item);          // add or replace, then taskChanged
     void setInboxEntry(const InboxEntry &entry);
+    void setFocusGroup(const FocusGroup &group);
     void removeGroup(const QString &id);       // removes its projects and their tasks first
     void removeProject(const QString &id);     // removes its tasks first
     void removeTask(const QString &id);
     void removeInboxEntry(const QString &id);
+    void removeFocusGroup(const QString &id);
 
     // Moves a tab group to index in the task toTaskId, within its task or to
     // another. index counts the destination's tab groups without the moved
@@ -101,6 +121,12 @@ signals:
     void inboxEntryAdded(const QString &id);
     void inboxEntryChanged(const QString &id);
     void inboxEntryRemoved(const QString &id);
+    // Only for changes to focus tab groups themselves. A change to a task or
+    // an Inbox entry can change what a focus tab group shows; views listen
+    // to those signals too.
+    void focusGroupAdded(const QString &id);
+    void focusGroupChanged(const QString &id);
+    void focusGroupRemoved(const QString &id);
 
 private:
     struct Private;

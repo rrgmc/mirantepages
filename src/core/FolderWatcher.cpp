@@ -35,14 +35,15 @@ struct Folder {
     FolderKind kind;
 };
 
-const std::array<Folder, 5> &folders()
+const std::array<Folder, 6> &folders()
 {
-    static const std::array<Folder, 5> all = {{
+    static const std::array<Folder, 6> all = {{
         {QString(), FolderKind::Top},
         {QStringLiteral("groups"), FolderKind::Entity},
         {QStringLiteral("projects"), FolderKind::Entity},
         {QStringLiteral("tasks"), FolderKind::Entity},
         {QStringLiteral("inbox"), FolderKind::Entity},
+        {QStringLiteral("focus"), FolderKind::Entity},
     }};
     return all;
 }

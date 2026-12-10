@@ -1,9 +1,11 @@
 // Tests the pure functions of Edits: new entities, nextOrder, the three
 // move functions with hidden siblings and clamping, inserting and removing
-// tab groups and items, and suggestedName.
+// tab groups and items, the references of focus tab groups, and
+// suggestedName.
 #include "core/Edits.h"
 
 #include <QDateTime>
+#include <QJsonArray>
 #include <QRegularExpression>
 #include <QTest>
 #include <QUuid>
@@ -101,6 +103,21 @@ QStringList orders(const std::vector<T> &list)
     return result;
 }
 
+FocusGroup makeFocusGroup(const QString &id, int order, const QStringList &items = {})
+{
+    FocusGroup group;
+    group.id = id;
+    group.name = id;
+    group.order = order;
+    group.items = items;
+    return group;
+}
+
+QStringList split(const char *ids)
+{
+    return QString::fromLatin1(ids).split(QLatin1Char(' '), Qt::SkipEmptyParts);
+}
+
 InboxEntry makeEntry(const QString &id, const QString &suggestedName)
 {
     InboxEntry entry;
@@ -180,6 +197,14 @@ private slots:
         QVERIFY(!item.titleFromPage);
         QVERIFY(item.source.isEmpty());
         QVERIFY(QDateTime::fromString(item.addedAt, Qt::ISODate).isValid());
+
+        const FocusGroup focus = edits::newFocusGroup(QStringLiteral("Release"));
+        QVERIFY(!focus.id.isEmpty());
+        QCOMPARE(focus.name, QStringLiteral("Release"));
+        QCOMPARE(focus.colour, QStringLiteral("grey"));
+        QCOMPARE(focus.order, 0);
+        QVERIFY(focus.items.isEmpty());
+        QCOMPARE(edits::newFocusGroup(QStringLiteral("R"), QStringLiteral("red")).colour, QStringLiteral("red"));
 
         // Each one gets its own id.
         QVERIFY(edits::newGroup(QString()).id != group.id);
@@ -371,6 +396,87 @@ private slots:
         QCOMPARE(itemIds(removed, 0), QStringList{QStringLiteral("i1")});
         QCOMPARE(itemIds(removed, 1), QStringList{QStringLiteral("i3")});
         QCOMPARE(edits::removeItem(task, QStringLiteral("nope")), task);
+    }
+
+    // Focus tab groups sort by order, then id, not by name.
+    void moveFocusGroup()
+    {
+        std::vector<FocusGroup> all{makeFocusGroup(QStringLiteral("b"), 0), makeFocusGroup(QStringLiteral("a"), 0),
+                                    makeFocusGroup(QStringLiteral("c"), 4)};
+        all[0].name = QStringLiteral("A first by name");
+        // Sorted: a, b, c. c moves to the front.
+        QCOMPARE(orders(edits::moveFocusGroup(all, QStringLiteral("c"), 0)),
+                 (QStringList{QStringLiteral("c:0"), QStringLiteral("a:1"), QStringLiteral("b:2")}));
+        // b keeps 0, so only the others come back.
+        QCOMPARE(orders(edits::moveFocusGroup(all, QStringLiteral("a"), 99)),
+                 (QStringList{QStringLiteral("c:1"), QStringLiteral("a:2")}));
+        QVERIFY(edits::moveFocusGroup(all, QStringLiteral("nope"), 0).empty());
+    }
+
+    void insertFocusItemsAtTheEnd()
+    {
+        const FocusGroup group = makeFocusGroup(QStringLiteral("f"), 0, split("a b"));
+        QCOMPARE(edits::insertFocusItems(group, split("x y"), QString()).items, split("a b x y"));
+        // An id the group does not hold means the end too.
+        QCOMPARE(edits::insertFocusItems(group, split("x"), QStringLiteral("nope")).items, split("a b x"));
+        QCOMPARE(edits::insertFocusItems(makeFocusGroup(QStringLiteral("f"), 0), split("x"), QString()).items,
+                 split("x"));
+        // Nothing to add changes nothing.
+        QCOMPARE(edits::insertFocusItems(group, {}, QString()), group);
+        QCOMPARE(edits::insertFocusItems(group, QStringList{QString()}, QString()), group);
+    }
+
+    void insertFocusItemsBeforeAnId()
+    {
+        const FocusGroup group = makeFocusGroup(QStringLiteral("f"), 0, split("a b c"));
+        QCOMPARE(edits::insertFocusItems(group, split("x y"), QStringLiteral("a")).items, split("x y a b c"));
+        QCOMPARE(edits::insertFocusItems(group, split("x"), QStringLiteral("c")).items, split("a b x c"));
+        // Repeats in the given ids are added once.
+        QCOMPARE(edits::insertFocusItems(group, split("x x y"), QStringLiteral("b")).items, split("a x y b c"));
+    }
+
+    // Ids already there move, in the given order.
+    void insertFocusItemsAlreadyThereMoves()
+    {
+        const FocusGroup group = makeFocusGroup(QStringLiteral("f"), 0, split("a b c d"));
+        QCOMPARE(edits::insertFocusItems(group, split("d a"), QStringLiteral("c")).items, split("b d a c"));
+        QCOMPARE(edits::insertFocusItems(group, split("a"), QString()).items, split("b c d a"));
+        QCOMPARE(edits::insertFocusItems(group, split("c x"), QStringLiteral("a")).items, split("c x a b d"));
+        // Before one of the moved ids: before the next id that stays.
+        QCOMPARE(edits::insertFocusItems(group, split("c b"), QStringLiteral("b")).items, split("a c b d"));
+        QCOMPARE(edits::insertFocusItems(group, split("d c"), QStringLiteral("c")).items, split("a b d c"));
+        // The same place and order: unchanged.
+        QCOMPARE(edits::insertFocusItems(group, split("b c"), QStringLiteral("d")), group);
+    }
+
+    void removeFocusItems()
+    {
+        const FocusGroup group = makeFocusGroup(QStringLiteral("f"), 0, split("a b c"));
+        QCOMPARE(edits::removeFocusItems(group, split("c a")).items, split("b"));
+        QCOMPARE(edits::removeFocusItems(group, split("a b c")).items, QStringList());
+        QCOMPARE(edits::removeFocusItems(group, split("nope")), group);
+        QCOMPARE(edits::removeFocusItems(group, {}), group);
+    }
+
+    // A stored items array kept in extra goes once the list changes; a
+    // change that changes nothing keeps it.
+    void focusItemsReplaceAStoredArray()
+    {
+        FocusGroup group = makeFocusGroup(QStringLiteral("f"), 0, split("a b"));
+        const QJsonArray stored{QStringLiteral("a"), 7, QStringLiteral("b")};
+        group.extra.insert(QStringLiteral("items"), stored);
+        QCOMPARE(group.toJson().value(QStringLiteral("items")).toArray(), stored);
+
+        QCOMPARE(edits::removeFocusItems(group, split("x")), group);
+        QCOMPARE(edits::insertFocusItems(group, split("b"), QString()), group);
+
+        const FocusGroup removed = edits::removeFocusItems(group, split("a"));
+        QVERIFY(!removed.extra.contains(QStringLiteral("items")));
+        QCOMPARE(removed.toJson().value(QStringLiteral("items")).toArray(), QJsonArray{QStringLiteral("b")});
+        const FocusGroup inserted = edits::insertFocusItems(group, split("c"), QString());
+        QVERIFY(!inserted.extra.contains(QStringLiteral("items")));
+        QCOMPARE(inserted.toJson().value(QStringLiteral("items")).toArray(),
+                 (QJsonArray{QStringLiteral("a"), QStringLiteral("b"), QStringLiteral("c")}));
     }
 
     void suggestedName()

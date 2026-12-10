@@ -3,7 +3,9 @@
 // Tests Model: the default profile, reset, lookups, children, the tab group
 // and item indexes, the trash, the setters and removers and their signals,
 // the order of the Inbox, all projects and tasks, moving and removing tab
-// groups and items, and duplicate ids during a reload.
+// groups and items, duplicate ids during a reload, and focus tab groups:
+// their order, items found in tasks and the Inbox, visible references, and
+// signals.
 #include "core/Model.h"
 
 #include <QSignalSpy>
@@ -95,6 +97,39 @@ ModelData sampleData()
     return data;
 }
 
+FocusGroup makeFocusGroup(const QString &id, int order, const QStringList &items)
+{
+    FocusGroup group;
+    group.id = id;
+    group.name = id;
+    group.order = order;
+    group.items = items;
+    return group;
+}
+
+QStringList ids(const std::vector<const FocusGroup *> &groups)
+{
+    QStringList result;
+    for (const FocusGroup *group : groups)
+        result.append(group->id);
+    return result;
+}
+
+QStringList ids(const std::vector<const Item *> &items)
+{
+    QStringList result;
+    for (const Item *item : items)
+        result.append(item->id);
+    return result;
+}
+
+// The id of the focus tab group of the item's visible reference, or empty.
+QString focusOf(const Model &model, const QString &itemId)
+{
+    const FocusGroup *group = model.focusGroupOfItem(itemId);
+    return group ? group->id : QString();
+}
+
 void fill(Model &model)
 {
     model.reset(sampleData());
@@ -161,6 +196,13 @@ private slots:
     void duplicateIdsGoBackWhenDropped();
     void duplicateItemsTaskSetLastWins();
     void addedTaskTakesSharedIds();
+    void focusGroupsOrder();
+    void anyItemFindsTaskAndInboxItems();
+    void focusItemsInTabOrder();
+    void hiddenReferences();
+    void firstFocusGroupInOrderWins();
+    void setFocusGroupEmitsAddedChangedOrNothing();
+    void removeFocusGroup();
 };
 
 void TestModel::emptyModelHasOneProfile()
@@ -1022,6 +1064,207 @@ void TestModel::addedTaskTakesSharedIds()
                                   {makeTabGroup(QStringLiteral("tg1"), {QStringLiteral("i1")})}));
     model.reset(std::move(data));
     QCOMPARE(model.taskOfTabGroup(QStringLiteral("tg1"))->id, QStringLiteral("t1"));
+}
+
+// By order, then id; the name does not count.
+void TestModel::focusGroupsOrder()
+{
+    Model model;
+    ModelData data = sampleData();
+    FocusGroup b = makeFocusGroup(QStringLiteral("fb"), 1, {});
+    b.name = QStringLiteral("A first by name");
+    data.focusGroups = {makeFocusGroup(QStringLiteral("fc"), 0, {}), b, makeFocusGroup(QStringLiteral("fa"), 1, {}),
+                        makeFocusGroup(QStringLiteral("fa"), 0, {QStringLiteral("i1")})};
+    model.reset(std::move(data));
+    QCOMPARE(ids(model.focusGroups()),
+             (QStringList{QStringLiteral("fc"), QStringLiteral("fa"), QStringLiteral("fb")}));
+    // The first with an id wins, as for the other entities.
+    QCOMPARE(model.focusGroup(QStringLiteral("fa"))->order, 1);
+    QVERIFY(model.focusGroup(QStringLiteral("fa"))->items.isEmpty());
+    QCOMPARE(model.focusGroup(QStringLiteral("nope")), nullptr);
+
+    Model empty;
+    QVERIFY(empty.focusGroups().empty());
+}
+
+void TestModel::anyItemFindsTaskAndInboxItems()
+{
+    Model model;
+    fill(model);
+    QCOMPARE(model.anyItem(QStringLiteral("i1")), model.item(QStringLiteral("i1")));
+    QCOMPARE(model.anyItem(QStringLiteral("item-e1")), &model.inboxEntry(QStringLiteral("e1"))->item);
+    // item() keeps to tasks.
+    QCOMPARE(model.item(QStringLiteral("item-e1")), nullptr);
+    QCOMPARE(model.anyItem(QStringLiteral("nope")), nullptr);
+
+    // A new entry, and an entry whose item changes.
+    model.setInboxEntry(makeEntry(QStringLiteral("e2"), QStringLiteral("2026-02-01T00:00:00Z")));
+    QCOMPARE(model.anyItem(QStringLiteral("item-e2"))->addedAt, QStringLiteral("2026-02-01T00:00:00Z"));
+    InboxEntry changed = *model.inboxEntry(QStringLiteral("e2"));
+    changed.item.id = QStringLiteral("other");
+    model.setInboxEntry(changed);
+    QCOMPARE(model.anyItem(QStringLiteral("item-e2")), nullptr);
+    QCOMPARE(model.anyItem(QStringLiteral("other")), &model.inboxEntry(QStringLiteral("e2"))->item);
+
+    // A task item wins over an Inbox item with the same id, as while an
+    // entry is being filed.
+    InboxEntry filing = makeEntry(QStringLiteral("e3"), QString());
+    filing.item.id = QStringLiteral("i4");
+    model.setInboxEntry(filing);
+    QCOMPARE(model.anyItem(QStringLiteral("i4")), model.item(QStringLiteral("i4")));
+    model.removeItem(QStringLiteral("i4"));
+    QCOMPARE(model.anyItem(QStringLiteral("i4")), &model.inboxEntry(QStringLiteral("e3"))->item);
+
+    // Gone with its entry.
+    model.removeInboxEntry(QStringLiteral("e1"));
+    QCOMPARE(model.anyItem(QStringLiteral("item-e1")), nullptr);
+}
+
+void TestModel::focusItemsInTabOrder()
+{
+    Model model;
+    ModelData data = sampleData();
+    data.focusGroups = {makeFocusGroup(
+        QStringLiteral("f1"), 0, {QStringLiteral("i3"), QStringLiteral("item-e1"), QStringLiteral("i1")})};
+    model.reset(std::move(data));
+    QCOMPARE(ids(model.focusItems(QStringLiteral("f1"))),
+             (QStringList{QStringLiteral("i3"), QStringLiteral("item-e1"), QStringLiteral("i1")}));
+    QCOMPARE(model.focusItems(QStringLiteral("f1")).at(1), &model.inboxEntry(QStringLiteral("e1"))->item);
+    QCOMPARE(focusOf(model, QStringLiteral("i1")), QStringLiteral("f1"));
+    QCOMPARE(focusOf(model, QStringLiteral("item-e1")), QStringLiteral("f1"));
+    QCOMPARE(focusOf(model, QStringLiteral("i2")), QString());
+    QVERIFY(model.focusItems(QStringLiteral("nope")).empty());
+}
+
+// An id whose item is missing, or whose task or project is in the trash,
+// shows no tab but stays in the focus tab group, and shows again when the
+// item comes back.
+void TestModel::hiddenReferences()
+{
+    Model model;
+    ModelData data = sampleData();
+    data.focusGroups = {makeFocusGroup(QStringLiteral("f1"), 0,
+                                       {QStringLiteral("gone"), QStringLiteral("i1"), QStringLiteral("i4")})};
+    model.reset(std::move(data));
+    QCOMPARE(ids(model.focusItems(QStringLiteral("f1"))), (QStringList{QStringLiteral("i1"), QStringLiteral("i4")}));
+    QCOMPARE(focusOf(model, QStringLiteral("gone")), QString());
+    QCOMPARE(model.focusGroupsNaming(QStringLiteral("gone")).size(), std::size_t(1));
+
+    // The task of i4 goes to the trash.
+    Task t2 = *model.task(QStringLiteral("t2"));
+    t2.trashedAt = QStringLiteral("2026-12-01T00:00:00Z");
+    model.setTask(t2);
+    QCOMPARE(ids(model.focusItems(QStringLiteral("f1"))), QStringList{QStringLiteral("i1")});
+    QCOMPARE(focusOf(model, QStringLiteral("i4")), QString());
+
+    // The project of i1 goes to the trash.
+    Project p1 = *model.project(QStringLiteral("p1"));
+    p1.trashedAt = QStringLiteral("2026-12-01T00:00:00Z");
+    model.setProject(p1);
+    QVERIFY(model.focusItems(QStringLiteral("f1")).empty());
+    QCOMPARE(focusOf(model, QStringLiteral("i1")), QString());
+    QCOMPARE(model.focusGroup(QStringLiteral("f1"))->items.size(), qsizetype(3));
+
+    // Restored, and the missing item arrives.
+    p1.trashedAt.clear();
+    model.setProject(p1);
+    t2.trashedAt.clear();
+    model.setTask(t2);
+    model.setItem(QStringLiteral("tg2"), makeItem(QStringLiteral("gone")));
+    QCOMPARE(ids(model.focusItems(QStringLiteral("f1"))),
+             (QStringList{QStringLiteral("gone"), QStringLiteral("i1"), QStringLiteral("i4")}));
+
+    // A removed item hides its reference.
+    model.removeItem(QStringLiteral("i1"));
+    QCOMPARE(ids(model.focusItems(QStringLiteral("f1"))), (QStringList{QStringLiteral("gone"), QStringLiteral("i4")}));
+}
+
+// An id in two focus tab groups shows in the first in order, and in the
+// other after a reorder.
+void TestModel::firstFocusGroupInOrderWins()
+{
+    Model model;
+    ModelData data = sampleData();
+    data.focusGroups = {makeFocusGroup(QStringLiteral("fb"), 1, {QStringLiteral("i1"), QStringLiteral("i2")}),
+                        makeFocusGroup(QStringLiteral("fa"), 0, {QStringLiteral("i2"), QStringLiteral("i3")})};
+    model.reset(std::move(data));
+    QCOMPARE(focusOf(model, QStringLiteral("i2")), QStringLiteral("fa"));
+    QCOMPARE(ids(model.focusItems(QStringLiteral("fa"))), (QStringList{QStringLiteral("i2"), QStringLiteral("i3")}));
+    QCOMPARE(ids(model.focusItems(QStringLiteral("fb"))), QStringList{QStringLiteral("i1")});
+    QCOMPARE(ids(model.focusGroupsNaming(QStringLiteral("i2"))), (QStringList{QStringLiteral("fa"), QStringLiteral("fb")}));
+
+    // fb moves first.
+    FocusGroup fb = *model.focusGroup(QStringLiteral("fb"));
+    fb.order = 0;
+    FocusGroup fa = *model.focusGroup(QStringLiteral("fa"));
+    fa.order = 1;
+    model.setFocusGroup(fb);
+    model.setFocusGroup(fa);
+    QCOMPARE(focusOf(model, QStringLiteral("i2")), QStringLiteral("fb"));
+    QCOMPARE(ids(model.focusItems(QStringLiteral("fb"))), (QStringList{QStringLiteral("i1"), QStringLiteral("i2")}));
+    QCOMPARE(ids(model.focusItems(QStringLiteral("fa"))), QStringList{QStringLiteral("i3")});
+    QCOMPARE(ids(model.focusGroupsNaming(QStringLiteral("i2"))), (QStringList{QStringLiteral("fb"), QStringLiteral("fa")}));
+
+    // Equal orders: the id decides.
+    fb.order = 1;
+    model.setFocusGroup(fb);
+    QCOMPARE(focusOf(model, QStringLiteral("i2")), QStringLiteral("fa"));
+
+    // The first one drops it: the other shows it.
+    fa = *model.focusGroup(QStringLiteral("fa"));
+    fa.items.removeAll(QStringLiteral("i2"));
+    model.setFocusGroup(fa);
+    QCOMPARE(focusOf(model, QStringLiteral("i2")), QStringLiteral("fb"));
+}
+
+void TestModel::setFocusGroupEmitsAddedChangedOrNothing()
+{
+    Model model;
+    fill(model);
+    QSignalSpy added(&model, &Model::focusGroupAdded);
+    QSignalSpy changed(&model, &Model::focusGroupChanged);
+    QSignalSpy taskChanged(&model, &Model::taskChanged);
+
+    // The index is up to date when the signal comes.
+    connect(&model, &Model::focusGroupAdded, this,
+            [&](const QString &id) { QCOMPARE(focusOf(model, QStringLiteral("i1")), id); });
+    model.setFocusGroup(makeFocusGroup(QStringLiteral("f1"), 0, {QStringLiteral("i1")}));
+    QCOMPARE(spied(added), QStringList{QStringLiteral("f1")});
+    QCOMPARE(changed.count(), 0);
+
+    model.setFocusGroup(*model.focusGroup(QStringLiteral("f1")));
+    QCOMPARE(changed.count(), 0);
+
+    model.setFocusGroup(makeFocusGroup(QStringLiteral("f1"), 0, {QStringLiteral("i2")}));
+    QCOMPARE(spied(changed), QStringList{QStringLiteral("f1")});
+    QCOMPARE(focusOf(model, QStringLiteral("i1")), QString());
+    QCOMPARE(focusOf(model, QStringLiteral("i2")), QStringLiteral("f1"));
+
+    // No id: ignored.
+    model.setFocusGroup(makeFocusGroup(QString(), 0, {}));
+    QCOMPARE(added.count(), 1);
+    QCOMPARE(taskChanged.count(), 0);
+}
+
+void TestModel::removeFocusGroup()
+{
+    Model model;
+    ModelData data = sampleData();
+    data.focusGroups = {makeFocusGroup(QStringLiteral("f1"), 0, {QStringLiteral("i1")})};
+    model.reset(std::move(data));
+    QSignalSpy removed(&model, &Model::focusGroupRemoved);
+    connect(&model, &Model::focusGroupRemoved, this, [&](const QString &id) {
+        QCOMPARE(model.focusGroup(id), nullptr);
+        QCOMPARE(model.focusGroupOfItem(QStringLiteral("i1")), nullptr);
+    });
+
+    model.removeFocusGroup(QStringLiteral("f1"));
+    QCOMPARE(spied(removed), QStringList{QStringLiteral("f1")});
+    QVERIFY(model.focusGroups().empty());
+    model.removeFocusGroup(QStringLiteral("f1"));
+    QCOMPARE(removed.count(), 1);
+    // The item stays.
+    QVERIFY(model.item(QStringLiteral("i1")));
 }
 
 QTEST_GUILESS_MAIN(TestModel)

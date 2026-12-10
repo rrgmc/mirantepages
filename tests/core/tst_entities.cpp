@@ -416,6 +416,75 @@ private slots:
         QCOMPARE(tabGroup->toJson().value(QStringLiteral("colour")).toString(), QStringLiteral("magenta"));
     }
 
+    // Focus tab group
+
+    void focusGroupDefaults()
+    {
+        const auto group = FocusGroup::fromJson(parse(R"({ "id": "fg-1" })"));
+        QVERIFY(group);
+        QVERIFY(group->name.isEmpty());
+        QCOMPARE(group->colour, QStringLiteral("grey"));
+        QCOMPARE(group->order, 0);
+        QVERIFY(group->items.isEmpty());
+        QVERIFY(group->extra.isEmpty());
+        QCOMPARE(group->toJson(),
+                 parse(R"({ "id": "fg-1", "name": "", "colour": "grey", "order": 0, "items": [] })"));
+    }
+
+    void focusGroupFields()
+    {
+        const QJsonObject json = parse(R"({ "id": "fg-1", "name": "Release week", "colour": "cyan",
+            "order": 3, "items": [ "i-2", "i-1" ] })");
+        const auto group = FocusGroup::fromJson(json);
+        QVERIFY(group);
+        QCOMPARE(group->name, QStringLiteral("Release week"));
+        QCOMPARE(group->colour, QStringLiteral("cyan"));
+        QCOMPARE(group->order, 3);
+        QCOMPARE(group->items, (QStringList{QStringLiteral("i-2"), QStringLiteral("i-1")}));
+        QVERIFY(group->extra.isEmpty());
+        QCOMPARE(group->toJson(), json);
+    }
+
+    void focusGroupUnknownFieldsKept()
+    {
+        const QJsonObject json = parse(R"({ "id": "fg-1", "name": "A", "colour": "blue", "order": 0,
+            "items": [], "pinned": { "keep": [1] }, "order2": "x" })");
+        const auto group = FocusGroup::fromJson(json);
+        QVERIFY(group);
+        QCOMPARE(group->extra.size(), 2);
+        QCOMPARE(group->toJson(), json);
+    }
+
+    // The first of repeated ids stays, in its place.
+    void focusGroupRepeatedIdsDropped()
+    {
+        const auto group = FocusGroup::fromJson(
+            parse(R"({ "id": "fg-1", "items": [ "i-1", "i-2", "i-1", "i-3", "i-2" ] })"));
+        QVERIFY(group);
+        QCOMPARE(group->items, (QStringList{QStringLiteral("i-1"), QStringLiteral("i-2"), QStringLiteral("i-3")}));
+        QVERIFY(group->extra.isEmpty());
+        QCOMPARE(group->toJson().value(QStringLiteral("items")).toArray().size(), 3);
+    }
+
+    // An array with entries that are not strings is written back as stored.
+    // Its strings are the references.
+    void focusGroupItemsWithANumberKept()
+    {
+        const QJsonObject json = parse(R"({ "id": "fg-1", "name": "A", "colour": "grey", "order": 0,
+            "items": [ "i-1", 7, "i-2", { "id": "i-9" }, "i-1" ] })");
+        const auto group = FocusGroup::fromJson(json);
+        QVERIFY(group);
+        QCOMPARE(group->items, (QStringList{QStringLiteral("i-1"), QStringLiteral("i-2")}));
+        QCOMPARE(group->extra.value(QStringLiteral("items")), json.value(QStringLiteral("items")));
+        QCOMPARE(group->toJson(), json);
+
+        // A value that is not an array falls back to no items, and stays.
+        const auto notArray = FocusGroup::fromJson(parse(R"({ "id": "fg-1", "items": "i-1" })"));
+        QVERIFY(notArray);
+        QVERIFY(notArray->items.isEmpty());
+        QCOMPARE(notArray->toJson().value(QStringLiteral("items")).toString(), QStringLiteral("i-1"));
+    }
+
     // Task
 
     void taskDefaults()
@@ -740,6 +809,8 @@ private slots:
             << QByteArray(R"({ "id": "e", "item": "https:\/\/a.example" })") << "\"item\"";
         QTest::newRow("inbox entry bad item") << "InboxEntry"
             << QByteArray(R"({ "id": "e", "item": { "id": "i" } })") << "item: missing or invalid \"kind\"";
+        QTest::newRow("focus group no id") << "FocusGroup" << QByteArray(R"({ "items": [ "i" ] })") << "\"id\"";
+        QTest::newRow("focus group id empty") << "FocusGroup" << QByteArray(R"({ "id": "" })") << "\"id\"";
     }
 
     void badData()
@@ -767,6 +838,8 @@ private slots:
             failed = fails<Task>(json, &error);
         else if (entity == QLatin1String("InboxEntry"))
             failed = fails<InboxEntry>(json, &error);
+        else if (entity == QLatin1String("FocusGroup"))
+            failed = fails<FocusGroup>(json, &error);
         else
             QFAIL("unknown entity");
         QVERIFY(failed);
@@ -801,6 +874,14 @@ private slots:
         QVERIFY(entry == otherEntry);
         otherEntry.suggestedName = QStringLiteral("Research");
         QVERIFY(entry != otherEntry);
+
+        FocusGroup focus;
+        focus.id = QStringLiteral("fg-1");
+        focus.items = {QStringLiteral("i-1")};
+        FocusGroup otherFocus = focus;
+        QVERIFY(focus == otherFocus);
+        otherFocus.items.append(QStringLiteral("i-2"));
+        QVERIFY(focus != otherFocus);
     }
 
     // Round trips
@@ -824,6 +905,10 @@ private slots:
                       "config": { "url": "https:\/\/a.example\/" }, "addedAt": "2026-12-01T10:00:00Z",
                       "source": "extension" },
             "suggestedName": "Research", "schemaVersion": 1 })");
+        QTest::newRow("focus group") << "FocusGroup" << QByteArray(R"({ "id": "fg-1", "name": "Release",
+            "colour": "purple", "order": 2, "items": [ "i-1", "i-2" ], "schemaVersion": 1, "x": [true] })");
+        QTest::newRow("focus group, odd items") << "FocusGroup" << QByteArray(R"({ "id": "fg-1", "name": 4,
+            "colour": null, "order": 1.5, "items": [ "i-1", null, "i-1" ] })");
         QTest::newRow("wrong types") << "Task" << QByteArray(R"({ "id": "t-1", "projectId": "p-1",
             "title": 1, "state": "later", "priority": 9, "order": "x", "tabGroups": {},
             "trashedAt": false })");
@@ -846,6 +931,8 @@ private slots:
             result = roundTrip<Project>(json);
         else if (entity == QLatin1String("InboxEntry"))
             result = roundTrip<InboxEntry>(json);
+        else if (entity == QLatin1String("FocusGroup"))
+            result = roundTrip<FocusGroup>(json);
         else
             QFAIL("unknown entity");
         QCOMPARE(result, json);

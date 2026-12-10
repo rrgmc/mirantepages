@@ -63,3 +63,16 @@ The base of the app, reading a fixed workspace. Nothing is written and there are
 - [x] README with installation and first steps.
 - [x] File > New Workspace…, so a packaged app can make a workspace.
 - [ ] Tested by hand on macOS, Windows and Ubuntu, with every check in [m5-checks.md](plans/m5-checks.md). Not checked yet; the packages of `v0.8.0` are ready for it.
+
+## M6: Focus
+
+Focus tab groups, as [decision 0056](decisions/0056-focus-tab-groups-of-item-references.md) and [focus](ui.md#focus) describe.
+
+- [x] `Model` and `Store` read and write `focus/<uuid>.json`, keep ids of missing items, and drop an item's ids when it is removed, with Undo.
+- [x] The Focus section in the sidebar: create, edit, delete, reorder, open and expand focus tab groups.
+- [x] "Add to Focus ▸" in the tab and item menus, for several tabs or rows, and drops of tabs and item rows on a focus tab group.
+- [x] A focus tab group shows as a tab group, with "Focus › Name" in the breadcrumb, close buttons that remove the reference, reordering, `+`, temporary tabs and Keep.
+- [x] One page per item: the home tab group shows "Open in Focus › Name" with Show in Focus, and the page moves between them without a reload.
+- [x] Focus pages load at start, a few at a time, and the hidden page limit never unloads them.
+- [x] Tests cover the file format, references to missing and trashed items, removal with Undo, adding and closing, and the memory policy.
+- [ ] Tested by hand with every check in [m6-checks.md](plans/m6-checks.md). The code plan is [m6-focus.md](plans/m6-focus.md).

@@ -75,6 +75,17 @@ bool takeItem(Task &task, const QString &itemId)
     return false;
 }
 
+// Sets the references of group. A list that changes replaces a stored array
+// kept in extra.
+FocusGroup withFocusItems(FocusGroup group, const QStringList &items)
+{
+    if (items == group.items)
+        return group;
+    group.items = items;
+    group.extra.remove(QStringLiteral("items"));
+    return group;
+}
+
 } // namespace
 
 QString newId() { return QUuid::createUuid().toString(QUuid::WithoutBraces); }
@@ -133,6 +144,15 @@ Item newItem(const QString &kind, const QString &title, const QJsonObject &confi
     return item;
 }
 
+FocusGroup newFocusGroup(const QString &name, const QString &colour)
+{
+    FocusGroup group;
+    group.id = newId();
+    group.name = name;
+    group.colour = colour;
+    return group;
+}
+
 int nextOrder(const std::vector<int> &orders)
 {
     if (orders.empty())
@@ -153,6 +173,11 @@ std::vector<Project> moveProject(std::vector<Project> siblings, const QString &i
 std::vector<Task> moveTask(std::vector<Task> siblings, const QString &id, int index)
 {
     return move(std::move(siblings), id, index, sorting::taskBefore);
+}
+
+std::vector<FocusGroup> moveFocusGroup(std::vector<FocusGroup> all, const QString &id, int index)
+{
+    return move(std::move(all), id, index, sorting::focusGroupBefore);
 }
 
 // A tab group whose id the task already holds is moved: the first one with
@@ -195,6 +220,48 @@ Task removeItem(Task task, const QString &itemId)
 {
     takeItem(task, itemId);
     return task;
+}
+
+FocusGroup insertFocusItems(FocusGroup group, const QStringList &itemIds, const QString &beforeId)
+{
+    QStringList moving;
+    for (const QString &id : itemIds) {
+        if (!id.isEmpty() && !moving.contains(id))
+            moving.append(id);
+    }
+    if (moving.isEmpty())
+        return group;
+
+    // The place: before beforeId, or before the first id after it that
+    // stays, or at the end.
+    QString anchor;
+    const qsizetype before = beforeId.isEmpty() ? -1 : group.items.indexOf(beforeId);
+    if (before >= 0) {
+        for (qsizetype i = before; i < group.items.size(); ++i) {
+            if (!moving.contains(group.items.at(i))) {
+                anchor = group.items.at(i);
+                break;
+            }
+        }
+    }
+
+    QStringList items;
+    for (const QString &id : std::as_const(group.items)) {
+        if (!moving.contains(id))
+            items.append(id);
+    }
+    const qsizetype position = anchor.isEmpty() ? items.size() : items.indexOf(anchor);
+    for (qsizetype i = 0; i < moving.size(); ++i)
+        items.insert(position + i, moving.at(i));
+    return withFocusItems(std::move(group), items);
+}
+
+FocusGroup removeFocusItems(FocusGroup group, const QStringList &itemIds)
+{
+    QStringList items = group.items;
+    for (const QString &id : itemIds)
+        items.removeAll(id);
+    return withFocusItems(std::move(group), items);
 }
 
 QString suggestedName(const std::vector<const InboxEntry *> &entries)

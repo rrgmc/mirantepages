@@ -56,6 +56,15 @@ bool taskBefore(const Task &a, const Task &b)
     return a.id < b.id;
 }
 
+// Without the name: which focus tab group comes first decides which one
+// shows an item that two of them name, so renaming one must not change it.
+bool focusGroupBefore(const FocusGroup &a, const FocusGroup &b)
+{
+    if (a.order != b.order)
+        return a.order < b.order;
+    return a.id < b.id;
+}
+
 std::vector<const Group *> sortedGroups(std::vector<const Group *> groups)
 {
     return filterAndSort(std::move(groups), [](const Group &) { return true; }, groupBefore);
