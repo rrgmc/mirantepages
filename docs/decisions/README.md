@@ -39,7 +39,7 @@ Each file records one design decision: what was decided, what else was considere
 | [0029](0029-freeze-pages-of-minimised-windows-and-a-hidden-app.md) | Freeze the pages of minimised windows and of a hidden app | Proposed |
 | [0030](0030-packages-from-cmake-install-and-cpack.md) | Packages from `cmake --install` and CPack, as in Mirante | Proposed |
 | [0031](0031-releases-from-a-version-tag.md) | Releases from a version tag, built and signed on GitHub Actions | Proposed |
-| [0032](0032-changelog-fragments.md) | Changelog fragments in `changelog.d` | Proposed |
+| [0032](0032-changelog-fragments.md) | Changelog fragments in `changelog.d` | Proposed; no fragment required by CI by 0067 |
 | [0033](0033-tiered-ci.md) | Tiered CI: Linux on a branch, every system on master | Proposed; branch pushes replaced by pull requests by 0050 |
 | [0034](0034-tray-global-hotkey-and-start-at-sign-in.md) | A tray icon, a global hotkey and starting at sign-in, as in Mirante | Proposed; the Dock while hidden by 0063 |
 | [0035](0035-app-icon-monte-with-a-bookmark.md) | The app icon is Mirante's "Monte" with a bookmark, in teal | Proposed |
@@ -74,6 +74,7 @@ Each file records one design decision: what was decided, what else was considere
 | [0064](0064-unload-every-page-while-the-app-stays-hidden.md) | Unload every page while the app stays hidden | Proposed |
 | [0065](0065-links-from-other-apps-start-at-the-inbox.md) | Links from other apps start at the Inbox | Proposed |
 | [0066](0066-guard-qt-accessibility-on-macos.md) | Guard Qt's accessibility on macOS | Proposed |
+| [0067](0067-no-fragment-required-by-ci.md) | CI does not require a changelog fragment | Proposed |
 
 ## Template
 

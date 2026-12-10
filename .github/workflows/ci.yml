@@ -32,8 +32,7 @@ on:
   # below. Not tags, which release.yml builds.
   push:
     branches: [master]
-  # labeled/unlabeled: the label ci:full runs every system, and no-changelog
-  # re-runs the changelog check.
+  # labeled/unlabeled: the label ci:full runs every system.
   pull_request:
     types: [opened, synchronize, reopened, labeled, unlabeled]
   # The merge queue's runs, if it is turned on; they run every system.
@@ -59,7 +58,7 @@ jobs:
   # Docs, version or code, and which parts changed. Documentation and
   # version-only changes build nothing. See the header of changes.yml.
   changes:
-    uses: RangelReale/personal-ai-rules/.github/workflows/changes.yml@v0.11.0
+    uses: RangelReale/personal-ai-rules/.github/workflows/changes.yml@v0.12.0
     with:
       version-files: VERSION
       # Read only by the release or by developers. make-brand-icons.mjs writes
@@ -277,14 +276,13 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # Fragments in changelog.d/, on pull requests only; passes without them when
-  # nothing user-visible changed or the label no-changelog is set.
+  # Fragments in changelog.d/, on pull requests only: each has a valid name and
+  # is not empty, and CHANGELOG.md changes only in a release. A missing fragment
+  # never fails it (decision 0067).
   changelog:
     needs: changes
     if: github.event_name == 'pull_request'
-    uses: RangelReale/personal-ai-rules/.github/workflows/changelog-check.yml@v0.11.0
-    with:
-      kind: ${{ needs.changes.outputs.kind }}
+    uses: RangelReale/personal-ai-rules/.github/workflows/changelog-check.yml@v0.12.0
 
   # The only check a branch protection needs. Skipped jobs pass, so jobs can
   # be added without touching the protection: list every other job in needs.
