@@ -15,6 +15,7 @@
 #include "ui/ItemPlaceholder.h"
 #include "ui/ItemIcons.h"
 #include "ui/LineIcons.h"
+#include "ui/NewItemMenu.h"
 #include "ui/PageOwners.h"
 #include "ui/PageServices.h"
 #include "ui/TabLoader.h"
@@ -1452,6 +1453,20 @@ struct TabGroupView::Private : TabHost, PageHolder {
             view->backToSaved();
     }
 
+    // The kinds' new-item entries of the + menus. A focus tab group offers
+    // web pages and notes only: an item it makes goes in a new Inbox entry.
+    void fillNewMenu(QMenu *menu)
+    {
+        const QPointer<TabGroupView> view(q);
+        NewItemMenu::fill(
+            menu, kinds,
+            [view](const NewItemChoice &choice) {
+                if (view)
+                    view->addChoice(choice);
+            },
+            focus() ? QStringList{webKind, markdownKind} : QStringList());
+    }
+
     QString openInBrowserText() const
     {
         return services.web.opener ? services.web.opener->actionText() : TabGroupView::tr("Open in Browser");
@@ -1466,8 +1481,7 @@ struct TabGroupView::Private : TabHost, PageHolder {
     void fillMenu(QMenu *menu, int index)
     {
         if (index < 0 || index >= strip->count()) {
-            menu->addAction(TabGroupView::tr("New Web Page"), q, [this] { q->addBlankPage(); });
-            menu->addAction(TabGroupView::tr("New Markdown Note"), q, [this] { q->addMarkdownNote(); });
+            fillNewMenu(menu);
             menu->addSeparator();
             menu->addAction(TabGroupView::tr("Paste Address"), q, [this] { q->pasteAddress(); })
                 ->setEnabled(!clipboardAddresses().isEmpty());
@@ -1495,6 +1509,9 @@ struct TabGroupView::Private : TabHost, PageHolder {
             menu->addSeparator();
         }
         addPageActions(menu, ids);
+        // The view's own actions, such as a plugin page's Inspect.
+        if (ItemView *view = q->viewOf(id))
+            view->fillTabMenu(menu);
         menu->addAction(TabGroupView::tr("Copy Address"), q, [this, id] { copyAddress(id); })->setEnabled(hasAddress);
         menu->addAction(openInBrowserText(), q, [this, id] { openInBrowser(id); })
             ->setEnabled(hasAddress && services.web.opener);
@@ -1712,8 +1729,13 @@ TabGroupView::TabGroupView(PageServices &services, const QString &id, Source sou
     d->addButton->setToolTip(tr("New Web Page"));
     d->addButton->setPopupMode(QToolButton::MenuButtonPopup);
     auto *addMenu = new QMenu(d->addButton);
-    addMenu->addAction(tr("New Web Page"), this, [this] { addBlankPage(); });
-    addMenu->addAction(tr("New Markdown Note"), this, [this] { addMarkdownNote(); });
+    addMenu->setObjectName(QStringLiteral("addMenu"));
+    // Filled as it opens, so plugins installed since are listed.
+    connect(addMenu, &QMenu::aboutToShow, this, [this, addMenu] {
+        addMenu->clear();
+        d->fillNewMenu(addMenu);
+    });
+    d->fillNewMenu(addMenu);
     d->addButton->setMenu(addMenu);
     connect(d->addButton, &QToolButton::clicked, this, [this] { addBlankPage(); });
     d->toolbars = new QStackedWidget(d->header);
@@ -1901,6 +1923,26 @@ void TabGroupView::addMarkdownNote()
 {
     const QString id = d->focus() ? d->services.actions.addNewToFocus(d->tabGroupId, markdownKind)
                                   : d->services.actions.newItem(d->tabGroupId, markdownKind);
+    if (!id.isEmpty())
+        setCurrentItem(id);
+}
+
+bool TabGroupView::isFocus() const { return d->focus(); }
+
+void TabGroupView::addChoice(const NewItemChoice &choice)
+{
+    if (choice.kindId == webKind) {
+        addBlankPage();
+        return;
+    }
+    if (choice.kindId == markdownKind) {
+        addMarkdownNote();
+        return;
+    }
+    // addNewToFocus() makes web pages and notes only.
+    if (d->focus())
+        return;
+    const QString id = d->services.actions.addChoice(d->tabGroupId, choice);
     if (!id.isEmpty())
         setCurrentItem(id);
 }

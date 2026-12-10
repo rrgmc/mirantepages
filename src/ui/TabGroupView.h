@@ -12,6 +12,7 @@ namespace mirantepages {
 
 class ItemView;
 class TabStrip;
+struct NewItemChoice;
 struct PageServices;
 
 // One open tab group: a tinted header with its TabStrip, its + button and
@@ -63,6 +64,12 @@ public:
     // In a focus tab group, it is made in the Inbox and added at the end.
     void addBlankPage();
     void addMarkdownNote();       // the + menu, made as addBlankPage() makes its item
+    // An entry of the + menus (NewItemMenu): a web page as addBlankPage(),
+    // a note as addMarkdownNote(), any other kind's choice through
+    // EntityActions::addChoice(), its tab made current. A focus tab group
+    // makes web pages and notes only, and ignores other choices.
+    void addChoice(const NewItemChoice &choice);
+    bool isFocus() const;         // source() is Source::Focus
     // Ctrl+W: the selected temporary tabs, and in a focus tab group the
     // selected items' references too.
     void closeCurrent();
