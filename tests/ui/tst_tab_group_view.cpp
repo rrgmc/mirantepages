@@ -2182,6 +2182,23 @@ private slots:
         QVERIFY(note.isNull());
     }
 
+    // A task file that arrives after the focus file, as sync may bring them,
+    // adds the tab of the item the focus tab group names; an Inbox entry
+    // that arrives later does too.
+    void focusTabAppearsWhenItsTaskArrives()
+    {
+        model.setFocusGroup(focusGroup(focusId, {webId, farItemId, inboxItemId}));
+        TabGroupView view(*services, focusId, TabGroupView::Source::Focus);
+        TabStrip *strip = view.strip();
+        QCOMPARE(tabItems(strip), QStringList{webId});
+
+        addOtherPlaces(model);   // adds the task that holds the far item
+        QCOMPARE(tabItems(strip), (QStringList{webId, farItemId}));
+        QCOMPARE(heavy(view.viewOf(farItemId))->url, QUrl(QStringLiteral("https://shop.example.com/lamps")));
+        model.setInboxEntry(inboxEntry());
+        QCOMPARE(tabItems(strip), (QStringList{webId, farItemId, inboxItemId}));
+    }
+
     // The header takes the focus tab group's colour, mixed as a group's is;
     // a rename or a new colour is reported for the breadcrumb.
     void focusTintAndChanges()

@@ -1639,12 +1639,16 @@ TabGroupView::TabGroupView(PageServices &services, const QString &id, Source sou
     // that gains it, as when it moves, is found through the model. A focus
     // tab group's items may be in any task, any project may go to the trash
     // with them, and any Inbox entry may hold one: it syncs on each change.
+    // A task added, as a task file that arrives from sync, may hold items a
+    // focus tab group names, or this tab group after a move.
     const Model &model = services.model;
-    connect(&model, &Model::taskChanged, this, [this](const QString &taskId) {
+    const auto taskAddedOrChanged = [this](const QString &taskId) {
         const Task *task = d->model.taskOfTabGroup(d->tabGroupId);
         if (d->focus() || taskId == d->taskId || (task && task->id == taskId))
             d->sync();
-    });
+    };
+    connect(&model, &Model::taskAdded, this, taskAddedOrChanged);
+    connect(&model, &Model::taskChanged, this, taskAddedOrChanged);
     connect(&model, &Model::taskRemoved, this, [this](const QString &taskId) {
         if (d->focus() || taskId == d->taskId)
             d->sync();
