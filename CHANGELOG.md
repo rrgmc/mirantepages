@@ -4,6 +4,12 @@ All notable changes to Mirante Pages are listed here. The format follows [Keep a
 
 ## [1.4.1] - 2026-12-10
 
+### Changed
+
+- 1.4.0 was not published. 1.4.1 is the first release with the changes listed under 1.4.0.
+
+## [1.4.0] - 2026-12-10
+
 ### Added
 
 - The Trash's row in the sidebar has a menu with Open and Empty Trash….
