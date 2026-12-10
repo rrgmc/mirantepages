@@ -796,6 +796,21 @@ struct MainWindow::Private {
         goToAction->setShortcutContext(Qt::ApplicationShortcut);
         QObject::connect(goToAction, &QAction::triggered, q, [this] { showSwitcher(); });
         view->addSeparator();
+        // The Inbox, Favorites and the Trash, as their sidebar rows open them, in
+        // their order in the sidebar. Ctrl+1 to 9 show the tabs of a tab group.
+        const auto addOpen = [&](const char *name, const QString &text, const QKeySequence &keys,
+                                 void (MainWindow::*open)()) {
+            QAction *action = view->addAction(text);
+            action->setObjectName(QString::fromLatin1(name));
+            action->setShortcut(keys);
+            QObject::connect(action, &QAction::triggered, q, open);
+        };
+        addOpen("openInboxAction", MainWindow::tr("&Inbox"), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_1),
+               &MainWindow::openInbox);
+        addOpen("openFavoritesAction", MainWindow::tr("F&avorites"), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_2),
+               &MainWindow::openFavorites);
+        addOpen("openTrashAction", MainWindow::tr("&Trash"), platform::openTrashKey(), &MainWindow::openTrash);
+        view->addSeparator();
         showClosedAction = view->addAction(MainWindow::tr("Show &Done and Archived Tasks"));
         showClosedAction->setObjectName(QStringLiteral("showClosedTasks"));
         showClosedAction->setCheckable(true);

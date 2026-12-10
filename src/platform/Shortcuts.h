@@ -21,4 +21,9 @@ QList<QKeySequence> previousTabKeys();
 // docs/decisions/0034-tray-global-hotkey-and-start-at-sign-in.md.
 QKeySequence defaultGlobalHotkey();
 
+// The key that opens the Trash, after Ctrl+Shift+1 and 2 for the Inbox and
+// Favorites: Control+Shift+3 on macOS, where Command+Shift+3 takes a
+// screenshot; Ctrl+Shift+3 elsewhere.
+QKeySequence openTrashKey();
+
 } // namespace mirantepages::platform

@@ -43,11 +43,13 @@ The toolbar runs across the top of the window, above the sidebar and the page ar
 
 - **Sidebar** shows or hides the sidebar, as View > Sidebar (`F4`) does. It is checked while the sidebar shows.
 - **New ▾** opens a menu: New Web Page and New Markdown Note add to the shown tab group, and are disabled when none shows. Then New Group…, New Project…, New Task… and New Tab Group…, as in the sidebar's `+` menu. They are placed by the shown tab group, else by the sidebar's current row.
-- **Inbox** opens the Inbox. While it holds entries, their number follows its name, such as "Inbox 3".
+- **Inbox** opens the Inbox, as View > Inbox (`Ctrl+Shift+1`) does. While it holds entries, their number follows its name, such as "Inbox 3". Its tooltip shows the shortcut.
 - **The search field**, in the middle, opens the [switcher](#switcher) when clicked, as `Ctrl+K` does. Typing happens in the switcher. The field takes no keyboard focus.
 - **Settings** opens [Settings](#settings).
 
 New and Inbox show their names beside their icons. Sidebar and Settings show only an icon, with the name and its shortcut in a tooltip. The toolbar cannot be moved or hidden.
+
+The View menu opens the Inbox (`Ctrl+Shift+1`), [Favorites](#favorites) (`Ctrl+Shift+2`) and the [Trash](#trash) (`Ctrl+Shift+3`) from anywhere in the main window, as their sidebar rows do. On macOS they are `Command+Shift+1`, `Command+Shift+2` and `Control+Shift+3`, since `Command+Shift+3` takes a screenshot there. If one is open already, its tab is shown.
 
 ## Sidebar
 
@@ -139,7 +141,7 @@ Each item of the open tab group is one tab, in the tab group's order.
 - **Double-click** a tab to edit its item, as Rename… does. A double-click on a temporary tab does nothing.
 - **Duplicate**, **Rename…**, **Reload**, **Back to Saved**, **Rename to Page Title**, **Reset Zoom**, **Mobile Version**, **Report Newer Chrome Version**, **Copy Address**, **Open in Browser**, **Move to…**, **Add to Focus ▸** and **Add to Favorites** are in the tab's context menu. Reload and Back to Saved are for web pages; Back to Saved is enabled while the page is away from its saved address, and on a page not loaded yet it only makes the page load its saved address when shown. Rename to Page Title gives the item the title of the page its tab shows now, or showed when it was last unloaded, once; it is enabled while that title differs from the item's, and leaves `titleFromPage` as it was, so an item renamed by hand keeps the new title on later loads. Reset Zoom is for web page items, loaded or not, and is enabled while one keeps a zoom; it returns them to 100 %. Mobile Version is for web page items, loaded or not, and shows a check mark when every selected one shows its site's [mobile version](web-views.md#mobile-version); choosing it switches all of them. Report Newer Chrome Version works the same way for a [newer Chrome version](web-views.md#reported-chrome-version). A temporary tab's menu has Keep instead of Duplicate, Rename, Rename to Page Title and Move, and ends with Close Tab.
 - **The menu of a selected tab** acts on all the selected tabs: Reload, Back to Saved, Rename to Page Titles, Reset Zoom, Mobile Version, Report Newer Chrome Version, Copy Addresses (one per line), Open in Browser, Move to… (one destination for all the items), Add to Focus ▸, Add to Favorites and, when temporary tabs are selected, Close N Temporary Tabs. The menu of a tab outside the selection acts on that tab alone.
-- `Ctrl+Tab` and `Ctrl+Shift+Tab` move between tabs, as do `Ctrl+PageDown` and `Ctrl+PageUp`; on macOS, Control+Tab and Control+Shift+Tab, or Command+Option+Right and Command+Option+Left. `Ctrl+1` to `Ctrl+8` select a tab, and `Ctrl+9` the last one.
+- `Ctrl+Tab` and `Ctrl+Shift+3ab` move between tabs, as do `Ctrl+PageDown` and `Ctrl+PageUp`; on macOS, Control+Tab and Control+Shift+Tab, or Command+Option+Right and Command+Option+Left. `Ctrl+1` to `Ctrl+8` select a tab, and `Ctrl+9` the last one.
 - On macOS, `Ctrl` in this document means Command.
 
 ### Temporary tabs

@@ -103,6 +103,7 @@ MainToolBar::MainToolBar(const Model &model, QWidget *parent)
     d->inbox->setObjectName(QStringLiteral("toolbarInbox"));
     d->inbox->setIcon(lineIcon(QStringLiteral("inbox")));
     d->inbox->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    d->inbox->setToolTip(withShortcut(tr("Inbox"), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_1)));
     connect(d->inbox, &QToolButton::clicked, this, &MainToolBar::inboxRequested);
     addWidget(d->inbox);
 
