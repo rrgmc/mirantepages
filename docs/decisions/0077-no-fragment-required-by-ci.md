@@ -1,4 +1,4 @@
-# 0067. CI does not require a changelog fragment
+# 0077. CI does not require a changelog fragment
 
 - Status: Proposed
 - Date: 2026-12-10

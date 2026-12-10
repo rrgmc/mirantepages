@@ -1,6 +1,6 @@
 # Plugin system
 
-- Status: Research. Nothing here is decided yet. [Decisions this would need](#decisions-this-would-need) lists the records to write before the code.
+- Status: Research. Its decisions are recorded, as Proposed, in decisions 0067 to 0076, listed in [decisions](#decisions).
 - Date: 2026-12-10
 
 This document describes a plugin system for Mirante Pages in enough detail to implement it. Part 1 is the design: what a plugin is and how it is kept safe. Part 2 is the implementation: classes, files, protocols, settings, build changes, tests, and the checks that end the first phase.
@@ -18,7 +18,8 @@ A plugin system moves that code out of the app. The app stays general; each plug
 - **No site-specific code in the app.** The app knows plugins, never the sites they talk to.
 - **Nothing to compile.** A plugin is HTML, JavaScript and CSS. Its author may use a build step, but the app needs none.
 - **A plugin is a page.** Its tab shows a web page, as every other tab does, so it fits tab groups, focus, staged loading and the memory policy as they are.
-- **Installed on each computer.** The user installs a plugin on each computer that uses it. The workspace carries only the plugin's id and each item's data.
+- **Installed on each computer.** The user installs a plugin on each computer that uses it. The workspace carries only a list of the plugins it uses, and each item's data.
+- **Each computer knows what it lacks.** When a workspace opens, the app can tell which of its plugins are missing or older on this computer, without waiting for a tab to open.
 - **Code never arrives by sync.** Nothing a sync tool writes into the workspace folder can add or change code that runs.
 
 ## Non-goals
@@ -41,11 +42,14 @@ Mirante Pages ── mirante-plugin://notes-board/index.html ──▶ the plugi
         └────────── QWebChannel bridge: data, title, ────────────┘
                     open links, fetch, secrets
 
-workspace (synced): only items {"plugin": "notes-board", "pluginVersion": "1.2.0", "data": {…}}
+workspace (synced), no code:
+  workspace.mirantepages   "plugins": [{"id": "notes-board", "name": "Notes board", "version": "1.3.0", …}]
+  tasks/<uuid>.json        items {"plugin": "notes-board", "pluginVersion": "1.2.0", "data": {…}}
 ```
 
 - A plugin is one zip file with the extension `.mpplugin`. The user installs it on each computer; the app keeps its own copy, outside every workspace.
-- One general item kind, `plugin`, shows a plugin's page in a tab. Its config names the plugin and holds the plugin's own data for that item. That config is the only part of a plugin that sync carries.
+- One general item kind, `plugin`, shows a plugin's page in a tab. Its config names the plugin and holds the plugin's own data for that item.
+- The workspace file lists the plugins the workspace uses, with the newest version used. That list and the items' config are the only parts of plugins that sync carries.
 - The app serves the plugin's files from memory under its own URL scheme, in a browser profile of the plugin's own, with all other network access blocked.
 - The page reaches the app only through a small JavaScript API over `QWebChannel`. Every call is checked against what the manifest asks for.
 - Installing is the trust decision. There is no other approval.
@@ -111,7 +115,7 @@ The comparison is used in three places:
 - **`minAppVersion`** against the app's own version, which is SemVer too.
 
 - **The install dialog** names what installing does: **Install**, **Update from 1.2.0 to 1.3.0**, **Reinstall 1.3.0** for an equal version, or **Downgrade from 1.3.0 to 1.2.0**, which asks for confirmation. Reinstalling an equal version is allowed, since a plugin under development is often packed again without a new version.
-- **The version bar** on a tab, when an item was last saved by a newer version on another computer. See [the plugin item kind](#the-plugin-item-kind).
+- **The workspace's plugin list**, whose `version` only rises, and which tells a computer that its installed version is older. See [the workspace's plugin list](#the-workspaces-plugin-list).
 
 ### Archive rules
 
@@ -145,6 +149,49 @@ Installed plugins belong to the computer, not to a workspace: items in any works
 
 The plugins live in the [web data folder](../web-views.md), so a second instance started with `--web-data` has plugins of its own, as a second computer would. Its folder is `plugins.d`: a workspace's profiles are in a folder named by the workspace's id, and an id never contains a `.`, so the two cannot collide.
 
+## The workspace's plugin list
+
+`workspace.mirantepages` gets a `plugins` array, beside `profiles` and `hostIcons`, listing the plugins the workspace uses:
+
+```json
+"plugins": [
+  {"id": "notes-board", "name": "Notes board", "version": "1.3.0", "updateUrl": "https://example.com/notes-board/"}
+]
+```
+
+| Field | Rule |
+|---|---|
+| `id` | As the manifest's `id`. Unique in the list. |
+| `name` | As the manifest's `name`. |
+| `version` | The newest version of the plugin that has been used with this workspace on any computer. |
+| `updateUrl` | Optional. As the manifest's. |
+
+At most 64 entries. An entry that breaks a rule, or repeats an id, is skipped and kept as it is, as entries of `profiles` are. Unknown fields are kept. The sample workspace has no list.
+
+### Who writes it
+
+The app writes it; the page never does.
+
+- **Added** when an item of a plugin is made in the workspace, from the `+` menu or a new-item dialog, and the list has no entry for that plugin. The entry takes the running plugin's name, version and `updateUrl`.
+- **Raised** when a computer runs a newer version than the entry's: when a page of that plugin saves `data`, or when the plugin is installed or updated while the workspace is open and has the entry. `version` takes the running version, and `name` and `updateUrl` take the running manifest's. `version` is never lowered, so a computer with an older version leaves it as it is.
+- **Removed** by hand only, with **Remove from Workspace** in the Plugins dialog. When items of the plugin remain, the confirmation says how many. A later new item of that plugin adds the entry again.
+- Like host icons, a change is applied to the list as read at that moment, so a change made on another computer is not undone. When the workspace file cannot be changed now, the list is left as it is and the item still works.
+
+### What it is used for
+
+- **The notice when a workspace opens.** When the list names a plugin that is not installed on this computer, or whose installed version is older than the entry's, a bar in the main window says so once per opening: "This workspace uses plugins that are missing or out of date on this computer: Notes board." It has **Plugins…** and a close button. A plugin replaced by a debugging folder counts as installed.
+- **The Plugins dialog** has a section "Used by this workspace" with one row per entry: name, id, the workspace's version, the state on this computer (Installed, Not installed, Older), and **Get New Version** when it has an `updateUrl`.
+- **The placeholder** of a plugin that is not installed shows the entry's name and **Get New Version**, not only the id.
+- **The version bar** on a plugin's tabs, when the installed version is older than the entry's. See [the plugin item kind](#the-plugin-item-kind).
+
+### It is synced, so it is untrusted
+
+The list holds no code, but anyone who can write to the workspace folder can change it.
+
+- Its names are shown as plain text, as all plugin text is.
+- An `updateUrl` from the list opens only when it is `https`, and **Get New Version** for an entry shows the address's host before opening it. For an installed plugin, the address in the installed manifest is used instead.
+- An entry never installs, runs or grants anything. A planted entry can at worst show a notice for a plugin the user does not have.
+
 ## The plugin item kind
 
 One general kind, registered with the others.
@@ -154,7 +201,7 @@ Id: `plugin`. Uses no login profile: each plugin has a browser profile of its ow
 | Key | Type | Description |
 |---|---|---|
 | `plugin` | string | The plugin's id. |
-| `pluginVersion` | string | Optional. The version of the plugin that last saved `data`. Written by the app, never by the page. |
+| `pluginVersion` | string | Optional. The version of the plugin that last saved `data`. Written by the app, never by the page. It only tells the page, through `app.info.savedByVersion`, which version wrote its data; the version bar uses the [workspace's list](#the-workspaces-plugin-list). |
 | `data` | object | Optional. The plugin's own data for this item, written only through the API. At most 256 KB as compact JSON. |
 
 - **New items.** The `+` menu and the new-item choices list one entry per plugin that runs on this computer, by name and icon, after the built-in kinds. Choosing one makes an item `{"plugin": "<id>"}` titled with the plugin's name.
@@ -166,12 +213,12 @@ Id: `plugin`. Uses no login profile: each plugin has a browser profile of its ow
 
   | Reason | Placeholder text |
   |---|---|
-  | Not installed | "This plugin is not installed on this computer." |
+  | Not installed | "Notes board is not installed on this computer.", with the name from the [workspace's list](#the-workspaces-plugin-list), else the id, and **Get New Version** when the entry has an `updateUrl` |
   | Refused | The rule the installed file or debugging folder breaks, as after an app update that changes a rule |
   | Duplicate | "Two debugging folders have this plugin's id." |
   | Inside a workspace | "This plugin's debugging folder is inside a workspace folder." |
 
-- **The version bar.** When the item's `pluginVersion` is a valid version newer than the version that runs on this computer, the tab shows a bar above the page: "Saved by version 1.3.0 on another computer. This computer has 1.2.0." It has **Get New Version** when the plugin has an `updateUrl`, and a close button that hides it until the tab loads again. The page still runs: reading data that a newer version wrote is the plugin's job, and `app.info.savedByVersion` tells it which version that was.
+- **The version bar.** When the workspace's list has a newer version of the plugin than the one that runs on this computer, the tab shows a bar above the page: "This workspace uses version 1.3.0. This computer has 1.2.0." It has **Get New Version** when the plugin has an `updateUrl`, and a close button that hides it until the tab loads again. The page still runs: reading data that a newer version wrote is the plugin's job, and `app.info.savedByVersion` tells it which version wrote this item's data.
 - Two items of the same plugin are two pages with their own `data`. They share the plugin's browser profile and secrets.
 
 ## Loading and serving
@@ -289,7 +336,7 @@ Anyone who can write to the workspace folder can change what sync delivers to ev
 ### What the design does
 
 - **Installing is the trust decision.** Code runs only from a file the user installed on that computer, or from a debugging folder the user added there.
-- **Sync carries no code.** It carries only items' config: a plugin id, a version and `data`. An id runs nothing on a computer that has not installed that plugin.
+- **Sync carries no code.** It carries only the workspace's plugin list and items' config: plugin ids, names, versions, update addresses and `data`. An id runs nothing on a computer that has not installed that plugin.
 - **`data` is the one way in.** A crafted `data` reaches a trusted plugin as input. The API section tells plugin authors to treat it so.
 - **Debugging folders must be outside every workspace folder.** See [debugging folders](#debugging-folders).
 - **Text from a plugin or from `data` stays text.** A plugin's name, version and reasons, and item titles set by `setTitle`, are shown in the app's interface with `Qt::PlainText`, never as rich text, which `QLabel` would otherwise guess. A service name shown as HTML is how Rambox's recipes reached code execution (CVE-2019-17625).
@@ -297,12 +344,12 @@ Anyone who can write to the workspace folder can change what sync delivers to ev
 
 ### What it costs
 
-Each new version of a plugin is installed by hand on each computer. For plugins the user writes, that is a copy and an install, or a `git pull` and an install. The [version bar](#the-plugin-item-kind) tells a computer that it is behind as soon as another computer has saved an item with a newer version.
+Each new version of a plugin is installed by hand on each computer. For plugins the user writes, that is a copy and an install, or a `git pull` and an install. The [workspace's plugin list](#the-workspaces-plugin-list) tells a computer that it lacks a plugin, or is behind, as soon as the workspace opens.
 
 ## Sync
 
-- **A plugin missing on a computer.** Its items show "not installed" and keep their config, and turn into pages once the plugin is installed.
-- **Two versions on two computers.** Each item's `data` is written by whichever version a computer runs, and `pluginVersion` records which. A plugin that changes the shape of its `data` keeps a version number inside it, reads older shapes, and can use `app.info.savedByVersion` to avoid overwriting data that a newer version wrote.
+- **A plugin missing on a computer.** The workspace's notice names it when the workspace opens. Its items show "not installed" and keep their config, and turn into pages once the plugin is installed.
+- **Two versions on two computers.** The workspace's list keeps the newer, so the computer with the older one sees the notice and the version bar. Each item's `data` is written by whichever version a computer runs, and `pluginVersion` records which. A plugin that changes the shape of its `data` keeps a version number inside it, reads older shapes, and can use `app.info.savedByVersion` to avoid overwriting data that a newer version wrote.
 - **Conflict copies.** A sync tool's conflict copy of the task file is handled as for any item. No plugin files are in the workspace, so sync cannot make duplicate plugins.
 
 ## Debugging folders
@@ -337,7 +384,8 @@ A plugin that lists the messages a user marked "for later" in a chat service, su
 | **Plugins in the workspace, approved on each computer by a hash of their content** | Plugins would reach every computer by sync, but a file arriving by sync could carry any code, so each computer would need an approval per version, a content hash, states for new, changed and duplicate plugins, and an approval dialog showing what changed. For plugins one person writes, installing on each computer gives the same safety with far less code. This was this document's first version. |
 | **Signed plugins in the workspace** | One trust step per computer for a key instead of one per version. It still needs plugins in the workspace and their states, plus a key to keep off the synced folder and a way to recover from losing it. |
 | **Installed plugins as folders** instead of zip files | The source folder could change behind the app's back, and a folder is not one thing to carry between computers. Folders stay for debugging. |
-| **An automatic check for new versions** | The app would fetch `updateUrl` on a schedule, need a format for the latest version, and decide whether to download it, which brings back code arriving without the user's action. The user writes the plugins and knows when there is a new version; the version bar covers the rest. |
+| **An automatic check for new versions** | The app would fetch `updateUrl` on a schedule, need a format for the latest version, and decide whether to download it, which brings back code arriving without the user's action. The user writes the plugins and knows when there is a new version; the workspace's plugin list covers the rest. |
+| **Learning which plugins a workspace uses from its items** | Needs no new field, but a computer learns of a plugin only when it opens a tab of it, and has no name or update address for a plugin it lacks. |
 | **Choosing a part of the hosts and permissions at install** | The app would store grants per plugin and reconcile them on each update. The user installs their own plugins. |
 | **Plugins as local programs**, started by the app, serving a page on `localhost` | Any language and full access, but the app would manage processes, each computer needs the runtime, and a program on the computer cannot be sandboxed by the app. A user can already run such a program and add its address as a web page item. |
 | **Scripts inside the app** with `QJSEngine` | No separate page, but an API for everything the page would draw, and no HTML or CSS. A plugin that is a page fits the tabs as they are. |
@@ -346,7 +394,7 @@ A plugin that lists the messages a user marked "for later" in a chat service, su
 
 ## Phases
 
-1. **Pages.** The package and its rules, versions, installing and uninstalling, debugging folders, Inspect and Pack, the `plugin` kind and its view with the version bar, serving, the sandbox, and the calls `info`, `data`, `setTitle`, `openInBrowser` and `openHere`. A plugin can show and keep its own data, but reach nothing outside.
+1. **Pages.** The package and its rules, versions, installing and uninstalling, debugging folders, Inspect and Pack, the workspace's plugin list and its notice, the `plugin` kind and its view with the version bar, serving, the sandbox, and the calls `info`, `data`, `setTitle`, `openInBrowser` and `openHere`. A plugin can show and keep its own data, but reach nothing outside.
 2. **Network.** `fetch` and `secrets`, with QtKeychain.
 3. **Later, if a plugin needs it.** `addItems`; a badge on the tab and sidebar row; plugins that run with no tab open; opening a `.mpplugin` file from the system to install it.
 
@@ -507,6 +555,22 @@ plugins/secretNames/<workspace id>/<plugin id>              JSON array of secret
 
 Installed plugins need no setting: they are the files in `plugins.d`.
 
+### The workspace file
+
+`WorkspaceInfo` in `src/core/Entities.h` gains the list, kept the way `profiles` is:
+
+```cpp
+struct WorkspacePlugin {
+    QString id, name, version, updateUrl;   // version as stored; compared in mp_plugins
+};
+
+// in WorkspaceInfo:
+std::vector<WorkspacePlugin> plugins;   // stored order; bad or duplicate entries skipped
+QJsonArray otherPlugins;                // the skipped entries, written after the usable ones, unchanged
+```
+
+`fromJson` checks each entry's `id`, `name` and `version` as strings of the manifest's rules (the version only as text here: `mp_core` does not link `mp_plugins`), keeps unknown fields of an entry, and writes `plugins` only when not empty. `mp_core` knows nothing else of plugins.
+
 ### PluginLibrary
 
 ```cpp
@@ -550,17 +614,32 @@ public:
     // when a workspace opens and when the recent list changes.
     void setKnownWorkspaces(const QStringList &dirs);
 
+    // The open workspace's plugin list. MainWindow sets it when a workspace
+    // opens and whenever the workspace file changes.
+    void setWorkspacePlugins(const std::vector<WorkspacePlugin> &plugins);
+    enum class UseState { Installed, NotInstalled, Older };
+    struct WorkspaceUse { WorkspacePlugin entry; UseState state; };
+    std::vector<WorkspaceUse> workspaceUses() const;   // in the list's order
+    // The workspace's version of id when newer than the one that runs here.
+    std::optional<PluginVersion> newerInWorkspace(const QString &id) const;
+    // Called by PluginBridge after a page of id saved data.
+    void noteUsed(const QString &id);
+
 signals:
-    // Any plugin's state or snapshot changed. Views check whether their
-    // plugin is affected.
+    // Any plugin's state or snapshot, or the workspace's list, changed.
+    // Views check whether their plugin is affected.
     void changed();
+    // A version of id ran with the open workspace, after a data save or an
+    // install. MainWindow raises the list's entry if that version is newer.
+    void used(const QString &id, const std::shared_ptr<const PluginSnapshot> &running);
 };
 ```
 
 - **Reading.** `load()` reads every `.mpplugin` file in `plugins.d` on the thread pool with `QtConcurrent::run`, and applies the results on the main thread, so large archives do not stall the start. Views of plugins not read yet show "loading" until `changed()`.
 - **Installing.** `install()` writes the bytes that `check()` read through `QSaveFile` to `plugins.d/<id>.mpplugin`, replaces the entry's installed snapshot with the one checked, and emits `changed()`. A debugging folder of the same id still wins.
 - **States.** Computed in `refresh()` from the installed snapshots, the debugging folders and the known workspaces. A debugging folder replaces an installed plugin of its id. Two debugging folders with one id are `Duplicate`. A debugging folder whose canonical path is a known workspace's canonical path, or inside one, is `InsideWorkspace`. "Not installed" is not a state: `find()` gives nothing.
-- **The sample workspace and read-only workspaces** can show plugin items like any workspace: plugins belong to the computer.
+- **The workspace's list.** `workspaceUses()` compares each valid entry's version, parsed with `PluginVersion`, with the version that runs here; an entry whose version does not parse counts as Installed when the plugin is installed. `install()` emits `used()` for the installed plugin, so an open workspace that lists it is raised.
+- **The sample workspace and read-only workspaces** can show plugin items like any workspace: plugins belong to the computer. Their list is not written.
 
 ## mp_web
 
@@ -695,7 +774,7 @@ public:
     void load() override;
     void unload() override;
     void reload() override;
-    void configChanged() override;   // data changed: tell the page, unless it is its own write; pluginVersion: the bar
+    void configChanged() override;   // data changed: tell the page, unless it is its own write
     QUrl currentUrl() const override { return {}; }   // nothing to Keep, copy or open in a browser
 };
 ```
@@ -704,7 +783,8 @@ public:
 - `load()`: ask `library.snapshotForLoad(id)`. Null: show the placeholder for the plugin's state, emit `loadFinished()` and stay "loaded" as a light view would, so staged loading moves on. Else make the `PluginPage` in `profiles.profile(id)`, a `QWebChannel` with a `PluginBridge` registered as `"mirante"`, `page->setWebChannel(channel)`, and load `mirante-plugin://<id>/`. Emit `loadFinished()` on the page's `loadFinished`.
 - `unload()`: delete the page, the channel and the bridge; keep the placeholder for "unloaded".
 - On `library.changed()`: if this plugin no longer runs, or its snapshot differs from the one loaded, unload and show the placeholder for the new state, or load again if the tab is shown and the plugin runs. A plugin that starts running while its placeholder shows loads when the tab is shown, as any unloaded tab does.
-- The version bar: shown when `PluginVersion::parse(config["pluginVersion"])` is newer than the running snapshot's version. **Get New Version** opens `updateUrl` through `ItemContext::openInBrowser()`.
+- The version bar: shown when `library.newerInWorkspace(id)` gives a version, updated on `library.changed()`. **Get New Version** opens the running manifest's `updateUrl` through `ItemContext::openInBrowser()`.
+- The "not installed" placeholder takes the name and `updateUrl` from the library's `workspaceUses()`, and opens that address only when it is `https`, after showing its host.
 - The placeholder reuses `ItemPlaceholder`'s look: the item's title, the plugin's id, the reason, and **Plugins…**, which calls `showPlugins`.
 - The tab menu's Inspect, for debugging folders, opens `page->setDevToolsPage()` in a top-level `QWebEngineView` window that the view owns.
 
@@ -738,7 +818,8 @@ signals:
 
 - `call` checks, in order: the rate (a token bucket of 50 per second, burst 100), that `method` is known in this build, the permission against the running snapshot's manifest, then the arguments. Every refusal is a `reply` with `ok: false`.
 - `data.set` calls `ItemContext::updateConfig()` with `data` replaced and `pluginVersion` set to the running version, after checking the compact size of `data`, and remembers the object it wrote, so `configChanged()` can tell its own write from another computer's and only emits `dataChanged` for the latter.
-- `info.savedByVersion` is read when the page loads. A later change of `pluginVersion` from another computer updates the bar, not `info`.
+- After a `data.set`, the bridge calls `library.noteUsed(id)`, which emits `used()`.
+- `info.savedByVersion` is read when the page loads, and does not change while it runs.
 - `openHere` calls `ItemContext::openTemporaryTab()`; `openInBrowser` calls `ItemContext::openInBrowser()`.
 - Binary bodies cross the channel as base64, since `QWebChannel` carries JSON.
 
@@ -757,7 +838,7 @@ The script is the API's only documentation for plugin authors besides `docs/plug
 
 ### PluginsDialog
 
-Opened from Settings (a **Plugins…** button in a new "Plugins" row) and from placeholders. A list with one row per `PluginEntry`: icon, name, id, version, source (installed, or "Debugging: <folder>"), and state with its reason. Buttons for the selected row: **Get New Version** (when it has an `updateUrl`), **Uninstall** (installed plugins), **Forget Secrets** (phase 2), **Show in Folder**, **Pack…** (debugging folders). Above the list: **Install Plugin…**. Below it: **Add Debugging Folder…** and **Remove Debugging Folder**. It updates on `library.changed()`.
+Opened from Settings (a **Plugins…** button in a new "Plugins" row) and from placeholders. A list with one row per `PluginEntry`: icon, name, id, version, source (installed, or "Debugging: <folder>"), and state with its reason. Buttons for the selected row: **Get New Version** (when it has an `updateUrl`), **Uninstall** (installed plugins), **Forget Secrets** (phase 2), **Show in Folder**, **Pack…** (debugging folders). Above the list: **Install Plugin…**. Below it: **Add Debugging Folder…** and **Remove Debugging Folder**. A second list, "Used by this workspace", has one row per entry of `library.workspaceUses()`: name, id, the workspace's version and the state here, with **Get New Version** and **Remove from Workspace**. It updates on `library.changed()`.
 
 ### PluginInstallDialog
 
@@ -768,7 +849,9 @@ Built from an `InstallCheck`. It shows the plugin's name, id and version; the ac
 - `ItemIcons` takes the plugin's manifest icon for `plugin` items without an icon of their own, from the running snapshot's `icon`.
 - `DisplayNames` and the switcher show plugin items by title, as other items.
 - Every label that shows a plugin's name, version, reason or a title from `setTitle` sets `Qt::PlainText`, as [trust](#what-the-design-does) asks.
-- `MainWindow` calls `library.setKnownWorkspaces()` when a workspace opens and when the recent list changes.
+- `MainWindow` calls `library.setKnownWorkspaces()` when a workspace opens and when the recent list changes, and `library.setWorkspacePlugins()` when a workspace opens and when the model's workspace changes.
+- **Writing the list.** `EntityActions` gets `addWorkspacePlugin(snapshot)`, called when it makes an item from a plugin's `NewItemChoice`; `raiseWorkspacePlugin(snapshot)`, connected to `library.used()`, which writes only when the entry exists and the running version is newer; and `removeWorkspacePlugin(id)` for the dialog. Each reads `model.workspace()`, changes the one entry, and calls `model.setWorkspace()`, as host icons do, after `store->canChange(store::workspaceFileName())`; when the file cannot be changed, it does nothing and says nothing, except for Remove, which informs.
+- **The notice.** After a workspace opens and its plugins are loaded, `MainWindow` shows a bar, as the other bars of the main window, when `workspaceUses()` has any Not installed or Older entry. It names them by their entries' names, offers **Plugins…**, and is not shown again until the next workspace opens.
 
 ## main.cpp
 
@@ -780,7 +863,7 @@ Built from an `InstallCheck`. It shows the plugin's name, id and version; the ac
 ## Documentation to update with the code
 
 - `docs/item-kinds.md`: the `plugin` kind, `newItemChoices()`, and the change to `registerKinds`.
-- `docs/data-model.md`: the `plugin` kind's config, `plugins.d` in the web data folder, and the device settings for debugging folders and secret names.
+- `docs/data-model.md`: `plugins` in `workspace.mirantepages`, the `plugin` kind's config, `plugins.d` in the web data folder, and the device settings for debugging folders and secret names.
 - `docs/web-views.md`: plugin profiles, the scheme, the sandbox, and `plugins.d` in the web data folder.
 - `docs/ui.md`: the Plugins dialog, the install dialog, the placeholders and the version bar.
 - `docs/architecture.md`: `src/plugins/`, `third_party/miniz/`, the new classes, the new test area.
@@ -799,12 +882,14 @@ One executable per file, as the repository does. Test data lives in `tests/data/
 | plugins | `tst_plugin_archive.cpp` | A good archive reads; each archive rule broken in its own archive: size, entry count, entry size, total size, method, encryption, `..`, `\`, a control character, absolute name, duplicate names, symbolic link, `_mirante/`, files inside one folder, declared size that lies; folder entries skipped. |
 | plugins | `tst_plugin_folder.cpp` | Reads like the archive; hidden files skipped; a link refused; the same files as its packed archive. |
 | plugins | `tst_plugin_packer.cpp` | Packing twice gives identical bytes; the result reads back with the folder's files; a folder that breaks a rule is not packed and the target is untouched. |
-| plugins | `tst_plugin_library.cpp` | `load()` reads installed files; a file whose name is not its id is refused; `check()` gives Install, Update, Reinstall and Downgrade by version; `install()` writes the bytes checked and the entry runs; a file changed after `check()` is installed as checked; a refused file cannot be installed and nothing is written; `uninstall()` removes the file; a debugging folder replaces an installed plugin and two with one id are `Duplicate`; a debugging folder inside a known workspace is `InsideWorkspace`, also through a symbolic link, and runs again once outside; `snapshotForLoad()` reads a debugging folder again; non-`.mpplugin` files ignored. |
+| plugins | `tst_plugin_library.cpp` | `load()` reads installed files; a file whose name is not its id is refused; `check()` gives Install, Update, Reinstall and Downgrade by version; `install()` writes the bytes checked and the entry runs; a file changed after `check()` is installed as checked; a refused file cannot be installed and nothing is written; `uninstall()` removes the file; a debugging folder replaces an installed plugin and two with one id are `Duplicate`; a debugging folder inside a known workspace is `InsideWorkspace`, also through a symbolic link, and runs again once outside; `snapshotForLoad()` reads a debugging folder again; non-`.mpplugin` files ignored; `workspaceUses()` gives Installed, Not installed and Older, and a debugging folder counts as installed; `newerInWorkspace()`; `install()` and `noteUsed()` emit `used()`. |
 | core | `tst_device_settings.cpp` | The debugging-folder methods, and in phase 2 the secret-name methods. |
+| core | `tst_entities.cpp` | `plugins` round-trips; bad and duplicate entries are kept unchanged after the good ones; unknown fields of an entry kept; an empty list is not written. |
+| ui | `tst_entity_actions.cpp` | A new plugin item adds the entry once; a newer running version raises it, with name and `updateUrl`; an older one leaves it; Remove drops it and a new item adds it again; a workspace file that cannot be changed is left as it is and the item is still made. |
 | web | `tst_plugin_scheme.cpp` | Serves entry for `/`, files by path, MIME types, `404` for missing files, other plugins' hosts and percent-encoded `..` paths, the API scripts at `/_mirante/`, the policy header on every reply; `fetch()` of the plugin's own file works; a page of module scripts built by Vite loads, which decides `CorsEnabled`. Needs a `QApplication` and the scheme registered in the test's `main`. |
 | web | `tst_plugin_page.cpp` | A page cannot load an `https` image (the interceptor blocks it, checked with a page that reports `onerror`); cannot open a WebSocket to another host; a dedicated worker's `fetch` to another host is blocked; no service worker registers; `eval` and an inline script are refused; has no `RTCPeerConnection`, and whether a new frame's `contentWindow` has one is recorded; whether `<link rel="preconnect">` and `dns-prefetch` reach the interceptor is recorded; cannot navigate away; `window.open` gives `null`; a download is cancelled; a permission request is denied. |
 | kinds | `tst_plugin_kind.cpp` | Choices list running plugins only; config and title of a choice; no address accepted; a null library gives no choices and a placeholder view. |
-| kinds | `tst_plugin_view.cpp` | Load shows the page and emits `loadFinished` once; unload drops it; a plugin that stops running unloads and shows its placeholder; installing a new version reloads a shown tab; `data.set` from the page updates `data` and `pluginVersion` through `FakeItemContext`; a config change from outside reaches the page as `dataChanged` and the page's own write does not; a newer `pluginVersion` shows the bar and an older or invalid one does not; `info.savedByVersion`; `setTitle`, `openInBrowser`, `openHere` reach the context; bad URLs and unknown methods reject with their codes; the rate limit rejects. These use a small plugin in `tests/data/plugins/bridge-probe/` whose page runs the calls and reports results through `document.title` or a `QWebChannel` test object. |
+| kinds | `tst_plugin_view.cpp` | Load shows the page and emits `loadFinished` once; unload drops it; a plugin that stops running unloads and shows its placeholder; installing a new version reloads a shown tab; `data.set` from the page updates `data` and `pluginVersion` through `FakeItemContext`; a config change from outside reaches the page as `dataChanged` and the page's own write does not; a newer version in the workspace's list shows the bar and an equal, older or invalid one does not; `data.set` calls `noteUsed()`; `info.savedByVersion` is the item's `pluginVersion`; the "not installed" placeholder shows the list's name; `setTitle`, `openInBrowser`, `openHere` reach the context; bad URLs and unknown methods reject with their codes; the rate limit rejects. These use a small plugin in `tests/data/plugins/bridge-probe/` whose page runs the calls and reports results through `document.title` or a `QWebChannel` test object. |
 | web (2) | `tst_plugin_network.cpp` | With a local `QTcpServer` speaking HTTPS through a test certificate, or with the request checks tested apart from the network: host check, redirect to another host refused, forbidden headers, size limit, timeout, queueing of 4. |
 | web (2) | `tst_plugin_secrets.cpp` | Behind a fake key store interface, so CI needs no key store: names and limits, per workspace and plugin, Forget Secrets drops all across workspaces. |
 | extension | none | The extension does not change. |
@@ -821,23 +906,25 @@ By hand, on each system, with a plugin made for the check (`tests/data/plugins/h
 - [ ] The title follows `setTitle` until the item is renamed.
 - [ ] Both links open where they should; a plain `<a href="https://…">` does nothing.
 - [ ] Pack writes `hello.mpplugin`. On the second instance, the item shows "not installed"; after **Install Plugin…** with that file, it runs, and changing the counter on one instance updates the open page on the other without reloading it.
-- [ ] Packing version 1.1.0 and installing it on the first instance only: once the first instance saves the counter, the second shows the version bar with **Get New Version**, which opens `updateUrl`, and the page still runs.
+- [ ] Making the first `hello` item adds `hello` to `plugins` in `workspace.mirantepages`. Opening the workspace on a second instance without the plugin shows the bar naming it, once; the Plugins dialog lists it as Not installed with **Get New Version**.
+- [ ] Packing version 1.1.0 and installing it on the first instance only raises the list's version to 1.1.0. The second instance then shows the notice on its next opening of the workspace, and the version bar on the plugin's tabs with **Get New Version**, which opens `updateUrl`; the page still runs.
+- [ ] **Remove from Workspace** drops the entry, and making another `hello` item adds it again.
 - [ ] Installing 1.1.0 on the second instance says **Update from 1.0.0 to 1.1.0** and the bar goes; installing the same file again says **Reinstall**; installing 1.0.0 says **Downgrade** and asks again.
 - [ ] Uninstalling shows "not installed" in the open tab, and the item keeps its counter for when it is installed again.
 - [ ] Inspect opens developer tools for the debugging folder only.
 - [ ] Unloading by the hidden page limit, and staged loading of a tab group with several plugin tabs, behave as with web pages.
 
-## Decisions this would need
+## Decisions
 
-Records to write, as Proposed, before the code:
+The records of this design, as Proposed:
 
-1. Plugins are web pages in one general `plugin` item kind, and the app has no site-specific code.
-2. A plugin is a `.mpplugin` zip file installed on each computer in the web data folder; the workspace carries only the plugin id, the version that last saved, and the item's data.
-3. Installing is the only trust decision: no approvals, everything the manifest asks for is granted, and no automatic check for new versions.
-4. Plugin versions are SemVer 2.0.0, compared at install and against the version that last saved an item.
-5. Plugin pages run in an off-the-record profile per plugin, with no network but the API's `fetch`, WebRTC limited as far as Qt allows, and a sandbox that guards against a plugin's mistakes, not against a plugin written to do harm.
-6. The plugin API: one `QWebChannel` object with one call method, its error codes and limits.
-7. Debugging folders, outside every workspace folder, are the only plugins that are not installed files.
-8. Secrets are kept in the system's key store, per workspace and plugin.
-9. `ItemKind::newItemChoices()`, so one kind can offer several entries in the `+` menu.
-10. miniz vendored for zip files, and QtKeychain for secrets.
+1. [0067](../decisions/0067-plugins-are-pages-in-one-item-kind.md): plugins are web pages in one general item kind, and the app has no site-specific code.
+2. [0068](../decisions/0068-plugins-installed-on-each-computer.md): plugins are `.mpplugin` zip files installed on each computer, and the workspace lists the plugins it uses.
+3. [0069](../decisions/0069-installing-is-the-only-trust-decision.md): installing is the only trust decision, with no approvals and no automatic update check.
+4. [0070](../decisions/0070-plugin-versions-are-semver.md): plugin versions are SemVer, compared at install, against `minAppVersion`, and against the workspace's list.
+5. [0071](../decisions/0071-a-sandboxed-profile-per-plugin.md): plugin pages run in a sandboxed off-the-record profile per plugin.
+6. [0072](../decisions/0072-one-bridge-method-for-the-plugin-api.md): the plugin API is one `QWebChannel` object with one call method.
+7. [0073](../decisions/0073-debugging-folders-outside-workspaces.md): debugging folders, outside every workspace, are the only unpacked plugins.
+8. [0074](../decisions/0074-plugin-secrets-in-the-system-key-store.md): plugin secrets are kept in the system's key store, per workspace and plugin.
+9. [0075](../decisions/0075-kinds-offer-several-new-item-choices.md): an item kind can offer several entries for new items.
+10. [0076](../decisions/0076-miniz-and-qtkeychain.md): miniz for zip files, and QtKeychain for secrets.

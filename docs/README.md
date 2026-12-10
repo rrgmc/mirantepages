@@ -16,7 +16,7 @@ Mirante Pages is a personal desktop app that keeps web pages organised by work, 
 | [Roadmap](roadmap.md) | Milestones with acceptance criteria |
 | [Bugs in external libraries](external-bugs.md) | Bugs found in Qt and other libraries, their workarounds and when to remove them |
 | [Decisions](decisions/README.md) | Records of design decisions and their reasons |
-| [Research: plugin system](research/plugin-system.md) | A possible plugin system: plugins as web pages in zip files, installed on each computer, with only their id synced. Not decided. |
+| [Research: plugin system](research/plugin-system.md) | A possible plugin system: plugins as web pages in zip files, installed on each computer, with only a list of the plugins each workspace uses synced. Proposed in decisions 0067 to 0076. |
 
 ## Glossary
 

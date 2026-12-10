@@ -278,7 +278,7 @@ jobs:
 
   # Fragments in changelog.d/, on pull requests only: each has a valid name and
   # is not empty, and CHANGELOG.md changes only in a release. A missing fragment
-  # never fails it (decision 0067).
+  # never fails it (decision 0077).
   changelog:
     needs: changes
     if: github.event_name == 'pull_request'
