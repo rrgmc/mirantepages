@@ -20,6 +20,7 @@
 #include "ui/EntityActions.h"
 #include "ui/InboxView.h"
 #include "ui/PageServices.h"
+#include "web/PageUnloader.h"
 #include "web/ProfileManager.h"
 
 #include <QAction>
@@ -411,6 +412,37 @@ private slots:
             QTRY_VERIFY(work.isNull());
             QCOMPARE(other->loads, 1);
         }
+    }
+
+    // The app stayed hidden: every preview unloads. The current one loads
+    // again when the Inbox shows; the others when they are shown.
+    void previewsUnloadWhileHidden()
+    {
+        PageUnloader unloader;
+        unloader.setDelay(1);
+        PageServices withUnloader{model, fakeKinds, *actions, *settings, WebServices{}};
+        withUnloader.web.unloader = &unloader;
+        InboxView view(model, fakeKinds);
+        view.setPageServices(&withUnloader);
+        view.show();
+        view.preview(firstId);
+        view.preview(secondId);   // current
+        QCOMPARE(PreviewView::made.size(), 2);
+        PreviewView *first = PreviewView::made.at(0);
+        PreviewView *second = PreviewView::made.at(1);
+
+        view.hide();
+        unloader.setHidden(true);
+        QTRY_VERIFY(unloader.hasUnloaded());
+        QVERIFY(!first->isLoaded());
+        QVERIFY(!second->isLoaded());
+        unloader.setHidden(false);
+        QVERIFY(!second->isLoaded());
+        view.show();
+        QVERIFY(second->isLoaded());
+        QVERIFY(!first->isLoaded());
+        tabsOf(view)->setCurrentIndex(1);
+        QVERIFY(first->isLoaded());
     }
 
     // M and Delete act on the list's selection only while the focus is on

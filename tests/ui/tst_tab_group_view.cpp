@@ -36,6 +36,7 @@
 #include "ui/TabGroupView.h"
 #include "ui/TabStrip.h"
 #include "ui/Tints.h"
+#include "web/PageUnloader.h"
 #include "web/ProfileManager.h"
 #include "web/ViewPool.h"
 
@@ -2224,6 +2225,99 @@ private slots:
         QCOMPARE(loadOrder, (QStringList{pageUrl(1), pageUrl(2), pageUrl(3)}));
         for (HeavyView *page : std::as_const(pages))
             QVERIFY(page->loaded);
+    }
+
+    // The app stayed hidden: every page unloads, temporary tabs' too, and
+    // nothing loads while it stays hidden. Shown again, only the current page
+    // loads. See decision 0063.
+    void hiddenAppUnloadsEveryPage()
+    {
+        PageUnloader unloader;
+        unloader.setDelay(1);
+        WebServices web;
+        web.unloader = &unloader;
+        PageServices local = servicesWith(web);
+        model.reset(modelData(pagesTabGroup(2)));
+        TabGroupView view(local, tabGroupId);
+        view.show();
+        view.openTemporaryTab(QUrl(QStringLiteral("https://example.com/a")));
+        HeavyView *temporary = heavy(view.currentView());
+        view.setCurrentItem(pageId(1));
+        HeavyView *first = heavy(view.viewOf(pageId(1)));
+        HeavyView *second = heavy(view.viewOf(pageId(2)));
+        QVERIFY(first->loaded && second->loaded && temporary->loaded);
+
+        // Hidden to the tray: the window hides, then the delay passes.
+        view.hide();
+        unloader.setHidden(true);
+        QTRY_VERIFY(unloader.hasUnloaded());
+        QVERIFY(!first->loaded);
+        QVERIFY(!second->loaded);
+        QVERIFY(!temporary->loaded);
+
+        unloader.setHidden(false);
+        QVERIFY(!first->loaded);
+        view.show();
+        QVERIFY(first->loaded);
+        QVERIFY(!second->loaded);
+        QVERIFY(!temporary->loaded);
+    }
+
+    // Minimised, the view stays visible to Qt: the current page loads when
+    // the window is restored.
+    void minimisedLoadsItsCurrentPageWhenRestored()
+    {
+        PageUnloader unloader;
+        unloader.setDelay(1);
+        WebServices web;
+        web.unloader = &unloader;
+        PageServices local = servicesWith(web);
+        model.reset(modelData(pagesTabGroup(2)));
+        TabGroupView view(local, tabGroupId);
+        view.show();
+        HeavyView *first = heavy(view.viewOf(pageId(1)));
+        QVERIFY(first->loaded);
+        unloader.setHidden(true);
+        QTRY_VERIFY(unloader.hasUnloaded());
+        QVERIFY(!first->loaded);
+        unloader.setHidden(false);
+        QVERIFY(first->loaded);
+    }
+
+    // A focus tab group's pages unload too, its new tabs do not load while
+    // the app is hidden, and all its pages load again, in stages, when it
+    // shows.
+    void hiddenAppUnloadsFocusPages()
+    {
+        PageUnloader unloader;
+        unloader.setDelay(1);
+        WebServices web;
+        web.unloader = &unloader;
+        PageServices local = servicesWith(web);
+        model.reset(modelData(pagesTabGroup(3)));
+        model.setFocusGroup(focusGroup(focusId, {pageId(1), pageId(2)}));
+        TabGroupView view(local, focusId, TabGroupView::Source::Focus);
+        view.startLoading();
+        QList<HeavyView *> pages;
+        for (int n = 1; n <= 2; ++n) {
+            pages << heavy(view.viewOf(pageId(n)));
+            QVERIFY(pages.last()->loaded);
+        }
+
+        unloader.setHidden(true);
+        QTRY_VERIFY(unloader.hasUnloaded());
+        for (HeavyView *page : std::as_const(pages))
+            QVERIFY(!page->loaded);
+        // A tab added while hidden, as by sync, does not load.
+        unloader.setDelay(60 * 1000);
+        loadOrder.clear();
+        model.setFocusGroup(focusGroup(focusId, {pageId(1), pageId(2), pageId(3)}));
+        HeavyView *third = heavy(view.viewOf(pageId(3)));
+        QVERIFY(third);
+        QVERIFY(loadOrder.isEmpty());
+
+        unloader.setHidden(false);
+        QCOMPARE(loadOrder, (QStringList{pageUrl(1), pageUrl(2), pageUrl(3)}));
     }
 
     // A removed profile's temporary tabs close; items' tabs stay, and are

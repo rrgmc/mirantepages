@@ -10,6 +10,7 @@ class ItemIcons;
 class KindRegistry;
 class Model;
 class PageOwners;
+class PageUnloader;
 class ProfileManager;
 class ViewPool;
 
@@ -17,12 +18,14 @@ class ViewPool;
 // be null, as in tests: without a profile manager, pages use
 // QWebEngineProfile::defaultProfile(); without a pool, nothing is unloaded;
 // without an icon cache, tabs show their page's icon only once it loads;
-// without an opener, Open in Browser does nothing.
+// without an opener, Open in Browser does nothing; without an unloader,
+// pages stay loaded while the app is hidden.
 struct WebServices {
     ProfileManager *profiles = nullptr;
     ViewPool *pool = nullptr;
     IconCache *icons = nullptr;
     BrowserOpener *opener = nullptr;
+    PageUnloader *unloader = nullptr;
 };
 
 // Everything a tab group view and its tabs use. The main window makes one

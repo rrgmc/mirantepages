@@ -18,6 +18,7 @@
 #include "platform/Shortcuts.h"
 #include "platform/Tray.h"
 #include "web/PageFreezer.h"
+#include "web/PageUnloader.h"
 #include "web/ProfileManager.h"
 #include "web/ViewPool.h"
 #include "ui/ColourDot.h"
@@ -349,13 +350,17 @@ struct MainWindow::Private {
     }
 
     // The window is hidden while it is minimised or the app is hidden. Its
-    // pages freeze while it is hidden, and thaw when it shows again.
+    // pages freeze while it is hidden, and thaw when it shows again. Hidden
+    // long enough, they unload (decision 0063).
     void updateFreezing()
     {
-        if (appHidden || inTray || q->isMinimized())
+        const bool hidden = appHidden || inTray || q->isMinimized();
+        if (hidden)
             freezer->freeze(q);
         else
             freezer->thaw(q);
+        if (web.unloader)
+            web.unloader->setHidden(hidden);
     }
 
     void setAppHidden(bool hidden)
@@ -678,7 +683,7 @@ struct MainWindow::Private {
 
     // Settings…: the two page counts, the Window section, and the browser
     // extension when the window has its server and registration. The pool
-    // takes its limit at once; tab groups read the other count when they
+    // takes its limit at once, and the unloader its delay; tab groups read the other count when they
     // start loading. The hotkey is registered again, and starting at
     // sign-in changes in the system only when it was changed.
     void showSettings()
@@ -692,6 +697,8 @@ struct MainWindow::Private {
             return;
         if (web.pool)
             web.pool->setLimit(settings.hiddenPageLimit());
+        if (web.unloader)
+            web.unloader->setDelay(settings.unloadHiddenAfter() * 60 * 1000);
         itemIcons->setPageIconsShown(settings.pageIcons());
         // Unknown follows the system again.
         QGuiApplication::styleHints()->setColorScheme(settings.appearance());
@@ -1105,6 +1112,8 @@ MainWindow::MainWindow(Model &model, Store &store, DeviceSettings &settings, con
     d->actions->setSavePending([this] { d->savePendingEdits(); });
     if (web.pool)
         web.pool->setLimit(settings.hiddenPageLimit());
+    if (web.unloader)
+        web.unloader->setDelay(settings.unloadHiddenAfter() * 60 * 1000);
     d->confirm = [this](const QString &question) {
         return QMessageBox::question(this, QGuiApplication::applicationDisplayName(), question) == QMessageBox::Yes;
     };

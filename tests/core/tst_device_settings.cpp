@@ -364,6 +364,26 @@ private slots:
         QCOMPARE(device.hiddenPageLimit(), 0);
     }
 
+    // Pages unload after 5 minutes hidden by default; 0 is never, and the
+    // value is kept between 0 and 240.
+    void unloadHiddenAfter()
+    {
+        {
+            DeviceSettings device(iniPath());
+            QCOMPARE(device.unloadHiddenAfter(), 5);
+            device.setUnloadHiddenAfter(0);
+            QCOMPARE(device.unloadHiddenAfter(), 0);
+        }
+        DeviceSettings device(iniPath());
+        QCOMPARE(device.unloadHiddenAfter(), 0);
+        device.setUnloadHiddenAfter(-1);
+        QCOMPARE(device.unloadHiddenAfter(), 0);
+        device.setUnloadHiddenAfter(241);
+        QCOMPARE(device.unloadHiddenAfter(), 240);
+        device.setUnloadHiddenAfter(30);
+        QCOMPARE(DeviceSettings(iniPath()).unloadHiddenAfter(), 30);
+    }
+
     // Page icons are on by default; off is kept, and on again removes it.
     void pageIcons()
     {

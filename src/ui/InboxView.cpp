@@ -11,6 +11,7 @@
 #include "ui/ItemIcons.h"
 #include "ui/LineIcons.h"
 #include "ui/PageServices.h"
+#include "web/PageUnloader.h"
 #include "web/ProfileManager.h"
 
 #include <QAction>
@@ -21,6 +22,7 @@
 #include <QMenu>
 #include <QMimeData>
 #include <QSet>
+#include <QShowEvent>
 #include <QStackedWidget>
 #include <QTabBar>
 #include <QWebEngineNewWindowRequest>
@@ -309,6 +311,23 @@ struct InboxView::Private : TabHost {
         }
     }
 
+    // The app stayed hidden: the previews drop their pages. The current one
+    // loads again when the Inbox shows. See
+    // decision 0063.
+    void unloadAll()
+    {
+        for (const Preview &preview : previews) {
+            if (preview.view->isHeavy() && preview.view->isLoaded())
+                preview.view->unload();
+        }
+    }
+
+    void resumeAfterUnload()
+    {
+        if (q->isVisible())
+            showCurrent();
+    }
+
     void profileCleared(const QString &profileId)
     {
         const int index = tabs->currentIndex();
@@ -494,6 +513,8 @@ void InboxView::setPageServices(PageServices *services)
         disconnect(d->services->web.profiles, nullptr, this, nullptr);
     if (d->services && d->services->itemIcons)
         disconnect(d->services->itemIcons, nullptr, this, nullptr);
+    if (d->services && d->services->web.unloader)
+        disconnect(d->services->web.unloader, nullptr, this, nullptr);
     d->services = services;
     if (ItemIcons *icons = services ? services->itemIcons : nullptr)
         connect(icons, &ItemIcons::changed, this, [this] {
@@ -501,6 +522,10 @@ void InboxView::setPageServices(PageServices *services)
             d->refreshPreviewIcons();
         });
     d->fill();
+    if (PageUnloader *unloader = services ? services->web.unloader : nullptr) {
+        connect(unloader, &PageUnloader::unloadRequested, this, [this] { d->unloadAll(); });
+        connect(unloader, &PageUnloader::resumed, this, [this] { d->resumeAfterUnload(); });
+    }
     if (ProfileManager *profiles = services ? services->web.profiles : nullptr) {
         connect(profiles, &ProfileManager::profileClearing, this,
                 [this](const QString &id) { d->profileClearing(id); });
@@ -538,5 +563,14 @@ void InboxView::preview(const QString &entryId)
 }
 
 int InboxView::previewCount() const { return int(d->previews.size()); }
+
+// A preview unloaded while the Inbox was hidden, as while the app was hidden
+// or its profile was cleared, loads again as the Inbox shows.
+void InboxView::showEvent(QShowEvent *event)
+{
+    QWidget::showEvent(event);
+    if (!d->previews.empty())
+        d->showCurrent();
+}
 
 } // namespace mirantepages
