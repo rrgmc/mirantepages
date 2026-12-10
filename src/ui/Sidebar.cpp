@@ -126,6 +126,7 @@ struct Sidebar::Private {
     QToolButton *add = nullptr;
     QObject *keyFilter = nullptr;
     RowsMenuFiller menuFiller;
+    FocusRowsMenuFiller focusMenuFiller;
     MenuFiller addMenuFiller;
 
     // Expansion survives a reset of the model, by id. Groups and projects
@@ -133,9 +134,16 @@ struct Sidebar::Private {
     // groups start collapsed, so the expanded ones are kept.
     QSet<QString> collapsed;
     QSet<QString> expanded;
+    // A row found again after a reset: its id, and for a FocusItem row its
+    // focus tab group, since its id is its item's, whose home row indexOf()
+    // finds.
+    struct RowKey {
+        QString id;
+        QString focusGroupId;
+    };
     // The current and the selected rows survive a reset of the model too.
-    QString currentId;
-    QStringList selectedIds;
+    RowKey current;
+    std::vector<RowKey> selected;
     // What the page area shows: see Sidebar::setOpen().
     QString openId;
     QString openItemId;
@@ -148,6 +156,41 @@ struct Sidebar::Private {
     }
 
     QString id(const QModelIndex &index) const { return index.data(SidebarModel::IdRole).toString(); }
+
+    // The focus tab group of a FocusItem row; empty for other rows.
+    QString focusGroupIdOfItem(const QModelIndex &index) const
+    {
+        return kind(index) == SidebarModel::Kind::FocusItem
+            ? index.data(SidebarModel::FocusGroupIdRole).toString()
+            : QString();
+    }
+
+    RowKey key(const QModelIndex &index) const { return {id(index), focusGroupIdOfItem(index)}; }
+
+    QModelIndex find(const RowKey &row) const
+    {
+        return row.focusGroupId.isEmpty() ? sidebarModel->indexOf(row.id)
+                                          : sidebarModel->indexOfFocusItem(row.focusGroupId, row.id);
+    }
+
+    // The context menu of rows. FocusItem rows go to their own filler, with
+    // their focus tab group.
+    // M6: EntityActions' fillRowsMenu() gains a focusGroupId overload in
+    // another branch; MainWindow sets the FocusRowsMenuFiller to it once both
+    // are merged. Until then the RowsMenuFiller fills it without the id.
+    bool fillMenu(QMenu *menu, SidebarModel::Kind rowKind, const QStringList &rowIds,
+                  const QString &focusGroupId) const
+    {
+        if (rowKind == SidebarModel::Kind::FocusItem && focusMenuFiller) {
+            focusMenuFiller(menu, rowKind, rowIds, focusGroupId);
+            return true;
+        }
+        if (menuFiller) {
+            menuFiller(menu, rowKind, rowIds);
+            return true;
+        }
+        return false;
+    }
 
     QStringList ids(const QModelIndexList &indexes) const
     {
@@ -190,30 +233,34 @@ struct Sidebar::Private {
     // tree's selection model leaves out the rows that are no longer shown.
     void restoreSelection()
     {
-        const QModelIndex current = sidebarModel->indexOf(currentId);
+        const QModelIndex currentIndex = find(current);
         QItemSelection selection;
-        for (const QString &selectedId : std::as_const(selectedIds)) {
-            const QModelIndex index = sidebarModel->indexOf(selectedId);
+        for (const RowKey &row : std::as_const(selected)) {
+            const QModelIndex index = find(row);
             if (index.isValid())
                 selection.select(index, index);
         }
         if (selection.isEmpty()) {
-            if (current.isValid())
-                tree->selectionModel()->setCurrentIndex(current, QItemSelectionModel::ClearAndSelect);
+            if (currentIndex.isValid())
+                tree->selectionModel()->setCurrentIndex(currentIndex, QItemSelectionModel::ClearAndSelect);
             return;
         }
-        if (current.isValid())
-            tree->selectionModel()->setCurrentIndex(current, QItemSelectionModel::NoUpdate);
+        if (currentIndex.isValid())
+            tree->selectionModel()->setCurrentIndex(currentIndex, QItemSelectionModel::NoUpdate);
         tree->selectionModel()->select(selection, QItemSelectionModel::ClearAndSelect);
     }
 
-    // Tints the row of the open item, else of the open tab group, Inbox or
-    // Trash. When a collapsed row hides it, that row takes the tint: the
-    // nearest row the user can see. Nothing if it is not in the tree, as for
-    // a closed task while closed tasks are hidden.
+    // Tints the row of the open item, else of the open tab group, focus tab
+    // group, Inbox or Trash. The open item of a focus tab group is its
+    // FocusItem row there. When a collapsed row hides it, that row takes the
+    // tint: the nearest row the user can see. Nothing if it is not in the
+    // tree, as for a closed task while closed tasks are hidden.
     void applyOpen()
     {
-        QModelIndex index = openItemId.isEmpty() ? QModelIndex() : sidebarModel->indexOf(openItemId);
+        QModelIndex index;
+        if (!openItemId.isEmpty())
+            index = model.focusGroup(openId) ? sidebarModel->indexOfFocusItem(openId, openItemId)
+                                             : sidebarModel->indexOf(openItemId);
         if (!index.isValid() && !openId.isEmpty())
             index = sidebarModel->indexOf(openId);
         if (index.isValid()) {
@@ -232,7 +279,8 @@ struct Sidebar::Private {
 
     static bool startsCollapsed(SidebarModel::Kind kind)
     {
-        return kind == SidebarModel::Kind::Task || kind == SidebarModel::Kind::TabGroup;
+        return kind == SidebarModel::Kind::Task || kind == SidebarModel::Kind::TabGroup
+            || kind == SidebarModel::Kind::FocusGroup;
     }
 
     void applyExpansion(const QModelIndex &parent)
@@ -381,8 +429,10 @@ Sidebar::Sidebar(const Model &model, const KindRegistry &kinds, QWidget *parent)
         d->applyOpen();
     });
     connect(d->sidebarModel, &QAbstractItemModel::modelAboutToBeReset, this, [this] {
-        d->currentId = d->id(d->tree->currentIndex());
-        d->selectedIds = d->ids(d->selectedRows());
+        d->current = d->key(d->tree->currentIndex());
+        d->selected.clear();
+        for (const QModelIndex &index : d->selectedRows())
+            d->selected.push_back(d->key(index));
     });
     connect(d->sidebarModel, &QAbstractItemModel::modelReset, this, [this] {
         d->applyExpansion({});
@@ -391,8 +441,8 @@ Sidebar::Sidebar(const Model &model, const KindRegistry &kinds, QWidget *parent)
     });
     d->applyExpansion({});
 
-    // Opening: a click on the Inbox, the Trash, a tab group or an item, or
-    // Enter on it. A click with Ctrl or Shift only selects.
+    // Opening: a click on the Inbox, the Trash, a tab group, a focus tab
+    // group or an item, or Enter on it. A click with Ctrl or Shift only selects.
     // A click on a branch arrow only expands or collapses, and emits no click.
     const auto open = [this](const QModelIndex &index) {
         switch (d->kind(index)) {
@@ -408,6 +458,12 @@ Sidebar::Sidebar(const Model &model, const KindRegistry &kinds, QWidget *parent)
         case SidebarModel::Kind::Item:
             emit tabGroupOpenRequested(index.data(SidebarModel::TabGroupIdRole).toString(), d->id(index));
             break;
+        case SidebarModel::Kind::FocusGroup:
+            emit focusGroupOpenRequested(d->id(index), {});
+            break;
+        case SidebarModel::Kind::FocusItem:
+            emit focusGroupOpenRequested(index.data(SidebarModel::FocusGroupIdRole).toString(), d->id(index));
+            break;
         default:
             break;
         }
@@ -418,10 +474,12 @@ Sidebar::Sidebar(const Model &model, const KindRegistry &kinds, QWidget *parent)
     });
     connect(d->tree, &SidebarTree::enterPressed, this, open);
 
-    // A double-click on an item edits it, as a double-click on its tab does.
-    // Other rows keep QTreeView's double-click, which expands or collapses.
+    // A double-click on an item edits it, as a double-click on its tab does;
+    // on a FocusItem row too, which edits its item. Other rows keep
+    // QTreeView's double-click, which expands or collapses.
     connect(d->tree, &SidebarTree::rowDoubleClicked, this, [this](const QModelIndex &index) {
-        if (d->kind(index) == SidebarModel::Kind::Item)
+        const SidebarModel::Kind kind = d->kind(index);
+        if (kind == SidebarModel::Kind::Item || kind == SidebarModel::Kind::FocusItem)
             emit editRequested(SidebarModel::Kind::Item, d->id(index));
     });
 
@@ -429,7 +487,7 @@ Sidebar::Sidebar(const Model &model, const KindRegistry &kinds, QWidget *parent)
     // else of the row alone, filled by the menu filler. Nothing shows when it
     // stays empty.
     connect(d->tree, &SidebarTree::menuRequested, this, [this](const QModelIndex &index, const QPoint &globalPos) {
-        if (!index.isValid() || !d->menuFiller)
+        if (!index.isValid() || (!d->menuFiller && !d->focusMenuFiller))
             return;
         // A row outside the selection becomes the selection, even when Qt
         // left the selection as it was, as for a right click with Shift.
@@ -439,14 +497,14 @@ Sidebar::Sidebar(const Model &model, const KindRegistry &kinds, QWidget *parent)
             d->tree->selectionModel()->setCurrentIndex(index, QItemSelectionModel::ClearAndSelect);
         const QStringList ids = d->ids(d->selectedRows());
         QMenu menu(this);
-        d->menuFiller(&menu, d->kind(index), ids);
-        if (menu.isEmpty())
+        if (!d->fillMenu(&menu, d->kind(index), ids, d->focusGroupIdOfItem(index)) || menu.isEmpty())
             return;
         menu.exec(globalPos);
     });
 
     // F2 acts on the current row, and Delete on the selected rows, unless
-    // they are the Inbox or the Trash.
+    // they are the Inbox, the Trash or the Focus heading. F2 on a FocusItem
+    // row edits its item; Delete takes the rows out of their focus tab group.
     d->keyFilter = new KeyFilter(d->tree, [this](int key, bool act) {
         QModelIndexList rows;
         if (key != Qt::Key_F2)
@@ -456,12 +514,16 @@ Sidebar::Sidebar(const Model &model, const KindRegistry &kinds, QWidget *parent)
         if (rows.isEmpty())
             return false;
         const SidebarModel::Kind kind = d->kind(rows.first());
-        if (kind == SidebarModel::Kind::Inbox || kind == SidebarModel::Kind::Trash)
+        if (kind == SidebarModel::Kind::Inbox || kind == SidebarModel::Kind::Trash
+            || kind == SidebarModel::Kind::Focus)
             return false;
         if (!act)
             return true;
         if (key == Qt::Key_F2)
-            emit editRequested(kind, d->id(rows.first()));
+            emit editRequested(kind == SidebarModel::Kind::FocusItem ? SidebarModel::Kind::Item : kind,
+                               d->id(rows.first()));
+        else if (kind == SidebarModel::Kind::FocusItem)
+            emit removeFromFocusRequested(d->focusGroupIdOfItem(rows.first()), d->ids(rows));
         else
             emit removeRequested(kind, d->ids(rows));
         return true;
@@ -612,6 +674,8 @@ void Sidebar::changeEvent(QEvent *event)
 
 void Sidebar::setMenuFiller(RowsMenuFiller filler) { d->menuFiller = std::move(filler); }
 
+void Sidebar::setFocusMenuFiller(FocusRowsMenuFiller filler) { d->focusMenuFiller = std::move(filler); }
+
 void Sidebar::setAddMenuFiller(MenuFiller filler) { d->addMenuFiller = std::move(filler); }
 
 SidebarModel::Kind Sidebar::currentKind() const
@@ -633,5 +697,11 @@ SidebarModel::Kind Sidebar::selectedKind() const
 }
 
 QStringList Sidebar::selectedIds() const { return d->ids(d->selectedRows()); }
+
+QString Sidebar::selectedFocusGroupId() const
+{
+    const QModelIndexList rows = d->selectedRows();
+    return rows.isEmpty() ? QString() : d->focusGroupIdOfItem(rows.first());
+}
 
 } // namespace mirantepages

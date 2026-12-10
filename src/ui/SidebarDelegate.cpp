@@ -56,6 +56,10 @@ private:
     bool m_square;
 };
 
+// How far the Focus heading's text goes from the background towards the text
+// colour: muted, as the places above the shown one in the breadcrumb.
+constexpr qreal mutedStrength = 0.62;
+
 // The space between the count and the text, and between the count and the
 // right edge of the selection. Mirante's attention badge keeps the same gaps.
 constexpr int countGap = 4;
@@ -186,10 +190,11 @@ void SidebarDelegate::paint(QPainter *painter, const QStyleOptionViewItem &optio
 }
 
 // Rows a little taller than the default, as in macOS sidebars, and group
-// headings taller still, for their pill. A row with a count asks for its width.
+// headings taller still, for their pill; the Focus heading as tall as they
+// are, without one. A row with a count asks for its width.
 QSize SidebarDelegate::sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const
 {
-    const bool group = kindOf(index) == SidebarModel::Kind::Group;
+    const bool group = kindOf(index) == SidebarModel::Kind::Group || kindOf(index) == SidebarModel::Kind::Focus;
     return QStyledItemDelegate::sizeHint(option, index) + QSize(countSpace(option, index), group ? 10 : 4);
 }
 
@@ -211,6 +216,16 @@ void SidebarDelegate::initStyleOption(QStyleOptionViewItem *option, const QModel
         }
     }
     const SidebarModel::Kind kind = kindOf(index);
+    // The Focus heading is a bold label in a muted colour, without the pill
+    // of a group, so it reads as a heading and not as a group.
+    if (kind == SidebarModel::Kind::Focus && !(option->state & QStyle::State_Selected)) {
+        for (const auto group : {QPalette::Active, QPalette::Inactive}) {
+            const QColor muted = tints::mix(option->palette.color(group, QPalette::Base),
+                                            option->palette.color(group, QPalette::Text), mutedStrength);
+            option->palette.setColor(group, QPalette::Text, muted);
+            option->palette.setColor(group, QPalette::WindowText, muted);
+        }
+    }
     // The marker takes the place of the icon, which projects and tasks do not
     // have. A task with a colour has its square instead.
     const bool taskSquare = kind == SidebarModel::Kind::Task && !option->icon.isNull();

@@ -6,6 +6,7 @@
 #include <QStringList>
 
 #include <optional>
+#include <utility>
 
 class QMimeData;
 
@@ -19,11 +20,19 @@ QString rowMimeType();     // "application/x-mirantepages-row"
 QString inboxMimeType();   // "application/x-mirantepages-inbox"
 
 // A row, or several rows of one kind, such as the selected tabs of a tab
-// strip: id is the first, and more holds the others, in order.
+// strip: id is the first, and more holds the others, in order. FocusItem rows
+// name their focus tab group in parentId; it is empty for other rows.
 struct Row {
+    Row() = default;
+    Row(SidebarModel::Kind kind, QString id, QStringList more = {}, QString parentId = {})
+        : kind(kind), id(std::move(id)), more(std::move(more)), parentId(std::move(parentId))
+    {
+    }
+
     SidebarModel::Kind kind = SidebarModel::Kind::Group;
     QString id;
     QStringList more;
+    QString parentId;
 
     QStringList ids() const { return QStringList{id} + more; }
 };
