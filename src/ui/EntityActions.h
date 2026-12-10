@@ -60,8 +60,11 @@ public:
     void setSavePending(std::function<void()> savePending);
     // The store, asked through Store::canChange() before a command that
     // changes two files: moving a tab group or an item to another task,
-    // filing Inbox entries, and making a tab group from them. When either
-    // file cannot be changed, the command does nothing and informs the user.
+    // filing Inbox entries, and making a tab group from them; and before a
+    // command that changes focus tab groups: adding and removing references,
+    // deleting one, and removals and deletions whose items focus tab groups
+    // name, which then check the removed entities' files too. When a file
+    // cannot be changed, the command does nothing and informs the user.
     // Null, the default, allows every command. It must outlive this object.
     void setStore(const Store *store);
     // Opens pages for Open in Browser on a tab group. Null, the default,
@@ -130,7 +133,8 @@ public:
     int trashedTaskCount() const;   // counts the tasks of trashed projects too
 
     // Deleting for good, after a confirmation naming what goes with it, such
-    // as "Delete group Work, its 2 projects and 5 tasks?".
+    // as "Delete group Work, its 2 projects and 5 tasks?". The items' ids
+    // leave every focus tab group, as with emptyTrash(); trashing keeps them.
     void removeGroup(const QString &id);
     void removeProject(const QString &id);
     void removeTask(const QString &id);
@@ -149,10 +153,13 @@ public:
     // the count, unless Shift is held, and one Undo for all of them.
     void removeItems(const QStringList &ids);
     // What Delete on a sidebar row does: trash a project or task, or delete
-    // it for good with Shift; remove the others as above.
-    void removeRow(SidebarModel::Kind kind, const QString &id);
+    // it for good with Shift; remove the others as above. A FocusItem row
+    // leaves focusGroupId, the row's FocusGroupIdRole; empty is the focus
+    // tab group that shows the item.
+    void removeRow(SidebarModel::Kind kind, const QString &id, const QString &focusGroupId = {});
     // What Delete does on several selected rows of one kind: as above, with
-    // one question for all of them. See decision 0040.
+    // one question for all of them. See decision 0040. FocusItem rows each
+    // leave the focus tab group that shows them.
     void removeRows(SidebarModel::Kind kind, const QStringList &ids);
 
     // The Inbox. Filing adds the entries' items to the tab group, in the
@@ -217,7 +224,13 @@ public:
 
     // Undoes the last removal still offered: puts the tab group, the items or
     // the Inbox entries back where they were, if their task or tab group is
-    // still there. Each new removal replaces the one offered.
+    // still there, or the deleted focus tab groups. Each new removal replaces
+    // the one offered.
+    //
+    // Removing tab groups, items or Inbox entries drops their items' ids from
+    // every focus tab group in the same command; Undo puts them back after
+    // the items: a focus tab group not changed since as it was, else with
+    // each id back before the next one it kept.
     void undo();
 
     // Focus tab groups. See docs/ui.md#focus and decision 0055.
@@ -249,11 +262,13 @@ public:
     void addFocusMenu(QMenu *menu, const QStringList &itemIds);
 
     // The commands of a sidebar row, a TrashView row and the + button. See
-    // docs/plans/m2-editing-and-sync.md#menus.
-    void fillMenu(QMenu *menu, SidebarModel::Kind kind, const QString &id);
+    // docs/plans/m2-editing-and-sync.md#menus. focusGroupId is a FocusItem
+    // row's FocusGroupIdRole, as for removeRow().
+    void fillMenu(QMenu *menu, SidebarModel::Kind kind, const QString &id, const QString &focusGroupId = {});
     // The menu of several selected sidebar rows of one kind: the commands
     // they share. One id fills fillMenu()'s. See decision 0040.
-    void fillRowsMenu(QMenu *menu, SidebarModel::Kind kind, const QStringList &ids);
+    void fillRowsMenu(QMenu *menu, SidebarModel::Kind kind, const QStringList &ids,
+                      const QString &focusGroupId = {});
     void fillTrashMenu(QMenu *menu, SidebarModel::Kind kind, const QString &id);
     void fillAddMenu(QMenu *menu, SidebarModel::Kind selectedKind, const QString &selectedId);
 

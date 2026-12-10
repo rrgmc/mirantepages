@@ -13,6 +13,10 @@
 // configs and titles from pages, Open in Browser and Copy All Addresses, and
 // a task file that cannot be changed stops them. Several sidebar rows of one
 // kind: their removal, their move, their menus, and the items' page commands.
+// Focus tab groups: creating, editing, moving and deleting them with Undo;
+// adding and removing references; removals that drop references and Undo
+// that brings them back, in the model and in the files; Add to Focus and the
+// menus of the focus rows; and focus files that cannot be changed.
 #include "bridge/BrowserOpener.h"
 #include "core/DeviceSettings.h"
 #include "core/Model.h"
@@ -21,6 +25,7 @@
 #include "kinds/KindRegistry.h"
 #include "ui/DestinationPicker.h"
 #include "ui/EntityActions.h"
+#include "ui/FocusGroupDialog.h"
 #include "ui/GroupDialog.h"
 #include "ui/ItemDialog.h"
 #include "ui/ItemIcons.h"
@@ -35,6 +40,9 @@
 #include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QMenu>
 #include <QSignalSpy>
 #include <QTemporaryDir>
@@ -77,7 +85,40 @@ const QString entryItem1 = QStringLiteral("f1000000-0000-4000-8000-000000000001"
 const QString entryItem2 = QStringLiteral("f1000000-0000-4000-8000-000000000002");
 const QString entryItem3 = QStringLiteral("f1000000-0000-4000-8000-000000000003");
 
+const QString focus1 = QStringLiteral("90000000-0000-4000-8000-000000000001");
+const QString focus2 = QStringLiteral("90000000-0000-4000-8000-000000000002");
+
 const QString trashedAt = QStringLiteral("2026-12-05T14:30:00Z");
+
+FocusGroup focusGroup(const QString &id, const QString &name, int order, const QStringList &items)
+{
+    FocusGroup group;
+    group.id = id;
+    group.name = name;
+    group.colour = QStringLiteral("green");
+    group.order = order;
+    group.items = items;
+    return group;
+}
+
+// The ids a focus tab group names, visible or not; empty when it is gone.
+QStringList focusIds(const Model &model, const QString &id)
+{
+    const FocusGroup *group = model.focusGroup(id);
+    return group ? group->items : QStringList();
+}
+
+// The ids the focus tab group's file in dir names.
+QStringList focusFileIds(const QString &dir, const QString &id)
+{
+    QFile file(QDir(dir).filePath(store::focusPath(id)));
+    if (!file.open(QIODevice::ReadOnly))
+        return {};
+    QStringList ids;
+    for (const QJsonValue &value : QJsonDocument::fromJson(file.readAll()).object().value(QStringLiteral("items")).toArray())
+        ids << value.toString();
+    return ids;
+}
 
 Group group(const QString &id, const QString &name, int order)
 {
@@ -1811,7 +1852,8 @@ private slots:
         // Without page views, no Reload or Back to Saved; without an opener,
         // no Open in Browser.
         QCOMPARE(texts(item), (QStringList{QStringLiteral("Open"), QStringLiteral("-"), QStringLiteral("Copy Address"),
-                                           QStringLiteral("-"), QStringLiteral("Edit Item…"),
+                                           QStringLiteral("Add to Focus ▸"), QStringLiteral("-"),
+                                           QStringLiteral("Edit Item…"),
                                            QStringLiteral("Move to…"), QStringLiteral("-"),
                                            QStringLiteral("Remove Item…")}));
 
@@ -1920,8 +1962,8 @@ private slots:
         QMenu items;
         actions->fillRowsMenu(&items, SidebarModel::Kind::Item, {itemA, itemE});
         QCOMPARE(texts(items),
-                 (QStringList{QStringLiteral("Copy Addresses"), QStringLiteral("-"), QStringLiteral("Move to…"),
-                              QStringLiteral("-"), QStringLiteral("Remove 2 Items…")}));
+                 (QStringList{QStringLiteral("Copy Addresses"), QStringLiteral("Add to Focus ▸"), QStringLiteral("-"),
+                              QStringLiteral("Move to…"), QStringLiteral("-"), QStringLiteral("Remove 2 Items…")}));
 
         BrowserOpener opener;
         actions->setBrowserOpener(&opener);
@@ -2020,8 +2062,9 @@ private slots:
         actions->fillMenu(&one, SidebarModel::Kind::Item, itemA);
         QCOMPARE(texts(one), (QStringList{QStringLiteral("Open"), QStringLiteral("-"), QStringLiteral("Reload"),
                                           QStringLiteral("Back to Saved"), QStringLiteral("-"),
-                                          QStringLiteral("Copy Address"), QStringLiteral("-"),
-                                          QStringLiteral("Edit Item…"), QStringLiteral("Move to…"),
+                                          QStringLiteral("Copy Address"), QStringLiteral("Add to Focus ▸"),
+                                          QStringLiteral("-"), QStringLiteral("Edit Item…"),
+                                          QStringLiteral("Move to…"),
                                           QStringLiteral("-"), QStringLiteral("Remove Item…")}));
         // At its saved address: nothing to go back to.
         QVERIFY(!actionNamed(one, QStringLiteral("Back to Saved"))->isEnabled());
@@ -2073,25 +2116,34 @@ private slots:
             QMenu menu;
             actions->fillAddMenu(&menu, kind, id);
             QStringList result;
-            for (const QAction *action : menu.actions())
-                result << (action->isEnabled() ? action->text() : QStringLiteral("(%1)").arg(action->text()));
+            for (const QAction *action : menu.actions()) {
+                if (action->isSeparator())
+                    result << QStringLiteral("-");
+                else
+                    result << (action->isEnabled() ? action->text() : QStringLiteral("(%1)").arg(action->text()));
+            }
             return result;
         };
         const QStringList all{QStringLiteral("New Group…"), QStringLiteral("New Project…"),
-                              QStringLiteral("New Task…"), QStringLiteral("New Tab Group…")};
+                              QStringLiteral("New Task…"),  QStringLiteral("New Tab Group…"),
+                              QStringLiteral("-"),          QStringLiteral("New Focus Tab Group…")};
         QCOMPARE(enabled(SidebarModel::Kind::Item, itemA), all);
         QCOMPARE(enabled(SidebarModel::Kind::TabGroup, docsId), all);
         QCOMPARE(enabled(SidebarModel::Kind::Task, loginId), all);
         QCOMPARE(enabled(SidebarModel::Kind::Project, backendId),
                  (QStringList{QStringLiteral("New Group…"), QStringLiteral("New Project…"),
-                              QStringLiteral("New Task…"), QStringLiteral("(New Tab Group…)")}));
+                              QStringLiteral("New Task…"), QStringLiteral("(New Tab Group…)"), QStringLiteral("-"),
+                              QStringLiteral("New Focus Tab Group…")}));
         QCOMPARE(enabled(SidebarModel::Kind::Group, workId),
                  (QStringList{QStringLiteral("New Group…"), QStringLiteral("New Project…"),
-                              QStringLiteral("(New Task…)"), QStringLiteral("(New Tab Group…)")}));
-        const QStringList groupOnly{QStringLiteral("New Group…"), QStringLiteral("(New Project…)"),
-                                    QStringLiteral("(New Task…)"), QStringLiteral("(New Tab Group…)")};
+                              QStringLiteral("(New Task…)"), QStringLiteral("(New Tab Group…)"), QStringLiteral("-"),
+                              QStringLiteral("New Focus Tab Group…")}));
+        const QStringList groupOnly{QStringLiteral("New Group…"),      QStringLiteral("(New Project…)"),
+                                    QStringLiteral("(New Task…)"),     QStringLiteral("(New Tab Group…)"),
+                                    QStringLiteral("-"),               QStringLiteral("New Focus Tab Group…")};
         QCOMPARE(enabled(SidebarModel::Kind::Inbox, kInboxId), groupOnly);
         QCOMPARE(enabled(SidebarModel::Kind::Trash, kTrashId), groupOnly);
+        QCOMPARE(enabled(SidebarModel::Kind::Focus, kFocusId), groupOnly);
         QCOMPARE(enabled(SidebarModel::Kind::Task, QStringLiteral("unknown")), groupOnly);
 
         // Each runs for the selected row's parent.
@@ -2403,6 +2455,599 @@ private slots:
         QCOMPARE(model.item(itemA)->title, QStringLiteral("A"));
         QVERIFY(informs.isEmpty());
         actions->setStore(nullptr);
+    }
+
+    // Focus tab groups.
+
+    void newEditAndMoveFocusGroups()
+    {
+        expect<FocusGroupDialog>([](FocusGroupDialog &dialog) {
+            dialog.setName(QStringLiteral("Today"));
+            dialog.setColour(QStringLiteral("red"));
+            return true;
+        });
+        const QString first = actions->newFocusGroup();
+        QVERIFY(model.focusGroup(first));
+        QCOMPARE(model.focusGroup(first)->name, QStringLiteral("Today"));
+        QCOMPARE(model.focusGroup(first)->colour, QStringLiteral("red"));
+        QCOMPARE(createdRows.back(), std::make_pair(SidebarModel::Kind::FocusGroup, first));
+        expect<FocusGroupDialog>([](FocusGroupDialog &dialog) {
+            dialog.setName(QStringLiteral("Later"));
+            return true;
+        });
+        const QString second = actions->newFocusGroup();
+        QVERIFY(model.focusGroup(second));
+        QCOMPARE(model.focusGroup(second)->order, model.focusGroup(first)->order + 1);
+        // Cancelled: nothing.
+        expect<FocusGroupDialog>([](FocusGroupDialog &) { return false; });
+        QVERIFY(actions->newFocusGroup().isEmpty());
+        QCOMPARE(model.focusGroups().size(), std::size_t(2));
+
+        // F2 edits the name and colour over the references as they are after
+        // the dialog.
+        expect<FocusGroupDialog>([this, first](FocusGroupDialog &dialog) {
+            dialog.setName(QStringLiteral("Now"));
+            actions->addToFocus(first, {itemA});
+            return true;
+        });
+        actions->editRow(SidebarModel::Kind::FocusGroup, first);
+        QCOMPARE(model.focusGroup(first)->name, QStringLiteral("Now"));
+        QCOMPARE(model.focusGroup(first)->colour, QStringLiteral("red"));
+        QCOMPARE(focusIds(model, first), QStringList{itemA});
+
+        // A drop before the first, then at the end.
+        actions->moveRow(SidebarModel::Kind::FocusGroup, second, QString(), first);
+        QCOMPARE(model.focusGroups().front()->id, second);
+        actions->moveFocusGroup(second, QString());
+        QCOMPARE(model.focusGroups().front()->id, first);
+        QCOMPARE(dialogCount, 4);
+    }
+
+    void addToFocusAtTheEndAndBeforeAnId()
+    {
+        model.setFocusGroup(focusGroup(focus1, QStringLiteral("Today"), 0, {itemA}));
+        // A temporary tab's id and repeats are left out; an Inbox entry's
+        // item can be added.
+        actions->addToFocus(focus1, {itemC, QStringLiteral("temporary"), itemC, entryItem1});
+        QCOMPARE(focusIds(model, focus1), (QStringList{itemA, itemC, entryItem1}));
+        actions->addToFocus(focus1, {itemE, itemB}, itemC);
+        QCOMPARE(focusIds(model, focus1), (QStringList{itemA, itemE, itemB, itemC, entryItem1}));
+        // An item already there moves to the place.
+        actions->addToFocus(focus1, {entryItem1}, itemA);
+        QCOMPARE(focusIds(model, focus1), (QStringList{entryItem1, itemA, itemE, itemB, itemC}));
+        QCOMPARE(model.focusGroupOfItem(itemE)->id, focus1);
+        // Unknown focus tab groups and ids: nothing.
+        actions->addToFocus(QStringLiteral("unknown"), {itemD});
+        actions->addToFocus(focus1, {QStringLiteral("nope")});
+        QCOMPARE(focusIds(model, focus1).size(), qsizetype(5));
+        QVERIFY(informs.isEmpty());
+        QVERIFY(undoTexts.isEmpty());
+    }
+
+    void addToFocusMovesFromAnotherFocusGroup()
+    {
+        model.setFocusGroup(focusGroup(focus1, QStringLiteral("Today"), 0, {itemA, itemB}));
+        model.setFocusGroup(focusGroup(focus2, QStringLiteral("Later"), 1, {itemC}));
+        actions->addToFocus(focus2, {itemB, itemD}, itemC);
+        QCOMPARE(focusIds(model, focus1), QStringList{itemA});
+        QCOMPARE(focusIds(model, focus2), (QStringList{itemB, itemD, itemC}));
+        QCOMPARE(model.focusGroupOfItem(itemB)->id, focus2);
+        // A drop of a FocusItem row reorders.
+        actions->moveRow(SidebarModel::Kind::FocusItem, itemC, focus2, itemB);
+        QCOMPARE(focusIds(model, focus2), (QStringList{itemC, itemB, itemD}));
+        // And moves to another.
+        actions->moveRow(SidebarModel::Kind::FocusItem, itemD, focus1, QString());
+        QCOMPARE(focusIds(model, focus1), (QStringList{itemA, itemD}));
+        QCOMPARE(focusIds(model, focus2), (QStringList{itemC, itemB}));
+    }
+
+    void removeFromFocus()
+    {
+        model.setFocusGroup(focusGroup(focus1, QStringLiteral("Today"), 0, {itemA, itemB, itemC}));
+        model.setFocusGroup(focusGroup(focus2, QStringLiteral("Later"), 1, {itemD, itemE}));
+        actions->removeFromFocus(focus1, {itemC, itemA, QStringLiteral("nope")});
+        QCOMPARE(focusIds(model, focus1), QStringList{itemB});
+        // No question, no Undo, and the items stay in their homes.
+        QVERIFY(questions.isEmpty());
+        QVERIFY(undoTexts.isEmpty());
+        QCOMPARE(itemIds(model.tabGroup(docsId)), (QStringList{itemA, itemB, itemC}));
+
+        // Delete on FocusItem rows, with and without the row's focus tab group.
+        actions->removeRow(SidebarModel::Kind::FocusItem, itemB, focus1);
+        QVERIFY(focusIds(model, focus1).isEmpty());
+        QVERIFY(model.focusGroup(focus1));
+        actions->addToFocus(focus1, {itemB});
+        actions->removeRows(SidebarModel::Kind::FocusItem, {itemD, itemB, itemE});
+        QVERIFY(focusIds(model, focus1).isEmpty());
+        QVERIFY(focusIds(model, focus2).isEmpty());
+        QVERIFY(model.item(itemD));
+        QVERIFY(questions.isEmpty());
+    }
+
+    // Removing items drops their references in the same command, and Undo
+    // brings back the items and the references, in the files too.
+    void removingItemsDropsReferencesAndUndoRestoresBoth()
+    {
+        // B shows in Today; Later names it too, hidden.
+        model.setFocusGroup(focusGroup(focus1, QStringLiteral("Today"), 0, {itemA, itemB, itemE}));
+        model.setFocusGroup(focusGroup(focus2, QStringLiteral("Later"), 1, {itemB, itemD}));
+        QTemporaryDir folder;
+        QVERIFY(folder.isValid());
+        QVERIFY(writeWorkspace(folder.path(), model));
+        Store store(model);
+        store.setWriteDelay(0);
+        store.setReloadDelay(0);
+        QVERIFY(store.open(folder.path()).opened);
+        actions->setStore(&store);
+        const FocusGroup today = *model.focusGroup(focus1);
+        const FocusGroup later = *model.focusGroup(focus2);
+
+        modifiers = Qt::ShiftModifier;
+        actions->removeItems({itemB, itemE});
+        QVERIFY(!model.item(itemB));
+        QVERIFY(!model.item(itemE));
+        QCOMPARE(focusIds(model, focus1), QStringList{itemA});
+        QCOMPARE(focusIds(model, focus2), QStringList{itemD});
+        store.flush();
+        QCOMPARE(focusFileIds(folder.path(), focus1), QStringList{itemA});
+        QCOMPARE(focusFileIds(folder.path(), focus2), QStringList{itemD});
+        QCOMPARE(undoTexts, QStringList{QStringLiteral("Removed 2 items.")});
+
+        actions->undo();
+        QCOMPARE(itemIds(model.tabGroup(docsId)), (QStringList{itemA, itemB, itemC}));
+        QCOMPARE(itemIds(model.tabGroup(specId)), QStringList{itemE});
+        QCOMPARE(*model.focusGroup(focus1), today);
+        QCOMPARE(*model.focusGroup(focus2), later);
+        QCOMPARE(model.focusGroupOfItem(itemB)->id, focus1);
+        store.flush();
+        QCOMPARE(focusFileIds(folder.path(), focus1), (QStringList{itemA, itemB, itemE}));
+        QCOMPARE(focusFileIds(folder.path(), focus2), (QStringList{itemB, itemD}));
+        QFile loginFile(QDir(folder.path()).filePath(store::taskPath(loginId)));
+        QVERIFY(loginFile.open(QIODevice::ReadOnly));
+        QVERIFY(loginFile.readAll().contains(itemB.toUtf8()));
+        QVERIFY(informs.isEmpty());
+        actions->setStore(nullptr);
+    }
+
+    // A focus tab group changed after the removal gets the dropped ids back
+    // among its references as they are; one deleted stays deleted.
+    void undoPutsReferencesBackIntoAChangedFocusGroup()
+    {
+        model.setFocusGroup(focusGroup(focus1, QStringLiteral("Today"), 0, {itemA, itemB, itemC}));
+        modifiers = Qt::ShiftModifier;
+        actions->removeItem(itemB);
+        QCOMPARE(focusIds(model, focus1), (QStringList{itemA, itemC}));
+        actions->addToFocus(focus1, {itemD});
+        actions->removeFromFocus(focus1, {itemA});
+        actions->undo();
+        QVERIFY(model.item(itemB));
+        QCOMPARE(focusIds(model, focus1), (QStringList{itemB, itemC, itemD}));
+
+        actions->removeItem(itemC);
+        model.removeFocusGroup(focus1);
+        actions->undo();
+        QVERIFY(model.item(itemC));
+        QVERIFY(!model.focusGroup(focus1));
+    }
+
+    void removingEntriesDropsReferencesAndUndoRestoresBoth()
+    {
+        model.setFocusGroup(focusGroup(focus1, QStringLiteral("Today"), 0, {entryItem1, itemA, entryItem3}));
+        const FocusGroup today = *model.focusGroup(focus1);
+        actions->removeEntries({entry1, entry3});
+        QVERIFY(!model.inboxEntry(entry1));
+        QCOMPARE(focusIds(model, focus1), QStringList{itemA});
+        actions->undo();
+        QVERIFY(model.inboxEntry(entry1));
+        QVERIFY(model.inboxEntry(entry3));
+        QCOMPARE(*model.focusGroup(focus1), today);
+
+        // Filing an entry keeps its item's id, so the reference stays.
+        actions->fileEntries({entry1}, specId);
+        QVERIFY(model.item(entryItem1));
+        QCOMPARE(focusIds(model, focus1), today.items);
+        QCOMPARE(model.focusGroupOfItem(entryItem1)->id, focus1);
+    }
+
+    void removingTabGroupsDropsReferencesAndUndoRestoresBoth()
+    {
+        model.setFocusGroup(focusGroup(focus1, QStringLiteral("Today"), 0, {itemE, itemB, itemD}));
+        const FocusGroup today = *model.focusGroup(focus1);
+        actions->removeTabGroups({docsId, reviewId});
+        QCOMPARE(questions, QStringList{QStringLiteral("Remove 2 tab groups and their 4 items?")});
+        QVERIFY(!model.item(itemB));
+        QCOMPARE(focusIds(model, focus1), QStringList{itemE});
+        actions->undo();
+        QCOMPARE(tabGroupIds(model.task(loginId)), (QStringList{docsId, reviewId}));
+        QCOMPARE(*model.focusGroup(focus1), today);
+
+        modifiers = Qt::ShiftModifier;
+        actions->removeRow(SidebarModel::Kind::TabGroup, specId);
+        QCOMPARE(focusIds(model, focus1), (QStringList{itemB, itemD}));
+        actions->undo();
+        QCOMPARE(*model.focusGroup(focus1), today);
+    }
+
+    // Trashing keeps references, which show no tab; deleting for good drops
+    // them, without Undo.
+    void deletingForGoodDropsReferences()
+    {
+        model.setFocusGroup(focusGroup(focus1, QStringLiteral("Today"), 0, {itemA, itemE, itemD, entryItem1}));
+        actions->trashTask(apiId);
+        QCOMPARE(focusIds(model, focus1), (QStringList{itemA, itemE, itemD, entryItem1}));
+        QVERIFY(!model.focusGroupOfItem(itemE));
+        actions->restoreTask(apiId);
+        QCOMPARE(model.focusGroupOfItem(itemE)->id, focus1);
+        actions->trashTask(apiId);
+        actions->emptyTrash();
+        QVERIFY(!model.task(apiId));
+        QCOMPARE(focusIds(model, focus1), (QStringList{itemA, itemD, entryItem1}));
+
+        actions->removeTask(loginId);
+        QCOMPARE(focusIds(model, focus1), QStringList{entryItem1});
+        QVERIFY(undoTexts.isEmpty());
+
+        model.reset(modelData());
+        model.setFocusGroup(focusGroup(focus1, QStringLiteral("Today"), 0, {itemA, itemE, entryItem1}));
+        actions->removeProject(frontendId);
+        QCOMPARE(focusIds(model, focus1).size(), qsizetype(3));
+        actions->removeProjects({backendId, frontendId});
+        QVERIFY(!model.project(backendId));
+        QCOMPARE(focusIds(model, focus1), QStringList{entryItem1});
+
+        model.reset(modelData());
+        model.setFocusGroup(focusGroup(focus1, QStringLiteral("Today"), 0, {itemA, entryItem1}));
+        model.setFocusGroup(focusGroup(focus2, QStringLiteral("Later"), 1, {itemE}));
+        actions->removeGroups({workId, homeId});
+        QCOMPARE(focusIds(model, focus1), QStringList{entryItem1});
+        QVERIFY(focusIds(model, focus2).isEmpty());
+        QVERIFY(model.focusGroup(focus2));
+
+        model.reset(modelData());
+        model.setFocusGroup(focusGroup(focus1, QStringLiteral("Today"), 0, {itemA, itemE}));
+        actions->removeTasks({loginId, buttonId});
+        QCOMPARE(focusIds(model, focus1), QStringList{itemE});
+        actions->removeGroup(workId);
+        QVERIFY(focusIds(model, focus1).isEmpty());
+        QVERIFY(undoTexts.isEmpty());
+    }
+
+    void deleteFocusGroupAsksAndUndoes()
+    {
+        model.setFocusGroup(focusGroup(focus1, QStringLiteral("Today"), 0, {itemA}));
+        model.setFocusGroup(focusGroup(focus2, QStringLiteral("Later"), 1, {itemB}));
+        const FocusGroup today = *model.focusGroup(focus1);
+        answer = false;
+        actions->deleteFocusGroup(focus1);
+        QVERIFY(model.focusGroup(focus1));
+        answer = true;
+        actions->removeRow(SidebarModel::Kind::FocusGroup, focus1);
+        QCOMPARE(questions,
+                 QStringList(2, QStringLiteral("Delete focus tab group Today? Its items stay in their tab groups.")));
+        QVERIFY(!model.focusGroup(focus1));
+        QVERIFY(model.item(itemA));
+        QCOMPARE(undoTexts, QStringList{QStringLiteral("Deleted 'Today'.")});
+        actions->undo();
+        QVERIFY(model.focusGroup(focus1));
+        QCOMPARE(*model.focusGroup(focus1), today);
+
+        // Shift: no question. Several: one Undo for all of them.
+        modifiers = Qt::ShiftModifier;
+        actions->removeRows(SidebarModel::Kind::FocusGroup, {focus1, focus2});
+        QCOMPARE(questions.size(), qsizetype(2));
+        QVERIFY(model.focusGroups().empty());
+        QCOMPARE(undoTexts.last(), QStringLiteral("Deleted 2 focus tab groups."));
+        actions->undo();
+        QCOMPARE(model.focusGroups().size(), std::size_t(2));
+        QCOMPARE(focusIds(model, focus2), QStringList{itemB});
+
+        modifiers = Qt::NoModifier;
+        actions->removeRows(SidebarModel::Kind::FocusGroup, {focus1, focus2});
+        QCOMPARE(questions.last(), QStringLiteral("Delete 2 focus tab groups? Their items stay in their tab groups."));
+    }
+
+    void addNewToFocusMakesAnInboxEntry()
+    {
+        model.setFocusGroup(focusGroup(focus1, QStringLiteral("Today"), 0, {itemA}));
+        const QString page = actions->addNewToFocus(focus1, QStringLiteral("web"));
+        QVERIFY(!page.isEmpty());
+        const Item *added = model.anyItem(page);
+        QVERIFY(added);
+        QVERIFY(!model.item(page));   // in the Inbox, not in a tab group
+        QCOMPARE(added->kind, QStringLiteral("web"));
+        QCOMPARE(added->title, QStringLiteral("New Page"));
+        QVERIFY(added->titleFromPage);
+        QCOMPARE(model.inboxEntries().size(), std::size_t(4));
+        QCOMPARE(focusIds(model, focus1), (QStringList{itemA, page}));
+        QCOMPARE(model.focusGroupOfItem(page)->id, focus1);
+
+        const QString note = actions->addNewToFocus(focus1, QStringLiteral("markdown"), itemA);
+        QVERIFY(model.anyItem(note));
+        QCOMPARE(model.anyItem(note)->kind, QStringLiteral("markdown"));
+        QCOMPARE(focusIds(model, focus1), (QStringList{note, itemA, page}));
+        QVERIFY(createdRows.empty());
+
+        QVERIFY(actions->addNewToFocus(QStringLiteral("unknown"), QStringLiteral("web")).isEmpty());
+        QVERIFY(actions->addNewToFocus(focus1, QStringLiteral("nope")).isEmpty());
+        QCOMPARE(model.inboxEntries().size(), std::size_t(5));
+    }
+
+    void openAndCopyFocusGroupAddresses()
+    {
+        // A trashed task's item shows no tab, so it is left out.
+        model.setFocusGroup(focusGroup(focus1, QStringLiteral("Today"), 0, {itemE, entryItem1, itemA}));
+        actions->trashTask(apiId);
+        actions->copyFocusGroupAddresses(focus1);
+        QCOMPARE(QApplication::clipboard()->text(), QStringLiteral("https://example.com/X\nhttps://example.com/A"));
+
+        BrowserOpener opener;
+        QList<QUrl> opened;
+        opener.setUrlHandler([&opened](const QUrl &url) {
+            opened << url;
+            return true;
+        });
+        actions->setBrowserOpener(&opener);
+        actions->openFocusGroupInBrowser(focus1);
+        actions->openFocusGroupInBrowser(QStringLiteral("unknown"));
+        QCOMPARE(opened, (QList<QUrl>{QUrl(QStringLiteral("https://example.com/X")),
+                                      QUrl(QStringLiteral("https://example.com/A"))}));
+        actions->setBrowserOpener(nullptr);
+    }
+
+    // A focus file that cannot be changed stops every command that would
+    // change it, and the command changes no other file either.
+    void refusedFocusFileChangesNothing()
+    {
+        model.setFocusGroup(focusGroup(focus1, QStringLiteral("Today"), 0, {itemA, entryItem1}));
+        model.setFocusGroup(focusGroup(focus2, QStringLiteral("Later"), 1, {itemD}));
+        QTemporaryDir folder;
+        QVERIFY(folder.isValid());
+        QVERIFY(writeWorkspace(folder.path(), model));
+        Store store(model);
+        store.setWriteDelay(0);
+        store.setReloadDelay(0);
+        QVERIFY(store.open(folder.path()).opened);
+        actions->setStore(&store);
+        const QString focusFile = store::focusPath(focus1);
+        QVERIFY(writeFile(folder.filePath(focusFile),
+                          QStringLiteral(R"({"schemaVersion":99,"id":"%1","name":"Today"})").arg(focus1).toUtf8()));
+        QTRY_VERIFY_WITH_TIMEOUT(hasProblem(store, focusFile), kTimeout);
+        QCOMPARE(focusIds(model, focus1), (QStringList{itemA, entryItem1}));
+
+        modifiers = Qt::ShiftModifier;
+        actions->addToFocus(focus1, {itemB});
+        actions->addToFocus(focus2, {itemA});   // it would leave Today
+        actions->removeFromFocus(focus1, {itemA});
+        actions->removeRows(SidebarModel::Kind::FocusItem, {itemA, itemD});
+        QVERIFY(actions->addNewToFocus(focus1, QStringLiteral("web")).isEmpty());
+        actions->deleteFocusGroup(focus1);
+        actions->removeItem(itemA);
+        actions->removeTabGroup(docsId);
+        actions->removeEntries({entry1});
+        actions->removeTask(loginId);
+        const QString refused = QStringLiteral(
+            "The focus tab group Today cannot be changed: its file could not be read or was written by a newer "
+            "version.");
+        QCOMPARE(informs, QStringList(10, refused));
+        QVERIFY(questions.isEmpty());
+        QVERIFY(undoTexts.isEmpty());
+        QCOMPARE(focusIds(model, focus1), (QStringList{itemA, entryItem1}));
+        QCOMPARE(focusIds(model, focus2), QStringList{itemD});
+        QCOMPARE(itemIds(model.tabGroup(docsId)), (QStringList{itemA, itemB, itemC}));
+        QVERIFY(model.task(loginId));
+        QCOMPARE(model.inboxEntries().size(), std::size_t(3));
+
+        // Other focus tab groups, and items no refused file names, still
+        // take commands.
+        actions->addToFocus(focus2, {itemB});
+        actions->removeItem(itemC);
+        QCOMPARE(focusIds(model, focus2), (QStringList{itemD, itemB}));
+        QVERIFY(!model.item(itemC));
+        QCOMPARE(informs.size(), qsizetype(10));
+        actions->setStore(nullptr);
+    }
+
+    // A task file that cannot be changed stops a removal that would also
+    // change a focus file.
+    void refusedTaskFileStopsDroppingReferences()
+    {
+        model.setFocusGroup(focusGroup(focus1, QStringLiteral("Today"), 0, {itemA}));
+        QTemporaryDir folder;
+        QVERIFY(folder.isValid());
+        QVERIFY(writeWorkspace(folder.path(), model));
+        Store store(model);
+        store.setWriteDelay(0);
+        store.setReloadDelay(0);
+        QVERIFY(store.open(folder.path()).opened);
+        actions->setStore(&store);
+        const QString loginFile = store::taskPath(loginId);
+        QVERIFY(writeFile(folder.filePath(loginFile), "{ not json"));
+        QTRY_VERIFY_WITH_TIMEOUT(hasProblem(store, loginFile), kTimeout);
+
+        modifiers = Qt::ShiftModifier;
+        actions->removeItem(itemA);
+        QCOMPARE(informs, QStringList{QStringLiteral(
+                              "Task Login cannot be changed: its file could not be read or was written by a newer "
+                              "version.")});
+        QVERIFY(model.item(itemA));
+        QCOMPARE(focusIds(model, focus1), QStringList{itemA});
+        actions->setStore(nullptr);
+    }
+
+    void focusMenus()
+    {
+        model.setFocusGroup(focusGroup(focus1, QStringLiteral("Today"), 0, {itemA, entryItem1}));
+        model.setFocusGroup(focusGroup(focus2, QStringLiteral("Later"), 1, {itemD}));
+
+        QMenu heading;
+        actions->fillMenu(&heading, SidebarModel::Kind::Focus, kFocusId);
+        QCOMPARE(texts(heading), QStringList{QStringLiteral("New Focus Tab Group…")});
+
+        QMenu group;
+        actions->fillMenu(&group, SidebarModel::Kind::FocusGroup, focus1);
+        QCOMPARE(texts(group), (QStringList{QStringLiteral("Open"), QStringLiteral("Copy All Addresses"),
+                                            QStringLiteral("-"), QStringLiteral("Edit Focus Tab Group…"),
+                                            QStringLiteral("-"), QStringLiteral("Delete Focus Tab Group…")}));
+        BrowserOpener opener;
+        actions->setBrowserOpener(&opener);
+        QMenu withOpener;
+        actions->fillMenu(&withOpener, SidebarModel::Kind::FocusGroup, focus1);
+        QCOMPARE(texts(withOpener).mid(0, 3),
+                 (QStringList{QStringLiteral("Open"), opener.actionText(), QStringLiteral("Copy All Addresses")}));
+        actions->setBrowserOpener(nullptr);
+
+        QMenu item;
+        actions->fillMenu(&item, SidebarModel::Kind::FocusItem, itemA, focus1);
+        QCOMPARE(texts(item), (QStringList{QStringLiteral("Open"), QStringLiteral("-"), QStringLiteral("Copy Address"),
+                                           QStringLiteral("Show in Sidebar"), QStringLiteral("-"),
+                                           QStringLiteral("Edit Item…"), QStringLiteral("-"),
+                                           QStringLiteral("Remove from Focus")}));
+        QVERIFY(actionNamed(item, QStringLiteral("Show in Sidebar"))->isEnabled());
+        // An Inbox entry's item has no row of its own in the sidebar.
+        QMenu inboxItem;
+        actions->fillMenu(&inboxItem, SidebarModel::Kind::FocusItem, entryItem1, focus1);
+        QVERIFY(!actionNamed(inboxItem, QStringLiteral("Show in Sidebar"))->isEnabled());
+        // Without the focus tab group, the one that shows the item.
+        QMenu found;
+        actions->fillMenu(&found, SidebarModel::Kind::FocusItem, itemD);
+        QCOMPARE(texts(found), texts(item));
+
+        QMenu rows;
+        actions->fillRowsMenu(&rows, SidebarModel::Kind::FocusItem, {itemA, itemD});
+        QCOMPARE(texts(rows), (QStringList{QStringLiteral("Copy Addresses"), QStringLiteral("-"),
+                                           QStringLiteral("Remove 2 from Focus")}));
+        QMenu oneRow;
+        actions->fillRowsMenu(&oneRow, SidebarModel::Kind::FocusItem, {itemA}, focus1);
+        QCOMPARE(texts(oneRow), texts(item));
+
+        // Unknown focus tab groups and items in none get nothing.
+        QMenu none;
+        actions->fillMenu(&none, SidebarModel::Kind::FocusGroup, QStringLiteral("unknown"));
+        actions->fillMenu(&none, SidebarModel::Kind::FocusItem, itemB);
+        actions->fillMenu(&none, SidebarModel::Kind::FocusItem, itemA, QStringLiteral("unknown"));
+        actions->fillRowsMenu(&none, SidebarModel::Kind::FocusGroup, {focus1, focus2});
+        QVERIFY(none.isEmpty());
+    }
+
+    void focusMenuCommandsRun()
+    {
+        model.setFocusGroup(focusGroup(focus1, QStringLiteral("Today"), 0, {itemA, entryItem1}));
+        model.setFocusGroup(focusGroup(focus2, QStringLiteral("Later"), 1, {itemD}));
+        QSignalSpy opened(actions.get(), &EntityActions::openFocusGroupRequested);
+        QSignalSpy revealed(actions.get(), &EntityActions::revealRequested);
+
+        QMenu group;
+        actions->fillMenu(&group, SidebarModel::Kind::FocusGroup, focus1);
+        actionNamed(group, QStringLiteral("Open"))->trigger();
+        actionNamed(group, QStringLiteral("Copy All Addresses"))->trigger();
+        QCOMPARE(QApplication::clipboard()->text(), QStringLiteral("https://example.com/A\nhttps://example.com/X"));
+
+        QMenu item;
+        actions->fillMenu(&item, SidebarModel::Kind::FocusItem, itemA, focus1);
+        actionNamed(item, QStringLiteral("Open"))->trigger();
+        actionNamed(item, QStringLiteral("Show in Sidebar"))->trigger();
+        QCOMPARE(opened.size(), 2);
+        QCOMPARE(opened.at(0).at(0).toString(), focus1);
+        QCOMPARE(opened.at(0).at(1).toString(), QString());
+        QCOMPARE(opened.at(1).at(0).toString(), focus1);
+        QCOMPARE(opened.at(1).at(1).toString(), itemA);
+        QCOMPARE(revealed.size(), 1);
+        QCOMPARE(revealed.first().first().toString(), itemA);
+        actionNamed(item, QStringLiteral("Remove from Focus"))->trigger();
+        QCOMPARE(focusIds(model, focus1), QStringList{entryItem1});
+        QVERIFY(model.item(itemA));
+
+        // Edit Item… on an Inbox entry's item changes the entry.
+        expect<ItemDialog>([](ItemDialog &dialog) {
+            dialog.setTitle(QStringLiteral("Renamed"));
+            return true;
+        });
+        QMenu inboxItem;
+        actions->fillMenu(&inboxItem, SidebarModel::Kind::FocusItem, entryItem1, focus1);
+        actionNamed(inboxItem, QStringLiteral("Edit Item…"))->trigger();
+        QCOMPARE(model.inboxEntry(entry1)->item.title, QStringLiteral("Renamed"));
+
+        QMenu rows;
+        actions->fillRowsMenu(&rows, SidebarModel::Kind::FocusItem, {entryItem1, itemD});
+        actionNamed(rows, QStringLiteral("Remove 2 from Focus"))->trigger();
+        QVERIFY(focusIds(model, focus1).isEmpty());
+        QVERIFY(focusIds(model, focus2).isEmpty());
+
+        expect<FocusGroupDialog>([](FocusGroupDialog &dialog) {
+            dialog.setName(QStringLiteral("Soon"));
+            return true;
+        });
+        QMenu heading;
+        actions->fillMenu(&heading, SidebarModel::Kind::Focus, kFocusId);
+        actionNamed(heading, QStringLiteral("New Focus Tab Group…"))->trigger();
+        QCOMPARE(model.focusGroups().size(), std::size_t(3));
+        QCOMPARE(model.focusGroups().back()->name, QStringLiteral("Soon"));
+
+        expect<FocusGroupDialog>([](FocusGroupDialog &dialog) {
+            dialog.setName(QStringLiteral("Now"));
+            return true;
+        });
+        actionNamed(group, QStringLiteral("Edit Focus Tab Group…"))->trigger();
+        QCOMPARE(model.focusGroup(focus1)->name, QStringLiteral("Now"));
+        actionNamed(group, QStringLiteral("Delete Focus Tab Group…"))->trigger();
+        QVERIFY(!model.focusGroup(focus1));
+        QCOMPARE(dialogCount, 3);
+    }
+
+    void addToFocusMenu()
+    {
+        // Without focus tab groups, only New Focus Tab Group….
+        QMenu first;
+        actions->addFocusMenu(&first, {itemA});
+        QCOMPARE(texts(first), QStringList{QStringLiteral("Add to Focus ▸")});
+        QCOMPARE(texts(*submenuNamed(first, QStringLiteral("Add to Focus"))),
+                 QStringList{QStringLiteral("New Focus Tab Group…")});
+
+        model.setFocusGroup(focusGroup(focus1, QStringLiteral("Today"), 0, {itemA}));
+        model.setFocusGroup(focusGroup(focus2, QString(), 1, {}));
+        QMenu menu;
+        actions->addFocusMenu(&menu, {itemA, itemB});
+        QMenu *sub = submenuNamed(menu, QStringLiteral("Add to Focus"));
+        QVERIFY(sub);
+        QCOMPARE(texts(*sub), (QStringList{QStringLiteral("Today"), QStringLiteral("Untitled focus tab group"),
+                                           QStringLiteral("-"), QStringLiteral("New Focus Tab Group…")}));
+        // Every item shown there already: nothing to add.
+        QMenu shown;
+        actions->addFocusMenu(&shown, {itemA});
+        QVERIFY(!actionNamed(*submenuNamed(shown, QStringLiteral("Add to Focus")), QStringLiteral("Today"))->isEnabled());
+
+        // At the end; A stays where it is.
+        actions->addToFocus(focus1, {itemC});
+        actionNamed(*sub, QStringLiteral("Today"))->trigger();
+        QCOMPARE(focusIds(model, focus1), (QStringList{itemA, itemC, itemB}));
+        // To another: they move there.
+        QMenu again;
+        actions->addFocusMenu(&again, {itemB, itemA});
+        actionNamed(*submenuNamed(again, QStringLiteral("Add to Focus")), QStringLiteral("Untitled focus tab group"))
+            ->trigger();
+        QCOMPARE(focusIds(model, focus1), QStringList{itemC});
+        QCOMPARE(focusIds(model, focus2), (QStringList{itemB, itemA}));
+
+        // New Focus Tab Group… adds the items to the new one.
+        expect<FocusGroupDialog>([](FocusGroupDialog &dialog) {
+            dialog.setName(QStringLiteral("Soon"));
+            return true;
+        });
+        QMenu fresh;
+        actions->addFocusMenu(&fresh, {itemD, QStringLiteral("temporary")});
+        actionNamed(*submenuNamed(fresh, QStringLiteral("Add to Focus")), QStringLiteral("New Focus Tab Group…"))
+            ->trigger();
+        const FocusGroup *soon = model.focusGroups().back();
+        QCOMPARE(soon->name, QStringLiteral("Soon"));
+        QCOMPARE(soon->items, QStringList{itemD});
+        QCOMPARE(model.focusGroups().size(), std::size_t(3));
+
+        // No items: nothing.
+        QMenu none;
+        actions->addFocusMenu(&none, {});
+        actions->addFocusMenu(&none, {QStringLiteral("temporary")});
+        QVERIFY(none.isEmpty());
+        actions->addFocusMenu(nullptr, {itemA});
     }
 };
 
