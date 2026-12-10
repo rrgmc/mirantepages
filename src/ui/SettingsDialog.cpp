@@ -248,11 +248,9 @@ struct SettingsDialog::Private {
         pluginsEnabled = new QCheckBox(SettingsDialog::tr("Turn on plugins"), box);
         pluginsEnabled->setObjectName(QStringLiteral("pluginsEnabled"));
         pluginsEnabled->setChecked(settings->pluginsEnabled());
-
-        auto *note = help(SettingsDialog::tr("Plugins are experimental. They may change, or be removed, in a later "
-                                             "version."),
-                          box);
-        note->setObjectName(QStringLiteral("pluginsNote"));
+        // An explanation, so a tooltip, as the other options have.
+        pluginsEnabled->setToolTip(
+            SettingsDialog::tr("Plugins are experimental. They may change, or be removed, in a later version."));
 
         pluginsButton = new QPushButton(SettingsDialog::tr("Plugins…"), box);
         pluginsButton->setObjectName(QStringLiteral("showPlugins"));
@@ -272,7 +270,6 @@ struct SettingsDialog::Private {
         auto *layout = new QVBoxLayout(box);
         layout->addLayout(titleRow);
         layout->addWidget(pluginsEnabled);
-        layout->addWidget(note);
         layout->addLayout(buttonRow);
         return box;
     }

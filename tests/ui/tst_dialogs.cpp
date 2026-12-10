@@ -34,6 +34,7 @@
 #include "web/ChromeVersion.h"
 
 #include <QAbstractButton>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDate>
 #include <QDialogButtonBox>
@@ -1607,7 +1608,7 @@ void TestDialogs::settingsPlugins()
     QVERIFY(experimental);
     QCOMPARE(experimental->text(), QStringLiteral("Experimental"));
     QCOMPARE(experimental->foregroundRole(), QPalette::PlaceholderText);
-    QCOMPARE(section->findChild<QLabel *>(QStringLiteral("pluginsNote"))->text(),
+    QCOMPARE(section->findChild<QCheckBox *>(QStringLiteral("pluginsEnabled"))->toolTip(),
              QStringLiteral("Plugins are experimental. They may change, or be removed, in a later version."));
 
     // Off by default; Plugins… follows the box.
