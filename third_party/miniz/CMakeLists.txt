@@ -5,7 +5,8 @@
 # release; a file named VERSION here would hide the C++ header <version> on
 # file systems that ignore case, since this folder is an include path.
 add_library(mp_miniz STATIC miniz.c)
-target_include_directories(mp_miniz PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+# SYSTEM, so code that includes miniz.h gets no warnings from it.
+target_include_directories(mp_miniz SYSTEM PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 # Archives are read from and written to memory only.
 target_compile_definitions(mp_miniz PUBLIC MINIZ_NO_STDIO)
 set_target_properties(mp_miniz PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
