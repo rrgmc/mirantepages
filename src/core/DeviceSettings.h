@@ -68,7 +68,7 @@ public:
     void setHiddenPageLimit(int pages);
     // How many minutes the main window stays hidden, to the tray, minimised
     // or with the app, before every page unloads: 5 by default, kept between
-    // 0 and 240. 0 never unloads them. See decision 0063.
+    // 0 and 240. 0 never unloads them. See decision 0064.
     int unloadHiddenAfter() const;
     void setUnloadHiddenAfter(int minutes);
     // Whether items show their pages' own icons (favicons): true by default.

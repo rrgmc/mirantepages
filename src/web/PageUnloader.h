@@ -15,7 +15,7 @@ namespace mirantepages {
 // delay, for a page that loaded meanwhile. When the window shows again,
 // resumed() lets focus tab groups load their pages again; the others load as
 // they are shown. See
-// docs/web-views.md#memory-policy and decision 0063.
+// docs/web-views.md#memory-policy and decision 0064.
 class PageUnloader : public QObject {
     Q_OBJECT
 public:

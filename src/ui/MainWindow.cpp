@@ -351,7 +351,7 @@ struct MainWindow::Private {
 
     // The window is hidden while it is minimised or the app is hidden. Its
     // pages freeze while it is hidden, and thaw when it shows again. Hidden
-    // long enough, they unload (decision 0063).
+    // long enough, they unload (decision 0064).
     void updateFreezing()
     {
         const bool hidden = appHidden || inTray || q->isMinimized();
@@ -849,11 +849,11 @@ struct MainWindow::Private {
                          [this] { sidebar->setFocusedSubtreeExpanded(false); });
         QAction *collapseOthers = view->addAction(MainWindow::tr("Collapse All &but Selected"));
         collapseOthers->setObjectName(QStringLiteral("collapseAllButSelectedAction"));
-        collapseOthers->setShortcut(QKeySequence(Qt::Key_F5));
+        collapseOthers->setShortcut(QKeySequence(Qt::Key_F6));
         QObject::connect(collapseOthers, &QAction::triggered, q, [this] { sidebar->collapseAllButFocused(); });
         QAction *showSelected = view->addAction(MainWindow::tr("Show &Selected in Sidebar"));
         showSelected->setObjectName(QStringLiteral("showSelectedAction"));
-        showSelected->setShortcut(QKeySequence(Qt::Key_F3));
+        showSelected->setShortcut(QKeySequence(Qt::Key_F5));
         QObject::connect(showSelected, &QAction::triggered, q, [this] {
             if (!sidebar->isVisibleTo(q))
                 showSidebar(true);

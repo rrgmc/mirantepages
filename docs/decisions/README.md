@@ -41,7 +41,7 @@ Each file records one design decision: what was decided, what else was considere
 | [0031](0031-releases-from-a-version-tag.md) | Releases from a version tag, built and signed on GitHub Actions | Proposed |
 | [0032](0032-changelog-fragments.md) | Changelog fragments in `changelog.d` | Proposed |
 | [0033](0033-tiered-ci.md) | Tiered CI: Linux on a branch, every system on master | Proposed; branch pushes replaced by pull requests by 0050 |
-| [0034](0034-tray-global-hotkey-and-start-at-sign-in.md) | A tray icon, a global hotkey and starting at sign-in, as in Mirante | Proposed |
+| [0034](0034-tray-global-hotkey-and-start-at-sign-in.md) | A tray icon, a global hotkey and starting at sign-in, as in Mirante | Proposed; the Dock while hidden by 0063 |
 | [0035](0035-app-icon-monte-with-a-bookmark.md) | The app icon is Mirante's "Monte" with a bookmark, in teal | Proposed |
 | [0036](0036-macos-bin-folder-signed-ad-hoc.md) | The macOS copy in the bin folder is signed ad hoc | Proposed |
 | [0037](0037-select-several-tabs-as-in-chrome.md) | Select several tabs, as in Chrome | Proposed; several rows of any kind dragged by 0040 |
@@ -70,7 +70,8 @@ Each file records one design decision: what was decided, what else was considere
 | [0060](0060-notifications-denied-without-asking.md) | Notifications are denied without asking | Proposed |
 | [0061](0061-the-popup-says-where-pages-are-saved.md) | The popup says where the pages to send are saved | Proposed |
 | [0062](0062-no-workarounds-for-one-site.md) | No workarounds for one site | Proposed |
-| [0063](0063-unload-every-page-while-the-app-stays-hidden.md) | Unload every page while the app stays hidden | Proposed |
+| [0063](0063-a-pinned-app-stays-in-the-dock-while-hidden.md) | An app kept in the Dock stays there while hidden | Proposed |
+| [0064](0064-unload-every-page-while-the-app-stays-hidden.md) | Unload every page while the app stays hidden | Proposed |
 
 ## Template
 

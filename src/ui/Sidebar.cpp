@@ -326,7 +326,7 @@ struct Sidebar::Private {
         }
     }
 
-    // The row F3 and F5 act on: the current row, else the open item's row,
+    // The row F5 and F6 act on: the current row, else the open item's row,
     // else the open tab group's, Inbox's or Trash's.
     QModelIndex focusedRow() const
     {

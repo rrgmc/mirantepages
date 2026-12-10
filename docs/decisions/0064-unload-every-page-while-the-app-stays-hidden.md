@@ -1,4 +1,4 @@
-# 0063. Unload every page while the app stays hidden
+# 0064. Unload every page while the app stays hidden
 
 - Status: Proposed
 - Date: 2026-12-10

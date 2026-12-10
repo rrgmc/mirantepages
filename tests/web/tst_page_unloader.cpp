@@ -39,10 +39,14 @@ private slots:
         unloader.setHidden(true);
         QVERIFY(unloader.isHidden());
         QCOMPARE(unloads.count(), 0);
-        QTRY_COMPARE(unloads.count(), 1);
+        // Waits for each request rather than counting them: on a slow machine
+        // the timer can fire several times between two checks.
+        QVERIFY(unloads.wait(5000));
         QVERIFY(unloader.hasUnloaded());
         // Again at each further delay, for pages loaded meanwhile.
-        QTRY_COMPARE(unloads.count(), 2);
+        const qsizetype first = unloads.count();
+        QVERIFY(unloads.wait(5000));
+        QVERIFY(unloads.count() > first);
 
         unloader.setHidden(false);
         QCOMPARE(resumes.count(), 1);

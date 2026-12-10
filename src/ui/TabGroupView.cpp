@@ -1095,7 +1095,7 @@ struct TabGroupView::Private : TabHost, PageHolder {
 
     // The app stayed hidden: every page unloads, a focus tab group's too, and
     // staged loading stops, so nothing loads again while it is hidden.
-    // See decision 0063.
+    // See decision 0064.
     void unloadAll()
     {
         loader->stop();

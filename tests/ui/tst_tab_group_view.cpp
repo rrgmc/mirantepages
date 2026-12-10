@@ -2229,7 +2229,7 @@ private slots:
 
     // The app stayed hidden: every page unloads, temporary tabs' too, and
     // nothing loads while it stays hidden. Shown again, only the current page
-    // loads. See decision 0063.
+    // loads. See decision 0064.
     void hiddenAppUnloadsEveryPage()
     {
         PageUnloader unloader;

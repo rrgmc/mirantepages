@@ -59,7 +59,7 @@ A heavy page uses a few hundred MB, and a tab group can hold many pages.
 - A tab group that loads its tabs in stages stops before it would pass the limit, so it never unloads pages it has just loaded. See [decision 0021](decisions/0021-load-all-tabs-a-few-at-a-time.md).
 - Markdown views are cheap and are never unloaded.
 - While a window is minimised, the app is hidden (`Cmd+H` on macOS), or the app is hidden to the tray, the pages of that window that Chromium allows to freeze are frozen, as in Mirante's `PageFreezer`. They become active when the window shows again. See decisions [0029](decisions/0029-freeze-pages-of-minimised-windows-and-a-hidden-app.md) and [0034](decisions/0034-tray-global-hotkey-and-start-at-sign-in.md).
-- When the main window stays hidden longer than a set delay (5 minutes by default, a device setting), every page unloads: those of tab groups, focus tab groups and Inbox previews, and pages that play sound. Nothing loads while it stays hidden. When it shows again, focus tab groups load their pages again in stages, and other pages load when shown. See [decision 0063](decisions/0063-unload-every-page-while-the-app-stays-hidden.md).
+- When the main window stays hidden longer than a set delay (5 minutes by default, a device setting), every page unloads: those of tab groups, focus tab groups and Inbox previews, and pages that play sound. Nothing loads while it stays hidden. When it shows again, focus tab groups load their pages again in stages, and other pages load when shown. See [decision 0064](decisions/0064-unload-every-page-while-the-app-stays-hidden.md).
 
 ## Page behaviour
 

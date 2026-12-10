@@ -313,7 +313,7 @@ struct InboxView::Private : TabHost {
 
     // The app stayed hidden: the previews drop their pages. The current one
     // loads again when the Inbox shows. See
-    // decision 0063.
+    // decision 0064.
     void unloadAll()
     {
         for (const Preview &preview : previews) {
