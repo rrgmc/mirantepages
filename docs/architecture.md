@@ -22,7 +22,7 @@ src/
   ui/          AppStyle, SidebarDelegate, MainWindow, MainToolBar, Sidebar, TabArea, Breadcrumb, TabGroupView, TabStrip, InboxView, FavoritesView, dialogs, Switcher, InstallExtensionDialog, OpenedAddresses, ItemIcons, ImageIcons, BrandIcons, LogoPicker
   bridge/      BrowserOpener, ExtensionServer (QLocalServer) and ProtocolHandler
   host/        the native messaging host's code, as a library: framing, HostRelay, StdioChannel
-  platform/    code that differs per system: attached dialogs, dialog screens, the window icon, the tray and whether the Dock keeps the app, the global hotkey, starting at sign-in
+  platform/    code that differs per system: attached dialogs, dialog screens, the window icon, the tray and whether the Dock keeps the app, the global hotkey, starting at sign-in, the guard against a crash in Qt's macOS accessibility
     base/      the part that needs Qt Core only: host registration, starting the app, binary standard input and output, the packaged extension's folder
 host/          main.cpp of mirantepages-host (Qt Core and Qt Network only)
 tools/         the icon tool, the brand logo tool, the macOS signing and packaging scripts, the package check
@@ -131,7 +131,7 @@ Not copied: the layout tree and dashboards, the module system and manifests, set
 - **kinds**: each kind's `acceptsUrl`, `configFromUrl`, default title, the web view's saved address, zoom, mobile version, newer Chrome version and loading, and the Markdown save rules.
 - **bridge**: `BrowserOpener` with a fake URL handler; from M4, every protocol message against a `Model` with fixture data, including the checks (bad schemes, too many items, unknown ids, protocol version), with a fake socket. `BrowserOpener` with a fake extension connection and a fake URL handler.
 - **host**: framing of the 32-bit length messages and of lines, relaying in both directions, reconnecting, `startApp`, with a fake app server and a fake launcher; the server name and the extension id.
-- **platform** also: host registration in a temporary folder, what the host starts, the packaged extension's folder, the window icon's files, and registering the global hotkey.
+- **platform** also: host registration in a temporary folder, what the host starts, the packaged extension's folder, the window icon's files, registering the global hotkey, and the guard for Qt's macOS accessibility, with fake table cells (`tst_accessibility_guard_macos`).
 - **ui**: the commands of `EntityActions`, selecting several tabs and their drags and menu, the dialogs, the destination picker, sidebar drops, the Inbox and Trash lists, the conflict and Undo bars, opening and closing tab groups, temporary tabs and Keep, drag reordering, staged loading, the breadcrumb, restoring the shown tab group, the Inbox previews, the switcher, freezing the pages of minimised windows and a hidden app, hiding to the tray, the settings' Window section and the daily check for updates, the update checks against manifests in a temporary folder and the update bar (`tst_update_checks`), Help > Check for Updates…, New Workspace, Install the Extension, links opened from outside (`tst_opened_addresses`), the brand logos and their picker (`tst_brand_icons`), item icons, image files and host icons (`tst_item_icons`), focus tab groups, and pages moved between tab group views without a reload (`tst_page_owners`).
 - **extension**: choosing what to send, the waiting queue, reconnecting, `openTabs` making a Chrome tab group, the import page.
 
