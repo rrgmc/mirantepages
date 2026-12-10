@@ -1,0 +1,1 @@
+- Experimental plugins: web pages in zip files, installed on each computer, turned on in Settings.

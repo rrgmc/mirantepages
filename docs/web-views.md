@@ -57,7 +57,7 @@ A heavy page uses a few hundred MB, and a tab group can hold many pages.
 - When more than a set number of loaded pages are hidden (12 by default), the ones hidden longest are unloaded. Their tabs stay, looking as loaded tabs do, and load again when shown. Mirante's `ViewPool` does this.
 - An unloaded page remembers its current address, so it reloads where the user was, not at the saved address.
 - A tab group that loads its tabs in stages stops before it would pass the limit, so it never unloads pages it has just loaded. See [decision 0021](decisions/0021-load-all-tabs-a-few-at-a-time.md).
-- Markdown views are cheap and are never unloaded.
+- Markdown views are cheap and are never unloaded. Plugin views are heavy, and follow these rules as web pages do.
 - While a window is minimised, the app is hidden (`Cmd+H` on macOS), or the app is hidden to the tray, the pages of that window that Chromium allows to freeze are frozen, as in Mirante's `PageFreezer`. They become active when the window shows again. See decisions [0029](decisions/0029-freeze-pages-of-minimised-windows-and-a-hidden-app.md) and [0034](decisions/0034-tray-global-hotkey-and-start-at-sign-in.md).
 - When the main window stays hidden longer than a set delay (5 minutes by default, a device setting), every page unloads: those of tab groups, focus tab groups and Inbox previews, and pages that play sound. Nothing loads while it stays hidden. When it shows again, focus tab groups load their pages again in stages, and other pages load when shown. See [decision 0064](decisions/0064-unload-every-page-while-the-app-stays-hidden.md).
 
@@ -81,6 +81,66 @@ A web page item can show its site's mobile version, from **Mobile Version** in t
 - **Width.** The page is shown in a column 412 CSS pixels wide, `412 × zoom` device-independent pixels, centred on the window's background, and never wider than the area. Scroll bars are hidden, as on a phone. The load failure message stays at full width.
 - **Switching** reloads the page at its current address, bypassing the cache. An unloaded page takes the version when it loads.
 - **Limits.** Touch is not emulated, so `(pointer: coarse)` and `(hover: none)` still report a mouse, and the page ignores its `<meta name="viewport">` tag. Workers keep the desktop values. A site with a separate mobile address may stay on it after switching back; Back to Saved returns. A temporary tab is always in the desktop version, and Open in Browser opens the browser's own version.
+
+## Plugin pages
+
+A [plugin](plugins.md) item's tab shows the plugin's page. It is a web page like the others, but the app serves it and keeps it in a sandbox. See decisions [0071](decisions/0071-a-sandboxed-profile-per-plugin.md) and [0072](decisions/0072-one-bridge-method-for-the-plugin-api.md), and the [plugin system research](research/plugin-system.md#the-sandbox).
+
+While plugins are off, the app reads no plugin, makes no plugin profile, and serves nothing. Turning them off unloads every plugin page; profiles already made stay unused until the app quits.
+
+### Where plugins come from
+
+`PluginLibrary` (in `src/plugins/`) holds the plugins of this computer: the files installed in `plugins.d` of the web data folder, one `<plugin id>.mpplugin` each, and the [debugging folders](plugins.md#debugging-folders) kept in the device settings. See [data model](data-model.md#device-settings).
+
+- When plugins are turned on, the installed files are read on the library's own threads, so large files do not stall the start. Until they are read, plugin tabs show "Loading plugins…".
+- Each file is read once into memory, checked against the [archive rules](plugins.md#archive-rules), and kept as a `PluginSnapshot` that never changes. Files are never unpacked to disk, and never read again for a request. Installing reads the new file and replaces the snapshot; the pages of that plugin then load again from the new one.
+- A debugging folder is read again into a new snapshot before each page load of its plugin.
+- Only the app writes `plugins.d`, so the folder is not watched.
+
+### The `mirante-plugin` scheme
+
+`plugins::registerScheme()` (in `src/web/PluginScheme.cpp`) registers the scheme `mirante-plugin` before `QApplication` is made, as Qt requires. Its flags are `SecureScheme`, so a page is a secure context, and `FetchApiAllowed`, so a page can `fetch()` its own files. It has no `LocalAccessAllowed`, `ServiceWorkersAllowed`, `ContentSecurityPolicyIgnored` or `CorsEnabled`. Module scripts as Vite builds them load without `CorsEnabled`.
+
+`PluginSchemeHandler` serves one plugin, at `mirante-plugin://<plugin id>/<path>`:
+
+- Only `GET` requests whose host is the plugin's id are served; others fail with `UrlInvalid`.
+- `/` serves the manifest's entry. Any other path is percent-decoded and used only as the name of a file of the snapshot, never as a path on disk, so `..` or an encoded `/` can only miss. A missing file fails with `UrlNotFound`. The page's `fetch()` then sees 404, but the body never ends, because of a [Qt WebEngine bug](external-bugs.md#qt-webengine-a-failed-scheme-request-gives-fetch-a-body-that-never-ends).
+- `/_mirante/` is the app's own: `/_mirante/api.js` is the plugin API, from the resource `:/plugin-api/api.js`, and `/_mirante/qwebchannel.js` is Qt's `qwebchannel.js`. A plugin file under `_mirante/` is never served.
+- The handler asks for the snapshot to serve once per request, through `PluginLibrary::served()`, which never reads. It is the snapshot that the last page load of the plugin was given, so one request never mixes files of two reads.
+- The MIME type comes from the name's extension: `html`, `js`, `mjs`, `css`, `json`, `svg`, `png`, `jpg`, `jpeg`, `gif`, `webp`, `ico`, `woff`, `woff2`, `ttf` and `txt`; anything else is `application/octet-stream`.
+- Every reply carries the content security policy below.
+
+### Plugin profiles
+
+`PluginProfiles` (in `src/web/`) makes one `QWebEngineProfile` per plugin id, on first use:
+
+- **Off the record.** No storage name, no HTTP cache, no persistent cookies. A plugin shares no cookies, cache or storage with the login profiles or with other plugins, and nothing outlives the app. Lasting data goes in the item's `data`.
+- **User agent.** The app's, as the login profiles have it.
+- **The scheme handler** of that plugin only.
+- **A request interceptor** that blocks every request whose scheme is not `mirante-plugin` or whose host is not the plugin's id, compared as parts of the URL, never as text. WebSocket connections reach it too. `data:` and `blob:` addresses do not reach interceptors; the content security policy limits them.
+- **No downloads.** A download request is cancelled.
+- Profiles live as long as the app: plugins belong to the computer, not to a workspace.
+
+Inspect's developer tools page lives in an off-the-record profile of its own, never the plugin's, since the plugin's interceptor would block `devtools://`.
+
+### The sandbox
+
+A plugin page runs in Chromium's renderer sandbox, as every page does. `PluginPage` (in `src/web/`) and the profile add these limits. They hold even though the user trusts their own plugins: they bound what a bug, or crafted `data`, can make a plugin do.
+
+| Limit | How |
+|---|---|
+| No network | The profile's interceptor. Images, scripts, styles and fonts must be files of the plugin. |
+| No navigation | `acceptNavigationRequest` accepts only `mirante-plugin://<plugin id>/`, compared as parts. A refused link is not opened elsewhere either: plugins open links through the API. |
+| No windows | `createWindow` returns none. `JavascriptCanOpenWindows` and `NavigateOnDropEnabled` are off, and `DnsPrefetchEnabled` stays off. |
+| No permissions | Every permission request is denied without asking, and so are file system access, screen sharing, WebAuthn and protocol handler requests. |
+| No service workers | The scheme does not allow them. |
+| WebRTC limited | `WebRTCPublicInterfacesOnly` is on, and a script injected at document creation, in every frame, removes `RTCPeerConnection`, `webkitRTCPeerConnection` and `RTCDataChannel` before the page's own scripts run. This is best effort: the tests record that a new frame's `contentWindow` still has `RTCPeerConnection`. |
+| Content security policy | `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; webrtc 'block'`, on every reply, scripts included. It allows no inline script, no `eval` and no WebAssembly. `webrtc 'block'` is not enforced by the Chromium of Qt 6.10. The interceptor is the real boundary; the policy is a second layer. |
+| Limits on the API | The page reaches the app only through one `QWebChannel` object, `PluginBridge`, which checks the rate, the method, the permission and the arguments of each call. |
+
+Console messages reach the app's log, with the plugin's id, only for plugins from debugging folders.
+
+**What the sandbox does not stop.** It protects the user from a plugin's mistakes, not from a plugin written to do harm. Such a plugin can reach the network through WebRTC in a new frame. `<link rel="preconnect">` and `<link rel="dns-prefetch">` do not reach the interceptor, and a DNS lookup can carry a few bytes. That is why installing a plugin is the trust decision ([decision 0069](decisions/0069-installing-is-the-only-trust-decision.md)).
 
 ## Opening pages in the browser
 

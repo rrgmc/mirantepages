@@ -18,6 +18,16 @@ Add a section under [Entries](#entries), newest first, with these parts:
 
 ## Entries
 
+### Qt WebEngine: a failed scheme request gives fetch() a body that never ends
+
+- **Found.** 2026-12-10, while writing the plugin scheme of Mirante Pages 1.4.1 (milestone M7), Qt 6.10.3 and Qt WebEngine 6.10.3, on macOS.
+- **Symptom.** A plugin page asks for a file its plugin does not have, with the browser's `fetch()`. The promise resolves with status 404, but `response.text()` or `response.json()` never resolves, so the page waits forever.
+- **Signature.** A `QWebEngineUrlSchemeHandler` calls `QWebEngineUrlRequestJob::fail()`. The page's `fetch()` resolves with a status that follows the error: 404 for `UrlNotFound`, 400 for `UrlInvalid`, 403 for `RequestDenied`, 503 for `RequestAborted`. Reading the body hangs. `XMLHttpRequest` gets `onerror` instead, as expected. Failing the job later, from a timer, behaves the same.
+- **Cause.** Not studied in Qt's source. The status arrives, so Qt WebEngine turns the failed job into a response; its body is probably never closed. This is not proven.
+- **Upstream.** Not reported.
+- **In the app.** None. The [plugin authors' guide](plugins.md#a-missing-file-never-finishes) tells authors to check `response.ok` before reading the body. `tests/web/tst_plugin_scheme.cpp`, case `failedBodyEnds`, records whether the body ends, in a log line, without failing.
+- **Remove when.** After upgrading Qt, `failedBodyEnds` logs "A failed job's body ends for fetch()." Then the guide's warning can go.
+
 ### Qt: crash in macOS accessibility on a web table cell without its table
 
 - **Found.** 2026-12-10, Mirante Pages 1.2.0, Qt 6.10.3 and Qt WebEngine 6.10.3, macOS 27.2.1, Apple silicon.
