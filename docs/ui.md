@@ -342,6 +342,8 @@ Settings… (Mirante Pages > Settings… on macOS) holds this computer's options
 - **Window**: Appearance, which is "Same as the system", "Light" or "Dark"; the global hotkey, with Clear; "Closing the window keeps Mirante Pages running in the tray"; and "Start Mirante Pages when I sign in". See [tray and global hotkey](#tray-and-global-hotkey);
 - the browser extension: whether the native messaging host is registered, with Register and Unregister buttons, whether the extension is connected, and **Install the Extension…**, which shows the steps. See [browser extension](browser-extension.md#installing-the-extension).
 
+Each option's explanation is in its tooltip, not in a line under it, so the dialog stays short. Only the lines that say what to do in the present state, such as reloading an outdated extension, show under a field.
+
 ## Updates
 
 Mirante Pages tells its users when a newer version is out, and downloads nothing itself. See [decision 0052](decisions/0052-check-for-updates-with-personal-ai-shared.md).

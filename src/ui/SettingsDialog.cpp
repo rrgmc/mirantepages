@@ -28,7 +28,7 @@ namespace mirantepages {
 
 namespace {
 
-// A line under a field that explains it.
+// A short line under a field that tells what to do in its present state.
 QLabel *help(const QString &text, QWidget *parent)
 {
     auto *label = new QLabel(text, parent);
@@ -134,6 +134,7 @@ struct SettingsDialog::Private {
         auto *hotkeyRow = new QHBoxLayout;
         hotkeyRow->addWidget(hotkey, 1);
         hotkeyRow->addWidget(clear);
+        hotkey->setToolTip(SettingsDialog::tr("Shows or hides Mirante Pages from any application."));
 
         hotkeyError = stateLabel(QStringLiteral("globalHotkeyError"), box);
         hotkeyError->hide();
@@ -151,7 +152,6 @@ struct SettingsDialog::Private {
         auto *form = new QFormLayout(box);
         form->addRow(SettingsDialog::tr("Appearance:"), appearance);
         form->addRow(SettingsDialog::tr("Global hotkey:"), hotkeyRow);
-        form->addRow(QString(), help(SettingsDialog::tr("Shows or hides Mirante Pages from any application."), box));
         form->addRow(QString(), hotkeyError);
         form->addRow(closeToTray);
         form->addRow(startAtSignIn);
@@ -164,6 +164,8 @@ struct SettingsDialog::Private {
         box->setObjectName(QStringLiteral("extensionSection"));
 
         hostState = stateLabel(QStringLiteral("hostState"), box);
+        hostState->setToolTip(SettingsDialog::tr("Chrome starts the helper program mirantepages-host to reach "
+                                                 "Mirante Pages. Registering tells Chrome where it is."));
         registerButton = new QPushButton(SettingsDialog::tr("Register"), box);
         registerButton->setObjectName(QStringLiteral("registerHost"));
         registerButton->setAutoDefault(false);
@@ -198,9 +200,6 @@ struct SettingsDialog::Private {
 
         auto *form = new QFormLayout(box);
         form->addRow(SettingsDialog::tr("Host:"), hostState);
-        form->addRow(QString(), help(SettingsDialog::tr("Chrome starts the helper program mirantepages-host to "
-                                                        "reach Mirante Pages. Registering tells Chrome where it is."),
-                                     box));
         form->addRow(QString(), buttons);
         form->addRow(QString(), hostError);
         form->addRow(SettingsDialog::tr("Extension:"), extensionState);
@@ -302,35 +301,33 @@ SettingsDialog::SettingsDialog(DeviceSettings &settings, QWidget *parent, platfo
     d->checkForUpdates->setObjectName(QStringLiteral("checkForUpdates"));
     d->checkForUpdates->setChecked(settings.checkForUpdates());
 
+    // The explanations are tooltips, so the dialog stays short.
+    d->loadAtOnce->setToolTip(tr("When a tab group opens, its current page loads first. The other pages then "
+                                 "load this many at a time, in tab order."));
+    d->hiddenPageLimit->setToolTip(tr("Pages not on screen stay loaded up to this number. Above it, the page "
+                                      "hidden longest is unloaded, and loads again when it is shown."));
+    d->unloadHiddenAfter->setToolTip(tr("When the window stays hidden in the tray, minimised or with the app this "
+                                        "long, every page is unloaded, those of focus tab groups too, to free "
+                                        "memory. They load again when the window shows."));
+    d->pageIcons->setToolTip(tr("Off, pages show the app's icon for their kind, unless they have an icon of "
+                                "their own or of their host."));
+    d->checkForUpdates->setToolTip(tr("Mirante Pages asks GitHub whether a newer version is out, and says so "
+                                      "above the tabs. It downloads nothing. Help > Check for Updates… asks at "
+                                      "once."));
+
     auto *form = new QFormLayout;
     form->addRow(tr("Pages that load at once:"), d->loadAtOnce);
-    form->addRow(QString(), help(tr("When a tab group opens, its current page loads first. The other pages then "
-                                    "load this many at a time, in tab order."),
-                                 this));
     form->addRow(tr("Hidden pages kept loaded:"), d->hiddenPageLimit);
-    form->addRow(QString(), help(tr("Pages not on screen stay loaded up to this number. Above it, the page hidden "
-                                    "longest is unloaded, and loads again when it is shown."),
-                                 this));
     form->addRow(tr("Unload pages when hidden after:"), d->unloadHiddenAfter);
-    form->addRow(QString(), help(tr("When the window stays hidden in the tray, minimised or with the app this "
-                                    "long, every page is unloaded, those of focus tab groups too, to free "
-                                    "memory. They load again when the window shows."),
-                                 this));
     form->addRow(tr("Icons:"), d->pageIcons);
-    form->addRow(QString(), help(tr("Off, pages show the app's icon for their kind, unless they have an icon of "
-                                    "their own or of their host."),
-                                 this));
     form->addRow(tr("Updates:"), d->checkForUpdates);
-    form->addRow(QString(), help(tr("Mirante Pages asks GitHub whether a newer version is out, and says so above "
-                                    "the tabs. It downloads nothing. Help > Check for Updates… asks at once."),
-                                 this));
 
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
     connect(buttons, &QDialogButtonBox::accepted, this, &SettingsDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
 
     auto *layout = new QVBoxLayout(this);
-    // The wrapped help lines need more height in a narrower dialog, which a
+    // The wrapped state and help lines need more height in a narrower dialog, which a
     // layout's minimum size does not count. So the dialog sets its own
     // minimum height from its width, when it is resized and when a text
     // changes (Private::fitSize()).
