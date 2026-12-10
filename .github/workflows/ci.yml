@@ -112,9 +112,31 @@ jobs:
           modules: qtwebengine qtwebchannel qtpositioning
           cache: true
 
-      # CMakeLists.txt compiles through ccache when it finds it. Only runs on
-      # master save the cache, so branches read master's cache and do not push
-      # it out of the 10 GB limit.
+      # The cache action extracts its Windows ccache download with the unzip
+      # of Git's sh.exe, which some windows-2022 images lack, and then fails
+      # with exit code 127. The action downloads ccache only when it is not on
+      # PATH, so this step installs the same release first. The checksum is the
+      # one the action checks for ccache.exe.
+      - name: Install ccache (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $version = '4.13.6'
+          $sha256 = '1f285645553e61463b000c6c440301724894b4ba0174dbef6b4818d54b54b68d'
+          $name = "ccache-$version-windows-x86_64"
+          $zip = Join-Path $env:RUNNER_TEMP "$name.zip"
+          Invoke-WebRequest -Uri "https://github.com/ccache/ccache/releases/download/v$version/$name.zip" `
+            -OutFile $zip -MaximumRetryCount 5 -RetryIntervalSec 5
+          Expand-Archive -Path $zip -DestinationPath $env:RUNNER_TEMP -Force
+          $dir = Join-Path $env:RUNNER_TEMP $name
+          $hash = (Get-FileHash -Algorithm SHA256 (Join-Path $dir 'ccache.exe')).Hash
+          if ($hash -ne $sha256) { throw "ccache.exe checksum $hash does not match $sha256" }
+          Add-Content -Path $env:GITHUB_PATH -Value $dir
+
+      # CMakeLists.txt compiles through ccache when it finds it. The action
+      # installs ccache where it is missing, which on Windows the step above
+      # has already done. Only runs on master save the cache, so branches read
+      # master's cache and do not push it out of the 10 GB limit.
       - name: Cache compiling
         uses: hendrikmuhs/ccache-action@v1.2
         with:
