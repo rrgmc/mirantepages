@@ -433,6 +433,9 @@ struct MainWindow::Private {
             // for the extension's openInApp.
             QObject::connect(switcher, &Switcher::activated, q, [this](const SwitcherEntry &entry) {
                 q->openTabGroup(entry.tabGroupId, entry.kind == SwitcherEntry::Kind::Item ? entry.id : QString());
+                // The chosen row shows in the sidebar, with its parents
+                // expanded, even while the sidebar is hidden.
+                sidebar->reveal(entry.id);
                 raiseWindow(q);
             });
             // A new or reloaded workspace makes the listed entries stale.
@@ -699,9 +702,25 @@ struct MainWindow::Private {
         });
         view->addSeparator();
         QAction *expand = view->addAction(MainWindow::tr("&Expand All"));
+        expand->setObjectName(QStringLiteral("expandAllAction"));
+        expand->setShortcut(QKeySequence(Qt::Key_F7));
         QObject::connect(expand, &QAction::triggered, q, [this] { sidebar->expandAll(); });
         QAction *collapse = view->addAction(MainWindow::tr("&Collapse All"));
+        collapse->setObjectName(QStringLiteral("collapseAllAction"));
+        collapse->setShortcut(QKeySequence(Qt::Key_F8));
         QObject::connect(collapse, &QAction::triggered, q, [this] { sidebar->collapseAll(); });
+        QAction *collapseOthers = view->addAction(MainWindow::tr("Collapse All &but Selected"));
+        collapseOthers->setObjectName(QStringLiteral("collapseAllButSelectedAction"));
+        collapseOthers->setShortcut(QKeySequence(Qt::Key_F5));
+        QObject::connect(collapseOthers, &QAction::triggered, q, [this] { sidebar->collapseAllButFocused(); });
+        QAction *showSelected = view->addAction(MainWindow::tr("Show &Selected in Sidebar"));
+        showSelected->setObjectName(QStringLiteral("showSelectedAction"));
+        showSelected->setShortcut(QKeySequence(Qt::Key_F3));
+        QObject::connect(showSelected, &QAction::triggered, q, [this] {
+            if (!sidebar->isVisibleTo(q))
+                showSidebar(true);
+            sidebar->revealFocused();
+        });
 
         QMenu *profilesMenu = bar->addMenu(MainWindow::tr("&Profiles"));
         manageProfilesAction = profilesMenu->addAction(MainWindow::tr("&Manage Profiles…"));

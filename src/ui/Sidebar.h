@@ -40,6 +40,12 @@ public:
     bool showClosedTasks() const;
     void expandAll();     // projects first, then tasks
     void collapseAll();   // tasks first, then projects
+    // Collapses all but the path to the focused row: the current row, else
+    // the open row. Tasks first, with the tab groups of the focused row's
+    // task, then projects. The focused row's parents are expanded.
+    void collapseAllButFocused();
+    // Reveals the focused row: the current row, else the open row.
+    void revealFocused();
     // Collapses every task in the task's group except that task, which stays
     // as it is. Tasks of other groups stay as they are too.
     void collapseOtherTasks(const QString &taskId);

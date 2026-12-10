@@ -265,6 +265,18 @@ struct Sidebar::Private {
         }
     }
 
+    // The row F3 and F5 act on: the current row, else the open item's row,
+    // else the open tab group's, Inbox's or Trash's.
+    QModelIndex focusedRow() const
+    {
+        if (tree->currentIndex().isValid())
+            return tree->currentIndex();
+        QModelIndex index = openItemId.isEmpty() ? QModelIndex() : sidebarModel->indexOf(openItemId);
+        if (!index.isValid() && !openId.isEmpty())
+            index = sidebarModel->indexOf(openId);
+        return index;
+    }
+
     // Whether some entry of the given kind that has contents is open.
     bool anyExpanded(SidebarModel::Kind wanted)
     {
@@ -521,6 +533,46 @@ void Sidebar::collapseAll()
         return;
     }
     d->forEach(Kind::Project, {}, [this](const QModelIndex &project) { d->tree->collapse(project); });
+}
+
+// Like Collapse All, in two steps, but the focused row and its parents stay
+// open. While a task off its path is open, or a tab group of its task, the
+// first press closes those; then the projects off its path.
+void Sidebar::collapseAllButFocused()
+{
+    using Kind = SidebarModel::Kind;
+    const QModelIndex focused = d->focusedRow();
+    QSet<QModelIndex> path;
+    QModelIndex task;
+    for (QModelIndex up = focused; up.isValid(); up = up.parent()) {
+        path.insert(up);
+        if (d->kind(up) == Kind::Task)
+            task = up;
+    }
+    for (QModelIndex up = focused.parent(); up.isValid(); up = up.parent())
+        d->tree->expand(up);
+
+    std::vector<QModelIndex> open;
+    const auto collect = [&](const QModelIndex &index) {
+        if (!path.contains(index) && d->sidebarModel->rowCount(index) > 0 && d->tree->isExpanded(index))
+            open.push_back(index);
+    };
+    d->forEach(Kind::Task, {}, collect);
+    if (task.isValid())
+        d->forEach(Kind::TabGroup, task, collect);
+    if (open.empty())
+        d->forEach(Kind::Project, {}, collect);
+    for (const QModelIndex &index : open)
+        d->tree->collapse(index);
+    if (focused.isValid())
+        d->tree->scrollTo(focused);
+}
+
+void Sidebar::revealFocused()
+{
+    const QModelIndex focused = d->focusedRow();
+    if (focused.isValid())
+        reveal(d->id(focused));
 }
 
 void Sidebar::collapseOtherTasks(const QString &taskId)

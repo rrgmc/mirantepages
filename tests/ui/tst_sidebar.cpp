@@ -524,6 +524,72 @@ private slots:
         QCOMPARE(f.tree()->currentIndex(), f.at(pipeline));
     }
 
+    // F5: like Collapse All in two steps, tasks then projects, but the path
+    // to the current row stays open, and the first step also closes the
+    // other tab groups of its task.
+    void collapseAllButFocused()
+    {
+        Fixture f;
+        const QString notes = QStringLiteral("tg-notes");
+        Task login = *f.model.task(fixLogin);
+        login.tabGroups.push_back(
+            tabGroup(notes, QStringLiteral("Notes"), {item(QStringLiteral("i-notes"), QStringLiteral("Notes"))}));
+        f.model.setTask(login);
+        f.sidebar->setTabGroupsExpanded(fixLogin, true);
+        f.show(hotel);
+        f.sidebar->reveal(pipeline);
+        f.sidebar->collapseAll();
+        f.sidebar->collapseAll();
+        f.tree()->expand(f.at(fixLogin));
+        f.tree()->expand(f.at(holidays));
+        f.tree()->expand(f.at(home));
+        QVERIFY(!f.expanded(backend));
+
+        f.sidebar->collapseAllButFocused();
+        QVERIFY(f.expanded(backend));
+        QVERIFY(f.expanded(fixLogin));
+        QVERIFY(f.expanded(reviewMr));
+        QVERIFY(!f.expanded(notes));
+        QVERIFY(!f.expanded(holidays));
+        QVERIFY(f.expanded(home));
+        QCOMPARE(f.tree()->currentIndex(), f.at(pipeline));
+
+        f.sidebar->collapseAllButFocused();
+        QVERIFY(f.expanded(backend));
+        QVERIFY(f.expanded(reviewMr));
+        QVERIFY(!f.expanded(home));
+        QVERIFY(f.expanded(personal));
+
+        // With no current row, the open row is kept.
+        f.tree()->selectionModel()->clear();
+        f.tree()->setCurrentIndex({});
+        f.sidebar->setOpen(flights, hotel);
+        f.sidebar->collapseAllButFocused();
+        QVERIFY(f.expanded(home));
+        QVERIFY(f.expanded(holidays));
+        QVERIFY(f.expanded(flights));
+        QVERIFY(!f.expanded(fixLogin));
+    }
+
+    // F3: reveals the current row, else the open row.
+    void revealFocused()
+    {
+        Fixture f;
+        f.sidebar->reveal(pipeline);
+        f.sidebar->collapseAll();
+        f.sidebar->collapseAll();
+        f.sidebar->revealFocused();
+        QVERIFY(f.expanded(reviewMr));
+        QCOMPARE(f.tree()->currentIndex(), f.at(pipeline));
+
+        f.tree()->selectionModel()->clear();
+        f.tree()->setCurrentIndex({});
+        f.sidebar->setOpen(flights, hotel);
+        f.sidebar->revealFocused();
+        QVERIFY(f.expanded(flights));
+        QCOMPARE(f.tree()->currentIndex(), f.at(hotel));
+    }
+
     // The open item's row takes the tint, else its tab group's, else the
     // nearest row a collapsed row leaves in sight. It follows rows that open
     // and close.
