@@ -36,7 +36,8 @@ public:
     Q_INVOKABLE void call(int id, const QString &method, const QJsonObject &args);
 
     // The item's config changed: emits pageEvent("dataChanged") when data
-    // differs from the page's own last write. PluginView calls it from
+    // differs from the page's own last write, or from what it last read or
+    // was told. PluginView calls it from
     // configChanged().
     void configChanged();
 
@@ -52,7 +53,9 @@ private:
     PluginSnapshotPtr m_running;
     PluginLibrary *m_library;
     QJsonObject m_info;
-    std::optional<QJsonObject> m_ownWrite;   // the data this page last wrote
+    // The data the page knows: its own last write, or what it last read or
+    // was told. configChanged() tells it only of other data.
+    std::optional<QJsonObject> m_pageData;
     QElapsedTimer m_clock;                   // the rate's token bucket
     double m_tokens = 0;
 };
