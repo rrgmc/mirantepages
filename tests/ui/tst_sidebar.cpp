@@ -23,6 +23,7 @@
 #include <QMenu>
 #include <QMimeData>
 #include <QPalette>
+#include <QScrollBar>
 #include <QSignalSpy>
 #include <QTest>
 #include <QTimer>
@@ -1081,6 +1082,31 @@ private slots:
         doubleClick(fixLogin, Qt::NoModifier);
         QCOMPARE(edit.count(), 0);
         QCOMPARE(f.expanded(fixLogin), !wasExpanded);
+    }
+
+    // A double-click that collapses a row at the end of the tree scrolls the
+    // rows, so another row lies under the mouse when the button is let go.
+    // That row gets no double-click.
+    void doubleClickCollapseThatScrolls()
+    {
+        Fixture f;
+        f.sidebar->resize(300, 200);
+        f.tree()->expandAll();
+        QApplication::processEvents();
+        QVERIFY(f.tree()->verticalScrollBar()->maximum() > 0);
+        f.tree()->scrollToBottom();
+        QApplication::processEvents();
+
+        const QPoint pos = f.tree()->visualRect(f.at(flights)).center();
+        QVERIFY(f.tree()->viewport()->rect().contains(pos));
+        QSignalSpy doubleClicked(f.tree(), &SidebarTree::rowDoubleClicked);
+        QTest::mouseClick(f.tree()->viewport(), Qt::LeftButton, {}, pos);
+        QTest::mouseDClick(f.tree()->viewport(), Qt::LeftButton, {}, pos);
+        QVERIFY(!f.expanded(flights));
+        QApplication::processEvents();
+        QVERIFY(f.tree()->indexAt(pos) != f.at(flights));
+        QTest::mouseRelease(f.tree()->viewport(), Qt::LeftButton, {}, pos);
+        QCOMPARE(doubleClicked.count(), 0);
     }
 
     // A window shortcut on Delete does not take the key from a row.
