@@ -6,6 +6,7 @@
 #include <QHash>
 #include <QObject>
 #include <QString>
+#include <QUrl>
 
 #include <functional>
 
@@ -34,6 +35,11 @@ public:
     // The content of /_mirante/api.js for every plugin; by default the
     // resource :/plugin-api/api.js when it is compiled in.
     void setApiScript(const QByteArray &script);
+
+signals:
+    // The interceptor of pluginId's profile blocked a request for url. For
+    // tests and debugging; the request is blocked either way.
+    void requestBlocked(const QString &pluginId, const QUrl &url);
 
 private:
     std::function<PluginSnapshotPtr(const QString &id)> m_snapshot;
