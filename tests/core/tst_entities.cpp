@@ -201,6 +201,149 @@ private slots:
         QVERIFY(*a == *c);
     }
 
+    // Workspace plugins
+
+    // The plugin list round-trips, with updateUrl only when set and the
+    // unknown fields of an entry kept.
+    void workspacePlugins()
+    {
+        const QJsonObject json = parse(R"({ "id": "w-1", "name": "", "profiles": [], "defaultProfile": "",
+            "plugins": [
+                { "id": "notes-board", "name": "Notes board", "version": "1.3.0",
+                  "updateUrl": "https:\/\/example.com\/notes-board\/", "future": { "keep": [1] } },
+                { "id": "0-clock", "name": "Clock", "version": "2.0.0-beta.1+build.5" } ] })");
+        const auto info = WorkspaceInfo::fromJson(json);
+        QVERIFY(info);
+        QCOMPARE(info->plugins.size(), std::size_t(2));
+        const WorkspacePlugin &first = info->plugins[0];
+        QCOMPARE(first.id, QStringLiteral("notes-board"));
+        QCOMPARE(first.name, QStringLiteral("Notes board"));
+        QCOMPARE(first.version, QStringLiteral("1.3.0"));
+        QCOMPARE(first.updateUrl, QStringLiteral("https://example.com/notes-board/"));
+        QCOMPARE(first.extra, parse(R"({ "future": { "keep": [1] } })"));
+        QCOMPARE(info->plugins[1].id, QStringLiteral("0-clock"));
+        QVERIFY(info->plugins[1].updateUrl.isEmpty());
+        QVERIFY(info->plugins[1].extra.isEmpty());
+        QVERIFY(info->otherPlugins.isEmpty());
+        QVERIFY(info->extra.isEmpty());
+        QCOMPARE(info->toJson(), json);
+
+        const QJsonObject written = info->plugins[1].toJson();
+        QVERIFY(!written.contains(QStringLiteral("updateUrl")));
+    }
+
+    // An entry that breaks a rule or repeats an id is skipped and written
+    // back unchanged, after the usable ones.
+    void workspaceSkipsBadPlugins()
+    {
+        const QString longName(81, QLatin1Char('n'));
+        const QString longVersion(65, QLatin1Char('1'));
+        const QString longId = QStringLiteral("a") + QString(64, QLatin1Char('b'));
+        QJsonArray bad{
+            7,
+            QJsonValue(),
+            QStringLiteral("notes"),
+            QJsonObject{{"name", "No id"}, {"version", "1.0.0"}},
+            QJsonObject{{"id", "Upper"}, {"name", "Upper"}, {"version", "1.0.0"}},
+            QJsonObject{{"id", "-dash"}, {"name", "Dash"}, {"version", "1.0.0"}},
+            QJsonObject{{"id", "has_underscore"}, {"name", "U"}, {"version", "1.0.0"}},
+            QJsonObject{{"id", longId}, {"name", "Long id"}, {"version", "1.0.0"}},
+            QJsonObject{{"id", 5}, {"name", "Number"}, {"version", "1.0.0"}},
+            QJsonObject{{"id", "no-name"}, {"version", "1.0.0"}},
+            QJsonObject{{"id", "blank-name"}, {"name", "   "}, {"version", "1.0.0"}},
+            QJsonObject{{"id", "long-name"}, {"name", longName}, {"version", "1.0.0"}},
+            QJsonObject{{"id", "no-version"}, {"name", "No version"}},
+            QJsonObject{{"id", "empty-version"}, {"name", "E"}, {"version", ""}},
+            QJsonObject{{"id", "long-version"}, {"name", "L"}, {"version", longVersion}},
+            QJsonObject{{"id", "number-version"}, {"name", "N"}, {"version", 1}},
+            QJsonObject{{"id", "bad-url"}, {"name", "U"}, {"version", "1.0.0"}, {"updateUrl", 3}},
+        };
+        const QJsonObject good{{"id", "a"}, {"name", "First"}, {"version", "1.0.0"}};
+        const QJsonObject repeat{{"id", "a"}, {"name", "Second"}, {"version", "2.0.0"}};
+        // At the limits of each rule, still usable.
+        const QJsonObject edge{{"id", QStringLiteral("z") + QString(63, QLatin1Char('-'))},
+                               {"name", QStringLiteral(" ") + QString(80, QLatin1Char('n')) + QStringLiteral(" ")},
+                               {"version", QString(64, QLatin1Char('9'))}};
+
+        QJsonArray stored{bad.at(0), good};
+        for (qsizetype i = 1; i < bad.size(); ++i)
+            stored.append(bad.at(i));
+        stored.append(repeat);
+        stored.append(edge);
+        QJsonObject json{{"id", "w-1"}, {"plugins", stored}};
+
+        const auto info = WorkspaceInfo::fromJson(json);
+        QVERIFY(info);
+        QCOMPARE(info->plugins.size(), std::size_t(2));
+        QCOMPARE(info->plugins[0].name, QStringLiteral("First"));
+        QCOMPARE(info->plugins[1].toJson(), edge);
+        QJsonArray expectedOther = bad;
+        expectedOther.append(repeat);
+        QCOMPARE(info->otherPlugins, expectedOther);
+        QVERIFY(!info->extra.contains(QStringLiteral("plugins")));
+
+        QJsonArray expectedWritten{good, edge};
+        for (const QJsonValue &other : expectedOther)
+            expectedWritten.append(other);
+        QCOMPARE(info->toJson().value(QStringLiteral("plugins")).toArray(), expectedWritten);
+
+        // Reading what was written gives the same workspace.
+        const auto again = WorkspaceInfo::fromJson(info->toJson());
+        QVERIFY(again);
+        QVERIFY(*again == *info);
+
+        // Equality includes the skipped entries.
+        WorkspaceInfo changed = *info;
+        changed.otherPlugins.removeLast();
+        QVERIFY(changed != *info);
+    }
+
+    // At most 64 entries are used; the rest are kept as others.
+    void workspaceKeeps64Plugins()
+    {
+        QJsonArray stored;
+        for (int i = 0; i < 66; ++i)
+            stored.append(QJsonObject{{"id", QStringLiteral("p%1").arg(i)}, {"name", "P"}, {"version", "1.0.0"}});
+        const auto info = WorkspaceInfo::fromJson(QJsonObject{{"id", "w-1"}, {"plugins", stored}});
+        QVERIFY(info);
+        QCOMPARE(info->plugins.size(), std::size_t(64));
+        QCOMPARE(info->plugins.back().id, QStringLiteral("p63"));
+        QCOMPARE(info->otherPlugins, (QJsonArray{stored.at(64), stored.at(65)}));
+        QCOMPARE(info->toJson().value(QStringLiteral("plugins")).toArray(), stored);
+    }
+
+    // No list is written when there are no entries, usable or not.
+    void workspaceEmptyPluginsNotWritten()
+    {
+        const auto empty = WorkspaceInfo::fromJson(parse(R"({ "id": "w-1", "plugins": [] })"));
+        QVERIFY(empty);
+        QVERIFY(empty->plugins.empty());
+        QVERIFY(!empty->toJson().contains(QStringLiteral("plugins")));
+
+        const auto none = WorkspaceInfo::fromJson(parse(R"({ "id": "w-1" })"));
+        QVERIFY(none);
+        QVERIFY(!none->toJson().contains(QStringLiteral("plugins")));
+
+        // Only skipped entries: still written.
+        const auto onlyBad = WorkspaceInfo::fromJson(parse(R"({ "id": "w-1", "plugins": [ 1 ] })"));
+        QVERIFY(onlyBad);
+        QVERIFY(onlyBad->plugins.empty());
+        QCOMPARE(onlyBad->toJson().value(QStringLiteral("plugins")).toArray(), QJsonArray{1});
+    }
+
+    // A plugins value that is not an array is kept as it is.
+    void workspaceNonArrayPluginsKept()
+    {
+        const QJsonObject json = parse(R"({ "id": "w-1", "name": "", "profiles": [], "defaultProfile": "",
+            "plugins": { "id": "notes-board" } })");
+        const auto info = WorkspaceInfo::fromJson(json);
+        QVERIFY(info);
+        QVERIFY(info->plugins.empty());
+        QVERIFY(info->otherPlugins.isEmpty());
+        QCOMPARE(info->extra.value(QStringLiteral("plugins")), json.value(QStringLiteral("plugins")));
+        QCOMPARE(info->toJson(), json);
+    }
+
     // Group
 
     void groupDefaults()

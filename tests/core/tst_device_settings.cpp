@@ -2,8 +2,8 @@
 //
 // Tests DeviceSettings on a temporary INI file: the last workspace, the
 // recent list, the window geometry and splitter, the sidebar state, recent
-// destinations and open tabs of each workspace, the two page counts, and
-// whether the host's registration is off.
+// destinations and open tabs of each workspace, the two page counts,
+// whether the host's registration is off, and the plugin settings.
 #include "core/DeviceSettings.h"
 
 #include <QCryptographicHash>
@@ -495,6 +495,50 @@ private slots:
         QCOMPARE(DeviceSettings(iniPath()).appearance(), Qt::ColorScheme::Unknown);
         const QSettings file(iniPath(), QSettings::IniFormat);
         QVERIFY(!file.contains(QStringLiteral("window/appearance")));
+    }
+
+    // Plugins are off until the user turns them on; turning them off again
+    // removes the key.
+    void pluginsEnabled()
+    {
+        QVERIFY(!DeviceSettings(iniPath()).pluginsEnabled());
+        {
+            DeviceSettings device(iniPath());
+            device.setPluginsEnabled(true);
+            QVERIFY(device.pluginsEnabled());
+        }
+        QVERIFY(DeviceSettings(iniPath()).pluginsEnabled());
+        {
+            const QSettings file(iniPath(), QSettings::IniFormat);
+            QVERIFY(file.value(QStringLiteral("plugins/enabled")).toBool());
+        }
+        DeviceSettings(iniPath()).setPluginsEnabled(false);
+        QVERIFY(!DeviceSettings(iniPath()).pluginsEnabled());
+        const QSettings file(iniPath(), QSettings::IniFormat);
+        QVERIFY(!file.contains(QStringLiteral("plugins/enabled")));
+    }
+
+    // The debugging folders are kept in order, one folder as well as several;
+    // an empty list removes the key.
+    void debugPluginFolders()
+    {
+        QVERIFY(DeviceSettings(iniPath()).debugPluginFolders().isEmpty());
+        const QStringList one{QStringLiteral("/dev/notes-board")};
+        DeviceSettings(iniPath()).setDebugPluginFolders(one);
+        QCOMPARE(DeviceSettings(iniPath()).debugPluginFolders(), one);
+
+        const QStringList two{QStringLiteral("/dev/b"), QStringLiteral("/dev/a, with a comma")};
+        DeviceSettings(iniPath()).setDebugPluginFolders(two);
+        QCOMPARE(DeviceSettings(iniPath()).debugPluginFolders(), two);
+        {
+            const QSettings file(iniPath(), QSettings::IniFormat);
+            QVERIFY(file.contains(QStringLiteral("plugins/debugFolders")));
+        }
+
+        DeviceSettings(iniPath()).setDebugPluginFolders({});
+        QVERIFY(DeviceSettings(iniPath()).debugPluginFolders().isEmpty());
+        const QSettings file(iniPath(), QSettings::IniFormat);
+        QVERIFY(!file.contains(QStringLiteral("plugins/debugFolders")));
     }
 };
 
