@@ -2122,6 +2122,37 @@ private slots:
         QVERIFY(first->loaded);
     }
 
+    // A focus tab group keeps all its pages loaded: after a profile's data
+    // is cleared, its staged loading loads them all again, shown or not.
+    void profileClearedReloadsAllFocusPages()
+    {
+        QTemporaryDir folder;
+        QVERIFY(folder.isValid());
+        ProfileManager manager(folder.path());
+        PageServices local = servicesWith({&manager, nullptr, nullptr, nullptr});
+        model.reset(modelData(pagesTabGroup(3)));
+        model.setFocusGroup(focusGroup(focusId, {pageId(1), pageId(2), pageId(3)}));
+        TabGroupView view(local, focusId, TabGroupView::Source::Focus);
+        view.startLoading();
+        QList<HeavyView *> pages;
+        for (int n = 1; n <= 3; ++n) {
+            pages << heavy(view.viewOf(pageId(n)));
+            QVERIFY(pages.last()->loaded);
+        }
+        const QString profile = profiles::ofItem(model, pageId(1));
+        emit manager.profileClearing(profile);
+        for (HeavyView *page : std::as_const(pages))
+            QVERIFY(!page->loaded);
+        emit manager.profileCleared(QStringLiteral("other profile"));
+        for (HeavyView *page : std::as_const(pages))
+            QVERIFY(!page->loaded);
+        loadOrder.clear();
+        emit manager.profileCleared(profile);
+        QCOMPARE(loadOrder, (QStringList{pageUrl(1), pageUrl(2), pageUrl(3)}));
+        for (HeavyView *page : std::as_const(pages))
+            QVERIFY(page->loaded);
+    }
+
     // A removed profile's temporary tabs close; items' tabs stay, and are
     // made again when the workspace changes their profile.
     void profileRemovedClosesItsTemporaryTabs()

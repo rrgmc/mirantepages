@@ -1073,9 +1073,19 @@ struct TabGroupView::Private : TabHost, PageHolder {
         }
     }
 
-    // Only a shown view loads: a hidden one loads when it is shown.
+    // Only a shown view loads: a hidden one loads when it is shown. A focus
+    // tab group keeps all its pages loaded, shown or not: its staged loading
+    // starts again, and loads those the clearing unloaded.
     void profileCleared(const QString &profileId)
     {
+        if (focus()) {
+            const bool unloaded = std::any_of(tabs.cbegin(), tabs.cend(), [&profileId](const Tab &tab) {
+                return tab.profile == profileId && tab.view && tab.view->isHeavy() && !tab.view->isLoaded();
+            });
+            if (started && unloaded)
+                startLoading();
+            return;
+        }
         const Tab tab = tabs.value(currentTab);
         if (q->isVisible() && tab.profile == profileId && tab.view && tab.view->isHeavy() && !tab.view->isLoaded())
             tab.view->load();
