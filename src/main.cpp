@@ -20,6 +20,7 @@
 #include "ui/OpenedAddresses.h"
 #include "ui/UpdateChecks.h"
 #include "web/IconCache.h"
+#include "web/PageUnloader.h"
 #include "web/ProfileManager.h"
 #include "web/SingleInstance.h"
 #include "web/ViewPool.h"
@@ -179,12 +180,14 @@ int main(int argc, char *argv[])
     mirantepages::ProfileManager profiles(webDataFolder);
     mirantepages::ViewPool pool;
     pool.setLimit(settings.hiddenPageLimit());
+    mirantepages::PageUnloader unloader;
     mirantepages::IconCache icons(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)
                                   + QStringLiteral("/icons"));
     mirantepages::BrowserOpener opener;
     mirantepages::WebServices web;
     web.profiles = &profiles;
     web.pool = &pool;
+    web.unloader = &unloader;
     web.icons = &icons;
     web.opener = &opener;
 

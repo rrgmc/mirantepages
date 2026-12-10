@@ -29,8 +29,8 @@ public:
     // closes with its tab's close button, and is never saved. The window
     // gives the services; without them, double-clicking does nothing. While
     // a profile's data is cleared, its previews drop their pages and load
-    // again when shown; when a profile is deleted, its previews close. See
-    // docs/ui.md#inbox.
+    // again when shown, as every preview does after the app stayed hidden;
+    // when a profile is deleted, its previews close. See docs/ui.md#inbox.
     void setPageServices(PageServices *services);
     void preview(const QString &entryId);
     int previewCount() const;
@@ -38,6 +38,8 @@ signals:
     void moveRequested(const QStringList &entryIds);          // Move to… (M)
     void newTabGroupRequested(const QStringList &entryIds);   // New Tab Group from Selection…
     void removeRequested(const QStringList &entryIds);        // Delete; Backspace on macOS
+protected:
+    void showEvent(QShowEvent *event) override;
 private:
     struct Private;
     std::unique_ptr<Private> d;

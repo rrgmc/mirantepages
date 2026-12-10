@@ -34,6 +34,10 @@ constexpr int maxLoadAtOnce = 10;
 constexpr int defaultHiddenPageLimit = 12;
 constexpr int minHiddenPageLimit = 0;
 constexpr int maxHiddenPageLimit = 100;
+const QString unloadHiddenAfterKey = QStringLiteral("pages/unloadHiddenAfter");
+constexpr int defaultUnloadHiddenAfter = 5;
+constexpr int minUnloadHiddenAfter = 0;
+constexpr int maxUnloadHiddenAfter = 240;
 
 const QString pageIconsKey = QStringLiteral("pages/pageIcons");
 
@@ -279,6 +283,17 @@ int DeviceSettings::hiddenPageLimit() const
 void DeviceSettings::setHiddenPageLimit(int pages)
 {
     d->settings->setValue(hiddenPageLimitKey, std::clamp(pages, minHiddenPageLimit, maxHiddenPageLimit));
+}
+
+int DeviceSettings::unloadHiddenAfter() const
+{
+    return readCount(*d->settings, unloadHiddenAfterKey, defaultUnloadHiddenAfter, minUnloadHiddenAfter,
+                     maxUnloadHiddenAfter);
+}
+
+void DeviceSettings::setUnloadHiddenAfter(int minutes)
+{
+    d->settings->setValue(unloadHiddenAfterKey, std::clamp(minutes, minUnloadHiddenAfter, maxUnloadHiddenAfter));
 }
 
 bool DeviceSettings::pageIcons() const

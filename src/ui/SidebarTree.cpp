@@ -337,13 +337,15 @@ void SidebarTree::mousePressEvent(QMouseEvent *event)
 // QTreeView handles the second press of a double-click in
 // mouseDoubleClickEvent(). A plain double-click on a row is reported when the
 // button is let go on that row; Ctrl, Shift and Meta keep their meaning for
-// the selection.
+// the selection. The row is the one under the mouse before QTreeView acts:
+// a double-click that collapses a row near the end of the tree scrolls the
+// rows, and another row then lies under the mouse.
 void SidebarTree::mouseDoubleClickEvent(QMouseEvent *event)
 {
     lastPressModifiers = event->modifiers();
     doubleClickedRow = QPersistentModelIndex();
+    const QPersistentModelIndex index = indexAt(event->position().toPoint());
     QTreeView::mouseDoubleClickEvent(event);
-    const QModelIndex index = indexAt(event->position().toPoint());
     const bool plain = !(event->modifiers() & (Qt::ControlModifier | Qt::ShiftModifier | Qt::MetaModifier));
     if (event->button() == Qt::LeftButton && plain && index.isValid())
         doubleClickedRow = index;

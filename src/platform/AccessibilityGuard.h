@@ -9,7 +9,7 @@ namespace mirantepages::platform {
 // give a cell without its table, and the app crashes. The guard makes Qt
 // return no element for a cell without its table, or with a position outside
 // it. On Windows and Linux it does nothing. See docs/external-bugs.md and
-// decision 0064.
+// decision 0065.
 
 // Installs the guard. main.cpp calls it once, after the QApplication exists,
 // so that Qt's Cocoa plugin is loaded. Returns whether the guard is in place:
