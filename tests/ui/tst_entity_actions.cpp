@@ -2148,7 +2148,8 @@ private slots:
         QMenu project;
         actions->fillTrashMenu(&project, SidebarModel::Kind::Project, oldId);
         QCOMPARE(texts(project),
-                 (QStringList{QStringLiteral("Restore"), QStringLiteral("-"), QStringLiteral("Delete Permanently…")}));
+                 (QStringList{QStringLiteral("Restore"), QStringLiteral("-"), QStringLiteral("Delete Permanently…"),
+                              QStringLiteral("-"), QStringLiteral("Empty Trash…")}));
         QMenu task;
         actions->fillTrashMenu(&task, SidebarModel::Kind::Task, cacheId);
         QCOMPARE(texts(task), texts(project));
@@ -2159,10 +2160,13 @@ private slots:
         QCOMPARE(questions.last(), QStringLiteral("Delete project Old and its 1 task?"));
         QVERIFY(!model.project(oldId));
 
+        // Nothing chosen, or nothing known: Empty Trash… alone.
         QMenu none;
         actions->fillTrashMenu(&none, SidebarModel::Kind::Group, workId);
-        actions->fillTrashMenu(&none, SidebarModel::Kind::Task, QStringLiteral("unknown"));
-        QVERIFY(none.isEmpty());
+        QCOMPARE(texts(none), QStringList{QStringLiteral("Empty Trash…")});
+        QMenu unknown;
+        actions->fillTrashMenu(&unknown, SidebarModel::Kind::Task, QStringLiteral("unknown"));
+        QCOMPARE(texts(unknown), QStringList{QStringLiteral("Empty Trash…")});
     }
 
     void addMenu()

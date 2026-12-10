@@ -57,6 +57,7 @@ docs/
 | `OpenedAddresses` | ui | Links opened from outside the app, from the command line, a later start or macOS's open events, kept until the window and no dialog wait. |
 | `ConflictBar` | ui | Lists conflict copies with Keep current, Use other and Compare. |
 | `TrashView` | ui | The trash as a list, shown like the Inbox. |
+| `TrashDetailsDialog` | ui | What a project or task in the trash held, as read-only text. |
 | `ItemIcons` | ui | The icon each item shows: its own, its host's, its page's or its kind's line icon. Tells the views when icons change. |
 | `ImageIcons` | ui | The image files chosen as icons, in the workspace's `icons/` folder: copies them in and watches the folder. |
 | `BrandIcons`, `LogoPicker` | ui | The Simple Icons brand logos, drawn in their colours, and the dialog that picks one. |
