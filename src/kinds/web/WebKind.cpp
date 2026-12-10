@@ -59,13 +59,16 @@ bool WebKind::usesProfile() const { return true; }
 
 bool WebKind::hasMobileVersion() const { return true; }
 
+bool WebKind::hasNewerChrome() const { return true; }
+
 bool WebKind::hasZoom() const { return true; }
 
-// The view saves the address on request and the zoom, and follows them and
-// the mobile version without being made again. See docs/item-kinds.md#web-page.
+// The view saves the address on request and the zoom, and follows them, the
+// mobile version and the reported Chrome version without being made again.
+// See docs/item-kinds.md#web-page.
 QStringList WebKind::viewKeys() const
 {
-    return {QStringLiteral("url"), QStringLiteral("zoom"), QStringLiteral("mobile")};
+    return {QStringLiteral("url"), QStringLiteral("zoom"), QStringLiteral("mobile"), QStringLiteral("newerChrome")};
 }
 
 ItemView *WebKind::createView(ItemContext &context) const { return new WebView(context); }

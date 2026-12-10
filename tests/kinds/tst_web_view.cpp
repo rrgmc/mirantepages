@@ -1,7 +1,8 @@
 // Tests WebView: load and unload keep the current address, also when a
 // receiver of loadedChanged() unloads the view at once; Save this page and
 // Back to saved; the first address of an item without one; the zoom; the
-// mobile version from the config, its column and its reload; the
+// mobile version from the config, its column and its reload; the newer
+// Chrome version from the config and its reload; the
 // title and icon reaching the context; a page's new window request reaching
 // the context; Open in Browser; find; typed text kept while a popup is open;
 // the busy bar and the turning Reload icon while a page loads; and the pure typedAddress() and sameAddress().
@@ -12,6 +13,7 @@
 #include "kinds/web/AddressField.h"
 #include "kinds/web/BusyIndicators.h"
 #include "kinds/web/WebView.h"
+#include "web/ChromeVersion.h"
 #include "web/MobileMode.h"
 #include "web/PageArea.h"
 #include "web/ViewPool.h"
@@ -23,6 +25,7 @@
 #include <QAbstractButton>
 #include <QAction>
 #include <QBuffer>
+#include <QDate>
 #include <QFocusEvent>
 #include <QFile>
 #include <QImage>
@@ -773,6 +776,41 @@ private slots:
         QVERIFY(loadView(view));
         QVERIFY(view.pageArea()->page()->isMobile());
         QCOMPARE(view.pageArea()->columnWidth(), kMobileWidth);
+    }
+
+    // config.newerChrome makes the page report the estimated Chrome version
+    // before its first load; a change reloads the page.
+    void newerChromeFromConfigAndChange()
+    {
+        const QUrl page = file(QStringLiteral("newer.html"), "<html><body>newer</body></html>");
+        FakeItemContext context(QJsonObject{{QStringLiteral("url"), page.toString()},
+                                            {QStringLiteral("newerChrome"), true}});
+        context.webProfile = profile.get();
+        WebView view(context);
+        QVERIFY(view.reportsNewerChrome());
+        QVERIFY(loadView(view));
+        const int expected = estimatedStableChromeMajor(QDate::currentDate());
+        QVERIFY(expected > engineChromeMajor());
+        QCOMPARE(view.pageArea()->page()->chromeMajor(), expected);
+        QVERIFY(!view.pageArea()->page()->isMobile());
+
+        QString userAgent;
+        bool done = false;
+        view.pageArea()->page()->runJavaScript(QStringLiteral("navigator.userAgent"), [&](const QVariant &value) {
+            userAgent = value.toString();
+            done = true;
+        });
+        QTRY_VERIFY_WITH_TIMEOUT(done, 10000);
+        QVERIFY2(userAgent.contains(QStringLiteral("Chrome/%1.0.0.0").arg(expected)), qPrintable(userAgent));
+
+        QSignalSpy loaded(view.pageArea()->page(), &QWebEnginePage::loadFinished);
+        context.stored.remove(QStringLiteral("newerChrome"));
+        view.configChanged();
+        QVERIFY(!view.reportsNewerChrome());
+        QCOMPARE(view.pageArea()->page()->chromeMajor(), 0);
+        QVERIFY(loaded.wait(10000));
+        // The view never writes the key itself.
+        QVERIFY(!context.stored.contains(QStringLiteral("newerChrome")));
     }
 
     void titleAndIconReachTheContext()

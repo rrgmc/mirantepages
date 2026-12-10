@@ -649,17 +649,6 @@ struct MainWindow::Private {
         saveOpenTabs();
     }
 
-    // Gives the profile manager each profile's settings, which the
-    // workspace keeps, as when it opens or changes.
-    void applyProfileSettings()
-    {
-        ProfileManager *profiles = web.profiles;
-        if (!profiles || profiles->workspace().isEmpty())
-            return;
-        for (const Profile &profile : model.workspace().profiles)
-            profiles->setChromeVersion(profile.id, profile.chromeVersion);
-    }
-
     // Manage Profiles…: the dialog edits the workspace's profiles. The
     // deleted profiles' logins on this computer go with them.
     void manageProfiles()
@@ -1206,10 +1195,7 @@ MainWindow::MainWindow(Model &model, Store &store, DeviceSettings &settings, con
 
     connect(&store, &Store::problemsChanged, this, [this] { d->updateWarning(); });
     connect(&model, &Model::modelReset, this, [this] { d->updateTitle(); });
-    connect(&model, &Model::workspaceChanged, this, [this] {
-        d->updateTitle();
-        d->applyProfileSettings();
-    });
+    connect(&model, &Model::workspaceChanged, this, [this] { d->updateTitle(); });
 }
 
 MainWindow::~MainWindow() { d->deleteViews(); }
@@ -1273,7 +1259,6 @@ bool MainWindow::openWorkspace(const QString &path)
     // for a profile.
     if (d->web.profiles)
         d->web.profiles->setWorkspace(d->model.workspace().id);
-    d->applyProfileSettings();
     // The focus tab groups load their pages, hidden, once the profiles are
     // the workspace's (decision 0056).
     d->area->openAllFocusGroups();

@@ -1,6 +1,6 @@
 # 0054. A profile setting reports a newer Chrome version
 
-- Status: Proposed
+- Status: Superseded by 0058
 - Date: 2026-12-09
 
 ## Context

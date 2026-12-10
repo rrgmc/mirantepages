@@ -40,11 +40,16 @@ public:
     // Whether the item can show a site's mobile version, as config.mobile
     // (decision 0041). Web: true; Markdown keeps the default.
     virtual bool hasMobileVersion() const { return false; }
+    // Whether the item can report a newer Chrome version to its site, as
+    // config.newerChrome (decision 0058). Web: true; Markdown keeps the
+    // default.
+    virtual bool hasNewerChrome() const { return false; }
     // Whether the item keeps a zoom factor in config.zoom, which the tab's
     // menu can reset. Web: true; Markdown keeps the default.
     virtual bool hasZoom() const { return false; }
     // The config keys the view saves itself and follows in configChanged().
-    // A change to other keys makes the view again. Web: url, zoom, mobile.
+    // A change to other keys makes the view again. Web: url, zoom, mobile,
+    // newerChrome.
     // Markdown: text.
     virtual QStringList viewKeys() const { return {}; }
     // Makes the tab's view. The context outlives the view. The default is a
@@ -61,6 +66,13 @@ public:
 inline bool showsMobileVersion(const QJsonObject &config)
 {
     return config.value(QStringLiteral("mobile")).toBool();
+}
+
+// Whether an item's config asks to report a newer Chrome version, for a
+// kind whose hasNewerChrome() is true (decision 0058).
+inline bool reportsNewerChrome(const QJsonObject &config)
+{
+    return config.value(QStringLiteral("newerChrome")).toBool();
 }
 
 // Whether an item's config keeps a zoom other than 1, for a kind whose
@@ -81,6 +93,17 @@ inline QJsonObject withMobileVersion(QJsonObject config, bool on)
         config.insert(QStringLiteral("mobile"), true);
     else
         config.remove(QStringLiteral("mobile"));
+    return config;
+}
+
+// The config that reports a newer Chrome version, or without the key when
+// off.
+inline QJsonObject withNewerChrome(QJsonObject config, bool on)
+{
+    if (on)
+        config.insert(QStringLiteral("newerChrome"), true);
+    else
+        config.remove(QStringLiteral("newerChrome"));
     return config;
 }
 

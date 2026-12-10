@@ -1,0 +1,1 @@
+- The profile settings dialog (Profiles > Manage Profiles… > Settings…). Its only setting moved to each web page.

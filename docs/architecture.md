@@ -18,7 +18,7 @@ src/
   kinds/       ItemKind, KindRegistry, registerKinds.cpp
     web/       the Web page kind
     markdown/  the Markdown kind
-  web/         ProfileManager, ChromeVersion, WebPage, PageArea, MobileMode, LoginDialog, ViewPool, SingleInstance, IconCache, PageFreezer
+  web/         ProfileManager, ChromeVersion, WebPage, PageIdentity, PageArea, MobileMode, LoginDialog, ViewPool, SingleInstance, IconCache, PageFreezer
   ui/          AppStyle, SidebarDelegate, MainWindow, MainToolBar, Sidebar, TabArea, Breadcrumb, TabGroupView, TabStrip, InboxView, FavoritesView, dialogs, Switcher, InstallExtensionDialog, OpenedAddresses, ItemIcons, ImageIcons, BrandIcons, LogoPicker
   bridge/      BrowserOpener, ExtensionServer (QLocalServer) and ProtocolHandler
   host/        the native messaging host's code, as a library: framing, HostRelay, StdioChannel
@@ -43,8 +43,9 @@ docs/
 | `ProfileManager` | web | Owns one `QWebEngineProfile` per profile, made on first use. |
 | `ViewPool` | web | Counts hidden pages and unloads the oldest above the limit. |
 | `PageArea` | web | A page with its permission bar and its load error and "page stopped" messages, at full width or in the mobile version's column. |
-| `MobileMode` | web | The user agent, script and request interceptor of a page in mobile version. |
-| `ChromeVersion` | web | The Chrome version a profile reports: its user agent and client hints. |
+| `MobileMode` | web | The user agent and column width of a page in mobile version. |
+| `ChromeVersion` | web | Chrome versions: the engine's, the estimate of the stable channel's, and a user agent with another version. |
+| `PageIdentity` | web | What one page tells sites when it differs from its profile: the mobile version and a newer Chrome version, through a request interceptor and a script. |
 | `SingleInstance` | web | One process per web data folder; a later start hands over to it. |
 | `IconCache` | web | Pages' icons by host, in the app's local data folder. |
 | `WebView`, `MarkdownView` | kinds | The views of the two kinds, made through `ItemKind::createView()`. |
@@ -126,8 +127,8 @@ Not copied: the layout tree and dashboards, the module system and manifests, set
 
 - **core**: JSON conversion, unknown fields kept, migrations, the pure edits, `FileWriter`, `FolderWatcher`, `Store` writes and reloads, conflict copies, moving a tab group between task files, Inbox filing, two stores on one folder.
 - **core** also: the profile an item uses, the open tabs in the device settings, fuzzy matching, making a new workspace.
-- **web**: `ProfileManager`, `WebPage`'s rules, `PageArea`'s messages and column, the mobile version's headers and JavaScript values (`tst_mobile_mode`), the reported Chrome version (`tst_chrome_version`), `ViewPool`, `SingleInstance`, `IconCache`, `PageFreezer`. Tests that make pages use `tests/support/WebTestMain.h`. `SingleInstance` also hands over links.
-- **kinds**: each kind's `acceptsUrl`, `configFromUrl`, default title, the web view's saved address, zoom, mobile version and loading, and the Markdown save rules.
+- **web**: `ProfileManager`, `WebPage`'s rules, `PageArea`'s messages and column, the mobile version's headers and JavaScript values (`tst_mobile_mode`), the reported Chrome version's headers and JavaScript values (`tst_chrome_version`), `ViewPool`, `SingleInstance`, `IconCache`, `PageFreezer`. Tests that make pages use `tests/support/WebTestMain.h`. `SingleInstance` also hands over links.
+- **kinds**: each kind's `acceptsUrl`, `configFromUrl`, default title, the web view's saved address, zoom, mobile version, newer Chrome version and loading, and the Markdown save rules.
 - **bridge**: `BrowserOpener` with a fake URL handler; from M4, every protocol message against a `Model` with fixture data, including the checks (bad schemes, too many items, unknown ids, protocol version), with a fake socket. `BrowserOpener` with a fake extension connection and a fake URL handler.
 - **host**: framing of the 32-bit length messages and of lines, relaying in both directions, reconnecting, `startApp`, with a fake app server and a fake launcher; the server name and the extension id.
 - **platform** also: host registration in a temporary folder, what the host starts, the packaged extension's folder, the window icon's files, and registering the global hotkey.

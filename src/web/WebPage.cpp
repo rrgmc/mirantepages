@@ -3,7 +3,6 @@
 
 #include "web/ChromeVersion.h"
 #include "web/LoginDialog.h"
-#include "web/MobileMode.h"
 
 #include <QPointer>
 #include <QWebEngineProfile>
@@ -20,7 +19,7 @@ namespace mirantepages {
 namespace {
 
 const char *const kUsersName = "mirantepagesPageUsers";
-const QString kMobileScriptName = QStringLiteral("mirantepages-mobile");
+const QString kIdentityScriptName = QStringLiteral("mirantepages-identity");
 
 // Counts the WebPages of a profile. It is a child of the profile, so it
 // goes with it.
@@ -136,34 +135,48 @@ WebPage::WebPage(QWebEngineProfile *profile, QObject *parent)
 
 void WebPage::setMobile(bool on)
 {
-    if (on == isMobile())
+    if (on == identity.mobile)
         return;
-    if (on) {
-        // The Chrome version of the profile's user agent, which may be newer
-        // than the engine's (ProfileManager::setChromeVersion()).
-        const int major = chromeMajorOfUserAgent(profile()->httpUserAgent());
-        const QString userAgent = major > 0 ? mobileUserAgent(QString::number(major)) : mobileUserAgent();
-        mobileInterceptor = new MobileRequestInterceptor(userAgent, this);
-        setUrlRequestInterceptor(mobileInterceptor);
+    identity.mobile = on;
+    applyIdentity();
+}
+
+bool WebPage::isMobile() const { return identity.mobile; }
+
+void WebPage::setChromeMajor(int major)
+{
+    if (major <= engineChromeMajor())
+        major = 0;
+    if (major == identity.chromeMajor)
+        return;
+    identity.chromeMajor = major;
+    applyIdentity();
+}
+
+int WebPage::chromeMajor() const { return identity.chromeMajor; }
+
+void WebPage::applyIdentity()
+{
+    setUrlRequestInterceptor(nullptr);
+    delete identityInterceptor;
+    identityInterceptor = nullptr;
+    for (const QWebEngineScript &script : scripts().find(kIdentityScriptName))
+        scripts().remove(script);
+    if (!identity.isPlain()) {
+        const QString userAgent = identityUserAgent(profile()->httpUserAgent(), identity);
+        identityInterceptor = new IdentityRequestInterceptor(userAgent, identity, this);
+        setUrlRequestInterceptor(identityInterceptor);
         QWebEngineScript script;
-        script.setName(kMobileScriptName);
-        script.setSourceCode(mobileScript(userAgent));
+        script.setName(kIdentityScriptName);
+        script.setSourceCode(identityScript(userAgent, identity));
         script.setInjectionPoint(QWebEngineScript::DocumentCreation);
         script.setWorldId(QWebEngineScript::MainWorld);
         script.setRunsOnSubFrames(true);
         scripts().insert(script);
-    } else {
-        setUrlRequestInterceptor(nullptr);
-        delete mobileInterceptor;
-        mobileInterceptor = nullptr;
-        for (const QWebEngineScript &script : scripts().find(kMobileScriptName))
-            scripts().remove(script);
     }
     // Phones show no scroll bars beside the page.
-    settings()->setAttribute(QWebEngineSettings::ShowScrollBars, !on);
+    settings()->setAttribute(QWebEngineSettings::ShowScrollBars, !identity.mobile);
 }
-
-bool WebPage::isMobile() const { return mobileInterceptor != nullptr; }
 
 PermissionHandling permissionHandling(QWebEnginePermission::PermissionType type)
 {

@@ -15,12 +15,14 @@ Each [profile](data-model.md#profile) of the open workspace has its own `QWebEng
 
 ### Reported Chrome version
 
-A profile's settings may report a newer Chrome version than the engine's, for sites that refuse older browsers, such as Slack. See [decision 0054](decisions/0054-profile-setting-to-report-a-newer-chrome-version.md).
+A web page item can report a newer Chrome version than the engine's, for sites that refuse older browsers, such as Slack. It is **Report Newer Chrome Version** in the tab's context menu, or the check box in the item dialog, kept in the item as `newerChrome`, so it is synced. Other pages of the same profile keep the engine's version. See [decision 0058](decisions/0058-each-page-can-report-a-newer-chrome-version.md), which replaced the profile setting of [decision 0054](decisions/0054-profile-setting-to-report-a-newer-chrome-version.md).
 
-- The profile's `chromeVersion` sets the major version. The user agent then has `Chrome/<major>.0.0.0`. `QWebEngineClientHints` gives the same major version to the Chromium brand in `Sec-CH-UA` and `navigator.userAgentData.brands`, and `<major>.0.0.0` as the full version and in the full version list. Other brands keep theirs.
-- A version that is not newer than the engine's reports the engine's own.
-- A page in [mobile version](#mobile-version) reports the profile's version in its Android user agent.
-- The main window gives `ProfileManager` every profile's version when the workspace opens and whenever it changes, as after the profiles dialog or a change from another computer. Loaded pages take it on their next load.
+- **Version.** About the version of Chrome's stable channel today, counted from its four-week releases (`estimatedStableChromeMajor()`); it can be one version ahead for a few weeks. It moves on by itself. The item dialog names it. When it is not newer than the engine's, the page reports the engine's.
+- **Requests.** The page's request interceptor, the same one as the [mobile version](#mobile-version)'s, sets `Chrome/<major>.0.0.0` in the user agent, and rewrites the Chromium and Google Chrome brands in the `Sec-CH-UA`, `Sec-CH-UA-Full-Version-List` and `Sec-CH-UA-Full-Version` headers that the request carries. Other brands keep theirs.
+- **JavaScript.** The page's script shows the same user agent in `navigator.userAgent` and `appVersion`, and the version in `navigator.userAgentData.brands` and in the brands, full version list and full version of `getHighEntropyValues()`. It changes `NavigatorUAData`'s prototype, so `navigator.userAgentData` stays the browser's own object.
+- **With the mobile version**, the page reports the newer version in its Android user agent.
+- **Switching** reloads the page at its current address, bypassing the cache. An unloaded page takes it when it loads.
+- **Limits.** The request that follows a redirect gets its client hints from Chromium after the interceptor, so its `Sec-CH-UA` names the engine's version; its user agent, and what the page's JavaScript sees, name the newer one. Workers keep the engine's values. Temporary tabs and sign-in windows report the engine's version. A site that believes the newer version may use a feature that the engine lacks, so the setting is for the sites that need it.
 
 ### Known risk: sign-in in an embedded browser
 
@@ -59,7 +61,7 @@ A heavy page uses a few hundred MB, and a tab group can hold many pages.
 
 A web page item can show its site's mobile version, from **Mobile Version** in the tab's context menu or the check box in the item dialog. It is kept in the item as `mobile`, so it is synced. See [decision 0041](decisions/0041-mobile-version-of-a-page.md).
 
-- **Requests.** A request interceptor set on that page only sends the reduced user agent of Chrome on Android, with this Chromium's major version, and `Sec-CH-UA-Mobile: ?1` and `Sec-CH-UA-Platform: "Android"`. The page stays in its profile, with its logins.
+- **Requests.** A request interceptor set on that page only sends the reduced user agent of Chrome on Android, with this Chromium's major version or the page's [newer Chrome version](#reported-chrome-version), and `Sec-CH-UA-Mobile: ?1` and `Sec-CH-UA-Platform: "Android"`. The page stays in its profile, with its logins.
 - **JavaScript.** A script that runs before the page's own, in every frame, shows the same user agent in `navigator.userAgent`, `appVersion`, `platform` and `userAgentData`, and a screen 412 by 915 pixels.
 - **Width.** The page is shown in a column 412 CSS pixels wide, `412 × zoom` device-independent pixels, centred on the window's background, and never wider than the area. Scroll bars are hidden, as on a phone. The load failure message stays at full width.
 - **Switching** reloads the page at its current address, bypassing the cache. An unloaded page takes the version when it loads.

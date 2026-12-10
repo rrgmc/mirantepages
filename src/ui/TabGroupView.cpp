@@ -1520,11 +1520,23 @@ struct TabGroupView::Private : TabHost, PageHolder {
         }
     }
 
+    // Reports a newer Chrome version for every item, or none of them. The
+    // views follow the config and reload.
+    void setNewerChrome(const QStringList &items, bool on)
+    {
+        for (const QString &id : items) {
+            const Item *item = model.item(id);
+            if (!item)
+                continue;
+            services.actions.setItemConfig(id, withNewerChrome(item->config, on));
+        }
+    }
+
     // Reload, Back to Saved while a page is away from its saved address, and
     // Rename to Page Title while an item's page shows another title, for
     // pages; Reset Zoom, enabled while an item keeps a zoom; and
-    // Mobile Version for the items that have one, checked when all of them
-    // show it (decision 0041).
+    // Mobile Version and Report Newer Chrome for the items that have them,
+    // each checked when all of them have it on (decisions 0041 and 0058).
     void addPageActions(QMenu *menu, const QStringList &ids)
     {
         const QList<ItemView *> views = viewsOf(ids);
@@ -1533,7 +1545,8 @@ struct TabGroupView::Private : TabHost, PageHolder {
             std::any_of(views.begin(), views.end(), [](ItemView *view) { return view->isAwayFromSaved(); });
         const QStringList zoomItems = itemsWhoseKind(ids, &ItemKind::hasZoom);
         const QStringList mobileItems = itemsWhoseKind(ids, &ItemKind::hasMobileVersion);
-        if (!heavy && zoomItems.isEmpty() && mobileItems.isEmpty())
+        const QStringList chromeItems = itemsWhoseKind(ids, &ItemKind::hasNewerChrome);
+        if (!heavy && zoomItems.isEmpty() && mobileItems.isEmpty() && chromeItems.isEmpty())
             return;
         if (heavy) {
             menu->addAction(TabGroupView::tr("Reload"), q, [this, ids] { reload(ids); });
@@ -1569,6 +1582,17 @@ struct TabGroupView::Private : TabHost, PageHolder {
             mobile->setObjectName(QStringLiteral("mobileVersionAction"));
             mobile->setCheckable(true);
             mobile->setChecked(allMobile);
+        }
+        if (!chromeItems.isEmpty()) {
+            const bool allNewer = std::all_of(chromeItems.begin(), chromeItems.end(), [this](const QString &id) {
+                const Item *item = model.item(id);
+                return item && reportsNewerChrome(item->config);
+            });
+            QAction *newer = menu->addAction(TabGroupView::tr("Report Newer Chrome Version"), q,
+                                             [this, chromeItems, allNewer] { setNewerChrome(chromeItems, !allNewer); });
+            newer->setObjectName(QStringLiteral("newerChromeAction"));
+            newer->setCheckable(true);
+            newer->setChecked(allNewer);
         }
         menu->addSeparator();
     }

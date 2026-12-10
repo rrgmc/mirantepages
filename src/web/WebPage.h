@@ -1,6 +1,8 @@
 // Adapted from mirante-core src/web/WebPage.h.
 #pragma once
 
+#include "web/PageIdentity.h"
+
 #include <QWebEngineNewWindowRequest>
 #include <QWebEnginePage>
 #include <QWebEnginePermission>
@@ -29,6 +31,12 @@ public:
     // docs/web-views.md#mobile-version.
     void setMobile(bool on);
     bool isMobile() const;
+    // Reports this Chrome major version to sites, in the user agent and the
+    // client hints, for this page only. A version that is not newer than
+    // the engine's reports the engine's own. It takes effect at the next
+    // load; the caller reloads. See docs/web-views.md#reported-chrome-version.
+    void setChromeMajor(int major);
+    int chromeMajor() const;   // 0 while the page reports the engine's
 
 signals:
     // A permission that the user decides on: the clipboard or
@@ -44,8 +52,13 @@ signals:
     void browserRequested(const QUrl &url);
 
 private:
-    // Set while in mobile version; a child of the page.
-    QWebEngineUrlRequestInterceptor *mobileInterceptor = nullptr;
+    // Sets the interceptor and the script of the identity, or removes them
+    // for a plain one.
+    void applyIdentity();
+
+    PageIdentity identity;
+    // Set while the identity is not plain; a child of the page.
+    QWebEngineUrlRequestInterceptor *identityInterceptor = nullptr;
 };
 
 // How many WebPages use the profile now, sign-in dialogs' pages included.

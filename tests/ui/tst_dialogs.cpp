@@ -26,9 +26,11 @@
 #include "ui/TabGroupColourChooser.h"
 #include "ui/TabGroupDialog.h"
 #include "ui/TaskDialog.h"
+#include "web/ChromeVersion.h"
 
 #include <QComboBox>
 #include <QAbstractButton>
+#include <QDate>
 #include <QDialogButtonBox>
 #include <QDir>
 #include <QFile>
@@ -71,6 +73,7 @@ public:
     QString iconName() const override { return QStringLiteral("globe"); }
     bool usesProfile() const override { return true; }
     bool hasMobileVersion() const override { return true; }
+    bool hasNewerChrome() const override { return true; }
     QString address(const QJsonObject &config) const override { return config.value(QStringLiteral("url")).toString(); }
     bool acceptsUrl(const QUrl &url) const override
     {
@@ -254,6 +257,7 @@ private slots:
     void tabGroupProfile();
     void itemProfile();
     void itemMobileVersion();
+    void itemNewerChrome();
     void settingsWithoutExtension();
     void settingsHostStates();
     void settingsRegisterAndUnregister();
@@ -1032,6 +1036,51 @@ void TestDialogs::itemMobileVersion()
     video.kind = QStringLiteral("video");
     ItemDialog videoDialog(video, kinds, false);
     QVERIFY(!videoDialog.hasMobileVersion());
+}
+
+// The check box sets or removes config.newerChrome, for kinds that can
+// report a newer Chrome version only, and keeps the other keys.
+void TestDialogs::itemNewerChrome()
+{
+    Item page;
+    page.id = QStringLiteral("i-1");
+    page.kind = QStringLiteral("page");
+    page.title = QStringLiteral("Chat");
+    page.config = QJsonObject{{QStringLiteral("url"), QStringLiteral("https://chat.example/")},
+                              {QStringLiteral("mobile"), true}};
+
+    ItemDialog dialog(page, kinds, false);
+    QVERIFY(dialog.hasNewerChrome());
+    auto *box = dialog.findChild<QAbstractButton *>(QStringLiteral("newerChrome"));
+    QVERIFY(box);
+    QVERIFY(!box->isChecked());
+    // It names the version it reports.
+    QVERIFY(box->text().contains(QString::number(estimatedStableChromeMajor(QDate::currentDate()))));
+    QCOMPARE(dialog.value(), page);
+
+    dialog.setNewerChrome(true);
+    QCOMPARE(dialog.value().config,
+             (QJsonObject{{QStringLiteral("url"), QStringLiteral("https://chat.example/")},
+                          {QStringLiteral("mobile"), true},
+                          {QStringLiteral("newerChrome"), true}}));
+
+    // An item that reports it starts checked; unchecking removes the key.
+    Item newer = page;
+    newer.config.insert(QStringLiteral("newerChrome"), true);
+    ItemDialog edit(newer, kinds, false);
+    QVERIFY(edit.findChild<QAbstractButton *>(QStringLiteral("newerChrome"))->isChecked());
+    QCOMPARE(edit.value(), newer);
+    edit.setNewerChrome(false);
+    QCOMPARE(edit.value().config, page.config);
+
+    // Kinds that cannot report it have no box.
+    Item note;
+    note.id = QStringLiteral("i-2");
+    note.kind = QStringLiteral("note");
+    note.title = QStringLiteral("Notes");
+    ItemDialog noteDialog(note, kinds, false);
+    QVERIFY(!noteDialog.hasNewerChrome());
+    QVERIFY(!noteDialog.findChild<QAbstractButton *>(QStringLiteral("newerChrome")));
 }
 
 // Without both the registration and the server, there is no extension
