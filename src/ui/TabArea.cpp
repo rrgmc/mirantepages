@@ -173,19 +173,18 @@ struct TabArea::Private {
         QObject::connect(tabGroupView, &TabGroupView::revealRequested, q, &TabArea::revealRequested);
     }
 
-    // The breadcrumb's segments: the group, project and task reveal
-    // themselves in the sidebar, and the last one opens the menu below it.
+    // A left click on a segment reveals it in the sidebar: the group,
+    // project or task, and for the last one what is shown, as Show in
+    // Sidebar does. The menu opens only on a right click.
     void segmentClicked(int index)
     {
         const QList<Breadcrumb::Segment> segments = breadcrumb->segments();
         if (index < 0 || index >= segments.size())
             return;
-        if (index < segments.size() - 1) {
+        if (index < segments.size() - 1)
             emit q->revealRequested(segments[index].id);
-            return;
-        }
-        QToolButton *button = breadcrumb->button(index);
-        showMenu(button->mapToGlobal(QPoint(0, button->height())));
+        else if (!current.isEmpty())
+            emit q->revealRequested(current);
     }
 
     // The menu of what is shown.

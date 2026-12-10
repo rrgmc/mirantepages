@@ -104,7 +104,7 @@ One tab group shows at a time, or the Inbox or the Trash. There is no row of ope
 The breadcrumb above the item tabs shows where the shown tab group lives: "Work › backend › SW-1234 › Review". The tab group's name is last, in bold, after a dot in its colour. A task with a colour has a small square in it before its title. Its text is a little larger than the window's. The group, project and task are in a medium weight and a muted colour, so the tab group's name stands out, as breadcrumbs on the web and in Fluent show the current page. It follows renames and moves at once.
 
 - A click on the group, project or task selects its row in the sidebar, and shows the sidebar if it is hidden.
-- A click on the tab group's name, or a right click anywhere on the breadcrumb, opens its menu: Show in Sidebar, Open in Browser, Copy All Addresses, Edit Tab Group… and Close.
+- A click on the tab group's name selects its row in the sidebar, as Show in Sidebar does. A right click anywhere on the breadcrumb opens its menu: Show in Sidebar, Open in Browser, Copy All Addresses, Edit Tab Group… and Close.
 - While the Inbox or the Trash shows, the breadcrumb shows its name, and its menu holds Close.
 
 ## Tabs

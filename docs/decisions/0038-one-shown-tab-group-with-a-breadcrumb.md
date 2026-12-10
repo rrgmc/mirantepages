@@ -12,7 +12,7 @@
 The main window shows one tab group at a time, or the Inbox or the Trash. A breadcrumb above the item tabs shows its group, project and task, then the tab group's name with its colour dot, such as "Work › Backend › Release 2.4 › Review". The top tab bar is gone.
 
 - Opening a tab group shows it. The tab groups shown before stay loaded out of sight, so showing one again keeps its pages. The hidden page limit unloads their pages as it does for any hidden page.
-- A click on the group, project or task in the breadcrumb selects its row in the sidebar. A click on the last segment, or a right click on the breadcrumb, opens its menu: Show in Sidebar, Open in Browser, Copy All Addresses, Edit Tab Group… and Close. Close drops the tab group's pages; the empty state shows.
+- A click on the group, project or task in the breadcrumb selects its row in the sidebar. A click on the last segment selects the tab group's row too; at first it opened the menu, which the user found surprising. A right click on the breadcrumb opens its menu: Show in Sidebar, Open in Browser, Copy All Addresses, Edit Tab Group… and Close. Close drops the tab group's pages; the empty state shows.
 - Detached windows are gone, with Move to New Window and Move to Main Window. This supersedes [decision 0027](0027-detached-windows-close-their-tab-groups.md).
 - Only the shown tab group, the Inbox or the Trash, is saved per workspace and comes back at the next start, with the tab group's current item. Settings saved before keep their keys; only the main window's current tab group and its item are read.
 

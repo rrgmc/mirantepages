@@ -23,9 +23,9 @@ struct PageServices;
 // shows the shown tab group's group, project and task, then its name and
 // colour dot. See docs/ui.md#open-tab-groups and decision 0038.
 //
-// A click on the group, project or task of the breadcrumb asks to reveal it
-// in the sidebar. A click on the last segment, or a right click on the
-// breadcrumb, opens the menu of what is shown: Show in Sidebar, Open in
+// A left click on a segment of the breadcrumb asks to reveal it in the
+// sidebar; on the last segment, what is shown. A right click on the
+// breadcrumb opens the menu of what is shown: Show in Sidebar, Open in
 // Browser, Copy All Addresses, Edit Tab Group… and Close for a tab group,
 // and Close for the Inbox and the Trash.
 //

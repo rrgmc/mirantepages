@@ -513,8 +513,8 @@ private slots:
         QCOMPARE(spy.count(), 0);
     }
 
-    // The group, project and task ask to be revealed in the sidebar. The tab
-    // group opens its menu.
+    // Every segment asks to be revealed in the sidebar, the tab group too.
+    // A left click opens no menu.
     void segmentClicks()
     {
         TabArea area(*services);
@@ -528,10 +528,9 @@ private slots:
         QCOMPARE(reveal.at(2).at(0).toString(), taskId);
 
         area.breadcrumb()->button(3)->click();
-        QCOMPARE(reveal.count(), 3);
-        auto *menu = area.findChild<QMenu *>(QStringLiteral("breadcrumbMenu"));
-        QVERIFY(menu);
-        delete menu;
+        QCOMPARE(reveal.count(), 4);
+        QCOMPARE(reveal.at(3).at(0).toString(), firstId);
+        QCOMPARE(area.findChild<QMenu *>(QStringLiteral("breadcrumbMenu")), nullptr);
     }
 
     void menuOfTabGroupAndInbox()
