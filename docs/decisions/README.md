@@ -69,6 +69,7 @@ Each file records one design decision: what was decided, what else was considere
 | [0059](0059-favorites-as-a-flag-on-items.md) | Favorites are a flag on items, listed like the Inbox | Proposed |
 | [0060](0060-notifications-denied-without-asking.md) | Notifications are denied without asking | Proposed |
 | [0061](0061-the-popup-says-where-pages-are-saved.md) | The popup says where the pages to send are saved | Proposed |
+| [0062](0062-no-workarounds-for-one-site.md) | No workarounds for one site | Proposed |
 
 ## Template
 
