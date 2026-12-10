@@ -26,7 +26,7 @@ class KindRegistry;
 // has a profile choice whose first entry is inheritedText, such as "Same as
 // tab group (Work)". For a kind with hasMobileVersion(), a check box sets
 // config.mobile (decision 0041), and for a kind with hasNewerChrome(), one
-// sets config.newerChrome (decision 0056).
+// sets config.newerChrome (decision 0057).
 //
 // With setItemIcons(), it has an Icon row: Default Icon, Logo… and Image
 // File…, and for an address with a host, "Use for every page of <host>",

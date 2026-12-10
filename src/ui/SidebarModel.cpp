@@ -37,6 +37,7 @@ struct Node {
     QString id;
     QString taskId;             // for a task and everything under it
     QString tabGroupId;         // for a tab group and its items
+    QString focusGroupId;       // for a focus tab group and its FocusItem rows
     bool closed = false;        // a done or archived task, and every row under it
     int parent = -1;            // node index, or -1 for a top-level row
     int row = 0;
@@ -46,7 +47,8 @@ struct Node {
 struct Tree {
     std::vector<Node> nodes;
     std::vector<int> roots;
-    QHash<QString, int> byId;
+    QHash<QString, int> byId;              // every row but FocusItem rows
+    QHash<QString, int> focusItems;        // FocusItem rows, by focusItemKey()
 
     // True if both trees have the same rows in the same places.
     bool sameShape(const Tree &other) const
@@ -63,6 +65,15 @@ struct Tree {
     }
 };
 
+// The key of a FocusItem row in Tree::focusItems. An item shows in at most
+// one focus tab group, but the key names both, so a stale caller finds nothing.
+QString focusItemKey(const QString &focusGroupId, const QString &itemId)
+{
+    return focusGroupId + QLatin1Char('\n') + itemId;
+}
+
+// FocusItem rows are not indexed by id, so indexOf() keeps finding an item's
+// home row: they go in Tree::focusItems instead.
 int addNode(Tree &tree, SidebarModel::Kind kind, const QString &id, int parent)
 {
     const int index = int(tree.nodes.size());
@@ -74,12 +85,17 @@ int addNode(Tree &tree, SidebarModel::Kind kind, const QString &id, int parent)
         const Node &up = tree.nodes[std::size_t(parent)];
         node.taskId = up.taskId;
         node.tabGroupId = up.tabGroupId;
+        node.focusGroupId = up.focusGroupId;
         node.closed = up.closed;
     }
     std::vector<int> &siblings = parent < 0 ? tree.roots : tree.nodes[std::size_t(parent)].children;
     node.row = int(siblings.size());
     siblings.push_back(index);
     tree.nodes.push_back(std::move(node));
+    if (kind == SidebarModel::Kind::FocusItem) {
+        tree.focusItems.insert(focusItemKey(tree.nodes.back().focusGroupId, id), index);
+        return index;
+    }
     // Ids are unique across the workspace; if one is not, the first row keeps it.
     if (!tree.byId.contains(id))
         tree.byId.insert(id, index);
@@ -102,15 +118,23 @@ int trashCount(const Model &model)
     return count;
 }
 
-// The Inbox first, then the Trash while it holds something, then groups,
-// projects and tasks, sorted, then the tab groups and items of each task in
-// their stored order.
+// The Inbox first, then the Trash while it holds something, then the Focus
+// heading, always, with the focus tab groups in order and their visible
+// references, then groups, projects and tasks, sorted, then the tab groups
+// and items of each task in their stored order.
 Tree buildTree(const Model &model, bool showClosedTasks)
 {
     Tree tree;
     addNode(tree, SidebarModel::Kind::Inbox, kInboxId, -1);
     if (trashCount(model) > 0)
         addNode(tree, SidebarModel::Kind::Trash, kTrashId, -1);
+    const int focusNode = addNode(tree, SidebarModel::Kind::Focus, kFocusId, -1);
+    for (const FocusGroup *focusGroup : model.focusGroups()) {
+        const int focusGroupNode = addNode(tree, SidebarModel::Kind::FocusGroup, focusGroup->id, focusNode);
+        tree.nodes[std::size_t(focusGroupNode)].focusGroupId = focusGroup->id;
+        for (const Item *item : model.focusItems(focusGroup->id))
+            addNode(tree, SidebarModel::Kind::FocusItem, item->id, focusGroupNode);
+    }
     for (const Group *group : sorting::sortedGroups(model.groups())) {
         const int groupNode = addNode(tree, SidebarModel::Kind::Group, group->id, -1);
         for (const Project *project : sorting::sortedProjects(model.projectsOfGroup(group->id))) {
@@ -144,6 +168,8 @@ std::optional<SidebarModel::Kind> parentKind(SidebarModel::Kind kind)
         return SidebarModel::Kind::Task;
     case SidebarModel::Kind::Item:
         return SidebarModel::Kind::TabGroup;
+    case SidebarModel::Kind::FocusGroup:
+        return SidebarModel::Kind::Focus;
     default:
         return std::nullopt;
     }
@@ -151,17 +177,25 @@ std::optional<SidebarModel::Kind> parentKind(SidebarModel::Kind kind)
 
 bool isDraggable(SidebarModel::Kind kind)
 {
-    return kind != SidebarModel::Kind::Inbox && kind != SidebarModel::Kind::Trash;
+    return kind != SidebarModel::Kind::Inbox && kind != SidebarModel::Kind::Trash
+        && kind != SidebarModel::Kind::Focus;
 }
 
-// What a drop asks for: a row moved, or Inbox entries filed.
+bool isFocusRow(SidebarModel::Kind kind)
+{
+    return kind == SidebarModel::Kind::FocusGroup || kind == SidebarModel::Kind::FocusItem;
+}
+
+// What a drop asks for: a row moved, Inbox entries filed, or items added to a
+// focus tab group.
 struct Drop {
     SidebarModel::Kind kind = SidebarModel::Kind::Group;
     QString id;                 // the moved row; empty when filing
     QStringList more;           // the other rows moved with it, in order, as the selected tabs of a strip
     QStringList entryIds;       // the filed entries; empty when moving
-    QString parentId;           // empty for a group
+    QString parentId;           // empty for a group; the focus tab group when adding to focus
     QString beforeId;           // empty for the end
+    bool toFocus = false;       // id and more are items added to the focus tab group parentId
 };
 
 // Repaints a row and every row under it.
@@ -171,6 +205,16 @@ void emitChanged(SidebarModel *model, const QModelIndex &parent)
     const int rows = model->rowCount(parent);
     for (int row = 0; row < rows; ++row)
         emitChanged(model, model->index(row, 0, parent));
+}
+
+// Repaints the focus tab groups and their rows, whose items may have changed.
+// The heading itself shows nothing that changes.
+void emitFocusChanged(SidebarModel *model)
+{
+    const QModelIndex focus = model->indexOf(kFocusId);
+    const int rows = model->rowCount(focus);
+    for (int row = 0; row < rows; ++row)
+        emitChanged(model, model->index(row, 0, focus));
 }
 
 } // namespace
@@ -230,20 +274,81 @@ struct SidebarModel::Private {
     }
 
     std::optional<Drop> drop(const QMimeData *data, int row, const QModelIndex &parent) const;
+    std::optional<Drop> focusDrop(const dragdata::Row &dragged, int row, int parentNode) const;
 };
+
+// Item rows, tabs and FocusItem rows dropped on a focus tab group, at its end,
+// or between its FocusItem rows, or on one of them, before it. They are added
+// there, and leave any other focus tab group; the ones already there move.
+// Tabs need not have a row in the tree, as an Inbox entry's do not.
+std::optional<Drop> SidebarModel::Private::focusDrop(const dragdata::Row &dragged, int row, int parentNode) const
+{
+    const Node &target = tree.nodes[std::size_t(parentNode)];
+    int focusGroupNode = parentNode;
+    if (target.kind == Kind::FocusItem) {
+        if (row >= 0)
+            return std::nullopt;
+        focusGroupNode = target.parent;
+        row = target.row;
+    } else if (target.kind != Kind::FocusGroup) {
+        return std::nullopt;
+    }
+    if (!model.anyItem(dragged.id))
+        return std::nullopt;
+
+    Drop result;
+    result.kind = dragged.kind;
+    result.id = dragged.id;
+    result.more = dragged.more;
+    result.toFocus = true;
+    const Node &focusGroup = tree.nodes[std::size_t(focusGroupNode)];
+    result.parentId = focusGroup.id;
+    if (row < 0)
+        return result;
+
+    // Between rows: before the next row that is not dragged. A row dragged
+    // alone and dropped just above or below itself would stay, so the drop is
+    // refused.
+    const std::vector<int> &children = focusGroup.children;
+    const std::size_t next = std::size_t(std::min(row, int(children.size())));
+    const QStringList ids = dragged.ids();
+    if (ids.size() == 1) {
+        for (std::size_t at = 0; at < children.size(); ++at) {
+            if (tree.nodes[std::size_t(children[at])].id == dragged.id && (next == at || next == at + 1))
+                return std::nullopt;
+        }
+    }
+    std::size_t after = next;
+    while (after < children.size() && ids.contains(tree.nodes[std::size_t(children[after])].id))
+        ++after;
+    if (after < children.size())
+        result.beforeId = tree.nodes[std::size_t(children[after])].id;
+    return result;
+}
 
 // The drop of data at row under parent, as QAbstractItemView reports it, or
 // nullopt if it is refused. A row of -1 is a drop on parent itself, which
 // puts the entry at its end, or before parent when parent is of the dragged
 // kind; any other row is a drop between parent's children, before the child
-// at row. See the table in docs/plans/m2-editing-and-sync.md#sidebar.
+// at row. See the tables in docs/plans/m2-editing-and-sync.md#sidebar and
+// docs/plans/m6-focus.md#b-sidebar.
 std::optional<Drop> SidebarModel::Private::drop(const QMimeData *data, int row, const QModelIndex &parent) const
 {
     if (!data)
         return std::nullopt;
+    if (parent.isValid() && !node(parent))
+        return std::nullopt;
     Drop result;
     int moved = -1;   // the node of the moved row
     if (const std::optional<dragdata::Row> dragged = dragdata::readRow(data)) {
+        // Items and FocusItem rows onto a focus tab group or its rows are
+        // added to it. Nothing else goes there, and FocusItem rows go nowhere
+        // else: they move nothing in the hierarchy.
+        const bool items = dragged->kind == Kind::Item || dragged->kind == Kind::FocusItem;
+        if (items && parent.isValid() && isFocusRow(node(parent)->kind))
+            return focusDrop(*dragged, row, int(parent.internalId()));
+        if (dragged->kind == Kind::FocusItem)
+            return std::nullopt;
         const auto it = tree.byId.constFind(dragged->id);
         if (it == tree.byId.constEnd() || tree.nodes[std::size_t(*it)].kind != dragged->kind
             || !isDraggable(dragged->kind))
@@ -260,8 +365,6 @@ std::optional<Drop> SidebarModel::Private::drop(const QMimeData *data, int row, 
         result.kind = Kind::Item;   // filed entries become items
     }
 
-    if (parent.isValid() && !node(parent))
-        return std::nullopt;
     int parentNode = parent.isValid() ? int(parent.internalId()) : -1;
 
     // A drop on a row of the dragged kind is a drop just above it, as in
@@ -360,6 +463,8 @@ SidebarModel::SidebarModel(const Model &model, const KindRegistry &kinds, QObjec
         if (task.isValid())
             emitChanged(this, task);
         trashChanged();
+        // The task's items may show in focus tab groups too.
+        emitFocusChanged(this);
     });
 
     // The same for added and removed tasks, and for groups and projects,
@@ -390,14 +495,44 @@ SidebarModel::SidebarModel(const Model &model, const KindRegistry &kinds, QObjec
             emit dataChanged(index(0, 0, group), index(rows - 1, 0, group));
     });
 
-    // The Inbox row shows the number of entries.
+    // The Inbox row shows the number of entries. An entry's item may show in
+    // a focus tab group, which an added or removed entry shows or hides, so
+    // the tree is built again; when it keeps its shape, the focus rows are
+    // repainted for a changed title or icon.
     const auto inboxChanged = [this] {
+        Tree tree = buildTree(d->model, d->showClosedTasks);
+        if (!tree.sameShape(d->tree)) {
+            beginResetModel();
+            d->tree = std::move(tree);
+            endResetModel();
+            return;
+        }
+        d->tree = std::move(tree);
         const QModelIndex inbox = indexOf(kInboxId);
         if (inbox.isValid())
             emit dataChanged(inbox, inbox);
+        emitFocusChanged(this);
     };
     for (const auto signal : {&Model::inboxEntryAdded, &Model::inboxEntryChanged, &Model::inboxEntryRemoved})
         connect(&model, signal, this, inboxChanged);
+
+    // A focus tab group added, removed or changed in its references resets
+    // the tree; a new name or colour repaints its row and its rail.
+    const auto focusChanged = [this](const QString &id) {
+        Tree tree = buildTree(d->model, d->showClosedTasks);
+        if (!tree.sameShape(d->tree)) {
+            beginResetModel();
+            d->tree = std::move(tree);
+            endResetModel();
+            return;
+        }
+        d->tree = std::move(tree);
+        const QModelIndex index = indexOf(id);
+        if (index.isValid())
+            emitChanged(this, index);
+    };
+    for (const auto signal : {&Model::focusGroupAdded, &Model::focusGroupChanged, &Model::focusGroupRemoved})
+        connect(&model, signal, this, focusChanged);
 }
 
 SidebarModel::~SidebarModel() = default;
@@ -412,11 +547,12 @@ void SidebarModel::setItemIcons(ItemIcons *icons)
     itemIconsChanged();
 }
 
-// Repaints the item rows, which are the children of the tab group rows.
+// Repaints the item rows, which are the children of the tab group and focus
+// tab group rows.
 void SidebarModel::itemIconsChanged()
 {
     for (const Node &node : d->tree.nodes) {
-        if (node.kind != Kind::TabGroup || node.children.empty())
+        if ((node.kind != Kind::TabGroup && node.kind != Kind::FocusGroup) || node.children.empty())
             continue;
         const int first = node.children.front();
         const int last = node.children.back();
@@ -439,6 +575,14 @@ QModelIndex SidebarModel::indexOf(const QString &id) const
 {
     const auto it = d->tree.byId.constFind(id);
     if (it == d->tree.byId.constEnd())
+        return {};
+    return createIndex(d->tree.nodes[std::size_t(*it)].row, 0, quintptr(*it));
+}
+
+QModelIndex SidebarModel::indexOfFocusItem(const QString &focusGroupId, const QString &itemId) const
+{
+    const auto it = d->tree.focusItems.constFind(focusItemKey(focusGroupId, itemId));
+    if (it == d->tree.focusItems.constEnd())
         return {};
     return createIndex(d->tree.nodes[std::size_t(*it)].row, 0, quintptr(*it));
 }
@@ -492,6 +636,8 @@ QVariant SidebarModel::data(const QModelIndex &index, int role) const
         return node->taskId.isEmpty() ? QVariant() : QVariant(node->taskId);
     case TabGroupIdRole:
         return node->tabGroupId.isEmpty() ? QVariant() : QVariant(node->tabGroupId);
+    case FocusGroupIdRole:
+        return node->focusGroupId.isEmpty() ? QVariant() : QVariant(node->focusGroupId);
     case ClosedRole:
         return node->closed;
     default:
@@ -499,6 +645,39 @@ QVariant SidebarModel::data(const QModelIndex &index, int role) const
     }
 
     switch (node->kind) {
+    case Kind::Focus:
+        if (role == Qt::DisplayRole)
+            return tr("Focus");
+        // A heading, bold; SidebarDelegate draws it muted, without a pill.
+        if (role == Qt::FontRole) {
+            QFont font;
+            font.setBold(true);
+            return font;
+        }
+        if (role == Qt::ToolTipRole)
+            return tr("Tabs gathered from any tab group, kept loaded");
+        return {};
+    case Kind::FocusGroup: {
+        const FocusGroup *focusGroup = d->model.focusGroup(node->id);
+        if (!focusGroup)
+            return {};
+        if (role == Qt::DisplayRole)
+            return focusGroup->name.isEmpty() ? tr("Untitled focus tab group") : focusGroup->name;
+        // As a tab group's: Chrome's colour, the dot and the rail.
+        if (role == Qt::DecorationRole || role == TabGroupColourRole) {
+            const QColor colour = tints::tabGroupColour(focusGroup->colour, QApplication::palette());
+            if (role == TabGroupColourRole)
+                return colour;
+            return colourDot(colour);
+        }
+        // The visible references, which are its rows.
+        const int count = int(node->children.size());
+        if (role == CountRole)
+            return count;
+        if (role == Qt::ToolTipRole)
+            return count == 1 ? tr("1 tab") : tr("%1 tabs").arg(count);
+        return {};
+    }
     case Kind::Inbox:
         if (role == Qt::DisplayRole)
             return tr("Inbox");
@@ -590,8 +769,10 @@ QVariant SidebarModel::data(const QModelIndex &index, int role) const
             return tabGroup->items.size() == 1 ? tr("1 tab") : tr("%1 tabs").arg(tabGroup->items.size());
         return {};
     }
+    // A FocusItem row shows its item as its home row does.
+    case Kind::FocusItem:
     case Kind::Item: {
-        const Item *item = d->itemOf(*node);
+        const Item *item = node->kind == Kind::FocusItem ? d->model.anyItem(node->id) : d->itemOf(*node);
         if (!item)
             return {};
         const ItemKind *kind = d->kinds.find(item->kind);
@@ -616,9 +797,10 @@ QVariant SidebarModel::data(const QModelIndex &index, int role) const
     return {};
 }
 
-// Every row but the Inbox and the Trash is dragged, and takes drops on it:
-// a row that holds other rows takes them at its end, and every such row
-// takes one of its own kind before it. The top level takes groups.
+// Every row but the Inbox, the Trash and the Focus heading is dragged, and
+// takes drops on it: a row that holds other rows takes them at its end, and
+// every such row takes one of its own kind before it. The top level takes
+// groups, and the Focus heading its focus tab groups.
 Qt::ItemFlags SidebarModel::flags(const QModelIndex &index) const
 {
     if (!index.isValid())
@@ -632,9 +814,14 @@ Qt::ItemFlags SidebarModel::flags(const QModelIndex &index) const
     case Kind::Trash:
         flags |= Qt::ItemNeverHasChildren;
         break;
+    case Kind::Focus:
+        flags |= Qt::ItemIsDropEnabled;
+        break;
     case Kind::Item:
+    case Kind::FocusItem:
         flags |= Qt::ItemIsDragEnabled | Qt::ItemIsDropEnabled | Qt::ItemNeverHasChildren;
         break;
+    case Kind::FocusGroup:
     case Kind::Group:
     case Kind::Project:
     case Kind::Task:
@@ -667,7 +854,8 @@ void SidebarModel::sortInTreeOrder(QModelIndexList &indexes)
 }
 
 // A drag carries the draggable rows of the first one's kind, in the tree's
-// order: the first as the row, the others in its more list.
+// order: the first as the row, the others in its more list. FocusItem rows
+// name their focus tab group, and only its rows go with the first.
 QMimeData *SidebarModel::mimeData(const QModelIndexList &indexes) const
 {
     QModelIndexList sorted = indexes;
@@ -677,9 +865,11 @@ QMimeData *SidebarModel::mimeData(const QModelIndexList &indexes) const
         const Node *node = d->node(index);
         if (!node || !isDraggable(node->kind))
             continue;
+        const QString parentId = node->kind == Kind::FocusItem ? node->focusGroupId : QString();
         if (!row)
-            row = dragdata::Row{node->kind, node->id, {}};
-        else if (node->kind == row->kind && node->id != row->id && !row->more.contains(node->id))
+            row = dragdata::Row(node->kind, node->id, {}, parentId);
+        else if (node->kind == row->kind && parentId == row->parentId && node->id != row->id
+                 && !row->more.contains(node->id))
             row->more.append(node->id);
     }
     return row ? dragdata::makeRow(*row) : nullptr;
@@ -691,7 +881,7 @@ bool SidebarModel::canDropMimeData(const QMimeData *data, Qt::DropAction action,
     return action == Qt::MoveAction && d->drop(data, row, parent).has_value();
 }
 
-// Asks for the move or the filing and returns false, so the view removes
+// Asks for the move, the filing or the adding to focus and returns false, so the view removes
 // nothing: the model's change rebuilds the tree.
 bool SidebarModel::dropMimeData(const QMimeData *data, Qt::DropAction action, int row, int /*column*/,
                                 const QModelIndex &parent)
@@ -701,7 +891,9 @@ bool SidebarModel::dropMimeData(const QMimeData *data, Qt::DropAction action, in
     const std::optional<Drop> drop = d->drop(data, row, parent);
     if (!drop)
         return false;
-    if (drop->id.isEmpty()) {
+    if (drop->toFocus) {
+        emit addToFocusRequested(QStringList{drop->id} + drop->more, drop->parentId, drop->beforeId);
+    } else if (drop->id.isEmpty()) {
         emit fileRequested(drop->entryIds, drop->parentId, drop->beforeId);
     } else {
         // Several rows each go before the same row, so they keep their order.

@@ -30,6 +30,10 @@ public:
     using MenuFiller = std::function<void(QMenu *menu, SidebarModel::Kind kind, const QString &id)>;
     // The rows a context menu acts on: all of one kind, in the tree's order.
     using RowsMenuFiller = std::function<void(QMenu *menu, SidebarModel::Kind kind, const QStringList &ids)>;
+    // The FocusItem rows a context menu acts on: their item ids, in the
+    // tree's order, all in the focus tab group focusGroupId.
+    using FocusRowsMenuFiller = std::function<void(QMenu *menu, SidebarModel::Kind kind, const QStringList &ids,
+                                                   const QString &focusGroupId)>;
 
     Sidebar(const Model &model, const KindRegistry &kinds, QWidget *parent = nullptr);
     ~Sidebar() override;
@@ -62,9 +66,11 @@ public:
     SidebarState state() const;
     void setState(const SidebarState &state);
     void reveal(const QString &id);   // expands its parents and selects it
-    // What the page area shows: a tab group id, kInboxId or kTrashId, empty
-    // for none, and the tab group's current item, empty for none. Its row
-    // gets a soft tint: the item's row, else the tab group's. When a
+    // What the page area shows: a tab group id, a focus tab group id,
+    // kInboxId or kTrashId, empty for none, and the tab group's current item,
+    // empty for none. Its row gets a soft tint: the item's row, else the tab
+    // group's. For a focus tab group, the item's row is its FocusItem row
+    // under that focus tab group, not its home row. When a
     // collapsed row hides it, the nearest row that can be seen takes the
     // tint. It follows rows that open and close, and the model's resets.
     void setOpen(const QString &id, const QString &itemId = {});
@@ -73,22 +79,33 @@ public:
     // The context menu of a row: of the selected rows when it is one of
     // them, else of that row alone. See decision 0040.
     void setMenuFiller(RowsMenuFiller filler);
+    // The context menu of FocusItem rows; without it, the RowsMenuFiller
+    // fills it, without the focus tab group.
+    void setFocusMenuFiller(FocusRowsMenuFiller filler);
     void setAddMenuFiller(MenuFiller filler);   // the + button, with the current row; Inbox and empty id for none
     SidebarModel::Kind currentKind() const;     // Inbox when no row is current
     QString currentId() const;                  // empty when no row is current
     // The selected rows, all of one kind, in the tree's order.
     SidebarModel::Kind selectedKind() const;    // Inbox when none is selected
     QStringList selectedIds() const;
+    // The focus tab group of the selected FocusItem rows; empty otherwise.
+    QString selectedFocusGroupId() const;
 
 signals:
     void tabGroupOpenRequested(const QString &tabGroupId, const QString &itemId);  // itemId may be empty
+    // A focus tab group row, or a FocusItem row with its item.
+    void focusGroupOpenRequested(const QString &focusGroupId, const QString &itemId);
     void inboxOpenRequested();
     void trashOpenRequested();
     void showClosedTasksChanged(bool show);
     void hideRequested();   // the « button in the header
     // Delete, and Backspace on macOS: the selected rows, else the current one.
+    // For FocusItem rows, removeFromFocusRequested() instead.
     void removeRequested(mirantepages::SidebarModel::Kind kind, const QStringList &ids);
-    // F2: the current row. A double-click on an item row: that item.
+    // Delete, and Backspace on macOS, on FocusItem rows: their item ids.
+    void removeFromFocusRequested(const QString &focusGroupId, const QStringList &itemIds);
+    // F2: the current row. A double-click on an item row: that item. A
+    // FocusItem row edits its item, as Kind::Item.
     void editRequested(mirantepages::SidebarModel::Kind kind, const QString &id);
     // Alt+Up and Alt+Down: a row moves before beforeId, empty for the end,
     // as for a drop. One signal per selected row, in the tree's order.

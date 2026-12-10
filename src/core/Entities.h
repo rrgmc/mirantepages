@@ -4,6 +4,7 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QString>
+#include <QStringList>
 
 #include <optional>
 #include <vector>
@@ -123,6 +124,24 @@ struct InboxEntry {
     QJsonObject toJson() const;
 };
 
+// A focus tab group: references to items of any tab group or of the Inbox,
+// kept together and loaded. See docs/data-model.md#focus-tab-group.
+struct FocusGroup {
+    QString id;
+    QString name;
+    QString colour = QStringLiteral("grey");  // as TabGroup::colour
+    int order = 0;
+    // Item ids, in tab order. Repeated ids are dropped when read. When the
+    // stored array holds entries that are not strings, this holds its
+    // strings, and extra holds the whole array under "items", so the file
+    // keeps it until the app changes the list (edits::insertFocusItems()
+    // and removeFocusItems() then drop it from extra).
+    QStringList items;
+    QJsonObject extra;
+    static std::optional<FocusGroup> fromJson(const QJsonObject &json, QString *error = nullptr);
+    QJsonObject toJson() const;
+};
+
 QString taskStateToString(TaskState state);
 std::optional<TaskState> taskStateFromString(const QString &text);
 
@@ -143,5 +162,7 @@ bool operator==(const Task &a, const Task &b);
 bool operator!=(const Task &a, const Task &b);
 bool operator==(const InboxEntry &a, const InboxEntry &b);
 bool operator!=(const InboxEntry &a, const InboxEntry &b);
+bool operator==(const FocusGroup &a, const FocusGroup &b);
+bool operator!=(const FocusGroup &a, const FocusGroup &b);
 
 } // namespace mirantepages

@@ -15,7 +15,7 @@ Each [profile](data-model.md#profile) of the open workspace has its own `QWebEng
 
 ### Reported Chrome version
 
-A web page item can report a newer Chrome version than the engine's, for sites that refuse older browsers, such as Slack. It is **Report Newer Chrome Version** in the tab's context menu, or the check box in the item dialog, kept in the item as `newerChrome`, so it is synced. Other pages of the same profile keep the engine's version. See [decision 0056](decisions/0056-each-page-can-report-a-newer-chrome-version.md), which replaced the profile setting of [decision 0054](decisions/0054-profile-setting-to-report-a-newer-chrome-version.md).
+A web page item can report a newer Chrome version than the engine's, for sites that refuse older browsers, such as Slack. It is **Report Newer Chrome Version** in the tab's context menu, or the check box in the item dialog, kept in the item as `newerChrome`, so it is synced. Other pages of the same profile keep the engine's version. See [decision 0057](decisions/0057-each-page-can-report-a-newer-chrome-version.md), which replaced the profile setting of [decision 0054](decisions/0054-profile-setting-to-report-a-newer-chrome-version.md).
 
 - **Version.** About the version of Chrome's stable channel today, counted from its four-week releases (`estimatedStableChromeMajor()`); it can be one version ahead for a few weeks. It moves on by itself. The item dialog names it. When it is not newer than the engine's, the page reports the engine's.
 - **Requests.** The page's request interceptor, the same one as the [mobile version](#mobile-version)'s, sets `Chrome/<major>.0.0.0` in the user agent, and rewrites the Chromium and Google Chrome brands in the `Sec-CH-UA`, `Sec-CH-UA-Full-Version-List` and `Sec-CH-UA-Full-Version` headers that the request carries. Other brands keep theirs.
@@ -30,7 +30,7 @@ Some identity providers, Google in particular, refuse to sign in inside an embed
 
 ## Views
 
-- Each tab of an open tab group has its own view. A tab group is open at most once, in the main window ([decision 0038](decisions/0038-one-shown-tab-group-with-a-breadcrumb.md)), so each item has at most one page.
+- Each tab of an open tab group has its own view. A tab group is open at most once, in the main window ([decision 0038](decisions/0038-one-shown-tab-group-with-a-breadcrumb.md)). An item in a [focus tab group](ui.md#focus) has its page there, and its home tab group shows a placeholder for it, so each item has at most one page ([decision 0056](decisions/0056-focus-tab-groups-of-item-references.md)).
 - A view is made when its tab first loads (see [loading](ui.md#open-tab-groups)), and dropped when its tab or tab group closes.
 - A change to the item's saved address does not reload the page. A change of the item's profile makes the page again in the new profile.
 
@@ -39,6 +39,7 @@ Some identity providers, Google in particular, refuse to sign in inside an embed
 A heavy page uses a few hundred MB, and a tab group can hold many pages.
 
 - The current tab of each window is never unloaded.
+- Pages of focus tab groups are never unloaded, and do not count as hidden pages for the limit.
 - When more than a set number of loaded pages are hidden (12 by default), the ones hidden longest are unloaded. Their tabs stay, with a dimmed icon, and load again when shown. Mirante's `ViewPool` does this.
 - An unloaded page remembers its current address, so it reloads where the user was, not at the saved address.
 - A tab group that loads its tabs in stages stops before it would pass the limit, so it never unloads pages it has just loaded. See [decision 0021](decisions/0021-load-all-tabs-a-few-at-a-time.md).

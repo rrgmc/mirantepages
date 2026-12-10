@@ -371,6 +371,37 @@ private slots:
         QCOMPARE(strip->count(), 3);
     }
 
+    // A focus tab group's strip: every tab has a close button, which asks to
+    // close its tab, and the Keep button stays on the other side.
+    void closableHasCloseButtons()
+    {
+        QSignalSpy close(strip.get(), &TabStrip::closeRequested);
+        strip->setKeepButton(2, true);
+        strip->setClosable(true);
+        QVERIFY(strip->isClosable());
+        strip->show();
+        for (int i = 0; i < strip->count(); ++i)
+            QVERIFY(strip->tabButton(i, closeSide(*strip)));
+        QCOMPARE(strip->tabButton(2, keepSide(*strip))->objectName(), QStringLiteral("keepButton"));
+
+        // A tab added later has one too.
+        strip->addTab(QStringLiteral("Third"));
+        strip->setTabData(3, QStringLiteral("e0000000-0000-4000-8000-000000000003"));
+        QVERIFY(strip->tabButton(3, closeSide(*strip)));
+
+        auto *button = qobject_cast<QAbstractButton *>(strip->tabButton(1, closeSide(*strip)));
+        QVERIFY(button);
+        button->click();
+        QCOMPARE(close.count(), 1);
+        QCOMPARE(close.at(0).at(0).toInt(), 1);
+        // Nothing closes by itself.
+        QCOMPARE(strip->count(), 4);
+
+        strip->setClosable(false);
+        QVERIFY(!strip->isClosable());
+        QCOMPARE(strip->tabButton(0, closeSide(*strip)), nullptr);
+    }
+
     // A plain double-click asks for the tab's edit once, after the button is
     // let go; Ctrl and Shift double-clicks and the empty strip do not.
     void doubleClickAsksForEdit()

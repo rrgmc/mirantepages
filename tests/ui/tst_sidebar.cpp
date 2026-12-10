@@ -3,7 +3,8 @@
 // resets and moves, the expand and collapse buttons, the name label, reveal,
 // the colours in light and dark palettes, the menus, the keys, the Trash row
 // and a drop. Several selected rows of one kind: selecting, menus, keys,
-// collapsing and resets. The tint of the open row.
+// collapsing and resets. The tint of the open row. The Focus section: opening,
+// menus, selection, keys, the open row and the rail.
 #include "core/Model.h"
 #include "kinds/KindRegistry.h"
 #include "platform/Shortcuts.h"
@@ -47,6 +48,9 @@ const QString flights = QStringLiteral("tg-flights");
 const QString mrPage = QStringLiteral("i-mr-page");
 const QString pipeline = QStringLiteral("i-pipeline");
 const QString hotel = QStringLiteral("i-hotel");
+const QString inboxItem = QStringLiteral("i-e-1");
+const QString today = QStringLiteral("fg-today");   // mrPage, inboxItem, pipeline
+const QString later = QStringLiteral("fg-later");   // hotel
 
 Item item(const QString &id, const QString &title)
 {
@@ -118,6 +122,26 @@ ModelData sampleData(const QString &name = QStringLiteral("Sample workspace"))
     return data;
 }
 
+FocusGroup focusGroup(const QString &id, const QString &name, int order, const QStringList &items)
+{
+    FocusGroup g;
+    g.id = id;
+    g.name = name;
+    g.colour = QStringLiteral("purple");
+    g.order = order;
+    g.items = items;
+    return g;
+}
+
+// The sample with two focus tab groups.
+ModelData focusData()
+{
+    ModelData data = sampleData();
+    data.focusGroups = {focusGroup(today, QStringLiteral("Today"), 0, {mrPage, inboxItem, pipeline}),
+                        focusGroup(later, QStringLiteral("Later"), 1, {hotel})};
+    return data;
+}
+
 QPalette darkPalette()
 {
     QPalette palette;
@@ -136,9 +160,9 @@ struct Fixture {
     KindRegistry kinds;
     std::unique_ptr<Sidebar> sidebar;
 
-    Fixture()
+    explicit Fixture(ModelData data = sampleData())
     {
-        model.reset(sampleData());
+        model.reset(std::move(data));
         sidebar = std::make_unique<Sidebar>(model, kinds);
         sidebar->resize(300, 600);
         sidebar->show();
@@ -146,6 +170,10 @@ struct Fixture {
 
     SidebarTree *tree() const { return sidebar->tree(); }
     QModelIndex at(const QString &id) const { return sidebar->model()->indexOf(id); }
+    QModelIndex focusAt(const QString &focusGroupId, const QString &itemId) const
+    {
+        return sidebar->model()->indexOfFocusItem(focusGroupId, itemId);
+    }
     bool expanded(const QString &id) const { return tree()->isExpanded(at(id)); }
 
     // Shows a row by expanding its parents, without the sidebar's reveal().
@@ -155,9 +183,11 @@ struct Fixture {
             tree()->expand(parent);
     }
 
-    void click(const QString &id, Qt::KeyboardModifiers modifiers = {})
+    void click(const QString &id, Qt::KeyboardModifiers modifiers = {}) { clickIndex(at(id), modifiers); }
+
+    void clickIndex(const QModelIndex &index, Qt::KeyboardModifiers modifiers = {})
     {
-        const QRect rect = tree()->visualRect(at(id));
+        const QRect rect = tree()->visualRect(index);
         QVERIFY(rect.isValid());
         QTest::mouseClick(tree()->viewport(), Qt::LeftButton, modifiers, rect.center());
     }
@@ -204,9 +234,11 @@ struct Fixture {
     }
 
     // A right click on the row. Returns whether a menu showed.
-    bool contextMenu(const QString &id, bool choose = false)
+    bool contextMenu(const QString &id, bool choose = false) { return contextMenuAt(at(id), choose); }
+
+    bool contextMenuAt(const QModelIndex &index, bool choose = false)
     {
-        const QRect rect = tree()->visualRect(at(id));
+        const QRect rect = tree()->visualRect(index);
         if (!rect.isValid())
             return false;
         return closePopup(
@@ -219,6 +251,10 @@ struct Fixture {
     }
 
     static void openMenu(QToolButton *button) { closePopup([button] { button->showMenu(); }); }
+};
+
+struct FocusFixture : Fixture {
+    FocusFixture() : Fixture(focusData()) {}
 };
 
 } // namespace
@@ -1333,6 +1369,255 @@ private slots:
         QVERIFY(f.expanded(reviewMr));
         QVERIFY(f.expanded(holidays));
         QVERIFY(f.expanded(home));
+    }
+
+    // A click on a focus tab group opens it; on a FocusItem row, opens it at
+    // that tab. Enter does the same. Neither opens the item's home.
+    void focusRowsOpen()
+    {
+        FocusFixture f;
+        QVERIFY(QTest::qWaitForWindowExposed(f.sidebar.get()));
+        f.tree()->expand(f.at(today));
+        QSignalSpy focusOpen(f.sidebar.get(), &Sidebar::focusGroupOpenRequested);
+        QSignalSpy tabGroupOpen(f.sidebar.get(), &Sidebar::tabGroupOpenRequested);
+        f.clickIndex(f.at(today));
+        f.clickIndex(f.focusAt(today, inboxItem));
+        f.tree()->setCurrentIndex(f.focusAt(today, mrPage));
+        QTest::keyClick(f.tree(), Qt::Key_Return);
+        QCOMPARE(focusOpen.count(), 3);
+        QCOMPARE(focusOpen.at(0).at(0).toString(), today);
+        QVERIFY(focusOpen.at(0).at(1).toString().isEmpty());
+        QCOMPARE(focusOpen.at(1).at(0).toString(), today);
+        QCOMPARE(focusOpen.at(1).at(1).toString(), inboxItem);
+        QCOMPARE(focusOpen.at(2).at(1).toString(), mrPage);
+        // The heading opens nothing.
+        f.clickIndex(f.at(kFocusId));
+        QCOMPARE(focusOpen.count(), 3);
+        QCOMPARE(tabGroupOpen.count(), 0);
+    }
+
+    // The heading is expanded at first, focus tab groups collapsed, as tab
+    // groups are.
+    void focusExpansionDefaults()
+    {
+        FocusFixture f;
+        QVERIFY(f.expanded(kFocusId));
+        QVERIFY(!f.expanded(today));
+        QVERIFY(!f.expanded(later));
+    }
+
+    // The menus of the heading and of focus tab groups go to the menu
+    // filler; those of FocusItem rows to the focus menu filler, with their
+    // focus tab group, or to the menu filler while there is none.
+    void focusMenus()
+    {
+        FocusFixture f;
+        QVERIFY(QTest::qWaitForWindowExposed(f.sidebar.get()));
+        f.tree()->expand(f.at(today));
+        QList<std::pair<SidebarModel::Kind, QStringList>> calls;
+        f.sidebar->setMenuFiller(
+            [&](QMenu *, SidebarModel::Kind kind, const QStringList &ids) { calls.append({kind, ids}); });
+        f.contextMenuAt(f.at(kFocusId));
+        f.contextMenuAt(f.at(today));
+        f.contextMenuAt(f.focusAt(today, mrPage));
+        QCOMPARE(calls.size(), 3);
+        QCOMPARE(calls.at(0).first, SidebarModel::Kind::Focus);
+        QCOMPARE(calls.at(0).second, QStringList{kFocusId});
+        QCOMPARE(calls.at(1).first, SidebarModel::Kind::FocusGroup);
+        QCOMPARE(calls.at(1).second, QStringList{today});
+        QCOMPARE(calls.at(2).first, SidebarModel::Kind::FocusItem);
+        QCOMPARE(calls.at(2).second, QStringList{mrPage});
+
+        calls.clear();
+        QList<std::pair<QStringList, QString>> focusCalls;
+        f.sidebar->setFocusMenuFiller(
+            [&](QMenu *, SidebarModel::Kind kind, const QStringList &ids, const QString &focusGroupId) {
+                QCOMPARE(kind, SidebarModel::Kind::FocusItem);
+                focusCalls.append({ids, focusGroupId});
+            });
+        f.clickIndex(f.focusAt(today, mrPage));
+        f.clickIndex(f.focusAt(today, pipeline), Qt::ControlModifier);
+        f.contextMenuAt(f.focusAt(today, pipeline));
+        QCOMPARE(focusCalls.size(), 1);
+        QCOMPARE(focusCalls.first().first, (QStringList{mrPage, pipeline}));
+        QCOMPARE(focusCalls.first().second, today);
+        // The home row of an item keeps the menu filler.
+        f.show(mrPage);
+        f.contextMenuAt(f.at(mrPage));
+        QCOMPARE(calls.size(), 1);
+        QCOMPARE(calls.first().first, SidebarModel::Kind::Item);
+        QCOMPARE(calls.first().second, QStringList{mrPage});
+        QCOMPARE(focusCalls.size(), 1);
+    }
+
+    // Several FocusItem rows are selected only within one focus tab group:
+    // a row of another one starts a new selection, as a row of another kind
+    // does, and a range keeps only the rows of the clicked one's.
+    void selectSeveralFocusItems()
+    {
+        FocusFixture f;
+        QVERIFY(QTest::qWaitForWindowExposed(f.sidebar.get()));
+        f.tree()->expand(f.at(today));
+        f.tree()->expand(f.at(later));
+        f.clickIndex(f.focusAt(today, mrPage));
+        f.clickIndex(f.focusAt(today, pipeline), Qt::ControlModifier);
+        QCOMPARE(f.sidebar->selectedKind(), SidebarModel::Kind::FocusItem);
+        QCOMPARE(f.sidebar->selectedIds(), (QStringList{mrPage, pipeline}));
+        QCOMPARE(f.sidebar->selectedFocusGroupId(), today);
+
+        f.clickIndex(f.focusAt(later, hotel), Qt::ControlModifier);
+        QCOMPARE(f.sidebar->selectedIds(), QStringList{hotel});
+        QCOMPARE(f.sidebar->selectedFocusGroupId(), later);
+
+        // From Later's row up to Today's first row: only Today's rows stay.
+        f.clickIndex(f.focusAt(today, mrPage), Qt::ShiftModifier);
+        QCOMPARE(f.sidebar->selectedIds(), (QStringList{mrPage, inboxItem, pipeline}));
+        QCOMPARE(f.sidebar->selectedFocusGroupId(), today);
+
+        // An item's home row is of another kind.
+        f.show(pipeline);
+        f.clickIndex(f.at(pipeline), Qt::ControlModifier);
+        QCOMPARE(f.sidebar->selectedKind(), SidebarModel::Kind::Item);
+        QCOMPARE(f.sidebar->selectedIds(), QStringList{pipeline});
+        QVERIFY(f.sidebar->selectedFocusGroupId().isEmpty());
+
+        // Focus tab groups are a kind of their own.
+        f.clickIndex(f.at(today), Qt::ControlModifier);
+        f.clickIndex(f.at(later), Qt::ControlModifier);
+        QCOMPARE(f.sidebar->selectedKind(), SidebarModel::Kind::FocusGroup);
+        QCOMPARE(f.sidebar->selectedIds(), (QStringList{today, later}));
+        f.clickIndex(f.at(kFocusId), Qt::ControlModifier);
+        QCOMPARE(f.sidebar->selectedKind(), SidebarModel::Kind::Focus);
+        QCOMPARE(f.sidebar->selectedIds(), QStringList{kFocusId});
+    }
+
+    // Delete on FocusItem rows asks to take them out of their focus tab
+    // group; F2 and a double-click edit the item. The heading takes no key.
+    void focusKeysAndDoubleClick()
+    {
+        FocusFixture f;
+        QVERIFY(QTest::qWaitForWindowExposed(f.sidebar.get()));
+        f.tree()->expand(f.at(today));
+        QSignalSpy remove(f.sidebar.get(), &Sidebar::removeRequested);
+        QSignalSpy removeFromFocus(f.sidebar.get(), &Sidebar::removeFromFocusRequested);
+        QSignalSpy edit(f.sidebar.get(), &Sidebar::editRequested);
+        f.clickIndex(f.focusAt(today, mrPage));
+        f.clickIndex(f.focusAt(today, inboxItem), Qt::ControlModifier);
+        QTest::keyClick(f.tree(), Qt::Key_Delete);
+        QTest::keyClick(f.tree(), Qt::Key_F2);
+        QCOMPARE(remove.count(), 0);
+        QCOMPARE(removeFromFocus.count(), 1);
+        QCOMPARE(removeFromFocus.first().at(0).toString(), today);
+        QCOMPARE(removeFromFocus.first().at(1).toStringList(), (QStringList{mrPage, inboxItem}));
+        QCOMPARE(edit.count(), 1);
+        QCOMPARE(edit.first().at(0).value<SidebarModel::Kind>(), SidebarModel::Kind::Item);
+        QCOMPARE(edit.first().at(1).toString(), inboxItem);
+        edit.clear();
+
+        const QPoint pos = f.tree()->visualRect(f.focusAt(today, pipeline)).center();
+        QTest::mouseClick(f.tree()->viewport(), Qt::LeftButton, {}, pos);
+        QTest::mouseDClick(f.tree()->viewport(), Qt::LeftButton, {}, pos);
+        QTest::mouseRelease(f.tree()->viewport(), Qt::LeftButton, {}, pos);
+        QCOMPARE(edit.count(), 1);
+        QCOMPARE(edit.first().at(0).value<SidebarModel::Kind>(), SidebarModel::Kind::Item);
+        QCOMPARE(edit.first().at(1).toString(), pipeline);
+        edit.clear();
+
+        // A focus tab group is removed as other rows are; the heading takes
+        // no key.
+        f.clickIndex(f.at(later));
+        QTest::keyClick(f.tree(), Qt::Key_Delete);
+        QTest::keyClick(f.tree(), Qt::Key_F2);
+        QCOMPARE(remove.count(), 1);
+        QCOMPARE(remove.first().at(0).value<SidebarModel::Kind>(), SidebarModel::Kind::FocusGroup);
+        QCOMPARE(remove.first().at(1).toStringList(), QStringList{later});
+        QCOMPARE(edit.count(), 1);
+        QCOMPARE(edit.first().at(0).value<SidebarModel::Kind>(), SidebarModel::Kind::FocusGroup);
+        f.clickIndex(f.at(kFocusId));
+        QTest::keyClick(f.tree(), Qt::Key_Delete);
+        QTest::keyClick(f.tree(), Qt::Key_F2);
+        QCOMPARE(remove.count(), 1);
+        QCOMPARE(edit.count(), 1);
+        QCOMPARE(removeFromFocus.count(), 1);
+    }
+
+    // While a focus tab group shows, the tint is on its FocusItem row of the
+    // current item, not the item's home row; on the focus tab group's row
+    // while it is collapsed, or when no item is current.
+    void focusOpenRow()
+    {
+        FocusFixture f;
+        f.show(mrPage);
+        f.sidebar->setOpen(today, mrPage);
+        QCOMPARE(f.tree()->openRow(), QPersistentModelIndex(f.at(today)));
+        f.tree()->expand(f.at(today));
+        QCOMPARE(f.tree()->openRow(), QPersistentModelIndex(f.focusAt(today, mrPage)));
+        QCOMPARE(f.sidebar->openRowId(), mrPage);
+        f.tree()->collapse(f.at(kFocusId));
+        QCOMPARE(f.sidebar->openRowId(), kFocusId);
+        f.tree()->expand(f.at(kFocusId));
+        f.sidebar->setOpen(today);
+        QCOMPARE(f.tree()->openRow(), QPersistentModelIndex(f.at(today)));
+        // A tab group with the same item: its home row.
+        f.sidebar->setOpen(reviewMr, mrPage);
+        QCOMPARE(f.tree()->openRow(), QPersistentModelIndex(f.at(mrPage)));
+
+        // It follows a reset, and goes to the focus tab group's row when the
+        // reference goes.
+        f.sidebar->setOpen(today, pipeline);
+        QCOMPARE(f.tree()->openRow(), QPersistentModelIndex(f.focusAt(today, pipeline)));
+        FocusGroup changed = *f.model.focusGroup(today);
+        changed.items = {mrPage, inboxItem};
+        f.model.setFocusGroup(changed);
+        QCOMPARE(f.tree()->openRow(), QPersistentModelIndex(f.at(today)));
+    }
+
+    // FocusItem rows stay selected across a reset as themselves, not as the
+    // home rows of their items.
+    void focusSelectionSurvivesReset()
+    {
+        FocusFixture f;
+        QVERIFY(QTest::qWaitForWindowExposed(f.sidebar.get()));
+        f.tree()->expand(f.at(today));
+        f.show(mrPage);
+        f.clickIndex(f.focusAt(today, mrPage));
+        f.clickIndex(f.focusAt(today, pipeline), Qt::ControlModifier);
+        QSignalSpy reset(f.sidebar->model(), &QAbstractItemModel::modelReset);
+        f.model.setFocusGroup(focusGroup(QStringLiteral("fg-new"), QStringLiteral("New"), 3, {}));
+        QVERIFY(reset.count() > 0);
+        QCOMPARE(f.sidebar->selectedKind(), SidebarModel::Kind::FocusItem);
+        QCOMPARE(f.sidebar->selectedIds(), (QStringList{mrPage, pipeline}));
+        QCOMPARE(f.sidebar->selectedFocusGroupId(), today);
+        QCOMPARE(f.tree()->currentIndex(), f.focusAt(today, pipeline));
+        QVERIFY(!f.tree()->selectionModel()->isSelected(f.at(mrPage)));
+    }
+
+    // An expanded focus tab group draws its rail along its rows, as a tab
+    // group does.
+    void focusGroupRail()
+    {
+        FocusFixture f;
+        QVERIFY(QTest::qWaitForWindowExposed(f.sidebar.get()));
+        f.tree()->expand(f.at(today));
+        f.tree()->clearSelection();
+        f.tree()->setCurrentIndex(QModelIndex());
+        const QColor colour = f.at(today).data(SidebarModel::TabGroupColourRole).value<QColor>();
+        QVERIFY(colour.isValid());
+        const QImage image = f.tree()->viewport()->grab().toImage();
+        const qreal ratio = image.devicePixelRatio();
+        const QRect first = f.tree()->visualRect(f.focusAt(today, mrPage));
+        const auto railAt = [&](int y) {
+            for (int x = 0; x < first.left(); ++x) {
+                const QColor pixel(image.pixel(QPoint(qRound(x * ratio), qRound(y * ratio))));
+                if (qAbs(pixel.red() - colour.red()) <= 2 && qAbs(pixel.green() - colour.green()) <= 2
+                    && qAbs(pixel.blue() - colour.blue()) <= 2)
+                    return true;
+            }
+            return false;
+        };
+        QVERIFY(railAt(first.top()));
+        QVERIFY(railAt(f.tree()->visualRect(f.at(today)).bottom()));
+        QVERIFY(!railAt(f.tree()->visualRect(f.at(later)).bottom()));
     }
 };
 

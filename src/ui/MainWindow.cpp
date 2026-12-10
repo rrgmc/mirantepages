@@ -506,8 +506,13 @@ struct MainWindow::Private {
             switcher->setObjectName(QStringLiteral("switcher"));
             // The window comes to the front with the chosen tab group, as
             // for the extension's openInApp.
+            // A focus tab group opens itself; an item opens in its home.
             QObject::connect(switcher, &Switcher::activated, q, [this](const SwitcherEntry &entry) {
-                q->openTabGroup(entry.tabGroupId, entry.kind == SwitcherEntry::Kind::Item ? entry.id : QString());
+                if (entry.kind == SwitcherEntry::Kind::FocusGroup)
+                    q->openFocusGroup(entry.id);
+                else
+                    q->openTabGroup(entry.tabGroupId,
+                                    entry.kind == SwitcherEntry::Kind::Item ? entry.id : QString());
                 // The chosen row shows in the sidebar, with its parents
                 // expanded, even while the sidebar is hidden.
                 sidebar->reveal(entry.id);
@@ -591,9 +596,10 @@ struct MainWindow::Private {
             settings.setOpenTabs(workspace, openTabsState());
     }
 
-    // After a workspace opens: what it showed last, a tab group at its
-    // current item, the Inbox or the Trash. The tab groups shown before it
-    // are not opened again (decision 0038).
+    // After a workspace opens: what it showed last, a tab group or a focus
+    // tab group at its current item, the Inbox or the Trash. The tab groups
+    // shown before it are not opened again (decision 0038); the focus tab
+    // groups are open already.
     void restoreOpenTabs()
     {
         holdSaving = true;
@@ -604,6 +610,8 @@ struct MainWindow::Private {
             q->openTrash();
         else if (canOpen(state.current))
             area->openTabGroup(state.current, state.currentItem);
+        else if (model.focusGroup(state.current))
+            area->openFocusGroup(state.current, state.currentItem);
         holdSaving = false;
         saveOpenTabs();
     }
@@ -1039,13 +1047,9 @@ MainWindow::MainWindow(Model &model, Store &store, DeviceSettings &settings, con
     d->actions->setStore(&store);
     d->actions->setBrowserOpener(web.opener);
     d->actions->setItemIcons(d->itemIcons);
-    // An item's page view, when its tab group is open, for Reload and Back
-    // to Saved in the sidebar.
-    d->actions->setItemViews([this](const QString &itemId) -> ItemView * {
-        const TabGroup *tabGroup = d->model.tabGroupOfItem(itemId);
-        TabGroupView *view = tabGroup ? d->area->tabGroupView(tabGroup->id) : nullptr;
-        return view ? view->viewOf(itemId) : nullptr;
-    });
+    // An item's page view, in its focus tab group or its open tab group,
+    // for Reload and Back to Saved in the sidebar.
+    d->actions->setItemViews([this](const QString &itemId) { return d->area->itemView(itemId); });
     d->services =
         std::make_unique<PageServices>(PageServices{model, kinds, *d->actions, settings, web, d->itemIcons});
     d->addArea(content);
@@ -1084,6 +1088,8 @@ MainWindow::MainWindow(Model &model, Store &store, DeviceSettings &settings, con
 
     connect(d->sidebar, &Sidebar::tabGroupOpenRequested, this,
             [this](const QString &tabGroupId, const QString &itemId) { openTabGroup(tabGroupId, itemId); });
+    connect(d->sidebar, &Sidebar::focusGroupOpenRequested, this,
+            [this](const QString &focusGroupId, const QString &itemId) { openFocusGroup(focusGroupId, itemId); });
     connect(d->sidebar, &Sidebar::inboxOpenRequested, this, &MainWindow::openInbox);
     connect(d->sidebar, &Sidebar::trashOpenRequested, this, &MainWindow::openTrash);
     connect(d->sidebar, &Sidebar::hideRequested, this, [this] { d->showSidebar(false); });
@@ -1106,12 +1112,26 @@ MainWindow::MainWindow(Model &model, Store &store, DeviceSettings &settings, con
     });
     connect(d->sidebar->model(), &SidebarModel::moveRequested, actions, &EntityActions::moveRow);
     connect(d->sidebar->model(), &SidebarModel::fileRequested, actions, &EntityActions::fileEntries);
+    // Focus tab groups: FocusItem rows' menus and Delete name their focus
+    // tab group, and drops add references. See docs/ui.md#focus.
+    d->sidebar->setFocusMenuFiller([actions](QMenu *menu, SidebarModel::Kind kind, const QStringList &ids,
+                                             const QString &focusGroupId) {
+        actions->fillRowsMenu(menu, kind, ids, focusGroupId);
+    });
+    connect(d->sidebar, &Sidebar::removeFromFocusRequested, actions, &EntityActions::removeFromFocus);
+    connect(d->sidebar->model(), &SidebarModel::addToFocusRequested, actions,
+            [actions](const QStringList &itemIds, const QString &focusGroupId, const QString &beforeId) {
+                actions->addToFocus(focusGroupId, itemIds, beforeId);
+            });
+    connect(actions, &EntityActions::revealRequested, d->sidebar, &Sidebar::reveal);
 
     // What the EntityActions ask of the window.
     connect(actions, &EntityActions::created, this,
             [this](SidebarModel::Kind, const QString &id) { d->sidebar->reveal(id); });
     connect(actions, &EntityActions::openTabGroupRequested, this,
             [this](const QString &tabGroupId, const QString &itemId) { openTabGroup(tabGroupId, itemId); });
+    connect(actions, &EntityActions::openFocusGroupRequested, this,
+            [this](const QString &focusGroupId, const QString &itemId) { openFocusGroup(focusGroupId, itemId); });
     connect(actions, &EntityActions::openInboxRequested, this, &MainWindow::openInbox);
     connect(actions, &EntityActions::collapseOtherTasksRequested, d->sidebar, &Sidebar::collapseOtherTasks);
     connect(actions, &EntityActions::tabGroupsExpansionRequested, d->sidebar, &Sidebar::setTabGroupsExpanded);
@@ -1204,6 +1224,9 @@ bool MainWindow::openWorkspace(const QString &path)
     // for a profile.
     if (d->web.profiles)
         d->web.profiles->setWorkspace(d->model.workspace().id);
+    // The focus tab groups load their pages, hidden, once the profiles are
+    // the workspace's (decision 0056).
+    d->area->openAllFocusGroups();
     d->restoreOpenTabs();
     return true;
 }
@@ -1238,6 +1261,11 @@ void MainWindow::openTabGroup(const QString &tabGroupId, const QString &itemId)
     // A tab group of a task in the trash does not open.
     if (d->canOpen(tabGroupId))
         d->area->openTabGroup(tabGroupId, itemId);
+}
+
+void MainWindow::openFocusGroup(const QString &focusGroupId, const QString &itemId)
+{
+    d->area->openFocusGroup(focusGroupId, itemId);
 }
 
 void MainWindow::addOpenedPages(const QList<QUrl> &urls)

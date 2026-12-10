@@ -133,6 +133,8 @@ TabStrip::TabStrip(QWidget *parent)
             update();
         emit selectionChanged();
     });
+    // The close buttons of a closable strip.
+    connect(this, &QTabBar::tabCloseRequested, this, &TabStrip::closeRequested);
     setDrawBase(false);
     setExpanding(false);
     setUsesScrollButtons(true);
@@ -225,6 +227,12 @@ QList<QUrl> TabStrip::addressesOf(const QMimeData *data)
     }
     return urls;
 }
+
+// QTabBar makes the close buttons, on the side the style says, and reports
+// their clicks with tabCloseRequested().
+void TabStrip::setClosable(bool closable) { setTabsClosable(closable); }
+
+bool TabStrip::isClosable() const { return tabsClosable(); }
 
 // The button finds its tab when clicked, since tabs move.
 void TabStrip::setKeepButton(int index, bool shown)

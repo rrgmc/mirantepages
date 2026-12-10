@@ -8,8 +8,8 @@
 #include <QSet>
 
 // Both formats are compact JSON: a row is {"kind": "Task", "id": "<id>"},
-// with the kind's enum key, and "more": ["<id>", ...] when several rows are
-// dragged, and Inbox entries are an array of ids. The data
+// with the kind's enum key, "more": ["<id>", ...] when several rows are
+// dragged, and "parent": "<id>" for the focus tab group of FocusItem rows; Inbox entries are an array of ids. The data
 // may come from another app instance, so reading checks every field.
 
 namespace mirantepages::dragdata {
@@ -19,6 +19,7 @@ namespace {
 const QString kKind = QStringLiteral("kind");
 const QString kId = QStringLiteral("id");
 const QString kMore = QStringLiteral("more");
+const QString kParent = QStringLiteral("parent");
 
 QMetaEnum kindEnum() { return QMetaEnum::fromType<SidebarModel::Kind>(); }
 
@@ -44,6 +45,8 @@ QMimeData *makeRow(const Row &row)
     };
     if (!row.more.isEmpty())
         json.insert(kMore, QJsonArray::fromStringList(row.more));
+    if (!row.parentId.isEmpty())
+        json.insert(kParent, row.parentId);
     auto *data = new QMimeData;
     data->setData(rowMimeType(), QJsonDocument(json).toJson(QJsonDocument::Compact));
     return data;
@@ -70,7 +73,13 @@ std::optional<Row> readRow(const QMimeData *data)
     const int value = kindEnum().keyToValue(kind.toString().toLatin1().constData(), &known);
     if (!known)
         return std::nullopt;
-    Row row{static_cast<SidebarModel::Kind>(value), id.toString(), {}};
+    Row row(static_cast<SidebarModel::Kind>(value), id.toString());
+    const QJsonValue parent = object.value(kParent);
+    if (!parent.isUndefined()) {
+        if (!parent.isString())
+            return std::nullopt;
+        row.parentId = parent.toString();
+    }
     // The other rows, without repeats; any that is not an id makes the whole
     // drag damaged.
     const QJsonValue more = object.value(kMore);

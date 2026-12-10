@@ -56,6 +56,8 @@ public:
 
     // Shows the tab group, opening it if it is not open yet.
     void openTabGroup(const QString &tabGroupId, const QString &itemId = {});
+    // Shows the focus tab group, at itemId if given. See docs/ui.md#focus.
+    void openFocusGroup(const QString &focusGroupId, const QString &itemId = {});
     void openInbox();
     // Web addresses opened from outside the app, as a link handed over by
     // the system: the window comes to the front, the destination picker asks

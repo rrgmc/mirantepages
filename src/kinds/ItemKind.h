@@ -41,7 +41,7 @@ public:
     // (decision 0041). Web: true; Markdown keeps the default.
     virtual bool hasMobileVersion() const { return false; }
     // Whether the item can report a newer Chrome version to its site, as
-    // config.newerChrome (decision 0056). Web: true; Markdown keeps the
+    // config.newerChrome (decision 0057). Web: true; Markdown keeps the
     // default.
     virtual bool hasNewerChrome() const { return false; }
     // Whether the item keeps a zoom factor in config.zoom, which the tab's
@@ -69,7 +69,7 @@ inline bool showsMobileVersion(const QJsonObject &config)
 }
 
 // Whether an item's config asks to report a newer Chrome version, for a
-// kind whose hasNewerChrome() is true (decision 0056).
+// kind whose hasNewerChrome() is true (decision 0057).
 inline bool reportsNewerChrome(const QJsonObject &config)
 {
     return config.value(QStringLiteral("newerChrome")).toBool();

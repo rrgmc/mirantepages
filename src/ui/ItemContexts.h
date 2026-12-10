@@ -35,7 +35,9 @@ public:
 // setItemConfig(), setPageTitle() with setTitleFromPage(). Its profile is
 // profiles::ofItem(). setPageIcon() stores the icon for the host of the
 // view's current address and passes it to the host. An item of a kind this
-// build does not know gets an ItemPlaceholder. nullptr for an unknown item.
+// build does not know gets an ItemPlaceholder. The item may be a task's or an
+// Inbox entry's (Model::anyItem()), as a focus tab group shows both. nullptr
+// for an unknown item.
 ItemView *createItemView(PageServices &services, const QString &itemId, TabHost &host);
 
 // Makes the view of a temporary tab: a web page at url, in the profile
@@ -48,5 +50,9 @@ ItemView *createTemporaryView(PageServices &services, const QUrl &url, const QSt
 // without making it again: its context reads and writes that item from now
 // on. Nothing happens for a view made otherwise.
 void adoptTemporaryView(ItemView *view, const QString &itemId);
+
+// The view's context reports to host from now on, as when PageOwners moves a
+// page to another tab group view. Nothing happens for a view made otherwise.
+void setViewHost(ItemView *view, TabHost &host);
 
 } // namespace mirantepages

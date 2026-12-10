@@ -61,9 +61,10 @@ Each file records one design decision: what was decided, what else was considere
 | [0051](0051-cpp20-and-cmake-3-25.md) | C++20 and CMake 3.25 | Accepted |
 | [0052](0052-check-for-updates-with-personal-ai-shared.md) | Check for updates with personal-ai-shared's update-check | Proposed |
 | [0053](0053-the-windows-setup-closes-the-running-app.md) | The Windows setup closes the running app | Accepted |
-| [0054](0054-profile-setting-to-report-a-newer-chrome-version.md) | A profile setting reports a newer Chrome version | Superseded by 0056 |
+| [0054](0054-profile-setting-to-report-a-newer-chrome-version.md) | A profile setting reports a newer Chrome version | Superseded by 0057 |
 | [0055](0055-a-toolbar-across-the-top-of-the-window.md) | A toolbar across the top of the window | Proposed |
-| [0056](0056-each-page-can-report-a-newer-chrome-version.md) | Each page can report a newer Chrome version | Proposed |
+| [0056](0056-focus-tab-groups-of-item-references.md) | Focus tab groups hold references to items | Proposed |
+| [0057](0057-each-page-can-report-a-newer-chrome-version.md) | Each page can report a newer Chrome version | Proposed |
 
 ## Template
 

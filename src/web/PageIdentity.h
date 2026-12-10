@@ -8,7 +8,7 @@ namespace mirantepages {
 
 // What one page tells sites about the browser when it differs from what its
 // profile tells: the site's mobile version (decision 0041) and a newer
-// Chrome version (decision 0056). WebPage sets the request interceptor and
+// Chrome version (decision 0057). WebPage sets the request interceptor and
 // the script below on that page only, so other pages of the profile, with
 // the same logins, keep the engine's values. See docs/web-views.md.
 struct PageIdentity {

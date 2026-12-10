@@ -9,6 +9,7 @@
 #include "ui/ColourDot.h"
 #include "ui/DisplayNames.h"
 #include "ui/EntityActions.h"
+#include "ui/PageOwners.h"
 #include "ui/PageServices.h"
 #include "ui/SidebarModel.h"
 #include "ui/TabGroupView.h"
@@ -43,6 +44,8 @@ struct TabArea::Private {
 
     TabArea *q;
     PageServices &services;
+    PageOwners owners;              // set in services while the area lives
+    bool focusGroupsOpen = false;   // openAllFocusGroups() was called
     Breadcrumb *breadcrumb = nullptr;
     QHBoxLayout *row = nullptr;   // the breadcrumb
     QStackedWidget *pages = nullptr;
@@ -52,6 +55,50 @@ struct TabArea::Private {
     QString current;                   // the shown id; empty for none
     // The breadcrumb of a view that is not a tab group, such as the Inbox.
     QHash<QString, QPair<QIcon, QString>> labels;
+
+    // Whether the id's open view shows a focus tab group.
+    bool isFocusView(const QString &id) const
+    {
+        auto *view = qobject_cast<TabGroupView *>(views.value(id));
+        return view && view->source() == TabGroupView::Source::Focus;
+    }
+
+    // Adds a view, shown or left hidden behind the shown one.
+    void insertView(const QString &id, QWidget *view, const QIcon &icon, const QString &text, bool show)
+    {
+        views.insert(id, view);
+        order << id;
+        if (!qobject_cast<TabGroupView *>(view))
+            labels.insert(id, {icon, text});
+        pages->addWidget(view);
+        connectView(id, view);
+        if (show) {
+            current = id;
+            showCurrent();
+        }
+        emit q->tabsChanged();
+    }
+
+    // A focus tab group's view, hidden, with its pages loading.
+    void openHiddenFocusGroup(const QString &id)
+    {
+        if (views.contains(id) || !services.model.focusGroup(id))
+            return;
+        auto *view = new TabGroupView(services, id, TabGroupView::Source::Focus);
+        insertView(id, view, {}, {}, false);
+        view->startLoading();
+    }
+
+    // The breadcrumb's Close on a focus tab group: the empty state shows,
+    // and the view stays, with its pages loaded.
+    void hide(const QString &id)
+    {
+        if (current != id)
+            return;
+        current.clear();
+        showCurrent();
+        emit q->tabsChanged();
+    }
 
     // Shows the current view, or the empty state, and its breadcrumb.
     void showCurrent()
@@ -67,7 +114,13 @@ struct TabArea::Private {
     void updateBreadcrumb()
     {
         QList<Breadcrumb::Segment> segments;
-        if (isTabGroupId(current)) {
+        if (isFocusView(current)) {
+            if (const FocusGroup *group = services.model.focusGroup(current)) {
+                breadcrumb->setFocusPath(current, group->name,
+                                         tints::tabGroupColour(group->colour, QApplication::palette()));
+                return;
+            }
+        } else if (isTabGroupId(current)) {
             if (const TabGroup *tabGroup = services.model.tabGroup(current)) {
                 const Task *task = services.model.taskOfTabGroup(current);
                 const Project *project = task ? services.model.project(task->projectId) : nullptr;
@@ -111,21 +164,27 @@ struct TabArea::Private {
             if (id == current)
                 emit q->tabsChanged();
         });
+        // Show in Focus in a tab group's placeholder.
+        QObject::connect(tabGroupView, &TabGroupView::showInFocusRequested, q,
+                         [this](const QString &focusGroupId, const QString &itemId) {
+                             q->openFocusGroup(focusGroupId, itemId);
+                         });
+        // Show in Sidebar in a focus tab group's tab menu.
+        QObject::connect(tabGroupView, &TabGroupView::revealRequested, q, &TabArea::revealRequested);
     }
 
-    // The breadcrumb's segments: the group, project and task reveal
-    // themselves in the sidebar, and the last one opens the menu below it.
+    // A left click on a segment reveals it in the sidebar: the group,
+    // project or task, and for the last one what is shown, as Show in
+    // Sidebar does. The menu opens only on a right click.
     void segmentClicked(int index)
     {
         const QList<Breadcrumb::Segment> segments = breadcrumb->segments();
         if (index < 0 || index >= segments.size())
             return;
-        if (index < segments.size() - 1) {
+        if (index < segments.size() - 1)
             emit q->revealRequested(segments[index].id);
-            return;
-        }
-        QToolButton *button = breadcrumb->button(index);
-        showMenu(button->mapToGlobal(QPoint(0, button->height())));
+        else if (!current.isEmpty())
+            emit q->revealRequested(current);
     }
 
     // The menu of what is shown.
@@ -134,11 +193,30 @@ struct TabArea::Private {
         const QString id = current;
         if (id.isEmpty())
             return;
-        const bool tabGroup = isTabGroupId(id) && qobject_cast<TabGroupView *>(views.value(id));
+        const bool focus = isFocusView(id);
+        const bool tabGroup = !focus && isTabGroupId(id) && qobject_cast<TabGroupView *>(views.value(id));
         auto *menu = new QMenu(q);
         menu->setObjectName(QStringLiteral("breadcrumbMenu"));
         menu->setAttribute(Qt::WA_DeleteOnClose);
         // Each command reads the id again: the view may have gone meanwhile.
+        if (focus) {
+            QObject::connect(menu->addAction(TabArea::tr("Show in Sidebar")), &QAction::triggered, q,
+                             [this, id] { emit q->revealRequested(id); });
+            menu->addSeparator();
+            if (BrowserOpener *opener = services.web.opener)
+                QObject::connect(menu->addAction(opener->actionText()), &QAction::triggered, q,
+                                 [this, id] { services.actions.openFocusGroupInBrowser(id); });
+            QObject::connect(menu->addAction(TabArea::tr("Copy All Addresses")), &QAction::triggered, q,
+                             [this, id] { services.actions.copyFocusGroupAddresses(id); });
+            menu->addSeparator();
+            QObject::connect(menu->addAction(TabArea::tr("Edit Focus Tab Group…")), &QAction::triggered, q,
+                             [this, id] { services.actions.editFocusGroup(id); });
+            menu->addSeparator();
+            QObject::connect(menu->addAction(TabArea::tr("Close")), &QAction::triggered, q,
+                             [this, id] { hide(id); });
+            menu->popup(globalPos);
+            return;
+        }
         if (tabGroup) {
             QObject::connect(menu->addAction(TabArea::tr("Show in Sidebar")), &QAction::triggered, q,
                              [this, id] { emit q->revealRequested(id); });
@@ -179,7 +257,8 @@ struct TabArea::Private {
         const QList<QKeySequence> previousKeys = platform::previousTabKeys();
         add(QStringLiteral("newPageAction"), TabArea::tr("New Web Page"), {QKeySequence(Qt::CTRL | Qt::Key_T)},
             [](TabGroupView *view) { view->addBlankPage(); });
-        // Closes the selected temporary tabs; an item's tab stays.
+        // Closes the selected temporary tabs; an item's tab stays, except in a
+        // focus tab group, where it closes by removing its reference.
         add(QStringLiteral("closeTabAction"), TabArea::tr("Close Tab"), {QKeySequence(Qt::CTRL | Qt::Key_W)},
             [](TabGroupView *view) { view->closeCurrent(); });
         add(QStringLiteral("keepAction"), TabArea::tr("Keep"), {QKeySequence(Qt::CTRL | Qt::Key_S)},
@@ -202,6 +281,9 @@ struct TabArea::Private {
 TabArea::TabArea(PageServices &services, QWidget *parent)
     : QWidget(parent), d(std::make_unique<Private>(this, services))
 {
+    // The views it opens hand pages to each other through it.
+    if (!services.owners)
+        services.owners = &d->owners;
     d->breadcrumb = new Breadcrumb(this);
     d->breadcrumb->setObjectName(QStringLiteral("breadcrumb"));
     d->pages = new QStackedWidget(this);
@@ -232,6 +314,12 @@ TabArea::TabArea(PageServices &services, QWidget *parent)
     connect(&model, &Model::projectChanged, this, update);
     connect(&model, &Model::taskChanged, this, update);
     connect(&model, &Model::modelReset, this, update);
+    // A focus tab group added gets its view at once, once they are open. A
+    // removed one's view closes itself, after its queued check.
+    connect(&model, &Model::focusGroupAdded, this, [this](const QString &id) {
+        if (d->focusGroupsOpen)
+            d->openHiddenFocusGroup(id);
+    });
     d->addShortcuts();
     d->showCurrent();
 }
@@ -241,6 +329,10 @@ TabArea::~TabArea()
     // The views' signals reach lambdas that read d.
     for (QWidget *view : std::as_const(d->views))
         QObject::disconnect(view, nullptr, this, nullptr);
+    // The views are deleted after d, with the area's children: they must not
+    // reach its PageOwners any more.
+    if (d->services.owners == &d->owners)
+        d->services.owners = nullptr;
 }
 
 Breadcrumb *TabArea::breadcrumb() const { return d->breadcrumb; }
@@ -263,19 +355,35 @@ TabGroupView *TabArea::openTabGroup(const QString &tabGroupId, const QString &it
     return view;
 }
 
+TabGroupView *TabArea::openFocusGroup(const QString &focusGroupId, const QString &itemId)
+{
+    if (d->isFocusView(focusGroupId)) {
+        auto *view = tabGroupView(focusGroupId);
+        setCurrentTab(focusGroupId);
+        view->setCurrentItem(itemId);
+        return view;
+    }
+    if (!d->services.model.focusGroup(focusGroupId) || d->views.contains(focusGroupId))
+        return nullptr;
+    auto *view = new TabGroupView(d->services, focusGroupId, TabGroupView::Source::Focus);
+    view->setCurrentItem(itemId);
+    addTab(focusGroupId, view);
+    view->startLoading();
+    return view;
+}
+
+void TabArea::openAllFocusGroups()
+{
+    d->focusGroupsOpen = true;
+    for (const FocusGroup *group : d->services.model.focusGroups())
+        d->openHiddenFocusGroup(group->id);
+}
+
 void TabArea::addTab(const QString &id, QWidget *view, const QIcon &icon, const QString &text)
 {
     if (id.isEmpty() || !view || d->views.contains(id))
         return;
-    d->views.insert(id, view);
-    d->order << id;
-    if (!qobject_cast<TabGroupView *>(view))
-        d->labels.insert(id, {icon, text});
-    d->pages->addWidget(view);
-    d->connectView(id, view);
-    d->current = id;
-    d->showCurrent();
-    emit tabsChanged();
+    d->insertView(id, view, icon, text, true);
 }
 
 // Closing drops the view. Nothing in the workspace changes. The view is
@@ -331,6 +439,17 @@ void TabArea::savePending()
 }
 
 TabGroupView *TabArea::currentTabGroupView() const { return tabGroupView(d->current); }
+
+ItemView *TabArea::itemView(const QString &itemId) const
+{
+    for (const QString &id : std::as_const(d->order)) {
+        if (TabGroupView *view = tabGroupView(id)) {
+            if (ItemView *page = view->viewOf(itemId))
+                return page;
+        }
+    }
+    return nullptr;
+}
 
 // The breadcrumb's dot takes the dark values of Chrome's colours in dark
 // mode. A change of the application palette reaches changeEvent() as

@@ -1,6 +1,7 @@
 // Adapted from mirante-core tests/ui/tst_dialogs.cpp.
 //
-// Tests the group, project, task, tab group and item dialogs, and the two
+// Tests the group, project, task, tab group, focus tab group and item
+// dialogs, and the two
 // colour choosers: value() keeps the fields a dialog does not show, OK is
 // refused while the name is empty, and the item dialog checks the address.
 // Also the profile choice of the group, tab group and item dialogs.
@@ -16,6 +17,7 @@
 #include "kinds/KindRegistry.h"
 #include "platform/base/HostRegistration.h"
 #include "ui/ColourChooser.h"
+#include "ui/FocusGroupDialog.h"
 #include "ui/GroupDialog.h"
 #include "ui/ItemDialog.h"
 #include "ui/ProfileChooser.h"
@@ -29,6 +31,7 @@
 #include <QComboBox>
 #include <QAbstractButton>
 #include <QDate>
+#include <QDialogButtonBox>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -241,6 +244,8 @@ private slots:
     void task();
     void tabGroup();
     void tabGroupUnknownColour();
+    void focusGroup();
+    void focusGroupOkAndCancel();
     void tabGroupColourChooser();
     void itemExisting();
     void itemAddress();
@@ -527,6 +532,74 @@ void TestDialogs::tabGroup()
 
     dialog.setColour(QStringLiteral("red"));
     QCOMPARE(dialog.value().colour, QStringLiteral("red"));
+}
+
+void TestDialogs::focusGroup()
+{
+    FocusGroup original;
+    original.id = QStringLiteral("fg-1");
+    original.name = QStringLiteral("Release week");
+    original.colour = QStringLiteral("blue");
+    original.order = 3;
+    original.items = {QStringLiteral("i-1"), QStringLiteral("i-2")};
+    original.extra = extra();
+    FocusGroupDialog dialog(original);
+    QCOMPARE(dialog.value(), original);
+    // Name and colour only: no profile.
+    QVERIFY(!dialog.findChild<ProfileChooser *>());
+
+    auto *blue = dialog.findChild<QToolButton *>(QStringLiteral("colour.blue"));
+    QVERIFY(blue);
+    QVERIFY(blue->isChecked());
+
+    // The name is required.
+    dialog.setName(QStringLiteral("  "));
+    dialog.accept();
+    QCOMPARE(dialog.result(), int(QDialog::Rejected));
+    QVERIFY(!message(dialog).isEmpty());
+
+    dialog.setName(QStringLiteral(" Release "));
+    dialog.findChild<QToolButton *>(QStringLiteral("colour.green"))->click();
+    QVERIFY(!blue->isChecked());
+    dialog.accept();
+    QCOMPARE(dialog.result(), int(QDialog::Accepted));
+    FocusGroup expected = original;
+    expected.name = QStringLiteral("Release");
+    expected.colour = QStringLiteral("green");
+    QCOMPARE(dialog.value(), expected);
+
+    dialog.setColour(QStringLiteral("#12ab34"));
+    QCOMPARE(dialog.value().colour, QStringLiteral("#12ab34"));
+}
+
+void TestDialogs::focusGroupOkAndCancel()
+{
+    // A new one: its title, and the OK and Cancel buttons.
+    FocusGroup fresh;
+    fresh.id = QStringLiteral("fg-2");
+    FocusGroupDialog dialog(fresh);
+    QCOMPARE(dialog.windowTitle(), QStringLiteral("New focus tab group"));
+    QCOMPARE(dialog.value().colour, QStringLiteral("grey"));
+    auto *buttons = dialog.findChild<QDialogButtonBox *>();
+    QVERIFY(buttons);
+
+    // OK with no name is refused.
+    buttons->button(QDialogButtonBox::Ok)->click();
+    QCOMPARE(dialog.result(), int(QDialog::Rejected));
+    QVERIFY(!message(dialog).isEmpty());
+
+    dialog.setName(QStringLiteral("Today"));
+    buttons->button(QDialogButtonBox::Ok)->click();
+    QCOMPARE(dialog.result(), int(QDialog::Accepted));
+    QCOMPARE(dialog.value().name, QStringLiteral("Today"));
+
+    FocusGroup named = fresh;
+    named.name = QStringLiteral("Today");
+    FocusGroupDialog edit(named);
+    QCOMPARE(edit.windowTitle(), QStringLiteral("Edit focus tab group"));
+    edit.setName(QStringLiteral("Tomorrow"));
+    edit.findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Cancel)->click();
+    QCOMPARE(edit.result(), int(QDialog::Rejected));
 }
 
 void TestDialogs::tabGroupUnknownColour()

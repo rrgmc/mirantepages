@@ -3,7 +3,8 @@
 // Tests SidebarDelegate on rows of a QStandardItemModel: closed rows at half
 // opacity, the count at the right with the text kept clear of it, the group
 // pill's fill, taller group rows, the selected row's text colour, the muted
-// tab group names, and the markers of projects and tasks.
+// tab group names, the markers of projects and tasks, the Focus heading and
+// the focus rows.
 #include "ui/SidebarDelegate.h"
 #include "ui/SidebarModel.h"
 #include "ui/SidebarTree.h"
@@ -246,6 +247,64 @@ private slots:
         QStyleOptionViewItem option = rowOption();
         delegate.initStyleOption(&option, model.index(2, 0));
         QVERIFY(option.icon.isNull());
+    }
+
+    // The Focus heading is a muted label without a pill, as tall as a group
+    // heading; selected, it takes the highlighted text colour.
+    void focusHeading()
+    {
+        QStandardItemModel model;
+        model.appendRow(row(SidebarModel::Kind::Focus, QStringLiteral("Focus")));
+        model.appendRow(row(SidebarModel::Kind::Group, QStringLiteral("Focus")));
+        model.appendRow(row(SidebarModel::Kind::Item, QStringLiteral("Focus")));
+        const QModelIndex heading = model.index(0, 0);
+        Delegate delegate;
+
+        QStyleOptionViewItem option = rowOption();
+        delegate.initStyleOption(&option, heading);
+        const QColor muted = tints::mix(Qt::white, Qt::black, 0.62);
+        for (const auto group : {QPalette::Active, QPalette::Inactive}) {
+            QCOMPARE(option.palette.color(group, QPalette::Text), muted);
+            QCOMPARE(option.palette.color(group, QPalette::WindowText), muted);
+        }
+        QVERIFY(option.icon.isNull());
+        // Its darkest pixel is the muted text, not black: no pill edge or
+        // full-colour text.
+        const int darkestPixel = darkest(paintRow(delegate, heading));
+        QVERIFY2(darkestPixel >= qGray(muted.rgb()) - 4, qPrintable(QString::number(darkestPixel)));
+        QVERIFY(darkestPixel < 255);
+
+        QStyleOptionViewItem selected = rowOption();
+        selected.palette.setColor(QPalette::Active, QPalette::HighlightedText, QColor(0x12, 0x34, 0x56));
+        selected.state |= QStyle::State_Selected;
+        delegate.initStyleOption(&selected, heading);
+        QCOMPARE(selected.palette.color(QPalette::Active, QPalette::Text), QColor(0x12, 0x34, 0x56));
+
+        const QStyleOptionViewItem plain = rowOption();
+        QCOMPARE(delegate.sizeHint(plain, heading).height(), delegate.sizeHint(plain, model.index(1, 0)).height());
+        QVERIFY(delegate.sizeHint(plain, heading).height() > delegate.sizeHint(plain, model.index(2, 0)).height());
+    }
+
+    // Focus tab groups are drawn as tab groups, with their count at the
+    // right, and their rows as item rows: full text colour, their own icon.
+    void focusRowsAsTabGroupsAndItems()
+    {
+        QStandardItemModel model;
+        QStandardItem *group = row(SidebarModel::Kind::FocusGroup, QStringLiteral("Today"));
+        group->setData(3, SidebarModel::CountRole);
+        model.appendRow(group);
+        model.appendRow(row(SidebarModel::Kind::FocusItem, QStringLiteral("Page")));
+        Delegate delegate;
+        for (int r = 0; r < 2; ++r) {
+            QStyleOptionViewItem option = rowOption();
+            delegate.initStyleOption(&option, model.index(r, 0));
+            QCOMPARE(option.palette.color(QPalette::Active, QPalette::Text), QColor(Qt::black));
+            QVERIFY(option.icon.isNull());
+        }
+        const QStyleOptionViewItem option = rowOption();
+        const QRect count = SidebarDelegate::countRect(option, model.index(0, 0));
+        QVERIFY(count.isValid());
+        QVERIFY(markedPixels(paintRow(delegate, model.index(0, 0)), count.left(), count.right() + 1) > 0);
     }
 };
 

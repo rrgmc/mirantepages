@@ -5,8 +5,9 @@
 // and removals reach the model without being written back; a child that
 // arrives before its parent waits for it; a bad file is a problem while the
 // model keeps the entity; conflict copies are listed, kept or used; a
-// change made elsewhere beats a pending local write; and a move made
-// elsewhere never leaves a tab group in no task.
+// change made elsewhere beats a pending local write; a move made elsewhere
+// never leaves a tab group in no task; and focus tab groups reload, after
+// the tasks whose items they name, with their conflict copies.
 #include "core/FileWriter.h"
 #include "core/Model.h"
 #include "core/Store.h"
@@ -38,6 +39,7 @@ QString groupPath(const QString &id) { return QStringLiteral("groups/%1.json").a
 QString projectPath(const QString &id) { return QStringLiteral("projects/%1.json").arg(id); }
 QString taskPath(const QString &id) { return QStringLiteral("tasks/%1.json").arg(id); }
 QString inboxPath(const QString &id) { return QStringLiteral("inbox/%1.json").arg(id); }
+QString focusPath(const QString &id) { return QStringLiteral("focus/%1.json").arg(id); }
 const QString kWorkspaceFile = QStringLiteral("workspace.mirantepages");
 
 QByteArray readFile(const QString &path)
@@ -84,6 +86,17 @@ QByteArray entryJson(const QString &id, const QString &itemId)
     return QStringLiteral(R"({"schemaVersion":1,"id":"%1","item":{"id":"%2","kind":"web","title":"Page",)"
                           R"("config":{"url":"https:\/\/example.com\/"},"addedAt":"2026-12-01T10:00:00Z"}})")
         .arg(id, itemId).toUtf8();
+}
+
+QByteArray focusJson(const QString &id, const QString &name, const QStringList &items)
+{
+    FocusGroup group;
+    group.id = id;
+    group.name = name;
+    group.items = items;
+    QJsonObject json = group.toJson();
+    json.insert(QStringLiteral("schemaVersion"), 1);
+    return QJsonDocument(json).toJson();
 }
 
 // A task file holding one tab group with one item for each id in tabGroupIds.
@@ -159,6 +172,8 @@ private slots:
     void changeElsewhereBeatsPendingWrite();
     void removalElsewhereBeatsPendingWrite();
     void moveElsewhereKeepsTabGroupInATask();
+    void focusGroupReloads();
+    void focusConflictCopies();
 
 private:
     std::unique_ptr<QTemporaryDir> m_dir;
@@ -571,6 +586,66 @@ void TestStoreReload::moveElsewhereKeepsTabGroupInATask()
     QCOMPARE(outside, QStringList());
     QCOMPARE(model.taskOfTabGroup(tabGroup)->id, to);
     QCOMPARE(m_written->count(), 0);
+}
+
+void TestStoreReload::focusGroupReloads()
+{
+    open();
+    Model &model = *m_model;
+    QSignalSpy added(&model, &Model::focusGroupAdded);
+
+    // Added, with the task whose item it names, which may arrive in the
+    // same scan or later.
+    writeFile(path(focusPath(uid('7', 1))), focusJson(uid('7', 1), QStringLiteral("Release"), {uid('e', 1)}));
+    writeFile(path(taskPath(uid('c', 1))), taskWithTabGroups(uid('c', 1), uid('b', 1), {uid('d', 1)}));
+    QTRY_COMPARE_WITH_TIMEOUT(model.focusItems(uid('7', 1)).size(), std::size_t(1), kTimeout);
+    QCOMPARE(added.count(), 1);
+    QCOMPARE(model.focusGroup(uid('7', 1))->name, QStringLiteral("Release"));
+
+    // Changed.
+    writeFile(path(focusPath(uid('7', 1))), focusJson(uid('7', 1), QStringLiteral("Release week"), {}));
+    QTRY_COMPARE_WITH_TIMEOUT(model.focusGroup(uid('7', 1))->name, QStringLiteral("Release week"), kTimeout);
+    QCOMPARE(model.focusGroupOfItem(uid('e', 1)), nullptr);
+
+    // Removed.
+    QVERIFY(QFile::remove(path(focusPath(uid('7', 1)))));
+    QTRY_COMPARE_WITH_TIMEOUT(model.focusGroup(uid('7', 1)), nullptr, kTimeout);
+
+    // A bad file is a problem; the model keeps what it had.
+    writeFile(path(focusPath(uid('7', 2))), focusJson(uid('7', 2), QStringLiteral("Mine"), {}));
+    QTRY_VERIFY_WITH_TIMEOUT(model.focusGroup(uid('7', 2)), kTimeout);
+    writeFile(path(focusPath(uid('7', 2))), QByteArrayLiteral("{ \"schemaVersion\": 1, \"name\": \"x\" }"));
+    QTRY_VERIFY_WITH_TIMEOUT(!problemOf(*m_store, focusPath(uid('7', 2))).isEmpty(), kTimeout);
+    QCOMPARE(model.focusGroup(uid('7', 2))->name, QStringLiteral("Mine"));
+    QVERIFY(!m_store->canChange(focusPath(uid('7', 2))));
+
+    // Nothing was written back.
+    m_store->flush();
+    QCOMPARE(m_written->count(), 0);
+}
+
+void TestStoreReload::focusConflictCopies()
+{
+    writeFile(path(focusPath(uid('7', 1))), focusJson(uid('7', 1), QStringLiteral("Mine"), {}));
+    const QString copy = QStringLiteral("focus/%1 (conflicted copy).json").arg(uid('7', 1));
+    const QByteArray theirs = focusJson(uid('7', 1), QStringLiteral("Theirs"), {uid('e', 1)});
+    writeFile(path(copy), theirs);
+    open();
+    QCOMPARE(copiesOf(*m_store), QStringList{copy});
+    QCOMPARE(m_store->conflicts().front().file, focusPath(uid('7', 1)));
+    QCOMPARE(m_model->focusGroup(uid('7', 1))->name, QStringLiteral("Mine"));
+
+    // One that appears later.
+    const QString later = QStringLiteral("focus/%1 (conflicted copy 2).json").arg(uid('7', 1));
+    writeFile(path(later), theirs);
+    QTRY_COMPARE_WITH_TIMEOUT(m_store->conflicts().size(), std::size_t(2), kTimeout);
+
+    m_store->useCopy(m_store->conflicts().front());
+    QCOMPARE(m_model->focusGroup(uid('7', 1))->name, QStringLiteral("Theirs"));
+    QCOMPARE(m_model->focusGroup(uid('7', 1))->items, QStringList{uid('e', 1)});
+    QCOMPARE(readFile(path(focusPath(uid('7', 1)))), theirs);
+    QCOMPARE(m_store->conflicts().size(), std::size_t(1));
+    QVERIFY(m_store->problems().empty());
 }
 
 QTEST_GUILESS_MAIN(TestStoreReload)
