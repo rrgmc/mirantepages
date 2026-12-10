@@ -19,8 +19,8 @@
 ```
 
 - **Toolbar**, across the top: Sidebar, New, Inbox, a search field for [Go To…](#switcher) and Settings. See [the toolbar](#toolbar).
-- **Sidebar**, on the left: a row of buttons, the Inbox, the [Trash](#trash) while it holds something, the [Focus](#focus) section, then groups, projects, tasks and tab groups as a tree. A tab group shows its colour dot and its number of items. The workspace's name is in the window title.
-- **Breadcrumb**: where the shown tab group lives, its group, project and task, then its name with a dot in its colour. See [the breadcrumb](#breadcrumb). It shows "Inbox" or "Trash" while one of them is shown, and "Focus › Name" for a [focus tab group](#focus).
+- **Sidebar**, on the left: a row of buttons, the Inbox, [Favorites](#favorites), the [Trash](#trash) while it holds something, the [Focus](#focus) section, then groups, projects, tasks and tab groups as a tree. A tab group shows its colour dot and its number of items. The workspace's name is in the window title.
+- **Breadcrumb**: where the shown tab group lives, its group, project and task, then its name with a dot in its colour. See [the breadcrumb](#breadcrumb). It shows "Inbox", "Favorites" or "Trash" while one of them is shown, and "Focus › Name" for a [focus tab group](#focus).
 - **Item tab strip**: the items of the shown tab group, as tabs, in their order. See [tabs](#tabs).
 - **Page area**: the current tab's view. A web page shows a toolbar above it. See [the page toolbar](#the-page-toolbar).
 
@@ -65,21 +65,22 @@ New and Inbox show their names beside their icons. Sidebar and Settings show onl
   - `Ctrl+D` (`Command+D` on macOS) marks the tasks of the selected rows done. When they are all done or archived, it marks them active. When done tasks are hidden, the selection moves to the next task, else the one before, else the project.
 - Done and archived tasks are hidden. A filter button shows them, dimmed.
 - **Open a tab group**: click it, or select it and press `Enter`. It shows in the main window, in place of what was shown.
-- **Select several rows of one kind**: `Ctrl+click` (`Command+click` on macOS) adds a row to the selection or takes it out, `Shift+click` adds the rows from the last one clicked to the one clicked now. Selecting a row of another kind starts a new selection with it, and a range keeps only the rows of the clicked row's kind. The Inbox and the Trash are selected alone. A click with `Ctrl` or `Shift` opens nothing. Collapsing a row takes the rows under it out of the selection. See [decision 0040](decisions/0040-select-several-sidebar-rows-of-one-kind.md).
+- **Select several rows of one kind**: `Ctrl+click` (`Command+click` on macOS) adds a row to the selection or takes it out, `Shift+click` adds the rows from the last one clicked to the one clicked now. Selecting a row of another kind starts a new selection with it, and a range keeps only the rows of the clicked row's kind. The Inbox, Favorites and the Trash are selected alone. A click with `Ctrl` or `Shift` opens nothing. Collapsing a row takes the rows under it out of the selection. See [decision 0040](decisions/0040-select-several-sidebar-rows-of-one-kind.md).
 - A **`+` button** in the sidebar header offers New Group…, New Project…, New Task… and New Tab Group…. Each new entity goes in the selected row's group, project or task; an entry is disabled when the selection has none.
 - **Context menus** create, rename, recolour, move and delete each entity:
 
   | Row | Commands |
   |---|---|
   | Inbox | Open |
+  | Favorites | Open |
   | Focus | New Focus Tab Group… |
   | Focus tab group | Open, Open in Browser, Copy All Addresses, Edit Focus Tab Group…, Delete Focus Tab Group… |
-  | Item of a focus tab group | Open, Reload, Back to Saved, Copy Address, Open in Browser, Show in Sidebar, Edit Item…, Remove from Focus |
+  | Item of a focus tab group | Open, Reload, Back to Saved, Copy Address, Open in Browser, Show in Sidebar, Add to Favorites, Edit Item…, Remove from Focus |
   | Group | New Project…, Edit Group…, Delete Group… |
   | Project | New Task…, Edit Project…, Move to Group ▸, Delete Project… |
   | Task | New Tab Group…, Collapse Other Tasks, Expand Tab Groups, Collapse Tab Groups, Edit Task…, State ▸ (Active, Done, Archived), Delete Task… |
   | Tab group | Open, Open in Browser, Copy All Addresses, New Web Page…, New Markdown Note, Edit Tab Group…, Move to Task…, Remove Tab Group… |
-  | Item | Open, Reload, Back to Saved, Rename to Page Title, Copy Address, Open in Browser, Add to Focus ▸, Edit Item…, Move to…, Remove Item… |
+  | Item | Open, Reload, Back to Saved, Rename to Page Title, Copy Address, Open in Browser, Add to Focus ▸, Add to Favorites, Edit Item…, Move to…, Remove Item… |
 
   The Edit dialogs rename, recolour, and move a project to another group or a task to another project. A group, a task and a tab group each choose a colour from a row of swatches, or any colour with "Other…", which opens the system's colour picker. A task's colour is optional: None is first. A tab group's swatches are Chrome's nine colours. "New Markdown Note" adds a note named "Notes" without a dialog. "Collapse Other Tasks" collapses every other task in the task's group, in all its projects; the task itself, the projects and the other groups stay as they are. "Expand Tab Groups" opens the task and every one of its tab groups, to show their items; "Collapse Tab Groups" closes its tab groups and leaves the task open. Both are disabled for a task without tab groups. An item's Reload, Back to Saved and Rename to Page Title show while its tab group is open with a web page for it, and act on that tab as the tab's menu does.
 
@@ -91,8 +92,10 @@ New and Inbox show their names beside their icons. Sidebar and Settings show onl
   | Projects | Move to Group ▸, Delete N Projects… |
   | Tasks | State ▸, Delete N Tasks… |
   | Tab groups | Open in Browser, Copy All Addresses, Move to Task…, Remove N Tab Groups… |
-  | Items | Reload, Back to Saved, Rename to Page Titles, Copy Addresses, Open in Browser, Add to Focus ▸, Move to…, Remove N Items… |
-  | Items of focus tab groups | Reload, Back to Saved, Copy Addresses, Open in Browser, Remove N from Focus |
+  | Items | Reload, Back to Saved, Rename to Page Titles, Copy Addresses, Open in Browser, Add to Focus ▸, Add to Favorites, Move to…, Remove N Items… |
+  | Items of focus tab groups | Reload, Back to Saved, Copy Addresses, Open in Browser, Add to Favorites, Remove N from Focus |
+
+  Add to Favorites reads Remove from Favorites when every row is a favorite already. See [Favorites](#favorites).
 
   One picker serves all the rows of Move to Task… and Move to…; they go to the end of the destination, in their order.
 
@@ -102,11 +105,11 @@ New and Inbox show their names beside their icons. Sidebar and Settings show onl
 - **Deleting.** "Delete Project…" and "Delete Task…" move the project or task to the [trash](#trash), without a question, since it can be undone. Holding `Shift` while choosing them deletes for good, after a confirmation. "Delete Group…" asks first and names what goes with the group, such as "Delete group Work, its 2 projects and 5 tasks?". "Remove Tab Group…" and "Remove Item…" ask first, unless `Shift` is held, then show the Undo bar for ten seconds. Several selected rows get one question, naming the counts, such as "Remove 3 tab groups and their 12 items?", and one Undo. The open tabs save their last edits before the removal, so Undo brings a note back with its last typing. See [decision 0016](decisions/0016-closing-a-tab-removes-the-item-after-confirmation.md).
 - **Drag and drop** reorders siblings and moves projects, tasks, tab groups and items to new parents: a project onto a group, a task onto a project, a tab group onto a task, an item onto a tab group, at the end, or between the rows of another parent at that place. Dragging a selected row takes all the selected rows, which go there together in their order. The drop line shows only where the drop would be taken. Groups only reorder. A drop on the dragged row or its own children is refused. Dropping Inbox entries on a tab group files them. Dropping an item from a tab strip on a tab group in the sidebar moves the item there.
 - **Expanding a tab group** in the sidebar lists its items. Clicking an item opens its tab group and selects that tab.
-- **The open row.** The row of what the page area shows gets a soft tint of the highlight colour, so it can be found after another row was selected: the current tab's item, else its tab group when a temporary tab is current, or the Inbox or the Trash. If a collapsed row hides it, the nearest row that can be seen takes the tint instead, such as the task of a tab group whose task is closed. The tint follows as rows open and close, and the selection's full colour covers it. Mirante tints the row of the dashboard cell under the mouse the same way.
+- **The open row.** The row of what the page area shows gets a soft tint of the highlight colour, so it can be found after another row was selected: the current tab's item, else its tab group when a temporary tab is current, or the Inbox, Favorites or the Trash. If a collapsed row hides it, the nearest row that can be seen takes the tint instead, such as the task of a tab group whose task is closed. The tint follows as rows open and close, and the selection's full colour covers it. Mirante tints the row of the dashboard cell under the mouse the same way.
 
 ## Open tab groups
 
-One tab group shows at a time, or the Inbox or the Trash. There is no row of open tab groups. See [decision 0038](decisions/0038-one-shown-tab-group-with-a-breadcrumb.md).
+One tab group shows at a time, or the Inbox, Favorites or the Trash. There is no row of open tab groups. See [decision 0038](decisions/0038-one-shown-tab-group-with-a-breadcrumb.md).
 
 - Opening a tab group shows it. The tab groups shown before stay open out of sight, so showing one again, from the sidebar, the switcher or the extension, keeps its pages where they were.
 - **Loading.** The current tab of a tab group that opens loads at once. The others load a few at a time after it (three by default), so a group of twenty pages does not start twenty loads at once. Loading stops when the [hidden page limit](web-views.md#memory-policy) is reached; the remaining tabs load when shown. The pages of tab groups shown before count as hidden pages, so the limit unloads them first. See [decision 0021](decisions/0021-load-all-tabs-a-few-at-a-time.md).
@@ -120,7 +123,7 @@ The breadcrumb above the item tabs shows where the shown tab group lives: "Work 
 
 - A click on the group, project or task selects its row in the sidebar, and shows the sidebar if it is hidden.
 - A click on the tab group's name selects its row in the sidebar, as Show in Sidebar does. A right click anywhere on the breadcrumb opens its menu: Show in Sidebar, Open in Browser, Copy All Addresses, Edit Tab Group… and Close.
-- While the Inbox or the Trash shows, the breadcrumb shows its name, with no band and no pill, and its menu holds Close.
+- While the Inbox, Favorites or the Trash shows, the breadcrumb shows its name, with no band and no pill, and its menu holds Close.
 
 ## Tabs
 
@@ -134,8 +137,8 @@ Each item of the open tab group is one tab, in the tab group's order.
 - **Paste** an address onto the tab strip, or drop a link from another program, to add a web page item.
 - **No close button.** In a [focus tab group](#focus), tabs close; elsewhere, an item's tab does not close: a middle click, `Ctrl+W` and the tab's menu leave it. An item is removed only in the sidebar, with "Remove Item…", so a slip of the mouse on the tab strip removes nothing. A middle click, `Ctrl+W` or the menu's Close Tab closes a [temporary tab](#temporary-tabs), without asking. `Ctrl+W` closes the selected temporary tabs. See [decision 0039](decisions/0039-tabs-do-not-remove-items.md).
 - **Double-click** a tab to edit its item, as Rename… does. A double-click on a temporary tab does nothing.
-- **Duplicate**, **Rename…**, **Reload**, **Back to Saved**, **Rename to Page Title**, **Reset Zoom**, **Mobile Version**, **Report Newer Chrome Version**, **Copy Address**, **Open in Browser**, **Add to Focus ▸** and **Move to…** are in the tab's context menu. Reload and Back to Saved are for web pages; Back to Saved is enabled while the page is away from its saved address, and on a page not loaded yet it only makes the page load its saved address when shown. Rename to Page Title gives the item the title of the page its tab shows now, or showed when it was last unloaded, once; it is enabled while that title differs from the item's, and leaves `titleFromPage` as it was, so an item renamed by hand keeps the new title on later loads. Reset Zoom is for web page items, loaded or not, and is enabled while one keeps a zoom; it returns them to 100 %. Mobile Version is for web page items, loaded or not, and shows a check mark when every selected one shows its site's [mobile version](web-views.md#mobile-version); choosing it switches all of them. Report Newer Chrome Version works the same way for a [newer Chrome version](web-views.md#reported-chrome-version). A temporary tab's menu has Keep instead of Duplicate, Rename, Rename to Page Title and Move, and ends with Close Tab.
-- **The menu of a selected tab** acts on all the selected tabs: Reload, Back to Saved, Rename to Page Titles, Reset Zoom, Mobile Version, Report Newer Chrome Version, Copy Addresses (one per line), Open in Browser, Add to Focus ▸, Move to… (one destination for all the items) and, when temporary tabs are selected, Close N Temporary Tabs. The menu of a tab outside the selection acts on that tab alone.
+- **Duplicate**, **Rename…**, **Reload**, **Back to Saved**, **Rename to Page Title**, **Reset Zoom**, **Mobile Version**, **Report Newer Chrome Version**, **Copy Address**, **Open in Browser**, **Move to…**, **Add to Focus ▸** and **Add to Favorites** are in the tab's context menu. Reload and Back to Saved are for web pages; Back to Saved is enabled while the page is away from its saved address, and on a page not loaded yet it only makes the page load its saved address when shown. Rename to Page Title gives the item the title of the page its tab shows now, or showed when it was last unloaded, once; it is enabled while that title differs from the item's, and leaves `titleFromPage` as it was, so an item renamed by hand keeps the new title on later loads. Reset Zoom is for web page items, loaded or not, and is enabled while one keeps a zoom; it returns them to 100 %. Mobile Version is for web page items, loaded or not, and shows a check mark when every selected one shows its site's [mobile version](web-views.md#mobile-version); choosing it switches all of them. Report Newer Chrome Version works the same way for a [newer Chrome version](web-views.md#reported-chrome-version). A temporary tab's menu has Keep instead of Duplicate, Rename, Rename to Page Title and Move, and ends with Close Tab.
+- **The menu of a selected tab** acts on all the selected tabs: Reload, Back to Saved, Rename to Page Titles, Reset Zoom, Mobile Version, Report Newer Chrome Version, Copy Addresses (one per line), Open in Browser, Move to… (one destination for all the items), Add to Focus ▸, Add to Favorites and, when temporary tabs are selected, Close N Temporary Tabs. The menu of a tab outside the selection acts on that tab alone.
 - `Ctrl+Tab` and `Ctrl+Shift+Tab` move between tabs, as do `Ctrl+PageDown` and `Ctrl+PageUp`; on macOS, Control+Tab and Control+Shift+Tab, or Command+Option+Right and Command+Option+Left. `Ctrl+1` to `Ctrl+8` select a tab, and `Ctrl+9` the last one.
 - On macOS, `Ctrl` in this document means Command.
 
@@ -201,11 +204,22 @@ Mirante Pages is offered as a browser: on macOS in apps such as Choosy, on Windo
 - Links that come while a dialog is open wait until it closes. Links that come together share one picker.
 - On Windows and Linux, `mirantepages <address>…` does the same from the command line.
 
+## Favorites
+
+Favorites are items the user marked, to go to them from one list. See [decision 0059](decisions/0059-favorites-as-a-flag-on-items.md) and [data model](data-model.md#item).
+
+- **Marking.** "Add to Favorites", in the menu of a tab, an item row or an item of a focus tab group, marks the item. When every selected item is a favorite already, the command reads "Remove from Favorites". Items in the Inbox cannot be favorites until they are filed. A duplicated item is not a favorite.
+- A **Favorites** row after the Inbox in the sidebar shows the number of favorites. It shows always. Opening it shows a list in the page area, like the Inbox.
+- **The list** holds every favorite item in the sidebar's order, with its icon and title, where it lives, such as "Work › backend › SW-1234 › Review", and its address. Items of done and archived tasks are dimmed. Items whose task or project is in the trash are left out, and come back when it is restored. The list follows renames, moves and changes made on other computers at once.
+- **Opening.** A double-click or `Enter` on a row shows the item's tab group at its tab, and selects the item's row in the sidebar, with its parents expanded, as the [switcher](#switcher) does.
+- **The right-click menu** holds Open and Show in Sidebar for one row, then Reload, Back to Saved and Rename to Page Title while the item's page is open, Copy Address, Open in Browser, Edit Item… for one row, and Remove from Favorites. Several rows can be selected; the menu acts on all of them.
+- `Delete`, and `Backspace` on macOS, takes the selected rows out of Favorites, without a question. The items stay where they are.
+
 ## Trash
 
 Projects and tasks deleted from the sidebar go to the trash first. See [decision 0025](decisions/0025-trash-as-a-list-in-a-top-tab.md) and [data model](data-model.md#trash).
 
-- A **Trash** row after the Inbox in the sidebar shows the number of projects and tasks in the trash. It shows only while the trash holds something. Opening it shows the trash in the page area, like the Inbox.
+- A **Trash** row after Favorites in the sidebar shows the number of projects and tasks in the trash. It shows only while the trash holds something. Opening it shows the trash in the page area, like the Inbox.
 - The list holds the projects in the trash, each with its tasks, then the tasks in the trash whose project is not, with where each was, such as "Work › backend", and when it was deleted.
 - **Several rows** can be selected, with `Ctrl+click` (`Command+click` on macOS) and `Shift+click`. Restore and Delete Permanently… act on all of them. A task whose project is selected too goes with its project.
 - **Restore** puts the selected projects and tasks back in their place. Restoring a task whose project is in the trash restores the project too, with all its tasks.
@@ -219,7 +233,7 @@ Projects and tasks deleted from the sidebar go to the trash first. See [decision
 
 Focus tab groups gather items from anywhere in the workspace, to work on them together. Their pages stay loaded. See [decision 0056](decisions/0056-focus-tab-groups-of-item-references.md) and [data model](data-model.md#focus-tab-group).
 
-- **The Focus section** is at the top of the sidebar tree, after the Inbox and the Trash. Its heading row is shown always, so a first focus tab group can be made from its menu or the sidebar's `+` button (New Focus Tab Group…). Its rows are the focus tab groups, in the user's order, with a dot in their colour and their number of tabs. They reorder by dragging.
+- **The Focus section** is at the top of the sidebar tree, after the Inbox, Favorites and the Trash. Its heading row is shown always, so a first focus tab group can be made from its menu or the sidebar's `+` button (New Focus Tab Group…). Its rows are the focus tab groups, in the user's order, with a dot in their colour and their number of tabs. They reorder by dragging.
 - **A focus tab group** opens, expands and shows as a tab group does, with "Focus › Name" in the breadcrumb, on a band and a pill of its own colour. Its tab strip sits on a light tint of its own colour. Its tabs reorder by dragging, and select several as other tabs do.
 - **It holds references.** Each tab is an item that stays in its own tab group, its home. Changes to the item, such as a rename or a new saved address, show in both places. An item is in at most one focus tab group, so it has one page.
 - **Adding.** "Add to Focus ▸", in the menu of a tab or an item row, lists the focus tab groups and "New Focus Tab Group…". It adds every selected tab or item at the end. One already in another focus tab group moves there; one already in this one stays where it is. Dropping tabs or item rows on a focus tab group in the sidebar adds them at that place; dropping them between its tabs reorders.
@@ -292,7 +306,7 @@ Mirante Pages looks like Mirante. Standard controls, such as buttons, menus, lis
   - An expanded tab group has a rail: a 2 pixel line in its colour, from under its dot down the indentation of its items to its last item, as Chrome underlines the tabs of a group. It binds the tab group and its items into one block without another background.
   - Item rows show the item's [icon](#item-icons), and its whole title in a tooltip, since the sidebar may cut it short.
   - Done and archived tasks, when shown, are dimmed.
-- **Icons** are single-colour line drawings, 16 by 16, with a 1.2 pixel stroke in grey (`#4b5563`), as Mirante's. The style redraws them in the highlighted text colour on the current tab. Mirante's icons are copied where they fit, such as back, reload, open in browser, filter, expand and collapse. New ones, such as tab group, Inbox, Markdown, keep and save page, are drawn in the same way. A page's own icon (favicon), a brand logo and an image file are shown in their colours.
+- **Icons** are single-colour line drawings, 16 by 16, with a 1.2 pixel stroke in grey (`#4b5563`), as Mirante's. The style redraws them in the highlighted text colour on the current tab. Mirante's icons are copied where they fit, such as back, reload, open in browser, filter, expand and collapse. New ones, such as tab group, Inbox, favorites, Markdown, keep and save page, are drawn in the same way. A page's own icon (favicon), a brand logo and an image file are shown in their colours.
 - **The warning bar** and the Undo bar have dark text on amber, with no frame.
 - **Push buttons** show no focus ring. The default button still shows by its colour.
 - **Forms** in dialogs fill the dialog's width and start at its top left on every platform.

@@ -27,6 +27,7 @@
 #include "ui/EntityActions.h"
 #include "ui/ImageIcons.h"
 #include "ui/ItemIcons.h"
+#include "ui/FavoritesView.h"
 #include "ui/InboxView.h"
 #include "ui/LineIcons.h"
 #include "ui/MainToolBar.h"
@@ -627,7 +628,7 @@ struct MainWindow::Private {
     }
 
     // After a workspace opens: what it showed last, a tab group or a focus
-    // tab group at its current item, the Inbox or the Trash. The tab groups
+    // tab group at its current item, the Inbox, Favorites or the Trash. The tab groups
     // shown before it are not opened again (decision 0038); the focus tab
     // groups are open already.
     void restoreOpenTabs()
@@ -638,6 +639,8 @@ struct MainWindow::Private {
             q->openInbox();
         else if (state.current == kTrashId)
             q->openTrash();
+        else if (state.current == kFavoritesId)
+            q->openFavorites();
         else if (canOpen(state.current))
             area->openTabGroup(state.current, state.currentItem);
         else if (model.focusGroup(state.current))
@@ -1122,6 +1125,7 @@ MainWindow::MainWindow(Model &model, Store &store, DeviceSettings &settings, con
             [this](const QString &focusGroupId, const QString &itemId) { openFocusGroup(focusGroupId, itemId); });
     connect(d->sidebar, &Sidebar::inboxOpenRequested, this, &MainWindow::openInbox);
     connect(d->sidebar, &Sidebar::trashOpenRequested, this, &MainWindow::openTrash);
+    connect(d->sidebar, &Sidebar::favoritesOpenRequested, this, &MainWindow::openFavorites);
     connect(d->sidebar, &Sidebar::hideRequested, this, [this] { d->showSidebar(false); });
     connect(d->sidebar, &Sidebar::pageFocusRequested, this, [this] { d->focusPage(); });
 
@@ -1163,6 +1167,7 @@ MainWindow::MainWindow(Model &model, Store &store, DeviceSettings &settings, con
     connect(actions, &EntityActions::openFocusGroupRequested, this,
             [this](const QString &focusGroupId, const QString &itemId) { openFocusGroup(focusGroupId, itemId); });
     connect(actions, &EntityActions::openInboxRequested, this, &MainWindow::openInbox);
+    connect(actions, &EntityActions::openFavoritesRequested, this, &MainWindow::openFavorites);
     connect(actions, &EntityActions::collapseOtherTasksRequested, d->sidebar, &Sidebar::collapseOtherTasks);
     connect(actions, &EntityActions::tabGroupsExpansionRequested, d->sidebar, &Sidebar::setTabGroupsExpanded);
     connect(actions, &EntityActions::undoOffered, d->undoBar, &UndoBar::showMessage);
@@ -1331,6 +1336,25 @@ void MainWindow::openTrash()
         return;
     }
     d->area->addTab(kTrashId, new TrashView(d->model, *d->actions), lineIcon(QStringLiteral("trash")), tr("Trash"));
+}
+
+// Favorites show in the page area, like the Trash. An item opens in its tab
+// group, and its row is selected in the sidebar, with its parents expanded,
+// as the switcher does.
+void MainWindow::openFavorites()
+{
+    if (d->area->view(kFavoritesId)) {
+        d->area->setCurrentTab(kFavoritesId);
+        return;
+    }
+    auto *favorites = new FavoritesView(d->model, d->kinds, *d->actions);
+    favorites->setItemIcons(d->itemIcons);
+    connect(favorites, &FavoritesView::openRequested, this, [this](const QString &tabGroupId, const QString &itemId) {
+        openTabGroup(tabGroupId, itemId);
+        d->sidebar->reveal(itemId);
+    });
+    connect(favorites, &FavoritesView::revealRequested, d->sidebar, &Sidebar::reveal);
+    d->area->addTab(kFavoritesId, favorites, lineIcon(QStringLiteral("star")), tr("Favorites"));
 }
 
 // Closing drops the view. Nothing in the workspace changes.

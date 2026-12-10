@@ -233,6 +233,22 @@ public:
     // The same for several tab groups, one after the other.
     void copyAllAddressesOf(const QStringList &tabGroupIds);
 
+    // Favorites. See docs/ui.md#favorites.
+    //
+    // Marks the items as favorites, or takes them out of Favorites. Only
+    // items of tab groups are changed; Inbox items and unknown ids are
+    // skipped, as are items already as asked. Nothing when a task file
+    // cannot be changed.
+    void setFavorite(const QStringList &itemIds, bool favorite);
+    // "Add to Favorites" while one of the items of tab groups among itemIds
+    // is not a favorite, else "Remove from Favorites". Nothing when none is
+    // an item of a tab group.
+    void addFavoriteAction(QMenu *menu, const QStringList &itemIds);
+    // The menu of the Favorites list, after its Open and Show in Sidebar:
+    // the items' page actions, Edit Item… for one, and Remove from
+    // Favorites.
+    void fillFavoritesMenu(QMenu *menu, const QStringList &itemIds);
+
     // Items in the sidebar, as the tab's menu does them. Reload and Back to
     // Saved act on the items' page views in open tab groups; Back to Saved
     // does not load an unloaded page. The addresses are the saved ones.
@@ -320,6 +336,8 @@ signals:
     // "Open" in a menu.
     void openTabGroupRequested(const QString &tabGroupId, const QString &itemId);
     void openInboxRequested();
+    // "Open" on the Favorites row.
+    void openFavoritesRequested();
     // "Open" on a focus tab group or one of its items; itemId may be empty.
     void openFocusGroupRequested(const QString &focusGroupId, const QString &itemId);
     // "Show in Sidebar" on an item of a focus tab group: its home row.

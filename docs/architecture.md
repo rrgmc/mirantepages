@@ -19,7 +19,7 @@ src/
     web/       the Web page kind
     markdown/  the Markdown kind
   web/         ProfileManager, ChromeVersion, WebPage, PageIdentity, PageArea, MobileMode, LoginDialog, ViewPool, SingleInstance, IconCache, PageFreezer
-  ui/          AppStyle, SidebarDelegate, MainWindow, MainToolBar, Sidebar, TabArea, Breadcrumb, TabGroupView, TabStrip, InboxView, dialogs, Switcher, InstallExtensionDialog, OpenedAddresses, ItemIcons, ImageIcons, BrandIcons, LogoPicker
+  ui/          AppStyle, SidebarDelegate, MainWindow, MainToolBar, Sidebar, TabArea, Breadcrumb, TabGroupView, TabStrip, InboxView, FavoritesView, dialogs, Switcher, InstallExtensionDialog, OpenedAddresses, ItemIcons, ImageIcons, BrandIcons, LogoPicker
   bridge/      BrowserOpener, ExtensionServer (QLocalServer) and ProtocolHandler
   host/        the native messaging host's code, as a library: framing, HostRelay, StdioChannel
   platform/    code that differs per system: attached dialogs, dialog screens, the window icon, the tray, the global hotkey, starting at sign-in
@@ -59,6 +59,7 @@ docs/
 | `OpenedAddresses` | ui | Links opened from outside the app, from the command line, a later start or macOS's open events, kept until the window and no dialog wait. |
 | `ConflictBar` | ui | Lists conflict copies with Keep current, Use other and Compare. |
 | `TrashView` | ui | The trash as a list, shown like the Inbox. |
+| `FavoritesView` | ui | The favorite items as a list, shown like the Inbox, with where each lives; `favorites::entries()` lists them. |
 | `TrashDetailsDialog` | ui | What a project or task in the trash held, as read-only text. |
 | `ItemIcons` | ui | The icon each item shows: its own, its host's, its page's or its kind's line icon. Tells the views when icons change. |
 | `ImageIcons` | ui | The image files chosen as icons, in the workspace's `icons/` folder: copies them in and watches the folder. |

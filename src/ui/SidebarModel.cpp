@@ -8,6 +8,7 @@
 #include "ui/ColourDot.h"
 #include "ui/DisplayNames.h"
 #include "ui/DragData.h"
+#include "ui/Favorites.h"
 #include "ui/ItemIcons.h"
 #include "ui/LineIcons.h"
 #include "ui/Tints.h"
@@ -118,7 +119,7 @@ int trashCount(const Model &model)
     return count;
 }
 
-// The Inbox first, then the Trash while it holds something, then the Focus
+// The Inbox first, then Favorites, then the Trash while it holds something, then the Focus
 // heading, always, with the focus tab groups in order and their visible
 // references, then groups, projects and tasks, sorted, then the tab groups
 // and items of each task in their stored order.
@@ -126,6 +127,7 @@ Tree buildTree(const Model &model, bool showClosedTasks)
 {
     Tree tree;
     addNode(tree, SidebarModel::Kind::Inbox, kInboxId, -1);
+    addNode(tree, SidebarModel::Kind::Favorites, kFavoritesId, -1);
     if (trashCount(model) > 0)
         addNode(tree, SidebarModel::Kind::Trash, kTrashId, -1);
     const int focusNode = addNode(tree, SidebarModel::Kind::Focus, kFocusId, -1);
@@ -178,7 +180,7 @@ std::optional<SidebarModel::Kind> parentKind(SidebarModel::Kind kind)
 bool isDraggable(SidebarModel::Kind kind)
 {
     return kind != SidebarModel::Kind::Inbox && kind != SidebarModel::Kind::Trash
-        && kind != SidebarModel::Kind::Focus;
+        && kind != SidebarModel::Kind::Favorites && kind != SidebarModel::Kind::Focus;
 }
 
 bool isFocusRow(SidebarModel::Kind kind)
@@ -440,12 +442,16 @@ SidebarModel::SidebarModel(const Model &model, const KindRegistry &kinds, QObjec
 
     // The Trash row's count can change while the rows stay, as when a task
     // of a trashed project is deleted for good, so it is repainted after
-    // every change of a project or task. The row itself comes and goes with
+    // every change of a project or task, as is the Favorites row's. The row itself comes and goes with
     // the rebuild.
     const auto trashChanged = [this] {
         const QModelIndex trash = indexOf(kTrashId);
         if (trash.isValid())
             emit dataChanged(trash, trash);
+        // The Favorites row counts the favorite items not in the trash.
+        const QModelIndex favorites = indexOf(kFavoritesId);
+        if (favorites.isValid())
+            emit dataChanged(favorites, favorites);
     };
 
     // A change that moves, hides or adds rows resets the tree. Otherwise the
@@ -688,6 +694,16 @@ QVariant SidebarModel::data(const QModelIndex &index, int role) const
         if (role == Qt::ToolTipRole)
             return tr("Pages not yet filed into a tab group");
         return {};
+    case Kind::Favorites:
+        if (role == Qt::DisplayRole)
+            return tr("Favorites");
+        if (role == Qt::DecorationRole)
+            return lineIcon(QStringLiteral("star"));
+        if (role == CountRole)
+            return favorites::count(d->model);
+        if (role == Qt::ToolTipRole)
+            return tr("Items marked as favorites, from every tab group");
+        return {};
     case Kind::Trash:
         if (role == Qt::DisplayRole)
             return tr("Trash");
@@ -797,7 +813,7 @@ QVariant SidebarModel::data(const QModelIndex &index, int role) const
     return {};
 }
 
-// Every row but the Inbox, the Trash and the Focus heading is dragged, and
+// Every row but the Inbox, Favorites, the Trash and the Focus heading is dragged, and
 // takes drops on it: a row that holds other rows takes them at its end, and
 // every such row takes one of its own kind before it. The top level takes
 // groups, and the Focus heading its focus tab groups.
@@ -812,6 +828,7 @@ Qt::ItemFlags SidebarModel::flags(const QModelIndex &index) const
     switch (node->kind) {
     case Kind::Inbox:
     case Kind::Trash:
+    case Kind::Favorites:
         flags |= Qt::ItemNeverHasChildren;
         break;
     case Kind::Focus:

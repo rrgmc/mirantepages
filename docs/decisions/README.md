@@ -66,6 +66,7 @@ Each file records one design decision: what was decided, what else was considere
 | [0056](0056-focus-tab-groups-of-item-references.md) | Focus tab groups hold references to items | Proposed |
 | [0057](0057-the-breadcrumb-on-a-band-with-a-chip.md) | The breadcrumb on a band, with a chip on the shown tab group | Proposed |
 | [0058](0058-each-page-can-report-a-newer-chrome-version.md) | Each page can report a newer Chrome version | Proposed |
+| [0059](0059-favorites-as-a-flag-on-items.md) | Favorites are a flag on items, listed like the Inbox | Proposed |
 
 ## Template
 

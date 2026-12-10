@@ -1789,12 +1789,12 @@ private slots:
                               QStringLiteral("(Rename to Page Title)"), QStringLiteral("(Reset Zoom)"), QStringLiteral("Mobile Version"),
                               QStringLiteral("Report Newer Chrome Version"), QStringLiteral("-"),
                               QStringLiteral("Copy Address"), QStringLiteral("(Open in Browser)"),
-                              QStringLiteral("Move to…"), QStringLiteral("Add to Focus")}));
+                              QStringLiteral("Move to…"), QStringLiteral("Add to Focus"), QStringLiteral("Add to Favorites")}));
         // A note has no address.
         QCOMPARE(menuTexts(view, 1),
                  (QStringList{QStringLiteral("Duplicate"), QStringLiteral("Rename…"), QStringLiteral("-"),
                               QStringLiteral("(Copy Address)"), QStringLiteral("(Open in Browser)"),
-                              QStringLiteral("Move to…"), QStringLiteral("Add to Focus")}));
+                              QStringLiteral("Move to…"), QStringLiteral("Add to Focus"), QStringLiteral("Add to Favorites")}));
         QCOMPARE(menuTexts(view, -1), (QStringList{QStringLiteral("New Web Page"), QStringLiteral("New Markdown Note"),
                                                    QStringLiteral("-"), QStringLiteral("(Paste Address)")}));
         view.openTemporaryTab(QUrl(QStringLiteral("https://example.com/a")));
@@ -1841,7 +1841,7 @@ private slots:
                               QStringLiteral("(Rename to Page Titles)"), QStringLiteral("(Reset Zoom)"),
                               QStringLiteral("Mobile Version"), QStringLiteral("Report Newer Chrome Version"),
                               QStringLiteral("-"), QStringLiteral("Copy Addresses"), QStringLiteral("(Open in Browser)"),
-                              QStringLiteral("Move to…"), QStringLiteral("Add to Focus")}));
+                              QStringLiteral("Move to…"), QStringLiteral("Add to Focus"), QStringLiteral("Add to Favorites")}));
         QCOMPARE(menuTexts(view, 1).first(), QStringLiteral("Duplicate"));
 
         auto *web = heavy(view.viewOf(webId));
@@ -2491,7 +2491,8 @@ private slots:
                               QStringLiteral("(Reset Zoom)"), QStringLiteral("Mobile Version"),
                               QStringLiteral("Report Newer Chrome Version"), QStringLiteral("-"),
                               QStringLiteral("Copy Address"), QStringLiteral("(Open in Browser)"),
-                              QStringLiteral("Move to…"), QStringLiteral("-"), QStringLiteral("Close Tab")}));
+                              QStringLiteral("Move to…"), QStringLiteral("Add to Favorites"), QStringLiteral("-"),
+                              QStringLiteral("Close Tab")}));
         menuTexts(view, 1, QStringLiteral("Show in Sidebar"));
         QCOMPARE(reveal.count(), 1);
         QCOMPARE(reveal.at(0).at(0).toString(), noteId);

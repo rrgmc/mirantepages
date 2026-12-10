@@ -350,7 +350,8 @@ struct Sidebar::Private {
         if (rows.isEmpty())
             return false;
         const SidebarModel::Kind k = kind(rows.first());
-        if (k == SidebarModel::Kind::Inbox || k == SidebarModel::Kind::Trash || k == SidebarModel::Kind::Focus)
+        if (k == SidebarModel::Kind::Inbox || k == SidebarModel::Kind::Trash || k == SidebarModel::Kind::Favorites
+            || k == SidebarModel::Kind::Focus)
             return false;
         const QModelIndex parent = rows.first().parent();
         for (const QModelIndex &row : std::as_const(rows)) {
@@ -557,7 +558,7 @@ Sidebar::Sidebar(const Model &model, const KindRegistry &kinds, QWidget *parent)
     });
     d->applyExpansion({});
 
-    // Opening: a click on the Inbox, the Trash, a tab group, a focus tab
+    // Opening: a click on the Inbox, Favorites, the Trash, a tab group, a focus tab
     // group or an item, or Enter on it. A click with Ctrl or Shift only selects.
     // A click on a branch arrow only expands or collapses, and emits no click.
     const auto open = [this](const QModelIndex &index) {
@@ -567,6 +568,9 @@ Sidebar::Sidebar(const Model &model, const KindRegistry &kinds, QWidget *parent)
             break;
         case SidebarModel::Kind::Trash:
             emit trashOpenRequested();
+            break;
+        case SidebarModel::Kind::Favorites:
+            emit favoritesOpenRequested();
             break;
         case SidebarModel::Kind::TabGroup:
             emit tabGroupOpenRequested(d->id(index), {});
@@ -619,7 +623,7 @@ Sidebar::Sidebar(const Model &model, const KindRegistry &kinds, QWidget *parent)
     });
 
     // F2 acts on the current row, and Delete on the selected rows, unless
-    // they are the Inbox, the Trash or the Focus heading. F2 on a FocusItem
+    // they are the Inbox, Favorites, the Trash or the Focus heading. F2 on a FocusItem
     // row edits its item; Delete takes the rows out of their focus tab group.
     d->keyFilter = new KeyFilter(d->tree, [this](int key, Qt::KeyboardModifiers, bool act) {
         switch (key) {
@@ -644,6 +648,7 @@ Sidebar::Sidebar(const Model &model, const KindRegistry &kinds, QWidget *parent)
             return false;
         const SidebarModel::Kind kind = d->kind(rows.first());
         if (kind == SidebarModel::Kind::Inbox || kind == SidebarModel::Kind::Trash
+            || kind == SidebarModel::Kind::Favorites
             || kind == SidebarModel::Kind::Focus)
             return false;
         if (!act)
