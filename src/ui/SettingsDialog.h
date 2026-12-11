@@ -41,6 +41,10 @@ public:
     // off. File > Plugins… opens the Plugins dialog.
     bool pluginsEnabled() const;   // the box; false without the section
     void setPluginsEnabled(bool on);   // as a click on the box
+    // "Plugin developer mode", enabled while "Turn on plugins" is checked.
+    // OK hands it to the library, which keeps it. See decision 0079.
+    bool pluginDeveloperMode() const;   // the box; false without the section
+    void setPluginDeveloperMode(bool on);   // as a click on the box
     int loadAtOnce() const;
     int hiddenPageLimit() const;
     void setLoadAtOnce(int pages);         // for tests

@@ -61,6 +61,12 @@ public:
     // with the setting at start, and Settings when the user changes it.
     void setEnabled(bool on);
     bool isEnabled() const;
+    // Plugin developer mode, read from the device settings at start. Off,
+    // the debugging folders are not read, so none runs, and
+    // addDebugFolder() refuses; setDeveloperMode() keeps the choice in the
+    // settings and emits changed(). See decision 0079.
+    void setDeveloperMode(bool on);
+    bool isDeveloperMode() const;
 
     std::vector<PluginEntry> all() const;   // sorted by name
     std::optional<PluginEntry> find(const QString &id) const;
@@ -85,8 +91,8 @@ public:
 
     QStringList debugFolders() const;
     // Adds a debugging folder to the device settings and reads it. Refuses,
-    // with an error for people, a folder inside a known workspace, or one
-    // already added.
+    // with an error for people, while developer mode is off, a folder inside
+    // a known workspace, or one already added.
     QString addDebugFolder(const QString &dir);
     void removeDebugFolder(const QString &dir);
     // The open workspace and the recent ones. MainWindow sets it when a

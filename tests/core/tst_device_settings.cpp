@@ -520,6 +520,23 @@ private slots:
         QVERIFY(!file.contains(QStringLiteral("plugins/enabled")));
     }
 
+    // Plugin developer mode is off until the user turns it on; turning it
+    // off again removes the key.
+    void pluginDeveloperMode()
+    {
+        QVERIFY(!DeviceSettings(iniPath()).pluginDeveloperMode());
+        DeviceSettings(iniPath()).setPluginDeveloperMode(true);
+        QVERIFY(DeviceSettings(iniPath()).pluginDeveloperMode());
+        {
+            const QSettings file(iniPath(), QSettings::IniFormat);
+            QVERIFY(file.value(QStringLiteral("plugins/developerMode")).toBool());
+        }
+        DeviceSettings(iniPath()).setPluginDeveloperMode(false);
+        QVERIFY(!DeviceSettings(iniPath()).pluginDeveloperMode());
+        const QSettings file(iniPath(), QSettings::IniFormat);
+        QVERIFY(!file.contains(QStringLiteral("plugins/developerMode")));
+    }
+
     // The debugging folders are kept in order, one folder as well as several;
     // an empty list removes the key.
     void debugPluginFolders()

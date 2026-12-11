@@ -1672,6 +1672,31 @@ void TestDialogs::settingsPlugins()
     off.accept();
     QVERIFY(!library.isEnabled());
     QVERIFY(!settings.pluginsEnabled());
+
+    // Plugin developer mode: off by default, enabled only while plugins are
+    // checked, and handed to the library on OK (decision 0079).
+    SettingsDialog developer(settings, nullptr, nullptr, nullptr, &library);
+    auto *developerBox =
+        developer.findChild<QGroupBox *>(QStringLiteral("pluginsSection"))->findChild<QCheckBox *>(
+            QStringLiteral("pluginDeveloperMode"));
+    QVERIFY(developerBox);
+    QCOMPARE(developerBox->text(), QStringLiteral("Plugin developer mode"));
+    QVERIFY(!developer.pluginDeveloperMode());
+    QVERIFY(!developerBox->isEnabled());
+    developer.setPluginsEnabled(true);
+    QVERIFY(developerBox->isEnabled());
+    developer.setPluginDeveloperMode(true);
+    QVERIFY(!library.isDeveloperMode());
+    developer.accept();
+    QVERIFY(library.isDeveloperMode());
+    QVERIFY(settings.pluginDeveloperMode());
+
+    SettingsDialog developerOff(settings, nullptr, nullptr, nullptr, &library);
+    QVERIFY(developerOff.pluginDeveloperMode());
+    developerOff.setPluginDeveloperMode(false);
+    developerOff.accept();
+    QVERIFY(!library.isDeveloperMode());
+    QVERIFY(!settings.pluginDeveloperMode());
 }
 
 QTEST_MAIN(TestDialogs)

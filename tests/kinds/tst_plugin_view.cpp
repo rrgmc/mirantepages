@@ -384,6 +384,9 @@ class TestPluginView : public QObject {
             return copyDir(QStringLiteral(MP_TEST_DATA_DIR "/plugins/bridge-probe"), target) ? target : QString();
         }
 
+        // Debugging folders need developer mode (decision 0079).
+        Fixture() { library.setDeveloperMode(true); }
+
         // Plugins on, and read.
         bool enable()
         {

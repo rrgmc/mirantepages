@@ -90,6 +90,7 @@ struct SettingsDialog::Private {
     // The Plugins section; all null without the library.
     PluginLibrary *plugins = nullptr;
     QCheckBox *pluginsEnabled = nullptr;
+    QCheckBox *developerMode = nullptr;
 
     bool hasExtension() const { return registration && server; }
     // Only the instance that serves the extension changes the registration,
@@ -246,9 +247,19 @@ struct SettingsDialog::Private {
         pluginsEnabled->setToolTip(
             SettingsDialog::tr("Plugins are experimental. They may change, or be removed, in a later version."));
 
+        developerMode = new QCheckBox(SettingsDialog::tr("Plugin developer mode"), box);
+        developerMode->setObjectName(QStringLiteral("pluginDeveloperMode"));
+        developerMode->setChecked(plugins->isDeveloperMode());
+        developerMode->setEnabled(pluginsEnabled->isChecked());
+        developerMode->setToolTip(
+            SettingsDialog::tr("For writing plugins: runs plugins from debugging folders, and offers Pack and "
+                               "Inspect. Leave it off to use plugins."));
+        QObject::connect(pluginsEnabled, &QCheckBox::toggled, developerMode, &QWidget::setEnabled);
+
         auto *layout = new QVBoxLayout(box);
         layout->addLayout(titleRow);
         layout->addWidget(pluginsEnabled);
+        layout->addWidget(developerMode);
         return box;
     }
 
@@ -471,6 +482,8 @@ void SettingsDialog::accept()
     // nothing again.
     if (d->plugins) {
         d->settings->setPluginsEnabled(pluginsEnabled());
+        // Before turning plugins on, so the first read knows the mode.
+        d->plugins->setDeveloperMode(pluginDeveloperMode());
         if (d->plugins->isEnabled() != pluginsEnabled())
             d->plugins->setEnabled(pluginsEnabled());
     }
@@ -483,6 +496,14 @@ void SettingsDialog::setPluginsEnabled(bool on)
 {
     if (d->pluginsEnabled)
         d->pluginsEnabled->setChecked(on);
+}
+
+bool SettingsDialog::pluginDeveloperMode() const { return d->developerMode && d->developerMode->isChecked(); }
+
+void SettingsDialog::setPluginDeveloperMode(bool on)
+{
+    if (d->developerMode)
+        d->developerMode->setChecked(on);
 }
 
 QString SettingsDialog::hostStateText() const { return d->hostState ? d->hostState->text() : QString(); }

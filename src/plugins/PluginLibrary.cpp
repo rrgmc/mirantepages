@@ -132,7 +132,8 @@ QString pluginStateReason(const PluginEntry &entry)
 
 struct PluginLibrary::Private {
     Private(PluginLibrary *library, QString pluginsFolder, DeviceSettings &deviceSettings, PluginVersion version)
-        : q(library), folder(std::move(pluginsFolder)), settings(deviceSettings), appVersion(std::move(version))
+        : q(library), folder(std::move(pluginsFolder)), settings(deviceSettings), appVersion(std::move(version)),
+          developerMode(deviceSettings.pluginDeveloperMode())
     {
         pool.setMaxThreadCount(kReadThreads);
     }
@@ -142,6 +143,9 @@ struct PluginLibrary::Private {
     DeviceSettings &settings;
     PluginVersion appVersion;
     bool enabled = false;
+    // Off: the debugging folders stay in the settings, unread (decision
+    // 0079).
+    bool developerMode = false;
 
     QThreadPool pool;
     // Results of reads started before the last setEnabled() are dropped.
@@ -161,6 +165,7 @@ struct PluginLibrary::Private {
     std::vector<PluginEntry> entries;
     bool shownEnabled = false;
     bool shownReading = false;
+    bool shownDeveloperMode = false;
 
     QString installedPath(const QString &id) const { return QDir(folder).absoluteFilePath(id + kSuffix); }
 
@@ -282,11 +287,13 @@ struct PluginLibrary::Private {
     {
         std::vector<PluginEntry> next = computeEntries();
         const bool differs =
-            enabled != shownEnabled || reading() != shownReading || next.size() != entries.size()
+            enabled != shownEnabled || reading() != shownReading || developerMode != shownDeveloperMode
+            || next.size() != entries.size()
             || !std::equal(next.begin(), next.end(), entries.begin(), entries.end(), sameEntry);
         entries = std::move(next);
         shownEnabled = enabled;
         shownReading = reading();
+        shownDeveloperMode = developerMode;
         for (auto it = served.begin(); it != served.end();) {
             if (running(it->first))
                 ++it;
@@ -336,6 +343,8 @@ struct PluginLibrary::Private {
 
     void readDebugFolders()
     {
+        if (!developerMode)
+            return;
         for (const QString &dir : settings.debugPluginFolders())
             debugging[dir] = plugins::readFolder(dir, appVersion);
     }
@@ -367,6 +376,20 @@ void PluginLibrary::setEnabled(bool on)
 }
 
 bool PluginLibrary::isEnabled() const { return d->enabled; }
+
+void PluginLibrary::setDeveloperMode(bool on)
+{
+    if (on == d->developerMode)
+        return;
+    d->settings.setPluginDeveloperMode(on);
+    d->developerMode = on;
+    d->debugging.clear();
+    if (d->enabled)
+        d->readDebugFolders();
+    d->refresh();
+}
+
+bool PluginLibrary::isDeveloperMode() const { return d->developerMode; }
 
 std::vector<PluginEntry> PluginLibrary::all() const { return d->entries; }
 
@@ -512,6 +535,8 @@ QString PluginLibrary::addDebugFolder(const QString &dir)
     // could not be checked against the workspaces the same way each time.
     if (info.isShortcut())
         return tr("%1 is a shortcut. Add the folder itself.").arg(QDir::toNativeSeparators(dir));
+    if (!d->developerMode)
+        return tr("Debugging folders need plugin developer mode, in Settings.");
     if (dir.isEmpty() || !info.isDir())
         return tr("The folder %1 does not exist.").arg(QDir::toNativeSeparators(dir));
     const QString path = QDir::cleanPath(info.absoluteFilePath());

@@ -52,6 +52,7 @@ const QString updatesEnabledKey = QStringLiteral("updates/enabled");
 const QString updatesLastCheckKey = QStringLiteral("updates/lastCheck");
 const QString updatesSkippedKey = QStringLiteral("updates/skippedVersion");
 const QString pluginsEnabledKey = QStringLiteral("plugins/enabled");
+const QString pluginsDeveloperModeKey = QStringLiteral("plugins/developerMode");
 const QString pluginsDebugFoldersKey = QStringLiteral("plugins/debugFolders");
 const QString pluginsSecretsIdKey = QStringLiteral("plugins/secretsId");
 // plugins/secretNames/<workspace key>/<plugin id>: a list of names.
@@ -411,6 +412,19 @@ void DeviceSettings::setPluginsEnabled(bool on)
         d->settings->setValue(pluginsEnabledKey, true);
     else
         d->settings->remove(pluginsEnabledKey);
+}
+
+bool DeviceSettings::pluginDeveloperMode() const
+{
+    return d->settings->value(pluginsDeveloperModeKey, false).toBool();
+}
+
+void DeviceSettings::setPluginDeveloperMode(bool on)
+{
+    if (on)
+        d->settings->setValue(pluginsDeveloperModeKey, true);
+    else
+        d->settings->remove(pluginsDeveloperModeKey);
 }
 
 QStringList DeviceSettings::debugPluginFolders() const

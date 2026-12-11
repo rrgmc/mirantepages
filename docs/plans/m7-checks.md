@@ -10,6 +10,8 @@ Run each on macOS, Windows and Linux, in a release build, with a workspace opene
 
 ## Debugging folders
 
+Since [decision 0079](../decisions/0079-plugin-developer-mode.md), debugging folders need "Plugin developer mode" checked in Settings, on the instance that adds them.
+
 - [ ] Added as a debugging folder on the first instance, `hello` shows **Debugging** in the Plugins dialog, appears in the `+` menu of the toolbar, of the tab group's `+` button and of the empty tab strip, and opens in a tab.
 - [ ] A debugging folder inside the workspace folder, or reached through a symbolic link into it, is refused with "inside a workspace folder".
 - [ ] Editing `index.html` and choosing Reload shows the change.

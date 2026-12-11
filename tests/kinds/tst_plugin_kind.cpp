@@ -76,6 +76,7 @@ private slots:
     {
         dir = std::make_unique<QTemporaryDir>();
         settings = std::make_unique<DeviceSettings>(dir->filePath(QStringLiteral("settings.ini")));
+        settings->setPluginDeveloperMode(true);   // for the debugging folders
         library = std::make_unique<PluginLibrary>(dir->filePath(QStringLiteral("web/plugins.d")), *settings,
                                                   appVersion());
         PluginLibrary *lib = library.get();

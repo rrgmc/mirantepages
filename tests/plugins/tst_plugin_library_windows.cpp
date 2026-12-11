@@ -42,6 +42,7 @@ private slots:
         QTemporaryDir dir;
         QVERIFY(dir.isValid());
         DeviceSettings settings(dir.filePath(QStringLiteral("settings.ini")));
+        settings.setPluginDeveloperMode(true);
         PluginLibrary library(dir.filePath(QStringLiteral("web/plugins.d")), settings, appVersion());
 
         const QString workspace = dir.filePath(QStringLiteral("workspace"));

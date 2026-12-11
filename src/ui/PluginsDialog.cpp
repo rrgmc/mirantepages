@@ -123,6 +123,7 @@ struct PluginsDialog::Private {
     QPushButton *forgetSecrets = nullptr;
     QPushButton *showInFolder = nullptr;
     QPushButton *pack = nullptr;
+    QPushButton *addFolder = nullptr;
     QPushButton *removeFolder = nullptr;
     QTreeWidget *uses = nullptr;
     QPushButton *useNewVersion = nullptr;
@@ -338,6 +339,12 @@ struct PluginsDialog::Private {
         showInFolder->setEnabled(shown && !shown->path.isEmpty());
         pack->setEnabled(debugging && readWell(shown));
         removeFolder->setEnabled(debugging && !storedFolder(shown->path).isEmpty());
+        // Debugging folders are for plugin developer mode only (decision
+        // 0079).
+        const bool developer = library.isDeveloperMode();
+        addFolder->setVisible(developer);
+        removeFolder->setVisible(developer);
+        pack->setVisible(developer);
 
         const QString useId = selectedUseId();
         const auto use = useEntry(useId);
@@ -438,10 +445,10 @@ PluginsDialog::PluginsDialog(PluginLibrary &library, PluginSecrets *secrets, Ent
     listRow->addWidget(d->plugins, 1);
     listRow->addLayout(side);
 
-    auto *addFolder = button(tr("Add Debugging Folder…"), QStringLiteral("addDebugFolder"), this);
+    d->addFolder = button(tr("Add Debugging Folder…"), QStringLiteral("addDebugFolder"), this);
     d->removeFolder = button(tr("Remove Debugging Folder"), QStringLiteral("removeDebugFolder"), this);
     auto *folderRow = new QHBoxLayout;
-    folderRow->addWidget(addFolder);
+    folderRow->addWidget(d->addFolder);
     folderRow->addWidget(d->removeFolder);
     folderRow->addStretch(1);
 
@@ -472,7 +479,7 @@ PluginsDialog::PluginsDialog(PluginLibrary &library, PluginSecrets *secrets, Ent
     layout->addWidget(buttons);
 
     connect(installButton, &QPushButton::clicked, this, [this] { installPlugin(); });
-    connect(addFolder, &QPushButton::clicked, this, [this] { addDebugFolder(); });
+    connect(d->addFolder, &QPushButton::clicked, this, [this] { addDebugFolder(); });
     connect(d->removeFolder, &QPushButton::clicked, this, [this] {
         if (const PluginSnapshotPtr shown = d->selectedSnapshot())
             removeDebugFolder(d->storedFolder(shown->path));
