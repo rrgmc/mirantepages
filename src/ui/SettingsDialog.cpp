@@ -76,6 +76,8 @@ struct SettingsDialog::Private {
     QCheckBox *closeToTray = nullptr;
     QCheckBox *startAtSignIn = nullptr;
     bool offersStartAtSignIn = false;
+    QCheckBox *dockClickHides = nullptr;
+    bool offersDockClickHides = false;
 
     // The extension's section; all null without it.
     QLabel *hostState = nullptr;
@@ -155,11 +157,19 @@ struct SettingsDialog::Private {
         startAtSignIn->setToolTip(SettingsDialog::tr("Mirante Pages starts hidden in the tray."));
         startAtSignIn->hide();
 
+        dockClickHides = new QCheckBox(
+            SettingsDialog::tr("Clicking the Dock icon hides Mirante Pages when it is in front"), box);
+        dockClickHides->setObjectName(QStringLiteral("dockClickHides"));
+        dockClickHides->setToolTip(SettingsDialog::tr("Another click on the Dock icon shows it again."));
+        dockClickHides->setChecked(settings->dockClickHides());
+        dockClickHides->hide();
+
         auto *form = new QFormLayout(box);
         form->addRow(SettingsDialog::tr("Appearance:"), appearance);
         form->addRow(SettingsDialog::tr("Global hotkey:"), hotkeyRow);
         form->addRow(QString(), hotkeyError);
         form->addRow(closeToTray);
+        form->addRow(dockClickHides);
         form->addRow(startAtSignIn);
         return box;
     }
@@ -463,6 +473,19 @@ bool SettingsDialog::startAtSignIn() const { return d->startAtSignIn->isChecked(
 
 bool SettingsDialog::offersStartAtSignIn() const { return d->offersStartAtSignIn; }
 
+void SettingsDialog::offerDockClickHides()
+{
+    d->offersDockClickHides = true;
+    d->dockClickHides->show();
+    d->fitSize();
+}
+
+bool SettingsDialog::dockClickHides() const { return d->dockClickHides->isChecked(); }
+
+void SettingsDialog::setDockClickHides(bool on) { d->dockClickHides->setChecked(on); }
+
+bool SettingsDialog::offersDockClickHides() const { return d->offersDockClickHides; }
+
 void SettingsDialog::accept()
 {
     d->settings->setLoadAtOnce(loadAtOnce());
@@ -475,6 +498,9 @@ void SettingsDialog::accept()
     // Without a tray the box is off and disabled; the stored choice stays.
     if (d->closeToTray->isEnabled())
         d->settings->setCloseToTray(closeToTray());
+    // Not offered, the box is hidden; the stored choice stays.
+    if (d->offersDockClickHides)
+        d->settings->setDockClickHides(dockClickHides());
     // Plugins turn on or off without a restart. An unchanged box reads
     // nothing again.
     if (d->plugins) {

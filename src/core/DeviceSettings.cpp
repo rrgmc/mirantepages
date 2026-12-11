@@ -46,6 +46,7 @@ const QString hostRegistrationOffKey = QStringLiteral("extension/hostRegistratio
 
 const QString globalHotkeyKey = QStringLiteral("window/globalHotkey");
 const QString closeToTrayKey = QStringLiteral("window/closeToTray");
+const QString dockClickHidesKey = QStringLiteral("window/dockClickHides");
 // "light" or "dark"; anything else follows the system.
 const QString appearanceKey = QStringLiteral("window/appearance");
 const QString updatesEnabledKey = QStringLiteral("updates/enabled");
@@ -349,6 +350,16 @@ bool DeviceSettings::closeToTray() const
 void DeviceSettings::setCloseToTray(bool on)
 {
     d->settings->setValue(closeToTrayKey, on);
+}
+
+bool DeviceSettings::dockClickHides() const
+{
+    return d->settings->value(dockClickHidesKey, false).toBool();
+}
+
+void DeviceSettings::setDockClickHides(bool on)
+{
+    d->settings->setValue(dockClickHidesKey, on);
 }
 
 Qt::ColorScheme DeviceSettings::appearance() const

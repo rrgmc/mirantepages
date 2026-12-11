@@ -244,6 +244,31 @@ private slots:
         QVERIFY(settings.closeToTray());
     }
 
+    // The Dock box shows only when offered, and OK writes it only then.
+    void dockClickHidesIsOfferedAndOkWritesIt()
+    {
+        DeviceSettings settings(iniPath());
+        {
+            SettingsDialog dialog(settings);
+            auto *box = dialog.findChild<QCheckBox *>(QStringLiteral("dockClickHides"));
+            QVERIFY(box);
+            QVERIFY(box->isHidden());
+            QVERIFY(!dialog.offersDockClickHides());
+            dialog.setDockClickHides(true);
+            dialog.accept();
+            QVERIFY(!settings.dockClickHides());
+        }
+        SettingsDialog dialog(settings);
+        dialog.offerDockClickHides();
+        auto *box = dialog.findChild<QCheckBox *>(QStringLiteral("dockClickHides"));
+        QVERIFY(!box->isHidden());
+        QVERIFY(!dialog.dockClickHides());
+        dialog.setDockClickHides(true);
+        dialog.accept();
+        QVERIFY(settings.dockClickHides());
+        QVERIFY(SettingsDialog(settings).dockClickHides());
+    }
+
     void hotkeyError()
     {
         DeviceSettings settings(iniPath());

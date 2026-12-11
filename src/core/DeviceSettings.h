@@ -93,6 +93,11 @@ public:
     // quitting: false by default.
     bool closeToTray() const;
     void setCloseToTray(bool on);
+    // macOS only: whether a click on the Dock icon hides the app to the tray
+    // when its window is already in front. False by default. See
+    // docs/decisions/0082-a-dock-click-can-hide-the-app.md.
+    bool dockClickHides() const;
+    void setDockClickHides(bool on);
     // Light, dark, or Qt::ColorScheme::Unknown to follow the system, which is
     // the default. See docs/decisions/0043-appearance-setting.md.
     Qt::ColorScheme appearance() const;

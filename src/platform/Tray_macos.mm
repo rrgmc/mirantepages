@@ -177,6 +177,9 @@ struct Tray::Private
     MpTrayClickHandler *clickHandler = nil;
     MpReopenHandler *reopenHandler = nil;
     id unhideObserver = nil;
+    id activeObserver = nil;
+    // When the app last became the active app, in CFAbsoluteTime.
+    double becameActiveAt = 0;
     // The last state asked for, which a delayed change checks it still applies.
     bool dockIconVisible = true;
 };
@@ -258,6 +261,13 @@ void hideFromDock()
 
 } // namespace
 
+// A Dock click on an app that is not active makes it active, then sends the
+// reopen event. The two come within one pass of the event loop, so an app that
+// became active this recently was not active before the click.
+constexpr double activationGrace = 0.5;
+
+bool Tray::reportsDockClicks() { return true; }
+
 bool Tray::isAvailable()
 {
     // The offscreen platform used by the tests has no menu bar.
@@ -292,7 +302,24 @@ Tray::Tray(const QIcon &icon, const QIcon &monochromeIcon, const QString &toolTi
     d->item.button.action = @selector(clicked:);
     [d->item.button sendActionOn:NSEventMaskLeftMouseUp | NSEventMaskRightMouseUp];
 
-    MpReopenHandler *handler = [[MpReopenHandler alloc] initWithCallback:[this] { emit reopened(); }];
+    d->becameActiveAt = NSApp.isActive ? CFAbsoluteTimeGetCurrent() : 0;
+    d->activeObserver = [NSNotificationCenter.defaultCenter
+        addObserverForName:NSApplicationDidBecomeActiveNotification
+                    object:nil
+                     queue:nil
+                usingBlock:^(NSNotification *) {
+                    if (tray)
+                        tray->d->becameActiveAt = CFAbsoluteTimeGetCurrent();
+                }];
+
+    MpReopenHandler *handler = [[MpReopenHandler alloc] initWithCallback:[this] {
+        const bool wasActive = NSApp.isActive && !NSApp.isHidden
+                               && CFAbsoluteTimeGetCurrent() - d->becameActiveAt > activationGrace;
+        if (wasActive)
+            emit dockClickedInFront();
+        else
+            emit reopened();
+    }];
     d->reopenHandler = handler;
     // AppKit installs its own reopen handler while launching, so replace it
     // afterwards. The tray is made before the event loop starts.
@@ -325,6 +352,7 @@ Tray::Tray(const QIcon &icon, const QIcon &monochromeIcon, const QString &toolTi
 Tray::~Tray()
 {
     [NSNotificationCenter.defaultCenter removeObserver:d->unhideObserver];
+    [NSNotificationCenter.defaultCenter removeObserver:d->activeObserver];
     [NSAppleEventManager.sharedAppleEventManager removeEventHandlerForEventClass:kCoreEventClass
                                                                       andEventID:kAEReopenApplication];
     [NSStatusBar.systemStatusBar removeStatusItem:d->item];

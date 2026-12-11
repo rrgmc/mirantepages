@@ -478,6 +478,19 @@ private slots:
         QVERIFY(file.value(QStringLiteral("window/closeToTray")).toBool());
     }
 
+    // A Dock click hides the app only once the user chooses it.
+    void dockClickHides()
+    {
+        {
+            DeviceSettings device(iniPath());
+            QVERIFY(!device.dockClickHides());
+            device.setDockClickHides(true);
+        }
+        QVERIFY(DeviceSettings(iniPath()).dockClickHides());
+        const QSettings file(iniPath(), QSettings::IniFormat);
+        QVERIFY(file.value(QStringLiteral("window/dockClickHides")).toBool());
+    }
+
     void appearance()
     {
         {
