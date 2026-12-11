@@ -110,12 +110,14 @@
        *   listed host over https, else hostNotAllowed; Authorization is
        *   dropped when a redirect leads to another host.
        * - method: GET, HEAD, POST, PUT, PATCH or DELETE; default GET.
-       * - headers: at most 64, each value at most 8,192 bytes. No cookies
+       * - headers: an object or a Headers; at most 64, each value at
+       *   most 8,192 bytes, with no control character but a tab. No cookies
        *   and no cache. Accept-Encoding, Connection, Content-Length,
        *   Cookie, Expect, Host, Keep-Alive, Origin, Referer, TE, Trailer,
        *   Transfer-Encoding, Upgrade, Proxy-* and Sec-* cannot be set:
        *   badRequest.
-       * - body: a string or an ArrayBuffer of at most 10 MB, else
+       * - body: a string, an ArrayBuffer, a typed array or a DataView of
+       *   at most 10 MB, else
        *   tooLarge; none with GET or HEAD.
        * - responseType: "text" (default), "json" or "arrayBuffer". With
        *   "json" the body is parsed here: an empty body gives null, and
@@ -127,7 +129,7 @@
        * - At most 4 requests run at a time per plugin; more wait in order,
        *   and the 101st waiting rejects with rateLimited.
        * @param {string} url
-       * @param {{method?: string, headers?: object, body?: (string|ArrayBuffer),
+       * @param {{method?: string, headers?: (object|Headers), body?: (string|ArrayBuffer|ArrayBufferView),
        *          responseType?: ("json"|"text"|"arrayBuffer"), timeoutMs?: number}} [options]
        * @returns {Promise<{status: number, headers: object, url: string, body: *}>}
        *   headers: names in lower case, a header given twice joined with
@@ -140,12 +142,18 @@
         const args = { url: String(url), responseType };
         if (o.method !== undefined)
           args.method = o.method;
-        if (o.headers !== undefined)
+        // A Headers object would cross the channel as {}: its entries are
+        // not own properties.
+        if (o.headers !== null && typeof o.headers === "object" && typeof o.headers.entries === "function")
+          args.headers = Object.fromEntries(o.headers.entries());
+        else if (o.headers !== undefined)
           args.headers = o.headers;
         if (o.timeoutMs !== undefined)
           args.timeoutMs = o.timeoutMs;
         if (o.body instanceof ArrayBuffer)
           args.bodyBase64 = toBase64(o.body);
+        else if (ArrayBuffer.isView(o.body))
+          args.bodyBase64 = toBase64(new Uint8Array(o.body.buffer, o.body.byteOffset, o.body.byteLength));
         else if (o.body !== undefined)
           args.body = o.body;
         return call("fetch", args).then((res) => {

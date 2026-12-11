@@ -1038,6 +1038,24 @@ private slots:
         QCOMPARE(value.value(QStringLiteral("body")).toString(), QString::fromUtf8("\xc3\xa9"));
         QCOMPARE(f->server.received.last().body, QByteArray("\xc3\xa9"));
         QCOMPARE(f->server.received.last().header("X-Key"), QByteArray("k1"));
+
+        // A Headers object sends its entries, and a typed array sends only
+        // the bytes it views.
+        value = valueOf(fetchOutcome(
+            page, QStringLiteral("/echo"),
+            QStringLiteral("{method: 'POST', headers: new Headers({'X-Key': 'k2'}),"
+                           " body: new Uint8Array([9, 1, 2, 3, 9]).subarray(1, 4)}")));
+        QCOMPARE(value.value(QStringLiteral("status")).toInt(), 200);
+        QCOMPARE(f->server.received.last().header("X-Key"), QByteArray("k2"));
+        QCOMPARE(f->server.received.last().body, QByteArray("\x01\x02\x03"));
+        QCOMPARE(f->server.received.last().header("Content-Type"), QByteArray("application/octet-stream"));
+
+        // So does a DataView.
+        value = valueOf(fetchOutcome(page, QStringLiteral("/echo"),
+                                     QStringLiteral("{method: 'POST', body: new DataView("
+                                                    "new Uint8Array([7, 4, 5, 7]).buffer, 1, 2)}")));
+        QCOMPARE(value.value(QStringLiteral("status")).toInt(), 200);
+        QCOMPARE(f->server.received.last().body, QByteArray("\x04\x05"));
     }
 
     void refusedFetchesNeverReachTheServer()
