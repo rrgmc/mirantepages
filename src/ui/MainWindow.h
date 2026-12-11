@@ -26,6 +26,7 @@ class ExtensionServer;
 class KindRegistry;
 class Model;
 class PluginLibrary;
+class PluginSecrets;
 class Sidebar;
 class Store;
 class TabArea;
@@ -96,7 +97,9 @@ public:
     // workspace's plugin list, plugin icons and the notice bar. Set once,
     // as setExtension(); it must outlive the window. Without it, as in most
     // tests, Settings has no Plugins group. See docs/plans/m7-plugins.md.
-    void setPlugins(PluginLibrary *library);
+    // secrets, when given, serve the Plugins dialog's Forget Secrets and
+    // learn the open workspace's id. See docs/plans/m8-plugins-network.md.
+    void setPlugins(PluginLibrary *library, PluginSecrets *secrets = nullptr);
     // Settings…, and the Plugins dialog: one, not modal, raised when open.
     // The plugin kind's placeholders call them through main.cpp. The
     // Plugins dialog opens only while plugins are on.

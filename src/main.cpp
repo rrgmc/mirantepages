@@ -280,7 +280,7 @@ int main(int argc, char *argv[])
     mainWindow = &window;
     window.setExtension(&server, &registration);
     window.setUpdateChecks(&updates);
-    window.setPlugins(&pluginLibrary);
+    window.setPlugins(&pluginLibrary, &pluginSecrets);
     // Pending writes reach the disk before the app quits.
     QObject::connect(&app, &QCoreApplication::aboutToQuit, &store, &mirantepages::Store::flush);
     // The folder given with --workspace, else the last workspace used on this
