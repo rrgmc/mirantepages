@@ -232,6 +232,13 @@ private slots:
                                      << false;
         QTest::newRow("NUL in value")
             << QJsonValue(QJsonObject{{QStringLiteral("X-Name"), QString(QStringLiteral("a")) + QChar(0)}}) << false;
+        // QHttpHeaders drops a value with any control character but a tab.
+        QTest::newRow("U+0001 in value")
+            << QJsonValue(QJsonObject{{QStringLiteral("X-Name"), QStringLiteral("a\x01" "b")}}) << false;
+        QTest::newRow("DEL in value")
+            << QJsonValue(QJsonObject{{QStringLiteral("X-Name"), QStringLiteral("a\x7f" "b")}}) << false;
+        QTest::newRow("tab in value") << QJsonValue(QJsonObject{{QStringLiteral("X-Name"), QStringLiteral("a\tb")}})
+                                      << true;
         QTest::newRow("number value") << QJsonValue(QJsonObject{{QStringLiteral("X-Name"), 1}}) << false;
         QTest::newRow("twice in different case") << QJsonValue(QJsonObject{{QStringLiteral("X-Name"), QStringLiteral("a")},
                                                                            {QStringLiteral("x-name"), QStringLiteral("b")}})

@@ -4,6 +4,7 @@
 
 #include <QJsonValue>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 
@@ -130,9 +131,14 @@ FetchCheck checkHeaders(const QJsonValue &value, FetchRequest &request)
         if (!it.value().isString())
             return refuse(kBadRequest, tr("The value of the header %1 must be a string.").arg(name));
         const QByteArray rawValue = it.value().toString().toUtf8();
-        if (rawValue.contains('\r') || rawValue.contains('\n') || rawValue.contains('\0'))
-            return refuse(kBadRequest, tr("The value of the header %1 has a line break or a null character.")
-                                           .arg(name));
+        // RFC 9110's field-value allows a tab but no other control
+        // character, and QHttpHeaders drops such a value without a word.
+        const bool hasControl = std::any_of(rawValue.cbegin(), rawValue.cend(), [](char c) {
+            const auto u = static_cast<unsigned char>(c);
+            return (u < 0x20 && u != '\t') || u == 0x7f;
+        });
+        if (hasControl)
+            return refuse(kBadRequest, tr("The value of the header %1 has a control character.").arg(name));
         if (rawValue.size() > kMaxFetchHeaderValue)
             return refuse(kBadRequest, tr("The value of the header %1 is longer than 8,192 bytes.").arg(name));
         request.headers.append({rawName, rawValue});
