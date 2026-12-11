@@ -85,8 +85,9 @@ Each file records one design decision: what was decided, what else was considere
 | [0075](0075-kinds-offer-several-new-item-choices.md) | An item kind can offer several entries for new items | Accepted |
 | [0076](0076-miniz-and-qtkeychain.md) | miniz for zip files, and QtKeychain for secrets | Accepted |
 | [0077](0077-no-fragment-required-by-ci.md) | CI does not require a changelog fragment | Proposed |
-| [0078](0078-plugins-are-experimental-and-off-by-default.md) | Plugins are experimental, and off by default | Accepted |
+| [0078](0078-plugins-are-experimental-and-off-by-default.md) | Plugins are experimental, and off by default | Superseded in part by 0081 |
 | [0079](0079-plugin-developer-mode.md) | Debugging folders need plugin developer mode | Accepted |
+| [0081](0081-plugins-are-no-longer-experimental.md) | Plugins are no longer experimental, and stay off by default | Accepted |
 
 ## Template
 

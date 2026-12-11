@@ -1638,12 +1638,12 @@ void TestDialogs::settingsPlugins()
     QVERIFY(title);
     QCOMPARE(title->text(), QStringLiteral("Plugins"));
     QVERIFY(title->font().bold());
-    auto *experimental = section->findChild<QLabel *>(QStringLiteral("pluginsExperimental"));
-    QVERIFY(experimental);
-    QCOMPARE(experimental->text(), QStringLiteral("Experimental"));
-    QCOMPARE(experimental->foregroundRole(), QPalette::PlaceholderText);
+    // Not marked Experimental since decision 0081: the title is the group's
+    // only label beside the boxes.
+    QCOMPARE(section->findChildren<QLabel *>().size(), 1);
     QCOMPARE(section->findChild<QCheckBox *>(QStringLiteral("pluginsEnabled"))->toolTip(),
-             QStringLiteral("Plugins are experimental. They may change, or be removed, in a later version."));
+             QStringLiteral("Plugins are web pages in zip files, installed on each computer. Install only plugins "
+                            "you trust."));
 
     // Off by default, with no Plugins… button: File > Plugins… opens the
     // dialog.

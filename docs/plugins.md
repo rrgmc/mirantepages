@@ -1,8 +1,8 @@
 # Writing plugins
 
-This guide is for people who write plugins for Mirante Pages. A plugin is a web page, made of HTML, JavaScript and CSS, packed in a zip file. Each item of the `plugin` kind shows the plugin's page in a tab, and keeps the plugin's own data for that item in the workspace. The design and its reasons are in the [plugin system research](research/plugin-system.md) and decisions [0067](decisions/0067-plugins-are-pages-in-one-item-kind.md) to [0076](decisions/0076-miniz-and-qtkeychain.md) and [0078](decisions/0078-plugins-are-experimental-and-off-by-default.md).
+This guide is for people who write plugins for Mirante Pages. A plugin is a web page, made of HTML, JavaScript and CSS, packed in a zip file. Each item of the `plugin` kind shows the plugin's page in a tab, and keeps the plugin's own data for that item in the workspace. The design and its reasons are in the [plugin system research](research/plugin-system.md) and decisions [0067](decisions/0067-plugins-are-pages-in-one-item-kind.md) to [0076](decisions/0076-miniz-and-qtkeychain.md) and [0078](decisions/0078-plugins-are-experimental-and-off-by-default.md) to [0081](decisions/0081-plugins-are-no-longer-experimental.md).
 
-Plugins are experimental. They are off by default on each computer: turn them on in Settings, in the Plugins group. The API and the rules on this page may change in a later version.
+Plugins are off by default on each computer: turn them on in Settings, in the Plugins group. A change that would break existing plugins comes with a new `apiVersion` or `manifestVersion` ([decision 0081](decisions/0081-plugins-are-no-longer-experimental.md)).
 
 This version is phase 2. A plugin can show a page, keep its own data, make HTTPS requests through the app to the hosts its manifest lists, and keep secrets, such as tokens, in the system's key store. Its page itself still reaches nothing outside.
 

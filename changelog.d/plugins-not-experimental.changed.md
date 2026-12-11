@@ -1,0 +1,1 @@
+- Plugins are no longer marked experimental. They stay off by default: turn them on in Settings.

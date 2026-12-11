@@ -220,7 +220,7 @@ struct SettingsDialog::Private {
         return box;
     }
 
-    // The experimental plugins. The box takes effect on OK, as the other
+    // The plugins. The box takes effect on OK, as the other
     // options do; File > Plugins… opens the Plugins dialog.
     QGroupBox *buildPlugins()
     {
@@ -232,12 +232,8 @@ struct SettingsDialog::Private {
         QFont bold = title->font();
         bold.setBold(true);
         title->setFont(bold);
-        auto *experimental = new QLabel(SettingsDialog::tr("Experimental"), box);
-        experimental->setObjectName(QStringLiteral("pluginsExperimental"));
-        experimental->setForegroundRole(QPalette::PlaceholderText);
         auto *titleRow = new QHBoxLayout;
         titleRow->addWidget(title);
-        titleRow->addWidget(experimental);
         titleRow->addStretch(1);
 
         pluginsEnabled = new QCheckBox(SettingsDialog::tr("Turn on plugins"), box);
@@ -245,7 +241,8 @@ struct SettingsDialog::Private {
         pluginsEnabled->setChecked(settings->pluginsEnabled());
         // An explanation, so a tooltip, as the other options have.
         pluginsEnabled->setToolTip(
-            SettingsDialog::tr("Plugins are experimental. They may change, or be removed, in a later version."));
+            SettingsDialog::tr("Plugins are web pages in zip files, installed on each computer. Install only plugins "
+                               "you trust."));
 
         developerMode = new QCheckBox(SettingsDialog::tr("Plugin developer mode"), box);
         developerMode->setObjectName(QStringLiteral("pluginDeveloperMode"));

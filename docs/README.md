@@ -17,7 +17,7 @@ Mirante Pages is a personal desktop app that keeps web pages organised by work, 
 | [Roadmap](roadmap.md) | Milestones with acceptance criteria |
 | [Bugs in external libraries](external-bugs.md) | Bugs found in Qt and other libraries, their workarounds and when to remove them |
 | [Decisions](decisions/README.md) | Records of design decisions and their reasons |
-| [Research: plugin system](research/plugin-system.md) | The plugin system's design: plugins as web pages in zip files, installed on each computer, with only a list of the plugins each workspace uses synced. Phases 1 and 2 are built, experimental and off by default. Accepted in decisions 0067 to 0076, 0078 and 0079. |
+| [Research: plugin system](research/plugin-system.md) | The plugin system's design: plugins as web pages in zip files, installed on each computer, with only a list of the plugins each workspace uses synced. Phases 1 and 2 are built, and off by default. Accepted in decisions 0067 to 0076, 0078, 0079 and 0081. |
 | [Research: plugin sign-in](research/plugin-sign-in.md) | How a plugin could sign the user in to a service with OAuth: the app runs the sign-in in the system browser, with a loopback redirect and PKCE or the device flow, and keeps the tokens out of the page. Not decided. |
 
 ## Glossary
@@ -38,7 +38,7 @@ Mirante Pages is a personal desktop app that keeps web pages organised by work, 
 
 **Item kind.** What an item is and how its tab shows it. The kinds are [Web page](item-kinds.md#web-page), [Markdown](item-kinds.md#markdown) and [Plugin](item-kinds.md#plugin).
 
-**Plugin.** A web page in a `.mpplugin` zip file, installed on each computer, that a [plugin item](item-kinds.md#plugin) shows in its tab. Sync carries no plugin code, only the list of the plugins a workspace uses and each item's data. Experimental, and off by default. See [writing plugins](plugins.md).
+**Plugin.** A web page in a `.mpplugin` zip file, installed on each computer, that a [plugin item](item-kinds.md#plugin) shows in its tab. Sync carries no plugin code, only the list of the plugins a workspace uses and each item's data. Off by default. See [writing plugins](plugins.md).
 
 **Debugging folder.** A local folder that holds a plugin's files unpacked, used in place of an installed plugin while the plugin is written. It must be outside every workspace folder. See [debugging folders](plugins.md#debugging-folders).
 

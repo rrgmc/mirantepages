@@ -1,6 +1,6 @@
 # 0078. Plugins are experimental, and off by default
 
-- Status: Accepted
+- Status: Superseded in part by 0081
 - Date: 2026-12-10
 
 ## Context
