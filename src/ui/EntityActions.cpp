@@ -2928,6 +2928,19 @@ void EntityActions::addFocusMenu(QMenu *menu, const QStringList &itemIds)
     }
     if (ids.isEmpty())
         return;
+    QStringList inFocus;
+    for (const QString &id : std::as_const(ids)) {
+        if (d->model.focusGroupOfItem(id))
+            inFocus << id;
+    }
+    if (inFocus.size() < ids.size())
+        addToFocusMenu(menu, ids);
+    if (!inFocus.isEmpty())
+        menu->addAction(tr("Remove from Focus"), this, [this, inFocus] { d->removeFromFocusRows(inFocus, QString()); });
+}
+
+void EntityActions::addToFocusMenu(QMenu *menu, const QStringList &ids)
+{
     QMenu *sub = menu->addMenu(tr("Add to Focus"));
     for (const FocusGroup *group : d->model.focusGroups()) {
         // At the end; items it shows already stay where they are.
