@@ -1,0 +1,1 @@
+- On Windows, a debugging folder reached through a directory junction into a workspace folder is refused, as one reached through a symbolic link already was.

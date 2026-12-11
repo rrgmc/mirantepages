@@ -2,6 +2,7 @@
 
 #include "core/DeviceSettings.h"
 #include "platform/base/FileNames.h"
+#include "platform/base/RealPath.h"
 #include "plugins/PluginArchive.h"
 #include "plugins/PluginFolder.h"
 #include "plugins/PluginManifest.h"
@@ -165,13 +166,15 @@ struct PluginLibrary::Private {
 
     bool reading() const { return enabled && pending > 0; }
 
+    // Both sides with every link followed, a Windows junction too, so no
+    // link reaches into a workspace.
     bool insideWorkspace(const QString &dir) const
     {
-        const QString canonical = QFileInfo(dir).canonicalFilePath();
+        const QString canonical = platform::realPath(dir);
         if (canonical.isEmpty())
             return false;
         for (const QString &workspace : knownWorkspaces) {
-            const QString base = QFileInfo(workspace).canonicalFilePath();
+            const QString base = platform::realPath(workspace);
             if (!base.isEmpty() && isInside(canonical, base))
                 return true;
         }
@@ -518,10 +521,10 @@ QString PluginLibrary::addDebugFolder(const QString &dir)
             .arg(QDir::toNativeSeparators(path));
 
     QStringList dirs = d->settings.debugPluginFolders();
-    const QString canonical = info.canonicalFilePath();
+    const QString canonical = platform::realPath(path);
     const Qt::CaseSensitivity cs = platform::fileNamesIgnoreCase() ? Qt::CaseInsensitive : Qt::CaseSensitive;
     for (const QString &existing : dirs) {
-        if (existing.compare(path, cs) == 0 || QFileInfo(existing).canonicalFilePath().compare(canonical, cs) == 0)
+        if (existing.compare(path, cs) == 0 || platform::realPath(existing).compare(canonical, cs) == 0)
             return tr("The folder %1 is already a debugging folder.").arg(QDir::toNativeSeparators(path));
     }
     dirs.append(path);
