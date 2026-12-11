@@ -17,6 +17,7 @@
 #include "platform/DialogScreens.h"
 #include "platform/Foreground.h"
 #include "platform/LoginItem.h"
+#include "platform/WorkingFolder.h"
 #include "platform/base/HostRegistration.h"
 #include "ui/AppStyle.h"
 #include "ui/MainWindow.h"
@@ -150,6 +151,12 @@ int main(int argc, char *argv[])
     if (parser.isSet(quitOption))
         return mirantepages::SingleInstance::askToQuit(webDataFolder) ? 0 : 1;
     const QString requested = parser.isSet(workspaceOption) ? workspaceFolder(parser.value(workspaceOption)) : QString();
+    const QString settingsFile =
+        parser.isSet(settingsOption) ? QFileInfo(parser.value(settingsOption)).absoluteFilePath() : QString();
+    // On Windows, Qt WebEngine does not start in C:\Windows\System32, where
+    // Explorer starts an app by its path. The paths above are absolute now.
+    // See docs/external-bugs.md.
+    mirantepages::platform::moveToAppFolder();
     mirantepages::SingleInstance instance(webDataFolder);
     if (!instance.tryLock()) {
         // The running app may take the foreground, which Windows gives to
@@ -178,8 +185,8 @@ int main(int argc, char *argv[])
     mirantepages::Store store(model);
     // The device settings come after the application and organisation names,
     // which choose where QSettings keeps them.
-    const auto ownedSettings = parser.isSet(settingsOption)
-        ? std::make_unique<mirantepages::DeviceSettings>(parser.value(settingsOption))
+    const auto ownedSettings = !settingsFile.isEmpty()
+        ? std::make_unique<mirantepages::DeviceSettings>(settingsFile)
         : std::make_unique<mirantepages::DeviceSettings>();
     mirantepages::DeviceSettings &settings = *ownedSettings;
     // Light or dark, as chosen in Settings, before any window shows.
