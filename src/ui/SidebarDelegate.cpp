@@ -1,6 +1,7 @@
 // Adapted from mirante-core src/ui/SidebarDelegate.cpp.
 #include "ui/SidebarDelegate.h"
 
+#include "ui/ColourDot.h"
 #include "ui/PaintedIconEngine.h"
 #include "ui/SidebarModel.h"
 #include "ui/SidebarTree.h"
@@ -95,10 +96,26 @@ int countWidth(const QStyleOptionViewItem &option, const QModelIndex &index)
     return QFontMetrics(countFont(option)).horizontalAdvance(countText(index));
 }
 
-// The width the count takes from the row, gaps included, or 0 without one.
+bool hasFocusMarker(const QModelIndex &index)
+{
+    return index.data(SidebarModel::FocusMarkerRole).isValid();
+}
+
+// The focus marker is as wide as the row's icon.
+int focusMarkerWidth(const QStyleOptionViewItem &option)
+{
+    return option.decorationSize.width();
+}
+
+// The width the count or the focus marker takes from the row, gaps included,
+// or 0 without either. Rows with a count are never in a focus tab group.
 int countSpace(const QStyleOptionViewItem &option, const QModelIndex &index)
 {
-    return hasCount(index) ? countWidth(option, index) + countMargin + countGap : 0;
+    if (hasCount(index))
+        return countWidth(option, index) + countMargin + countGap;
+    if (hasFocusMarker(index))
+        return focusMarkerWidth(option) + countMargin + countGap;
+    return 0;
 }
 
 bool isClosed(const QModelIndex &index)
@@ -163,6 +180,17 @@ QRect SidebarDelegate::countRect(const QStyleOptionViewItem &option, const QMode
     return QRect(rect.right() - countMargin - width + 1, rect.top(), width, rect.height());
 }
 
+// The focus marker's place at the right of the row, where a count would be,
+// as high as the row. Empty for a row outside every focus tab group.
+QRect SidebarDelegate::focusMarkerRect(const QStyleOptionViewItem &option, const QModelIndex &index)
+{
+    if (!hasFocusMarker(index))
+        return {};
+    const int width = focusMarkerWidth(option);
+    const QRect &rect = option.rect;
+    return QRect(rect.right() - countMargin - width + 1, rect.top(), width, rect.height());
+}
+
 void SidebarDelegate::paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const
 {
     // Row backgrounds, the selection included, are painted by SidebarTree.
@@ -188,12 +216,22 @@ void SidebarDelegate::paint(QPainter *painter, const QStyleOptionViewItem &optio
         painter->setPen(option.palette.color(QPalette::Active, selected ? QPalette::HighlightedText : QPalette::Text));
         painter->drawText(count, Qt::AlignVCenter | Qt::AlignRight, countText(index));
     }
+    // The focus marker: the dot of the item's focus tab group, in its colour,
+    // as the focus tab group's own row shows it.
+    if (hasFocusMarker(index)) {
+        const QRect marker = focusMarkerRect(option, index);
+        const int side = qMin(marker.width(), option.decorationSize.height());
+        const QRect square(marker.left(), marker.top() + (marker.height() - side) / 2, side, side);
+        const QColor colour = index.data(SidebarModel::FocusMarkerRole).value<QColor>();
+        const bool selected = option.state & QStyle::State_Selected;
+        colourDot(colour).paint(painter, square, Qt::AlignCenter, selected ? QIcon::Selected : QIcon::Normal);
+    }
     painter->restore();
 }
 
 // Rows a little taller than the default, as in macOS sidebars, and group
 // headings taller still, for their pill; the Focus heading as tall as they
-// are, without one. A row with a count asks for its width.
+// are, without one. A row with a count or a focus marker asks for its width.
 QSize SidebarDelegate::sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const
 {
     const bool group = kindOf(index) == SidebarModel::Kind::Group || kindOf(index) == SidebarModel::Kind::Focus;
@@ -203,8 +241,8 @@ QSize SidebarDelegate::sizeHint(const QStyleOptionViewItem &option, const QModel
 void SidebarDelegate::initStyleOption(QStyleOptionViewItem *option, const QModelIndex &index) const
 {
     QStyledItemDelegate::initStyleOption(option, index);
-    // A row with a count leaves the count's space at its right, so the text
-    // is elided before the count.
+    // A row with a count or a focus marker leaves its space at its right, so
+    // the text is elided before it.
     if (const int space = countSpace(*option, index); space > 0)
         option->rect.setRight(qMax(option->rect.left(), option->rect.right() - space));
     // On the selected row's highlight fill, text in the highlighted text

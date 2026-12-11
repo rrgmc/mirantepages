@@ -330,6 +330,7 @@ private slots:
     void focusRows();
     void focusHiddenReferences();
     void focusFollowsChanges();
+    void focusMarker();
     void focusDragFlags();
     void focusMimeData();
     void dropFocusGroups();
@@ -1261,7 +1262,9 @@ void TestSidebarModel::focusRows()
     QCOMPARE(reference.data(SidebarModel::IdRole).toString(), mrPage);
     QCOMPARE(reference.data(SidebarModel::FocusGroupIdRole).toString(), today);
     QCOMPARE(reference.data().toString(), QStringLiteral("MR 13500"));
-    QCOMPARE(reference.data(Qt::ToolTipRole), f.at(mrPage).data(Qt::ToolTipRole));
+    // Its tooltip is the home row's, without the focus tab group the row sits under.
+    QVERIFY(reference.data(Qt::ToolTipRole).toString().contains(QStringLiteral("13500")));
+    QVERIFY(!reference.data(Qt::ToolTipRole).toString().contains(QStringLiteral("›")));
     QVERIFY(!reference.data(Qt::DecorationRole).value<QIcon>().isNull());
     QVERIFY(!reference.data(SidebarModel::CountRole).isValid());
     QCOMPARE(f.sidebar->rowCount(reference), 0);
@@ -1373,6 +1376,51 @@ void TestSidebarModel::focusFollowsChanges()
     QCOMPARE(reset.count(), 4);
     QVERIFY(!f.at(today).isValid());
     QVERIFY(f.at(kFocusId).isValid());
+}
+
+// An item row in its home names the focus tab group that shows it, with that
+// group's colour and in its tooltip; a FocusItem row and an item outside
+// focus do not. A new colour or name repaints the home rows.
+void TestSidebarModel::focusMarker()
+{
+    Fixture f(focusData());
+    const QColor purple = tints::tabGroupColour(QStringLiteral("purple"), QApplication::palette());
+    const QColor cyan = tints::tabGroupColour(QStringLiteral("cyan"), QApplication::palette());
+    QCOMPARE(f.at(mrPage).data(SidebarModel::FocusMarkerRole).value<QColor>(), purple);
+    QCOMPARE(f.at(hotel).data(SidebarModel::FocusMarkerRole).value<QColor>(), cyan);
+    // Named by both, shown by the first in order.
+    QCOMPARE(f.at(airline).data(SidebarModel::FocusMarkerRole).value<QColor>(), purple);
+    QVERIFY(!f.at(video).data(SidebarModel::FocusMarkerRole).isValid());
+    QVERIFY(!f.focusAt(today, mrPage).data(SidebarModel::FocusMarkerRole).isValid());
+    QVERIFY(!f.at(today).data(SidebarModel::FocusMarkerRole).isValid());
+
+    // Qt::convertFromPlainText() may turn the spaces into non-breaking ones.
+    const auto names = [](const QModelIndex &index, const QString &name) {
+        const QString tip = index.data(Qt::ToolTipRole).toString();
+        return tip.contains(QStringLiteral("In")) && tip.contains(QStringLiteral("Focus"))
+            && tip.contains(QStringLiteral("›")) && tip.contains(name);
+    };
+    QVERIFY(names(f.at(mrPage), QStringLiteral("Today")));
+    QVERIFY(!f.at(video).data(Qt::ToolTipRole).toString().contains(QStringLiteral("›")));
+    QVERIFY(!f.focusAt(today, mrPage).data(Qt::ToolTipRole).toString().contains(QStringLiteral("›")));
+
+    QSignalSpy changed(f.sidebar.get(), &QAbstractItemModel::dataChanged);
+    FocusGroup renamed = *f.model.focusGroup(today);
+    renamed.name = QStringLiteral("Now");
+    renamed.colour = QStringLiteral("red");
+    f.model.setFocusGroup(renamed);
+    bool sawHome = false;
+    for (const QList<QVariant> &args : std::as_const(changed)) {
+        const QModelIndex first = args.at(0).value<QModelIndex>();
+        const QModelIndex last = args.at(1).value<QModelIndex>();
+        if (first.parent() == f.at(reviewMr) && first.row() <= f.at(mrPage).row()
+            && last.row() >= f.at(mrPage).row())
+            sawHome = true;
+    }
+    QVERIFY(sawHome);
+    QCOMPARE(f.at(mrPage).data(SidebarModel::FocusMarkerRole).value<QColor>(),
+             tints::tabGroupColour(QStringLiteral("red"), QApplication::palette()));
+    QVERIFY(names(f.at(mrPage), QStringLiteral("Now")));
 }
 
 // The heading takes drops but is not dragged; focus tab groups and their
