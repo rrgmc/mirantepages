@@ -95,7 +95,7 @@ Plugins that show a page and keep their own data, as the [plugin system research
 
 Plugins that reach the network through the app and keep secrets on each computer, as the [plugin system research](research/plugin-system.md) and decisions [0072](decisions/0072-one-bridge-method-for-the-plugin-api.md), [0074](decisions/0074-plugin-secrets-in-the-system-key-store.md) and [0076](decisions/0076-miniz-and-qtkeychain.md) describe. Plugins stay experimental and off by default.
 
-- [ ] QtKeychain 0.18.0, fetched and pinned in `cmake/MpDependencies.cmake`, builds static on macOS, Windows and Linux; CI and the release install `libsecret-1-dev`, and the `.deb` depends on `libsecret-1-0`. Built by CI on macOS, Windows and Linux; the `.deb`'s dependency waits for the release workflow of 1.5.0.
+- [x] QtKeychain 0.18.0, fetched and pinned in `cmake/MpDependencies.cmake`, builds static on macOS, Windows and Linux; CI and the release install `libsecret-1-dev`, and the `.deb` depends on `libsecret-1-0`. The release workflow of 1.5.0 checked the `.deb`'s dependency.
 - [x] `fetch`: HTTPS to the manifest's hosts only, redirects checked, forbidden headers, methods, 10 MB limits, timeouts, and at most 4 requests at a time per plugin, with base64 for binary bodies.
 - [x] `secrets.get`, `set` and `remove`, kept in the system's key store per workspace and plugin, indexed by name in device settings, and `unavailable` without a key store.
 - [x] The bridge checks the `fetch` and `secrets` permissions against the manifest, and drops answers for pages already closed.
