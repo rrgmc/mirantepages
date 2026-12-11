@@ -1,6 +1,6 @@
 # 0082. A click on the Dock icon can hide the app
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-11
 
 ## Context
