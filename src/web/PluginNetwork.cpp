@@ -292,10 +292,18 @@ void PluginNetwork::Private::onFinished(const JobPtr &job)
     }
 
     const QVariant statusValue = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute);
-    // A status resolves, whatever error() says, so a 404 is an answer. But
-    // an error of the connection itself (codes below 200: refused, closed
-    // early, a proxy's) with a status means the body was cut short.
-    if (!statusValue.isValid() || (reply->error() != QNetworkReply::NoError && reply->error() < 200)) {
+    // A status of 400 and up resolves with the error Qt maps it to, so a
+    // 404 is an answer. Any other error came after the status line and cut
+    // the body short or spoiled it: one of the connection or a proxy's
+    // (below 200), a failed decompression (ProtocolFailure, whatever the
+    // status), or a malformed chunked body (in the 3xx range). Qt 6.10
+    // keeps the first error, so a status of 400 and up hides a failed
+    // decompression of its body.
+    const QNetworkReply::NetworkError replyError = reply->error();
+    const bool transferFailed =
+        replyError != QNetworkReply::NoError
+        && (statusValue.toInt() < 400 || replyError == QNetworkReply::ProtocolFailure || replyError < 200);
+    if (!statusValue.isValid() || transferFailed) {
         FetchAnswer answer;
         answer.code = kNetwork;
         answer.message = job->sslError.isEmpty() ? reply->errorString() : job->sslError;

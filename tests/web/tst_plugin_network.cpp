@@ -261,6 +261,37 @@ private slots:
         QCOMPARE(failed->answer.status, 500);
     }
 
+    // A body cut short after the status line is no answer.
+    void shortBodyIsNetwork()
+    {
+        server->handler = [](const Received &request) {
+            request.socket->write("HTTP/1.1 200 OK\r\nContent-Length: 100\r\nConnection: close\r\n\r\nabc");
+            request.socket->disconnectFromHost();
+        };
+        QObject owner;
+        const auto result = get(QStringLiteral("/short"), &owner);
+        QTRY_COMPARE(result->calls, 1);
+        QCOMPARE(result->answer.code, QStringLiteral("network"));
+        QVERIFY(!result->answer.message.isEmpty());
+        QCOMPARE(result->answer.status, 0);
+        QVERIFY(result->answer.body.isEmpty());
+    }
+
+    // A body that fails to decompress is no answer. (With a status of 400
+    // and up Qt keeps the status's error and never reports the failure.)
+    void badGzipIsNetwork()
+    {
+        server->handler = [](const Received &request) {
+            respond(request.socket, 200, {{"Content-Encoding", "gzip"}}, "this is not gzip");
+        };
+        QObject owner;
+        const auto result = get(QStringLiteral("/gzip"), &owner);
+        QTRY_COMPARE(result->calls, 1);
+        QCOMPARE(result->answer.code, QStringLiteral("network"));
+        QVERIFY(!result->answer.message.isEmpty());
+        QCOMPARE(result->answer.status, 0);
+    }
+
     void closedWithoutAnswerIsNetwork()
     {
         // The manager tries a closed connection again a few times, then
