@@ -8,11 +8,14 @@
 #include "web/PluginSecrets.h"
 
 #include <QCoreApplication>
+#include <QEvent>
 #include <QHash>
 #include <QJsonDocument>
 #include <QJsonValue>
+#include <QPointer>
 #include <QSet>
 #include <QStringDecoder>
+#include <QTimer>
 #include <QUrl>
 
 #include <algorithm>
@@ -100,6 +103,46 @@ QJsonObject fetchValue(const FetchAnswer &answer, bool binary)
     return result;
 }
 
+// Starts its timer when the application's palette changes, as a change of
+// appearance does: QGuiApplication then sends ApplicationPaletteChange to
+// itself. A filter on the application sees every event of the app, so there
+// is one for all bridges, and the timer makes the several changes of one
+// change of appearance a single themeChanged.
+class PaletteWatcher : public QObject {
+public:
+    explicit PaletteWatcher(QCoreApplication *app) : QObject(app), m_changed(new QTimer(this))
+    {
+        m_changed->setSingleShot(true);
+        m_changed->setInterval(0);
+        app->installEventFilter(this);
+    }
+
+    QTimer *changed() const { return m_changed; }
+
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override
+    {
+        if (event->type() == QEvent::ApplicationPaletteChange && watched == parent())
+            m_changed->start();
+        return QObject::eventFilter(watched, event);
+    }
+
+private:
+    QTimer *m_changed;
+};
+
+// The timer bridges listen to, made with the first bridge; null without an
+// application.
+QTimer *paletteChanges()
+{
+    static QPointer<QTimer> timer;
+    if (!timer) {
+        if (QCoreApplication *app = QCoreApplication::instance())
+            timer = (new PaletteWatcher(app))->changed();
+    }
+    return timer;
+}
+
 } // namespace
 
 PluginBridge::PluginBridge(ItemContext &context, PluginSnapshotPtr running, const PluginServices &services,
@@ -130,6 +173,13 @@ PluginBridge::PluginBridge(ItemContext &context, PluginSnapshotPtr running, cons
     if (m_secrets)
         m_workspace = m_secrets->workspace();
     m_clock.start();
+
+    if (QTimer *changes = paletteChanges()) {
+        connect(changes, &QTimer::timeout, this, [this] {
+            if (!m_closed)
+                emit pageEvent(QStringLiteral("themeChanged"), {});
+        });
+    }
 }
 
 PluginBridge::~PluginBridge()

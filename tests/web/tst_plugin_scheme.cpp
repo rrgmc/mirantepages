@@ -1,15 +1,18 @@
 // Tests the scheme mirante-plugin and PluginSchemeHandler: the entry for
 // "/", files by path, MIME types, failures for missing files, other hosts,
-// other methods and encoded ".." paths, the API scripts under /_mirante/, the
-// content security policy on every reply, a page's fetch() of its own files,
-// and module scripts as Vite builds them. The handler is installed alone, in
-// a profile without the plugin interceptor, so its own checks are what is
-// tested.
+// other methods and encoded ".." paths, the API scripts and the style kit
+// under /_mirante/, the content security policy on every reply, a page's
+// fetch() of its own files, and module scripts as Vite builds them. The
+// handler is installed alone, in a profile without the plugin interceptor,
+// so its own checks are what is tested.
 #include "web/PluginScheme.h"
+#include "web/PluginTheme.h"
 
 #include "../support/PluginTestMain.h"
 
+#include <QApplication>
 #include <QElapsedTimer>
+#include <QPalette>
 #include <QEventLoop>
 #include <QSignalSpy>
 #include <QTest>
@@ -165,6 +168,7 @@ private slots:
             },
             profile.get());
         handler->setApiScript("// the api script");
+        handler->setUiStyleSheet(".mp {}");
         profile->installUrlSchemeHandler(QByteArray(plugins::kScheme), handler);
     }
 
@@ -268,6 +272,8 @@ private slots:
         QTest::newRow("unknown type") << "noext";
         QTest::newRow("api") << "_mirante/api.js";
         QTest::newRow("web channel") << "_mirante/qwebchannel.js";
+        QTest::newRow("theme") << "_mirante/theme-1.css";
+        QTest::newRow("components") << "_mirante/ui-1.css";
     }
 
     void policyOnEveryReply()
@@ -300,6 +306,44 @@ private slots:
         reply = fetchFrom(page.get(), QStringLiteral("/_mirante/api.js"));
         QCOMPARE(reply.value(QStringLiteral("body")).toString(), QStringLiteral("// changed"));
         handler->setApiScript("// the api script");
+    }
+
+    // theme-1.css is made from the application's palette at each request;
+    // ui-1.css is what the profiles set, and missing when they set nothing.
+    void styleKit()
+    {
+        auto page = entryPage();
+        QVERIFY(page);
+        QVariantMap reply = fetchFrom(page.get(), QStringLiteral("/_mirante/theme-1.css"));
+        QVERIFY2(served(reply), qPrintable(describe(reply)));
+        QVERIFY(reply.value(QStringLiteral("type")).toString().startsWith(QStringLiteral("text/css")));
+        QCOMPARE(reply.value(QStringLiteral("body")).toString().toUtf8(), plugins::themeStyleSheet());
+
+        const QPalette original = QApplication::palette();
+        QPalette dark = original;
+        dark.setColor(QPalette::Window, QColor(0x10, 0x10, 0x10));
+        dark.setColor(QPalette::Highlight, QColor(0x12, 0x34, 0x56));
+        QApplication::setPalette(dark);
+        reply = fetchFrom(page.get(), QStringLiteral("/_mirante/theme-1.css?load=1"));
+        QApplication::setPalette(original);
+        QVERIFY2(served(reply), qPrintable(describe(reply)));
+        const QString body = reply.value(QStringLiteral("body")).toString();
+        QVERIFY(body.contains(QStringLiteral("color-scheme: dark;")));
+        QVERIFY(body.contains(QStringLiteral("--mp-highlight: #123456;")));
+
+        reply = fetchFrom(page.get(), QStringLiteral("/_mirante/ui-1.css"));
+        QVERIFY2(served(reply), qPrintable(describe(reply)));
+        QVERIFY(reply.value(QStringLiteral("type")).toString().startsWith(QStringLiteral("text/css")));
+        QCOMPARE(reply.value(QStringLiteral("body")).toString(), QStringLiteral(".mp {}"));
+
+        handler->setUiStyleSheet({});
+        reply = fetchFrom(page.get(), QStringLiteral("/_mirante/ui-1.css"));
+        QCOMPARE(failedStatus(reply), 404);
+        handler->setUiStyleSheet(".mp {}");
+
+        // Only version 1 exists.
+        reply = fetchFrom(page.get(), QStringLiteral("/_mirante/ui-2.css"));
+        QCOMPARE(failedStatus(reply), 404);
     }
 
     void missingAndEncodedPaths_data()

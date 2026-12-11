@@ -1,24 +1,15 @@
-body {
-  font-family: system-ui, sans-serif;
-  margin: 1.5rem;
-  line-height: 1.4;
+/* What the style kit does not draw: the colours of the demo rows and chips,
+   and the band's spacing. Everything else comes from /_mirante/ui-1.css. */
+
+.tint-green {
+  --mp-tint-colour: #2e9d5b;
 }
 
-section {
-  margin-bottom: 1.25rem;
+.tint-orange {
+  --mp-tint-colour: #e07b24;
 }
 
-h2 {
-  font-size: 1rem;
-  margin: 0 0 0.4rem;
-}
-
-pre {
-  background: #f2f2f2;
-  padding: 0.5rem;
-  white-space: pre-wrap;
-}
-
-#status {
-  color: #b00020;
+.band-demo {
+  padding: var(--mp-space-2) var(--mp-space-3);
+  border-radius: var(--mp-radius);
 }

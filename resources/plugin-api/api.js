@@ -14,6 +14,18 @@
   const dataListeners = new Set();
   let nextId = 1;
   let connecting = null;
+  let themeLoads = 0;
+
+  // Loads the style kit's theme-1.css again, which the app makes from its
+  // palette at each request, after the app's appearance changed.
+  function reloadTheme() {
+    const theme = new URL("/_mirante/theme-1.css", location.href).href;
+    themeLoads += 1;
+    for (const link of document.querySelectorAll('link[rel~="stylesheet"]')) {
+      if (link.href.split("?")[0] === theme)
+        link.href = theme + "?load=" + themeLoads;
+    }
+  }
 
   function apiError(code, message) {
     const error = new Error(message || code);
@@ -221,6 +233,8 @@
         settle.reject(apiError((result && result.code) || "unavailable", result && result.message));
     });
     bridge.pageEvent.connect((name, payload) => {
+      if (name === "themeChanged")
+        reloadTheme();
       if (name !== "dataChanged")
         return;
       for (const listener of Array.from(dataListeners)) {

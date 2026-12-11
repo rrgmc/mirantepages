@@ -56,8 +56,10 @@ public:
 signals:
     // {"ok": true, "value": …} or {"ok": false, "code": "…", "message": "…"}
     void reply(int id, const QJsonObject &result);
-    // "dataChanged": {"data": {…}}. Named so, since QObject::event() takes
-    // the name event; api.js listens to it.
+    // "dataChanged": {"data": {…}}, and "themeChanged": {} when the
+    // application's palette changes, so api.js loads the style kit's
+    // theme-1.css again. Named so, since QObject::event() takes the name
+    // event; api.js listens to it.
     void pageEvent(const QString &name, const QJsonObject &payload);
 
 private:

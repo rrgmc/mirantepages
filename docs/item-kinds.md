@@ -1,6 +1,6 @@
 # Item kinds
 
-An item kind says what an item holds and how its tab shows it. The app has three kinds: Web page, Markdown and Plugin. Plugin is experimental, and off by default. Kinds are classes registered in one list inside this repository, so a new kind needs no build options or separate repository. See [decision 0005](decisions/0005-item-kinds-in-an-internal-registry.md).
+An item kind says what an item holds and how its tab shows it. The app has three kinds: Web page, Markdown and Plugin. Plugin is off by default. Kinds are classes registered in one list inside this repository, so a new kind needs no build options or separate repository. See [decision 0005](decisions/0005-item-kinds-in-an-internal-registry.md).
 
 ## The kind interface
 
@@ -98,7 +98,7 @@ The default title is "Notes".
 
 ## Plugin
 
-Id: `plugin`. Uses no login profile: each plugin has a browser profile of its own. The item shows the page of a plugin installed on this computer, or of a debugging folder. Plugins are experimental and off by default ([decision 0078](decisions/0078-plugins-are-experimental-and-off-by-default.md)). How to write one is in [writing plugins](plugins.md); the design is in the [plugin system research](research/plugin-system.md) and [decision 0067](decisions/0067-plugins-are-pages-in-one-item-kind.md).
+Id: `plugin`. Uses no login profile: each plugin has a browser profile of its own. The item shows the page of a plugin installed on this computer, or of a debugging folder. Plugins are off by default ([decisions 0078](decisions/0078-plugins-are-experimental-and-off-by-default.md) and [0081](decisions/0081-plugins-are-no-longer-experimental.md)). How to write one is in [writing plugins](plugins.md); the design is in the [plugin system research](research/plugin-system.md) and [decision 0067](decisions/0067-plugins-are-pages-in-one-item-kind.md).
 
 | Key | Type | Description |
 |---|---|---|

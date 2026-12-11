@@ -1,5 +1,7 @@
 #include "web/PluginScheme.h"
 
+#include "web/PluginTheme.h"
+
 #include <QBuffer>
 #include <QFile>
 #include <QHash>
@@ -99,6 +101,8 @@ PluginSchemeHandler::~PluginSchemeHandler() = default;
 
 void PluginSchemeHandler::setApiScript(const QByteArray &script) { m_apiScript = script; }
 
+void PluginSchemeHandler::setUiStyleSheet(const QByteArray &styleSheet) { m_uiStyleSheet = styleSheet; }
+
 void PluginSchemeHandler::requestStarted(QWebEngineUrlRequestJob *job)
 {
     const QUrl url = job->requestUrl();
@@ -129,6 +133,14 @@ void PluginSchemeHandler::requestStarted(QWebEngineUrlRequestJob *job)
         found = true;
     } else if (path == kWebChannelScript) {
         content = webChannelScript();
+        found = !content.isEmpty();
+    } else if (path == plugins::kThemeStyleSheet) {
+        // Made now, so a page that loads it again after a change of
+        // appearance gets the new colours.
+        content = plugins::themeStyleSheet();
+        found = true;
+    } else if (path == plugins::kUiStyleSheet) {
+        content = m_uiStyleSheet;
         found = !content.isEmpty();
     } else if (!path.startsWith(kReservedFolder)) {
         const auto it = snapshot->files.find(path);

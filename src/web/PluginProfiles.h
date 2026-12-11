@@ -37,6 +37,9 @@ public:
     // The content of /_mirante/api.js for every plugin; by default the
     // resource :/plugin-api/api.js when it is compiled in.
     void setApiScript(const QByteArray &script);
+    // The content of /_mirante/ui-1.css for every plugin; by default the
+    // resource :/plugin-api/ui-1.css when it is compiled in.
+    void setUiStyleSheet(const QByteArray &styleSheet);
 
 signals:
     // The interceptor of pluginId's profile blocked a request for url. For
@@ -48,6 +51,7 @@ private:
     QHash<QString, QWebEngineProfile *> m_profiles;
     QWebEngineProfile *m_devTools = nullptr;
     QByteArray m_apiScript;
+    QByteArray m_uiStyleSheet;
 };
 
 } // namespace mirantepages

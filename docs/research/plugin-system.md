@@ -145,7 +145,7 @@ Plugins are experimental, and **off by default** on each computer. A device sett
 - **Turning them on** reads the installed plugins and the debugging folders at once, and the placeholders of runnable plugins turn into pages when their tabs are shown. No restart is needed.
 - **Turning them off** unloads every plugin page at once and shows the placeholder in its tab. Profiles already made stay until the app quits, unused.
 
-The setting stays until the plugin system is no longer experimental, which a later decision records.
+[Decision 0081](../decisions/0081-plugins-are-no-longer-experimental.md) later removed the "Experimental" mark and its line, and kept the setting, off by default.
 
 ## Installing
 

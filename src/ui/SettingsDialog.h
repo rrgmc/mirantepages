@@ -22,7 +22,7 @@ class HostRegistration;
 // daily check for updates, and,
 // when given the registration and the server, the browser extension. See docs/ui.md#settings
 // and docs/plans/m4-browser-extension.md#settings. With the plugin library,
-// the experimental plugins (docs/research/plugin-system.md#turning-plugins-on).
+// the plugins (docs/research/plugin-system.md#turning-plugins-on).
 class SettingsDialog : public QDialog {
     Q_OBJECT
 public:

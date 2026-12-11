@@ -105,7 +105,7 @@ While plugins are off, the app reads no plugin, makes no plugin profile, and ser
 
 - Only `GET` requests whose host is the plugin's id are served; others fail with `UrlInvalid`.
 - `/` serves the manifest's entry. Any other path is percent-decoded and used only as the name of a file of the snapshot, never as a path on disk, so `..` or an encoded `/` can only miss. A missing file fails with `UrlNotFound`. The page's `fetch()` then sees 404, but the body never ends, because of a [Qt WebEngine bug](external-bugs.md#qt-webengine-a-failed-scheme-request-gives-fetch-a-body-that-never-ends).
-- `/_mirante/` is the app's own: `/_mirante/api.js` is the plugin API, from the resource `:/plugin-api/api.js`, and `/_mirante/qwebchannel.js` is Qt's `qwebchannel.js`. A plugin file under `_mirante/` is never served.
+- `/_mirante/` is the app's own: `/_mirante/api.js` is the plugin API, from the resource `:/plugin-api/api.js`, and `/_mirante/qwebchannel.js` is Qt's `qwebchannel.js`. The [style kit](plugins.md#the-style-kit) is there too: `/_mirante/theme-1.css`, made at each request from the application's palette and font, and `/_mirante/ui-1.css`, from `:/plugin-api/ui-1.css`. A plugin file under `_mirante/` is never served.
 - The handler asks for the snapshot to serve once per request, through `PluginLibrary::served()`, which never reads. It is the snapshot that the last page load of the plugin was given, so one request never mixes files of two reads.
 - The MIME type comes from the name's extension: `html`, `js`, `mjs`, `css`, `json`, `svg`, `png`, `jpg`, `jpeg`, `gif`, `webp`, `ico`, `woff`, `woff2`, `ttf` and `txt`; anything else is `application/octet-stream`.
 - Every reply carries the content security policy below.
