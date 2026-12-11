@@ -16,6 +16,7 @@
 #include <QSet>
 #include <QSignalBlocker>
 #include <QTabWidget>
+#include <QTimer>
 #include <QTreeWidget>
 #include <QTreeWidgetItemIterator>
 #include <QVBoxLayout>
@@ -133,12 +134,36 @@ struct RecentView::Private {
         selectIn(list, selected);
     }
 
-    void fillChanged() { fill(changedList, recent::changed(model, kinds)); }
-    void fillOpened() { fill(openedList, recent::opened(model, kinds, opened.items())); }
-    void fillAll()
+    // Changes mark the lists stale. They are made again once, soon after,
+    // while the view shows; when it shows again; or when a caller reads them.
+    bool changedStale = true;
+    bool openedStale = true;
+    bool refreshQueued = false;
+
+    void markStale(bool changed, bool openedToo)
     {
-        fillChanged();
-        fillOpened();
+        changedStale = changedStale || changed;
+        openedStale = openedStale || openedToo;
+        if (refreshQueued || !q->isVisible())
+            return;
+        refreshQueued = true;
+        QTimer::singleShot(0, q, [this] {
+            refreshQueued = false;
+            if (q->isVisible())
+                refresh();
+        });
+    }
+
+    void refresh()
+    {
+        if (changedStale) {
+            changedStale = false;
+            fill(changedList, recent::changed(model, kinds));
+        }
+        if (openedStale) {
+            openedStale = false;
+            fill(openedList, recent::opened(model, kinds, opened.items()));
+        }
     }
 
     QTreeWidgetItem *find(QTreeWidget *list, const QString &itemId) const
@@ -176,8 +201,10 @@ struct RecentView::Private {
         QMenu menu(q);
         menu.setObjectName(QStringLiteral("recentMenu"));
         if (ids.size() == 1) {
-            menu.addAction(RecentView::tr("Open"), q, [this, row] { open(row); });
+            // By id: a refill while the menu is open deletes the row.
             const QString id = ids.first();
+            const QString tabGroupId = row->data(TitleColumn, TabGroupIdRole).toString();
+            menu.addAction(RecentView::tr("Open"), q, [this, tabGroupId, id] { emit q->openRequested(tabGroupId, id); });
             menu.addAction(RecentView::tr("Show in Sidebar"), q, [this, id] { emit q->revealRequested(id); });
             menu.addSeparator();
         }
@@ -218,7 +245,7 @@ RecentView::RecentView(const Model &model, const KindRegistry &kinds, EntityActi
     layout->setContentsMargins(0, 0, 0, 0);
     layout->addWidget(d->tabs, 1);
 
-    const auto refill = [this] { d->fillAll(); };
+    const auto refill = [this] { d->markStale(true, true); };
     connect(&model, &Model::modelReset, this, refill);
     connect(&model, &Model::groupAdded, this, refill);
     connect(&model, &Model::groupChanged, this, refill);
@@ -229,8 +256,7 @@ RecentView::RecentView(const Model &model, const KindRegistry &kinds, EntityActi
     connect(&model, &Model::taskAdded, this, refill);
     connect(&model, &Model::taskChanged, this, refill);
     connect(&model, &Model::taskRemoved, this, refill);
-    connect(&opened, &RecentlyOpened::changed, this, [this] { d->fillOpened(); });
-    d->fillAll();
+    connect(&opened, &RecentlyOpened::changed, this, [this] { d->markStale(false, true); });
 }
 
 RecentView::~RecentView() = default;
@@ -241,8 +267,14 @@ void RecentView::setItemIcons(const ItemIcons *icons)
         disconnect(d->icons, nullptr, this, nullptr);
     d->icons = icons;
     if (icons)
-        connect(icons, &ItemIcons::changed, this, [this] { d->fillAll(); });
-    d->fillAll();
+        connect(icons, &ItemIcons::changed, this, [this] { d->markStale(true, true); });
+    d->markStale(true, true);
+}
+
+void RecentView::showEvent(QShowEvent *event)
+{
+    QWidget::showEvent(event);
+    d->refresh();
 }
 
 RecentView::Tab RecentView::currentTab() const
@@ -252,12 +284,28 @@ RecentView::Tab RecentView::currentTab() const
 
 void RecentView::setCurrentTab(Tab tab) { d->tabs->setCurrentIndex(tab == Tab::Opened ? 1 : 0); }
 
-QStringList RecentView::shownIds(Tab tab) const { return idsOf(d->listOf(tab), QTreeWidgetItemIterator::All); }
+QStringList RecentView::shownIds(Tab tab) const
+{
+    d->refresh();
+    return idsOf(d->listOf(tab), QTreeWidgetItemIterator::All);
+}
 
-QStringList RecentView::selectedIds() const { return idsOf(d->currentList(), QTreeWidgetItemIterator::Selected); }
+QStringList RecentView::selectedIds() const
+{
+    d->refresh();
+    return idsOf(d->currentList(), QTreeWidgetItemIterator::Selected);
+}
 
-void RecentView::select(const QStringList &itemIds) { selectIn(d->currentList(), itemIds); }
+void RecentView::select(const QStringList &itemIds)
+{
+    d->refresh();
+    selectIn(d->currentList(), itemIds);
+}
 
-void RecentView::open(const QString &itemId) { d->open(d->find(d->currentList(), itemId)); }
+void RecentView::open(const QString &itemId)
+{
+    d->refresh();
+    d->open(d->find(d->currentList(), itemId));
+}
 
 } // namespace mirantepages

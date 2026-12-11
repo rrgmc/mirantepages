@@ -226,6 +226,9 @@ private slots:
     void tabsAndColumns()
     {
         RecentView view(model, kinds, *actions, *opened);
+        // The lists fill when shown, or when read.
+        view.show();
+        QVERIFY(rowOf(listOf(view, "recentChangedList"), archivedId));
         auto *tabs = view.findChild<QTabWidget *>(QStringLiteral("recentTabs"));
         QVERIFY(tabs);
         QCOMPARE(tabs->count(), 2);

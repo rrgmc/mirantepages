@@ -50,6 +50,9 @@ signals:
     // Show in Sidebar: the item's row.
     void revealRequested(const QString &itemId);
 
+protected:
+    void showEvent(QShowEvent *event) override;
+
 private:
     struct Private;
     std::unique_ptr<Private> d;

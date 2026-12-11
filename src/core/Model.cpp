@@ -449,14 +449,31 @@ Task Model::stamped(Task task) const
 {
     if (!d->stampChanges)
         return task;
+    // The items the task holds now, with their tab groups. An item it holds
+    // is compared with that copy, even while another task holds the same id
+    // during a reload; only an item new to the task is looked up elsewhere.
+    QHash<QString, std::pair<const Item *, QString>> held;
+    if (const auto it = d->tasks.find(task.id); it != d->tasks.end()) {
+        for (const TabGroup &tabGroup : it->second.tabGroups) {
+            for (const Item &item : tabGroup.items)
+                held.insert(item.id, {&item, tabGroup.id});
+        }
+    }
     QString now;
     for (TabGroup &tabGroup : task.tabGroups) {
         for (Item &item : tabGroup.items) {
-            const Item *before = anyItem(item.id);
+            const Item *before = nullptr;
+            QString beforeGroupId;
+            if (const auto found = held.constFind(item.id); found != held.constEnd()) {
+                before = found->first;
+                beforeGroupId = found->second;
+            } else if ((before = anyItem(item.id))) {
+                const TabGroup *beforeGroup = tabGroupOfItem(item.id);
+                beforeGroupId = beforeGroup ? beforeGroup->id : QString();
+            }
             if (!before)
                 continue;
-            const TabGroup *beforeGroup = tabGroupOfItem(item.id);
-            const bool arrived = !beforeGroup || beforeGroup->id != tabGroup.id;
+            const bool arrived = beforeGroupId.isEmpty() || beforeGroupId != tabGroup.id;
             if (!arrived && !edits::changesContent(*before, item)) {
                 // A caller cannot change the time, even with an older copy.
                 item.changedAt = before->changedAt;

@@ -206,6 +206,7 @@ private slots:
     void stampsChangedItems();
     void stampsMovedAndFiledItems();
     void stampingOffKeepsGivenTimes();
+    void stampsAgainstTheTaskOwnCopy();
 };
 
 void TestModel::emptyModelHasOneProfile()
@@ -1355,6 +1356,33 @@ void TestModel::stampingOffKeepsGivenTimes()
     item.changedAt.clear();
     model.setItem(QStringLiteral("tg1"), item);
     QVERIFY(model.item(QStringLiteral("i1"))->changedAt.isEmpty());
+}
+
+// While a reload of a move made elsewhere has read only the new task file,
+// two tasks hold the same item. An edit of the old task compares the item
+// with its own copy, so the item is not stamped as if it had moved. A tab
+// group moved to another task keeps its items' times.
+void TestModel::stampsAgainstTheTaskOwnCopy()
+{
+    Model model;
+    fill(model);
+    model.setClock([] { return QStringLiteral("2026-12-11T10:00:00Z"); });
+
+    model.setStampChanges(false);
+    Task t2 = *model.task(QStringLiteral("t2"));
+    t2.tabGroups.front().items.push_back(*model.item(QStringLiteral("i1")));
+    model.setTask(t2);
+    model.setStampChanges(true);
+    QCOMPARE(model.tabGroupOfItem(QStringLiteral("i1"))->id, QStringLiteral("tg3"));
+
+    Task t1 = *model.task(QStringLiteral("t1"));
+    t1.title = QStringLiteral("Renamed");
+    model.setTask(t1);
+    for (const Item &item : model.task(QStringLiteral("t1"))->tabGroups.front().items)
+        QVERIFY2(item.changedAt.isEmpty(), qPrintable(item.id));
+
+    model.moveTabGroup(QStringLiteral("tg2"), QStringLiteral("t3"), -1);
+    QVERIFY(model.item(QStringLiteral("i3"))->changedAt.isEmpty());
 }
 
 QTEST_GUILESS_MAIN(TestModel)

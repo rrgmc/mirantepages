@@ -6,6 +6,7 @@
 #include "ui/DisplayNames.h"
 
 #include <QCoreApplication>
+#include <QSet>
 
 #include <algorithm>
 #include <optional>
@@ -47,14 +48,17 @@ std::vector<Entry> changed(const Model &model, const KindRegistry &kinds)
     // Every item with its time, newest first; the times are ISO 8601 UTC
     // strings of one form, so they sort as text.
     std::vector<std::pair<QString, const Item *>> all;
+    QSet<QString> seen;
     for (const Task *task : model.tasks()) {
         if (model.taskInTrash(task->id))
             continue;
         for (const TabGroup &tabGroup : task->tabGroups) {
             for (const Item &item : tabGroup.items) {
                 // A duplicate id held by two tasks during a reload counts once.
-                if (model.item(item.id) == &item)
+                if (!seen.contains(item.id)) {
+                    seen.insert(item.id);
                     all.emplace_back(edits::lastChanged(item), &item);
+                }
             }
         }
     }

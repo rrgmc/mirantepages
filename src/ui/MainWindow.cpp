@@ -161,7 +161,7 @@ struct MainWindow::Private {
     ItemIcons *itemIcons = nullptr;
     // The items opened on this computer, for Recent.
     RecentlyOpened *recentlyOpened = nullptr;
-    QString lastOpenedItem;   // the item recorded last, so a repeated signal does not record it again
+    OpenTabsState lastShown;   // what was shown at the last tabsChanged, so only a change records
     // The browser extension's server and the host's registration, for
     // Settings…; either may be null.
     ExtensionServer *extensionServer = nullptr;
@@ -298,7 +298,7 @@ struct MainWindow::Private {
             saveOpenTabs();
             const OpenTabsState shown = openTabsState();
             sidebar->setOpen(shown.current, shown.currentItem);
-            recordOpened(shown.currentItem);
+            recordOpened(shown);
         });
         // The breadcrumb's group, project or task, or Show in Sidebar.
         QObject::connect(area, &TabArea::revealRequested, q, [this](const QString &id) {
@@ -701,14 +701,16 @@ struct MainWindow::Private {
         return state;
     }
 
-    // The item of the tab shown, for Recent's Opened tab. Only items of tab
-    // groups, and not while the window restores what it showed.
-    void recordOpened(const QString &itemId)
+    // The item of the tab shown, for Recent's Opened tab, when what is shown
+    // changed: another view, or another tab. Only items of tab groups, and
+    // not while the window restores what it showed.
+    void recordOpened(const OpenTabsState &shown)
     {
-        if (holdSaving || itemId.isEmpty() || itemId == lastOpenedItem || !model.item(itemId))
+        const bool same = shown.current == lastShown.current && shown.currentItem == lastShown.currentItem;
+        lastShown = shown;
+        if (same || holdSaving || shown.currentItem.isEmpty() || !model.item(shown.currentItem))
             return;
-        lastOpenedItem = itemId;
-        recentlyOpened->record(itemId);
+        recentlyOpened->record(shown.currentItem);
     }
 
     void saveOpenTabs()
@@ -737,6 +739,8 @@ struct MainWindow::Private {
             area->openTabGroup(state.current, state.currentItem);
         else if (model.focusGroup(state.current))
             area->openFocusGroup(state.current, state.currentItem);
+        // What was restored is not an opening, even if a later signal reports it.
+        lastShown = openTabsState();
         holdSaving = false;
         saveOpenTabs();
     }
@@ -1420,7 +1424,7 @@ bool MainWindow::openWorkspace(const QString &path)
     d->workspace = absolute;
     d->actions->setWorkspaceDir(absolute);
     d->recentlyOpened->setWorkspace(absolute);
-    d->lastOpenedItem.clear();
+    d->lastShown = {};
     d->itemIcons->images().setWorkspace(absolute);
     // A removal in the workspace left cannot be undone here.
     d->undoBar->hide();

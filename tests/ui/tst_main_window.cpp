@@ -1219,12 +1219,20 @@ private slots:
         QCOMPARE(window->sidebar()->currentId(), pipelineItemId);
         QCOMPARE(settings->openedItems(window->workspace()).front().itemId, pipelineItemId);
 
-        // Restored at the next start, without recording the restored item.
+        // Away to Recent and back to the same item: it is recorded again.
+        settings->removeOpenedItems(window->workspace(), {pipelineItemId});
         window->openRecent();
-        const std::size_t before = settings->openedItems(window->workspace()).size();
+        window->openTabGroup(tabGroupId);
+        QCOMPARE(settings->openedItems(window->workspace()).front().itemId, pipelineItemId);
+
+        // Restored at the next start, without recording the restored item,
+        // even when the tab area reports a change later.
+        settings->removeOpenedItems(window->workspace(), {pipelineItemId});
+        const QString first = settings->openedItems(window->workspace()).front().itemId;
         openSample();
-        QCOMPARE(window->currentTab(), kRecentId);
-        QCOMPARE(settings->openedItems(window->workspace()).size(), before);
+        QCOMPARE(window->currentTab(), tabGroupId);
+        emit window->tabArea()->tabsChanged();
+        QCOMPARE(settings->openedItems(window->workspace()).front().itemId, first);
     }
 
     void trashedTaskClosesItsTabGroups()

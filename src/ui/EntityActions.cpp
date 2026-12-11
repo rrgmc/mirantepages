@@ -269,8 +269,12 @@ struct EntityActions::Private
         QSet<QString> used;
         for (const InboxEntry *entry : list) {
             Item item = entry->item;
-            if (item.id.isEmpty() || used.contains(item.id) || model.item(item.id))
+            if (item.id.isEmpty() || used.contains(item.id) || model.item(item.id)) {
                 item.id = edits::newId();
+                // Filing counts as a change for Recent, which the model
+                // cannot tell for an item with a new id.
+                item.changedAt = edits::nowUtc();
+            }
             used.insert(item.id);
             items.push_back(item);
         }
