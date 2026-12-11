@@ -4,8 +4,8 @@ Run each on macOS, Windows and Linux, in a release build, with a workspace opene
 
 ## The setting
 
-- [ ] On a new settings file, Settings shows the Plugins group with "Experimental" after its title, "Turn on plugins" off, and **Plugins…** disabled. The `+` menus have no plugin entries.
-- [ ] Turning it on enables **Plugins…** at once, without a restart.
+- [ ] On a new settings file, Settings shows the Plugins group with "Experimental" after its title and "Turn on plugins" off, and File > Plugins… is disabled. The `+` menus have no plugin entries.
+- [ ] Checking "Turn on plugins" changes nothing until OK; Cancel leaves plugins off. After OK, File > Plugins… is enabled, without a restart.
 - [ ] With a plugin tab open, turning plugins off shows "Plugins are turned off in Settings." in the tab; its **Settings…** opens Settings. The item keeps its counter, and turning plugins on again brings the page back.
 
 ## Debugging folders

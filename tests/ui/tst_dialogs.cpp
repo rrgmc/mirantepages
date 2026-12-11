@@ -1611,35 +1611,33 @@ void TestDialogs::settingsPlugins()
     QCOMPARE(section->findChild<QCheckBox *>(QStringLiteral("pluginsEnabled"))->toolTip(),
              QStringLiteral("Plugins are experimental. They may change, or be removed, in a later version."));
 
-    // Off by default; Plugins… follows the box.
-    auto *button = section->findChild<QPushButton *>(QStringLiteral("showPlugins"));
-    QVERIFY(button);
+    // Off by default, with no Plugins… button: File > Plugins… opens the
+    // dialog.
     QVERIFY(!dialog.pluginsEnabled());
-    QVERIFY(!button->isEnabled());
-    int shown = 0;
-    dialog.setPluginsExec([&shown, &dialog](QDialog &plugins) {
-        ++shown;
-        QCOMPARE(plugins.parentWidget(), &dialog);
-    });
-    dialog.showPlugins();
-    QCOMPARE(shown, 0);
+    QVERIFY(!section->findChild<QPushButton *>(QStringLiteral("showPlugins")));
 
-    // The box acts at once, before OK, and Cancel keeps it.
+    // The box takes effect on OK, not before, and Cancel drops it.
     dialog.setPluginsEnabled(true);
-    QVERIFY(button->isEnabled());
-    QVERIFY(library.isEnabled());
-    QVERIFY(settings.pluginsEnabled());
-    button->click();
-    QCOMPARE(shown, 1);
-    dialog.reject();
-    QVERIFY(settings.pluginsEnabled());
-
-    SettingsDialog again(settings, nullptr, nullptr, nullptr, &library);
-    QVERIFY(again.pluginsEnabled());
-    again.setPluginsEnabled(false);
     QVERIFY(!library.isEnabled());
     QVERIFY(!settings.pluginsEnabled());
-    QVERIFY(!again.findChild<QPushButton *>(QStringLiteral("showPlugins"))->isEnabled());
+    dialog.reject();
+    QVERIFY(!library.isEnabled());
+    QVERIFY(!settings.pluginsEnabled());
+
+    SettingsDialog on(settings, nullptr, nullptr, nullptr, &library);
+    QVERIFY(!on.pluginsEnabled());
+    on.setPluginsEnabled(true);
+    on.accept();
+    QVERIFY(library.isEnabled());
+    QVERIFY(settings.pluginsEnabled());
+
+    SettingsDialog off(settings, nullptr, nullptr, nullptr, &library);
+    QVERIFY(off.pluginsEnabled());
+    off.setPluginsEnabled(false);
+    QVERIFY(library.isEnabled());
+    off.accept();
+    QVERIFY(!library.isEnabled());
+    QVERIFY(!settings.pluginsEnabled());
 }
 
 QTEST_MAIN(TestDialogs)

@@ -341,7 +341,7 @@ Settings… (Mirante Pages > Settings… on macOS) holds this computer's options
 - "Check for a newer version once a day", on by default. See [updates](#updates);
 - **Window**: Appearance, which is "Same as the system", "Light" or "Dark"; the global hotkey, with Clear; "Closing the window keeps Mirante Pages running in the tray"; and "Start Mirante Pages when I sign in". See [tray and global hotkey](#tray-and-global-hotkey);
 - the browser extension: whether the native messaging host is registered, with Register and Unregister buttons, whether the extension is connected, and **Install the Extension…**, which shows the steps. See [browser extension](browser-extension.md#installing-the-extension);
-- **Plugins**, after the browser extension, with "Experimental" after its bold title in the placeholder text colour: the check box "Turn on plugins", off by default, whose tooltip says "Plugins are experimental. They may change, or be removed, in a later version."; and **Plugins…**, enabled only while the box is on, which opens the [Plugins dialog](#plugins) over Settings. The box acts at once, as Register and Unregister do: no restart is needed, and Cancel does not undo it. See [decision 0078](decisions/0078-plugins-are-experimental-and-off-by-default.md).
+- **Plugins**, after the browser extension, with "Experimental" after its bold title in the placeholder text colour: the check box "Turn on plugins", off by default, whose tooltip says "Plugins are experimental. They may change, or be removed, in a later version.". The box takes effect on OK, as the other options do, without a restart; Cancel leaves plugins as they were. File > Plugins… opens the [Plugins dialog](#plugins). See [decision 0078](decisions/0078-plugins-are-experimental-and-off-by-default.md).
 
 ## Plugins
 
@@ -351,7 +351,7 @@ While plugins are off: the `+` menus have no plugin entries, the Plugins dialog 
 
 ### The Plugins dialog
 
-It lists the plugins of this computer. It opens from **Plugins…** in Settings, over Settings, and from File > Plugins…, the notice bar and a plugin tab's placeholder, as a window of its own that stays open beside the main window. File > Plugins… is shown when the app has plugin support and enabled only while plugins are on.
+It lists the plugins of this computer. It opens from File > Plugins…, the notice bar and a plugin tab's placeholder, as a window of its own that stays open beside the main window. File > Plugins… is shown when the app has plugin support and enabled only while plugins are on.
 
 - **The list** has one row per plugin: its icon, name, id, version, where it comes from (installed, or "Debugging" and the folder), and its state with the reason when it does not run. Buttons act on the selected row: **Get New Version** when it has an `updateUrl`, which opens it in the browser; **Uninstall…** for an installed plugin, after confirmation; **Show in Folder**; and **Pack…** for a debugging folder, which writes it into a `.mpplugin` file the user chooses.
 - **Install Plugin…**, above the list, asks for a `.mpplugin` file and opens the [install dialog](#the-install-dialog).

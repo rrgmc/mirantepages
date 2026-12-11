@@ -788,10 +788,6 @@ struct MainWindow::Private {
     void showSettings()
     {
         SettingsDialog dialog(settings, q, hostRegistration, extensionServer, plugins);
-        if (plugins) {
-            dialog.setPluginActions(actions);
-            dialog.setOpenUntrustedUrl([this](const QUrl &url) { q->openUntrustedUrl(url); });
-        }
         dialog.setHotkeyError(hotkeyError);
         dialog.setTrayAvailable(trayPresent);
         if (offersStartAtSignIn)

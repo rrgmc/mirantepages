@@ -1,18 +1,15 @@
 #pragma once
 
 #include <QDialog>
-#include <QUrl>
 
 class QKeySequence;
 class QResizeEvent;
 
-#include <functional>
 #include <memory>
 
 namespace mirantepages {
 
 class DeviceSettings;
-class EntityActions;
 class ExtensionServer;
 class PluginLibrary;
 namespace platform {
@@ -39,17 +36,11 @@ public:
                             PluginLibrary *plugins = nullptr);
     ~SettingsDialog() override;
 
-    // The Plugins section. "Turn on plugins" acts at once, not on OK, as
-    // Register and Unregister do: it writes the setting and turns the
-    // library on or off. Plugins… opens the Plugins dialog over Settings,
-    // with these, which the window sets.
-    void setPluginActions(EntityActions *actions);
-    void setOpenUntrustedUrl(std::function<void(const QUrl &)> open);
-    // Runs the Plugins dialog. The default calls exec(); tests record it.
-    void setPluginsExec(std::function<void(QDialog &dialog)> exec);
+    // The Plugins section. "Turn on plugins" takes effect on OK, as the
+    // other options do: OK writes the setting and turns the library on or
+    // off. File > Plugins… opens the Plugins dialog.
     bool pluginsEnabled() const;   // the box; false without the section
     void setPluginsEnabled(bool on);   // as a click on the box
-    void showPlugins();                // Plugins…; nothing while the box is off
     int loadAtOnce() const;
     int hiddenPageLimit() const;
     void setLoadAtOnce(int pages);         // for tests

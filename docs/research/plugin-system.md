@@ -140,7 +140,7 @@ Folder entries (names ending in `/`) are allowed and skipped.
 
 Plugins are experimental, and **off by default** on each computer. A device setting turns them on; it is not synced, as installs are not.
 
-- **Settings** has a **Plugins** group, marked "Experimental". It holds "Turn on plugins", off by default, a line that says "Plugins are experimental. They may change, or be removed, in a later version.", and **Plugins…**, enabled only while plugins are on.
+- **Settings** has a **Plugins** group, marked "Experimental". It holds "Turn on plugins", off by default, a line that says "Plugins are experimental. They may change, or be removed, in a later version.". The box takes effect on OK, without a restart. File > Plugins… opens the Plugins dialog while plugins are on. (Phase 1 first had **Plugins…** in the group and a box that acted at once; the checks by hand removed both.)
 - **While off,** the app reads no plugin, makes no plugin profile, and serves nothing under `mirante-plugin`. The `+` menu has no plugin entries, the Plugins dialog cannot be opened, the workspace's plugin notice is not shown, and the workspace's plugin list is not written. Items of the `plugin` kind stay in the sidebar and their tab groups, with their config unchanged, and their tabs show the placeholder "Plugins are turned off in Settings." with **Settings…**. The `plugin` kind is still registered, so these items load and save as any other.
 - **Turning them on** reads the installed plugins and the debugging folders at once, and the placeholders of runnable plugins turn into pages when their tabs are shown. No restart is needed.
 - **Turning them off** unloads every plugin page at once and shows the placeholder in its tab. Profiles already made stay until the app quits, unused.
@@ -860,7 +860,7 @@ The script is the API's only documentation for plugin authors besides `docs/plug
 
 ### PluginsDialog
 
-Opened from Settings (the **Plugins…** button of the Plugins group) and from placeholders, only while plugins are on; turning them off closes it. A list with one row per `PluginEntry`: icon, name, id, version, source (installed, or "Debugging: <folder>"), and state with its reason. Buttons for the selected row: **Get New Version** (when it has an `updateUrl`), **Uninstall** (installed plugins), **Forget Secrets** (phase 2), **Show in Folder**, **Pack…** (debugging folders). Above the list: **Install Plugin…**. Below it: **Add Debugging Folder…** and **Remove Debugging Folder**. A second list, "Used by this workspace", has one row per entry of `library.workspaceUses()`: name, id, the workspace's version and the state here, with **Get New Version** and **Remove from Workspace**. It updates on `library.changed()`.
+Opened from File > Plugins…, the notice bar and placeholders, only while plugins are on; turning them off closes it. A list with one row per `PluginEntry`: icon, name, id, version, source (installed, or "Debugging: <folder>"), and state with its reason. Buttons for the selected row: **Get New Version** (when it has an `updateUrl`), **Uninstall** (installed plugins), **Forget Secrets** (phase 2), **Show in Folder**, **Pack…** (debugging folders). Above the list: **Install Plugin…**. Below it: **Add Debugging Folder…** and **Remove Debugging Folder**. A second list, "Used by this workspace", has one row per entry of `library.workspaceUses()`: name, id, the workspace's version and the state here, with **Get New Version** and **Remove from Workspace**. It updates on `library.changed()`.
 
 ### PluginInstallDialog
 
@@ -873,7 +873,7 @@ Built from an `InstallCheck`. It shows the plugin's name, id and version; the ac
 - Every label that shows a plugin's name, version, reason or a title from `setTitle` sets `Qt::PlainText`, as [trust](#what-the-design-does) asks.
 - `MainWindow` calls `library.setKnownWorkspaces()` when a workspace opens and when the recent list changes, and `library.setWorkspacePlugins()` when a workspace opens and when the model's workspace changes.
 - **Writing the list.** `EntityActions` gets `addWorkspacePlugin(snapshot)`, called when it makes an item from a plugin's `NewItemChoice`; `raiseWorkspacePlugin(snapshot)`, connected to `library.used()`, which writes only when the entry exists and the running version is newer; and `removeWorkspacePlugin(id)` for the dialog. Each reads `model.workspace()`, changes the one entry, and calls `model.setWorkspace()`, as host icons do, after `store->canChange(store::workspaceFileName())`; when the file cannot be changed, it does nothing and says nothing, except for Remove, which informs.
-- **Settings.** The dialog gains a **Plugins** group after the browser extension, its title followed by "Experimental" in the secondary text colour. It holds the check box "Turn on plugins", the line about experimental plugins, and **Plugins…**, enabled while the box is on. Changing the box calls `settings.setPluginsEnabled()` and `library.setEnabled()` at once.
+- **Settings.** The dialog gains a **Plugins** group after the browser extension, its title followed by "Experimental" in the secondary text colour. It holds the check box "Turn on plugins", with the line about experimental plugins as its tooltip. OK calls `settings.setPluginsEnabled()` and `library.setEnabled()`.
 - **The notice.** Only while plugins are on. After a workspace opens and its plugins are loaded, `MainWindow` shows a bar, as the other bars of the main window, when `workspaceUses()` has any Not installed or Older entry. It names them by their entries' names, offers **Plugins…**, and is not shown again until the next workspace opens.
 
 ## main.cpp
@@ -923,7 +923,7 @@ Automated: every test above for phase 1 passes on macOS, Windows and Linux in CI
 
 By hand, on each system, with a plugin made for the check (`tests/data/plugins/hello/`: a page that shows `app.info`, a counter kept in `data`, a field that sets the title, and two links using `openInBrowser` and `openHere`), and a second instance started with `--settings` and `--web-data` on the same workspace as the second computer:
 
-- [ ] On a fresh settings file, Settings shows the Plugins group marked Experimental, with "Turn on plugins" off and **Plugins…** disabled; the `+` menu has no plugin entries. Turning it on enables **Plugins…** without a restart.
+- [ ] On a fresh settings file, Settings shows the Plugins group marked Experimental, with "Turn on plugins" off and File > Plugins… disabled; the `+` menu has no plugin entries. Turning it on, with OK, enables File > Plugins… without a restart.
 - [ ] With a plugin tab open, turning plugins off shows "Plugins are turned off in Settings." in the tab, and its **Settings…** opens Settings; the item keeps its counter, and turning plugins on again brings the page back.
 - [ ] Added as a debugging folder on the first instance: it shows **Debugging** in the Plugins dialog, appears in the `+` menu, and opens in a tab.
 - [ ] A debugging folder inside the workspace folder, or reached through a symbolic link into it, is refused with "inside a workspace folder".
