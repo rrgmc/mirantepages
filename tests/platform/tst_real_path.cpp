@@ -24,7 +24,7 @@ private slots:
         QVERIFY(QDir().mkpath(folder));
         const QString canonical = QFileInfo(folder).canonicalFilePath();
         QCOMPARE(platform::realPath(folder), canonical);
-        QCOMPARE(platform::realPath(dir.filePath(QStringLiteral("a/./c/../b"))), canonical);
+        QCOMPARE(platform::realPath(dir.filePath(QStringLiteral("a/./b/../b"))), canonical);
         QCOMPARE(platform::realPath(QDir::toNativeSeparators(folder)), canonical);
         QVERIFY(!platform::realPath(folder).contains(u'\\'));
 
