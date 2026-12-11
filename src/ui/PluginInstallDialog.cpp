@@ -57,19 +57,40 @@ struct PluginInstallDialog::Private {
         return {};
     }
 
+    // What a permission lets the plugin do, shown beside its name; empty
+    // for a name this version does not know.
+    static QString meaning(const QString &permission)
+    {
+        if (permission == QLatin1String("fetch"))
+            return PluginInstallDialog::tr("requests to the hosts above, made by the app");
+        if (permission == QLatin1String("secrets"))
+            return PluginInstallDialog::tr("values kept in this computer's key store");
+        return {};
+    }
+
+    // A line of a list: the value with its mark, if any, then its meaning,
+    // if any, as "fetch (new): requests to …".
+    static QString line(const QString &value, const QString &marked, QString (*describe)(const QString &))
+    {
+        const QString shown = marked.isEmpty() ? value : marked;
+        const QString about = describe ? describe(value) : QString();
+        return about.isEmpty() ? shown : PluginInstallDialog::tr("%1: %2").arg(shown, about);
+    }
+
     // The values asked for, each marked when it differs from the installed
     // manifest's, then the installed ones no longer asked for.
-    static void fill(QListWidget *list, const QStringList &asked, const QStringList *before)
+    static void fill(QListWidget *list, const QStringList &asked, const QStringList *before,
+                     QString (*describe)(const QString &) = nullptr)
     {
         list->clear();
         for (const QString &value : asked) {
             const bool added = before && !before->contains(value);
-            list->addItem(added ? PluginInstallDialog::tr("%1 (new)").arg(value) : value);
+            list->addItem(line(value, added ? PluginInstallDialog::tr("%1 (new)").arg(value) : QString(), describe));
         }
         if (before) {
             for (const QString &value : *before) {
                 if (!asked.contains(value))
-                    list->addItem(PluginInstallDialog::tr("%1 (removed)").arg(value));
+                    list->addItem(line(value, PluginInstallDialog::tr("%1 (removed)").arg(value), describe));
             }
         }
         if (list->count() == 0)
@@ -85,7 +106,7 @@ struct PluginInstallDialog::Private {
             return;
         const bool compare = installed && installed->error.isEmpty() && check.action != InstallCheck::Action::Install;
         fill(hosts, manifest().hosts, compare ? &installed->manifest.hosts : nullptr);
-        fill(permissions, manifest().permissions, compare ? &installed->manifest.permissions : nullptr);
+        fill(permissions, manifest().permissions, compare ? &installed->manifest.permissions : nullptr, meaning);
     }
 
     static QStringList lines(const QListWidget *list)
@@ -146,6 +167,11 @@ PluginInstallDialog::PluginInstallDialog(const InstallCheck &check, QWidget *par
         form->addRow(tr("New versions:"),
                      plainLabel(manifest.updateUrl.toString(), QStringLiteral("pluginUpdateUrl"), this));
     form->addRow(tr("Hosts it may reach:"), d->hosts);
+    // Without a host, fetch has nowhere to go: said, so the permission does
+    // not read as access to everything.
+    if (manifest.permissions.contains(QLatin1String("fetch")) && manifest.hosts.isEmpty())
+        form->addRow(QString(), plainLabel(tr("It asks for fetch but names no host, so it cannot reach any."),
+                                           QStringLiteral("pluginNoHosts"), this));
     form->addRow(tr("Permissions:"), d->permissions);
 
     auto *note = new QLabel(tr("A plugin runs on this computer with the access listed here. Install only plugins "

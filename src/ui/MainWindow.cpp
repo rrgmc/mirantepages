@@ -1605,7 +1605,7 @@ void MainWindow::showPlugins()
     if (!d->plugins || !d->plugins->isEnabled())
         return;
     if (!d->pluginsDialog) {
-        d->pluginsDialog = new PluginsDialog(*d->plugins, d->actions,
+        d->pluginsDialog = new PluginsDialog(*d->plugins, nullptr, d->actions,
                                              [this](const QUrl &url) { openUntrustedUrl(url); }, this);
         d->pluginsDialog->setAttribute(Qt::WA_DeleteOnClose);
     }

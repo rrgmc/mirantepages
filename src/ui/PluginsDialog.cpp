@@ -6,7 +6,9 @@
 #include "ui/EntityActions.h"
 #include "ui/LineIcons.h"
 #include "ui/PluginInstallDialog.h"
+#include "web/PluginSecrets.h"
 
+#include <QCheckBox>
 #include <QDesktopServices>
 #include <QDialogButtonBox>
 #include <QDir>
@@ -100,6 +102,7 @@ QString useStateText(PluginLibrary::UseState state)
 struct PluginsDialog::Private {
     PluginsDialog *q = nullptr;
     PluginLibrary &library;
+    PluginSecrets *secrets = nullptr;
     EntityActions *actions = nullptr;
     std::function<void(const QUrl &)> openUntrustedUrl;
 
@@ -107,6 +110,7 @@ struct PluginsDialog::Private {
     std::function<QString()> chooseFolder;
     std::function<QString(const QString &)> chooseTarget;
     std::function<bool(const QString &)> confirm;
+    std::function<std::optional<bool>(const QString &, const QString &)> confirmWithCheck;
     std::function<void(const QString &)> inform;
     std::function<bool(QDialog &)> exec = [](QDialog &dialog) { return dialog.exec() == QDialog::Accepted; };
     std::function<void(const QUrl &)> openUrl = [](const QUrl &url) { QDesktopServices::openUrl(url); };
@@ -115,6 +119,7 @@ struct PluginsDialog::Private {
     QLabel *reason = nullptr;
     QPushButton *getNewVersion = nullptr;
     QPushButton *uninstall = nullptr;
+    QPushButton *forgetSecrets = nullptr;
     QPushButton *showInFolder = nullptr;
     QPushButton *pack = nullptr;
     QPushButton *removeFolder = nullptr;
@@ -122,13 +127,39 @@ struct PluginsDialog::Private {
     QPushButton *useNewVersion = nullptr;
     QPushButton *removeFromWorkspace = nullptr;
 
-    Private(PluginsDialog *dialog, PluginLibrary &plugins, EntityActions *entityActions,
+    Private(PluginsDialog *dialog, PluginLibrary &plugins, PluginSecrets *pluginSecrets, EntityActions *entityActions,
             std::function<void(const QUrl &)> openUntrusted)
-        : q(dialog), library(plugins), actions(entityActions), openUntrustedUrl(std::move(openUntrusted))
+        : q(dialog),
+          library(plugins),
+          secrets(pluginSecrets),
+          actions(entityActions),
+          openUntrustedUrl(std::move(openUntrusted))
     {
     }
 
     std::optional<PluginEntry> entry(const QString &id) const { return library.find(id); }
+
+    bool keepsSecrets(const QString &id) const { return secrets && !id.isEmpty() && secrets->hasSecrets(id); }
+
+    // The selected row's plugin id, also for a row of kept secrets, which
+    // has no entry.
+    QString selectedId() const
+    {
+        const QTreeWidgetItem *row = plugins->currentItem();
+        return row ? row->data(NameColumn, kIdRole).toString() : QString();
+    }
+
+    // The plugin's name for questions: from its manifest when installed and
+    // read well, else its id, all that is known of a plugin not installed.
+    QString nameOf(const QString &id) const
+    {
+        const std::optional<PluginEntry> current = entry(id);
+        if (current && readWell(current->installed))
+            return current->installed->manifest.name;
+        if (current && readWell(current->snapshot))
+            return current->snapshot->manifest.name;
+        return id;
+    }
 
     // The selected row's entry, matched by id and by the snapshot's path,
     // since a refused file and a folder may share an id.
@@ -221,6 +252,24 @@ struct PluginsDialog::Private {
             if (each.id == selectedId && path == selectedPath)
                 plugins->setCurrentItem(row);
         }
+        // Plugins gone from this computer whose secrets stay: a row each,
+        // or they could never be forgotten. Named by id, the only thing
+        // known of them here.
+        if (secrets) {
+            for (const QString &id : secrets->pluginsWithSecrets()) {
+                if (entry(id))
+                    continue;
+                auto *row = new QTreeWidgetItem(plugins);
+                row->setText(NameColumn, id);
+                row->setIcon(NameColumn, lineIcon(QStringLiteral("plugin")));
+                row->setText(IdColumn, id);
+                row->setText(StateColumn, PluginsDialog::tr("Not installed; secrets kept"));
+                row->setData(NameColumn, kIdRole, id);
+                row->setData(NameColumn, kPathRole, QString());
+                if (id == selectedId && selectedPath.isEmpty())
+                    plugins->setCurrentItem(row);
+            }
+        }
         if (!plugins->currentItem() && plugins->topLevelItemCount() > 0)
             plugins->setCurrentItem(plugins->topLevelItem(0));
         for (int column = 0; column < StateColumn; ++column)
@@ -254,6 +303,7 @@ struct PluginsDialog::Private {
         reason->setVisible(!reason->text().isEmpty());
         getNewVersion->setEnabled(selected && !updateUrlOf(*selected).isEmpty());
         uninstall->setEnabled(selected && selected->installed != nullptr);
+        forgetSecrets->setEnabled(keepsSecrets(selectedId()));
         showInFolder->setEnabled(selected && selected->snapshot && !selected->snapshot->path.isEmpty());
         pack->setEnabled(debugging && readWell(selected->snapshot));
         removeFolder->setEnabled(debugging && !storedFolder(selected->snapshot->path).isEmpty());
@@ -289,9 +339,9 @@ struct PluginsDialog::Private {
     }
 };
 
-PluginsDialog::PluginsDialog(PluginLibrary &library, EntityActions *actions,
+PluginsDialog::PluginsDialog(PluginLibrary &library, PluginSecrets *secrets, EntityActions *actions,
                              std::function<void(const QUrl &)> openUntrustedUrl, QWidget *parent)
-    : QDialog(parent), d(std::make_unique<Private>(this, library, actions, std::move(openUntrustedUrl)))
+    : QDialog(parent), d(std::make_unique<Private>(this, library, secrets, actions, std::move(openUntrustedUrl)))
 {
     d->chooseFile = [this] {
         return QFileDialog::getOpenFileName(this, tr("Install Plugin"), QString(), tr("Plugins (*.mpplugin)"));
@@ -305,6 +355,16 @@ PluginsDialog::PluginsDialog(PluginLibrary &library, EntityActions *actions,
         QMessageBox box(QMessageBox::Question, tr("Plugins"), question, QMessageBox::Yes | QMessageBox::No, this);
         box.setTextFormat(Qt::PlainText);
         return box.exec() == QMessageBox::Yes;
+    };
+    d->confirmWithCheck = [this](const QString &question, const QString &check) -> std::optional<bool> {
+        QMessageBox box(QMessageBox::Question, tr("Plugins"), question, QMessageBox::Yes | QMessageBox::No, this);
+        box.setTextFormat(Qt::PlainText);
+        auto *checkBox = new QCheckBox(check, &box);
+        checkBox->setChecked(false);
+        box.setCheckBox(checkBox);
+        if (box.exec() != QMessageBox::Yes)
+            return std::nullopt;
+        return checkBox->isChecked();
     };
     d->inform = [this](const QString &text) {
         QMessageBox box(QMessageBox::Information, tr("Plugins"), text, QMessageBox::Ok, this);
@@ -332,11 +392,14 @@ PluginsDialog::PluginsDialog(PluginLibrary &library, EntityActions *actions,
 
     d->getNewVersion = button(tr("Get New Version"), QStringLiteral("getNewVersion"), this);
     d->uninstall = button(tr("Uninstall…"), QStringLiteral("uninstall"), this);
+    d->forgetSecrets = button(tr("Forget Secrets…"), QStringLiteral("forgetSecrets"), this);
+    d->forgetSecrets->setVisible(secrets != nullptr);
     d->showInFolder = button(tr("Show in Folder"), QStringLiteral("showInFolder"), this);
     d->pack = button(tr("Pack…"), QStringLiteral("pack"), this);
     auto *side = new QVBoxLayout;
     side->addWidget(d->getNewVersion);
     side->addWidget(d->uninstall);
+    side->addWidget(d->forgetSecrets);
     side->addWidget(d->showInFolder);
     side->addWidget(d->pack);
     side->addStretch(1);
@@ -391,6 +454,7 @@ PluginsDialog::PluginsDialog(PluginLibrary &library, EntityActions *actions,
         if (const std::optional<PluginEntry> selected = d->selectedEntry())
             uninstall(selected->id);
     });
+    connect(d->forgetSecrets, &QPushButton::clicked, this, [this] { forgetSecrets(d->selectedId()); });
     connect(d->showInFolder, &QPushButton::clicked, this, [this] {
         if (const std::optional<PluginEntry> selected = d->selectedEntry(); selected && selected->snapshot)
             showInFolder(selected->snapshot->path);
@@ -407,6 +471,8 @@ PluginsDialog::PluginsDialog(PluginLibrary &library, EntityActions *actions,
     // Queued: a command's own changed() would otherwise clear the list
     // while the list still handles the click that ran it.
     connect(&library, &PluginLibrary::changed, this, [this] { d->refresh(); }, Qt::QueuedConnection);
+    if (secrets)
+        connect(secrets, &PluginSecrets::changed, this, [this] { d->refresh(); }, Qt::QueuedConnection);
 
     d->refresh();
 }
@@ -428,6 +494,11 @@ void PluginsDialog::setChooseTarget(std::function<QString(const QString &)> choo
 }
 
 void PluginsDialog::setConfirm(std::function<bool(const QString &)> confirm) { d->confirm = std::move(confirm); }
+
+void PluginsDialog::setConfirmWithCheck(std::function<std::optional<bool>(const QString &, const QString &)> confirm)
+{
+    d->confirmWithCheck = std::move(confirm);
+}
 
 void PluginsDialog::setInform(std::function<void(const QString &)> inform) { d->inform = std::move(inform); }
 
@@ -479,13 +550,45 @@ void PluginsDialog::uninstall(const QString &id)
     if (!current || !current->installed)
         return;
     const QString name = readWell(current->installed) ? current->installed->manifest.name : id;
-    if (!d->confirm(tr("Uninstall %1? Items that use it keep their data, and show that it is not installed.")
-                        .arg(name)))
+    const QString question =
+        tr("Uninstall %1? Items that use it keep their data, and show that it is not installed.").arg(name);
+    // The box is offered only when there is something to forget.
+    bool forget = false;
+    if (d->keepsSecrets(id)) {
+        const std::optional<bool> answer =
+            d->confirmWithCheck(question, tr("Also forget its secrets on this computer"));
+        if (!answer)
+            return;
+        forget = *answer;
+    } else if (!d->confirm(question)) {
         return;
+    }
     const QString error = d->library.uninstall(id);
-    if (!error.isEmpty())
+    if (!error.isEmpty()) {
         d->inform(error);
+    } else if (forget) {
+        d->secrets->forget(id, this, [this](const QString &forgetError) {
+            if (!forgetError.isEmpty())
+                d->inform(forgetError);
+        });
+    }
     d->refresh();
+}
+
+void PluginsDialog::forgetSecrets(const QString &id)
+{
+    if (!d->keepsSecrets(id))
+        return;
+    if (!d->confirm(tr("Forget the secrets that %1 keeps on this computer, for every workspace? It will ask for "
+                       "them again.")
+                        .arg(d->nameOf(id))))
+        return;
+    // With the dialog as owner, the answer is dropped when the dialog goes
+    // first; the job still finishes, so the index stays right.
+    d->secrets->forget(id, this, [this](const QString &error) {
+        if (!error.isEmpty())
+            d->inform(error);
+    });
 }
 
 void PluginsDialog::pack(const QString &dir)

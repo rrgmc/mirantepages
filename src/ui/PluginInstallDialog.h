@@ -32,7 +32,8 @@ public:
     // error.
     QString actionText() const;
     // The lines of the hosts and permissions lists, as shown, such as
-    // "api.example.com (new)"; for tests.
+    // "api.example.com (new)"; a permission also has its meaning, as
+    // "secrets: values kept in this computer's key store". For tests.
     QStringList hostLines() const;
     QStringList permissionLines() const;
     // For tests: answers the downgrade's second question without showing it.
