@@ -5,6 +5,7 @@
 #include <QElapsedTimer>
 #include <QJsonObject>
 #include <QObject>
+#include <QPointer>
 #include <QString>
 
 #include <optional>
@@ -13,6 +14,9 @@ namespace mirantepages {
 
 class ItemContext;
 class PluginLibrary;
+class PluginNetwork;
+class PluginSecrets;
+struct PluginServices;
 
 // The object a plugin page reaches through QWebChannel, published as
 // "mirante". One invokable method checks every call in one place: the rate,
@@ -23,9 +27,13 @@ class PluginBridge : public QObject {
     Q_OBJECT
     Q_PROPERTY(QJsonObject info READ info CONSTANT)
 public:
-    // running: the snapshot the page loaded. library may be null, as in
-    // tests; then data.set calls no noteUsed().
-    PluginBridge(ItemContext &context, PluginSnapshotPtr running, PluginLibrary *library, QObject *parent = nullptr);
+    // running: the snapshot the page loaded. Any service may be null, as in
+    // tests: without the library data.set calls no noteUsed(); without the
+    // network or the secrets their calls reject with unavailable. The
+    // workspace of secrets is read here, once, as info is.
+    PluginBridge(ItemContext &context, PluginSnapshotPtr running, const PluginServices &services,
+                 QObject *parent = nullptr);
+    // Cancels the page's requests, so their slots in the queue are freed.
     ~PluginBridge() override;
 
     // {pluginId, pluginVersion, savedByVersion, itemId, appVersion,
@@ -41,8 +49,9 @@ public:
     // configChanged().
     void configChanged();
     // The page is being dropped: later calls, such as ones still queued on
-    // the channel, are ignored and get no reply.
-    void close() { m_closed = true; }
+    // the channel, are ignored and get no reply, and so are the answers of
+    // calls still running. Its requests are cancelled.
+    void close();
 
 signals:
     // {"ok": true, "value": …} or {"ok": false, "code": "…", "message": "…"}
@@ -52,9 +61,16 @@ signals:
     void pageEvent(const QString &name, const QJsonObject &payload);
 
 private:
+    void callFetch(int id, const QJsonObject &args);
+    void callSecrets(int id, const QString &method, const QJsonObject &args);
+
     ItemContext &m_context;
     PluginSnapshotPtr m_running;
     PluginLibrary *m_library;
+    // Guarded: a page dropped with deleteLater() may outlive them.
+    QPointer<PluginNetwork> m_network;
+    QPointer<PluginSecrets> m_secrets;
+    QString m_workspace;   // the secrets' workspace when the page loaded
     QJsonObject m_info;
     // The data the page knows: its own last write, or what it last read or
     // was told. configChanged() tells it only of other data.

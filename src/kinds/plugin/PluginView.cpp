@@ -273,7 +273,7 @@ struct PluginView::Private {
         // The page is the view's child, so it goes before its profile does.
         page = new PluginPage(services.profiles->profile(id), id, debugging, webView);
         channel = new QWebChannel(page);
-        bridge = new PluginBridge(context, snapshot, library(), channel);
+        bridge = new PluginBridge(context, snapshot, services, channel);
         channel->registerObject(QStringLiteral("mirante"), bridge);
         page->setWebChannel(channel);
         webView->setPage(page);

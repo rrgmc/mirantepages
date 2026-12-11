@@ -101,41 +101,89 @@
       openHere: (url) => call("openHere", { url: String(url) }).then(() => undefined),
 
       /**
-       * An HTTPS request to a host the manifest lists, made by the app.
-       * Needs the fetch permission. Not in this version: unknownMethod.
+       * An HTTPS request made by the app, not the page, so CORS does not
+       * apply. Needs the fetch permission, else notPermitted.
+       *
+       * - https only (else badRequest), to a host the manifest lists,
+       *   compared exactly, on the default port (else hostNotAllowed).
+       *   Redirects are followed as the browser does, at most 5, each to a
+       *   listed host over https, else hostNotAllowed; Authorization is
+       *   dropped when a redirect leads to another host.
+       * - method: GET, HEAD, POST, PUT, PATCH or DELETE; default GET.
+       * - headers: at most 64, each value at most 8,192 bytes. No cookies
+       *   and no cache. Accept-Encoding, Connection, Content-Length,
+       *   Cookie, Expect, Host, Keep-Alive, Origin, Referer, TE, Trailer,
+       *   Transfer-Encoding, Upgrade, Proxy-* and Sec-* cannot be set:
+       *   badRequest.
+       * - body: a string or an ArrayBuffer of at most 10 MB, else
+       *   tooLarge; none with GET or HEAD.
+       * - responseType: "text" (default), "json" or "arrayBuffer". With
+       *   "json" the body is parsed here: an empty body gives null, and
+       *   one that is not JSON rejects with network.
+       * - timeoutMs: 1 to 30000, default 30000, from when the request
+       *   starts to its last byte, else timeout.
+       * - An answer over 10 MB rejects with tooLarge. An HTTP error status
+       *   resolves; a failed connection rejects with network.
+       * - At most 4 requests run at a time per plugin; more wait in order,
+       *   and the 101st waiting rejects with rateLimited.
        * @param {string} url
        * @param {{method?: string, headers?: object, body?: (string|ArrayBuffer),
        *          responseType?: ("json"|"text"|"arrayBuffer"), timeoutMs?: number}} [options]
-       * @returns {Promise<{status: number, headers: object, body: *}>}
+       * @returns {Promise<{status: number, headers: object, url: string, body: *}>}
+       *   headers: names in lower case, a header given twice joined with
+       *   ", ". url: the address after redirects.
        */
       fetch: (url, options) => {
         const o = options || {};
-        const args = { url: String(url), method: o.method || "GET", headers: o.headers || {},
-                       responseType: o.responseType || "text", timeoutMs: o.timeoutMs || 30000 };
+        const responseType = o.responseType === undefined ? "text" : o.responseType;
+        // Only what is given, so the app's defaults and checks apply.
+        const args = { url: String(url), responseType };
+        if (o.method !== undefined)
+          args.method = o.method;
+        if (o.headers !== undefined)
+          args.headers = o.headers;
+        if (o.timeoutMs !== undefined)
+          args.timeoutMs = o.timeoutMs;
         if (o.body instanceof ArrayBuffer)
           args.bodyBase64 = toBase64(o.body);
         else if (o.body !== undefined)
           args.body = o.body;
         return call("fetch", args).then((res) => {
-          if (res && typeof res.bodyBase64 === "string") {
+          if (typeof res.bodyBase64 === "string") {
             res.body = fromBase64(res.bodyBase64);
             delete res.bodyBase64;
+          } else if (responseType === "json") {
+            // The app sends text: JSON.parse also reads a top-level number,
+            // string or null, which QJsonDocument cannot hold.
+            if (res.body === "") {
+              res.body = null;
+            } else {
+              try {
+                res.body = JSON.parse(res.body);
+              } catch (error) {
+                throw apiError("network", "The answer is not valid JSON.");
+              }
+            }
           }
           return res;
         });
       },
 
       /**
-       * Values kept on this computer for this plugin and workspace, never
-       * synced. Needs the secrets permission. Not in this version:
-       * unknownMethod.
+       * Values kept in the system's key store on this computer, for this
+       * plugin and the workspace the page was opened in; never synced.
+       * Needs the secrets permission, else notPermitted. Names have 1 to 64
+       * letters, digits, "_", "." or "-", else badRequest. A value is a
+       * string of at most 16,384 bytes in UTF-8, and a plugin keeps at most
+       * 32 names per workspace, else tooLarge. Without a key store, or with
+       * no workspace open: unavailable.
        */
       secrets: Object.freeze({
-        /** @param {string} name @returns {Promise<(string|null)>} */
+        /** @param {string} name @returns {Promise<(string|null)>} the value, or null when none */
         get: (name) => call("secrets.get", { name }),
         /** @param {string} name @param {string} value @returns {Promise<void>} */
         set: (name, value) => call("secrets.set", { name, value }).then(() => undefined),
-        /** @param {string} name @returns {Promise<void>} */
+        /** Removing a name that is not kept is not an error. @param {string} name @returns {Promise<void>} */
         remove: (name) => call("secrets.remove", { name }).then(() => undefined),
       }),
 
