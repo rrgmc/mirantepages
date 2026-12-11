@@ -87,6 +87,7 @@ Each file records one design decision: what was decided, what else was considere
 | [0077](0077-no-fragment-required-by-ci.md) | CI does not require a changelog fragment | Proposed |
 | [0078](0078-plugins-are-experimental-and-off-by-default.md) | Plugins are experimental, and off by default | Superseded in part by 0081 |
 | [0079](0079-plugin-developer-mode.md) | Debugging folders need plugin developer mode | Accepted |
+| [0080](0080-a-style-kit-for-plugin-pages.md) | The app serves an optional style kit to plugin pages | Proposed |
 | [0081](0081-plugins-are-no-longer-experimental.md) | Plugins are no longer experimental, and stay off by default | Accepted |
 
 ## Template

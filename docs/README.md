@@ -42,6 +42,8 @@ Mirante Pages is a personal desktop app that keeps web pages organised by work, 
 
 **Debugging folder.** A local folder that holds a plugin's files unpacked, used in place of an installed plugin while the plugin is written. It must be outside every workspace folder. See [debugging folders](plugins.md#debugging-folders).
 
+**Style kit.** Two stylesheets the app serves to plugin pages, `/_mirante/theme-1.css` with the app's colours and font and `/_mirante/ui-1.css` with components drawn as the app draws its own, so a plugin can look like the app. See [the style kit](plugins.md#the-style-kit).
+
 **Saved address.** The address a Web page item keeps. Browsing inside the tab does not change it. See [decision 0007](decisions/0007-saved-address-changes-only-on-request.md).
 
 **Temporary tab.** A tab that a page opened, such as a link with `target="_blank"`. It is not an item until the user keeps it.

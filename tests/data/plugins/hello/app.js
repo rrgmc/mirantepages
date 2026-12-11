@@ -1,6 +1,7 @@
 // The hand-check plugin of docs/plans/m7-checks.md. It uses the API of
-// docs/research/plugin-system.md#the-api, and writes every value as text,
-// never as HTML: data is synced, so it is untrusted.
+// docs/research/plugin-system.md#the-api and the style kit of
+// docs/plugins.md#the-style-kit, and writes every value as text, never as
+// HTML: data is synced, so it is untrusted.
 "use strict";
 
 const status = document.getElementById("status");
@@ -14,6 +15,28 @@ function asObject(data) {
   return data && typeof data === "object" && !Array.isArray(data) ? data : {};
 }
 
+// One row of the style kit's list per field of app.info, made with
+// textContent only.
+function showInfo(info) {
+  const list = document.getElementById("info");
+  list.replaceChildren();
+  for (const [name, value] of Object.entries(info)) {
+    const row = document.createElement("li");
+    row.className = "mp-row";
+    const main = document.createElement("span");
+    main.className = "mp-row-main";
+    const title = document.createElement("span");
+    title.className = "mp-row-title";
+    title.textContent = name;
+    main.append(title);
+    const meta = document.createElement("span");
+    meta.className = "mp-row-meta";
+    meta.textContent = value === null ? "null" : String(value);
+    row.append(main, meta);
+    list.append(row);
+  }
+}
+
 function countOf(data) {
   const count = asObject(data).count;
   return Number.isSafeInteger(count) ? count : 0;
@@ -25,10 +48,15 @@ async function main() {
     app = await mirante.connect();
   } catch (error) {
     showError("Connecting", error);
+    document.querySelector("#connecting .mp-state-title").textContent = "Not connected";
+    document.querySelector("#connecting .mp-spinner").hidden = true;
     return;
   }
 
-  document.getElementById("info").textContent = JSON.stringify(app.info, null, 2);
+  showInfo(app.info);
+  document.getElementById("version").textContent = app.info.pluginVersion;
+  document.getElementById("connecting").hidden = true;
+  document.getElementById("main").hidden = false;
 
   const countLabel = document.getElementById("count");
   let data = asObject(await app.data.get());

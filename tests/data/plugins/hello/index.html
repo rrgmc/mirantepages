@@ -3,39 +3,82 @@
 <head>
 <meta charset="utf-8">
 <title>Hello</title>
+<!-- The style kit: the app's colours and font, then its components. -->
+<link rel="stylesheet" href="/_mirante/theme-1.css">
+<link rel="stylesheet" href="/_mirante/ui-1.css">
 <link rel="stylesheet" href="style.css">
 <!-- No inline script: the content security policy forbids it. -->
 <script src="/_mirante/api.js"></script>
 <script src="app.js" defer></script>
 </head>
-<body>
-<h1>Hello</h1>
+<body class="mp">
+<div class="mp-page">
 
-<section>
-<h2>app.info</h2>
-<pre id="info">Connecting…</pre>
-</section>
+<header class="mp-toolbar">
+<span class="mp-toolbar-title">Hello</span>
+<span class="mp-chip" id="version"></span>
+</header>
 
-<section>
-<h2>Counter, kept in data</h2>
-<p>Count: <span id="count">0</span></p>
-<button id="add" type="button">Add One</button>
-<button id="reset" type="button">Reset</button>
-</section>
+<p id="status" class="mp-problem" role="alert"></p>
 
-<section>
-<h2>Title</h2>
-<input id="title" type="text" placeholder="A title for this tab">
-<button id="set-title" type="button">Set Title</button>
-</section>
+<div class="mp-content">
 
-<section>
-<h2>Links</h2>
+<div id="connecting" class="mp-state">
+<span class="mp-spinner"></span>
+<span class="mp-state-title">Connecting…</span>
+</div>
+
+<main id="main" hidden>
+
+<h2 class="mp-heading">app.info</h2>
+<ul id="info" class="mp-list"></ul>
+
+<h2 class="mp-heading">Counter, kept in data</h2>
+<div class="mp-form-row">
+<span>Count: <span id="count">0</span></span>
+<button id="add" class="mp-button mp-button-default" type="button">Add One</button>
+<button id="reset" class="mp-button" type="button">Reset</button>
+</div>
+
+<h2 class="mp-heading">Title</h2>
+<div class="mp-form-row">
+<input id="title" class="mp-field" type="text" placeholder="A title for this tab">
+<button id="set-title" class="mp-button" type="button">Set Title</button>
+</div>
+
+<h2 class="mp-heading">Links</h2>
 <p><a id="open-in-browser" href="#">Open example.com in the browser</a></p>
 <p><a id="open-here" href="#">Open example.com in a tab here</a></p>
 <p><a href="https://example.com/">A plain link to example.com, which must do nothing</a></p>
-</section>
 
-<p id="status"></p>
+<h2 class="mp-heading">Style kit</h2>
+<p class="mp-secondary">Rows as the sidebar draws them, chips and a band. They follow the app's appearance.</p>
+<ul class="mp-list mp-list-sidebar">
+<li class="mp-row">
+<span class="mp-dot"></span>
+<span class="mp-row-main"><span class="mp-row-title">A row</span><span class="mp-row-detail">With a line of detail</span></span>
+<span class="mp-row-meta">3</span>
+</li>
+<li class="mp-row" aria-current="true">
+<span class="mp-dot tint-green"></span>
+<span class="mp-row-main"><span class="mp-row-title">The open row</span></span>
+<span class="mp-row-meta">12</span>
+</li>
+<li class="mp-row" aria-selected="true">
+<span class="mp-dot tint-orange"></span>
+<span class="mp-row-main"><span class="mp-row-title">The selected row</span><span class="mp-row-detail">Detail on the highlight</span></span>
+<span class="mp-row-meta">7</span>
+</li>
+</ul>
+<p>
+<span class="mp-chip">A chip</span>
+<span class="mp-chip tint-green">Green</span>
+<span class="mp-chip tint-orange">Orange</span>
+</p>
+<div class="mp-band tint-green band-demo">A band of green, as the item tab strip has</div>
+
+</main>
+</div>
+</div>
 </body>
 </html>

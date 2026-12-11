@@ -12,7 +12,8 @@
 // with each responseType against a local HTTP server, under a test
 // FetchPolicy for plain http; secrets over FakeSecretStore; the permission
 // check; unavailable without the services; and requests dropped with the
-// page.
+// page. The style kit: one themeChanged per change of the application's
+// palette, none once closed, and api.js loading theme-1.css again.
 //
 // Plugins are debugging folders or files packed in a temporary folder, from
 // a copy of tests/data/plugins/bridge-probe.
@@ -34,6 +35,7 @@
 #include "FakeItemContext.h"
 
 #include <QAction>
+#include <QApplication>
 #include <QDir>
 #include <QDirIterator>
 #include <QElapsedTimer>
@@ -46,6 +48,7 @@
 #include <QJsonObject>
 #include <QLabel>
 #include <QMenu>
+#include <QPalette>
 #include <QPointer>
 #include <QPushButton>
 #include <QSignalSpy>
@@ -1211,6 +1214,60 @@ private slots:
         destroyed.reset();
         QCOMPARE(f->network.runningCount(kId), 0);
         QTRY_VERIFY_WITH_TIMEOUT(f->server.received.at(1).socket.isNull(), kTimeout);
+    }
+
+    void themeChangedOncePerPaletteChange()
+    {
+        const QPalette original = QApplication::palette();
+        FakeItemContext context(probeConfig());
+        PluginBridge bridge(context, probeSnapshot({}), PluginServices{});
+        QSignalSpy events(&bridge, &PluginBridge::pageEvent);
+
+        // A change of appearance can change the palette more than once in
+        // one turn of the event loop: the page hears of it once.
+        QPalette changed = original;
+        changed.setColor(QPalette::Highlight, QColor(0x12, 0x34, 0x56));
+        QApplication::setPalette(changed);
+        changed.setColor(QPalette::Window, QColor(0x20, 0x20, 0x20));
+        QApplication::setPalette(changed);
+        QTRY_COMPARE_WITH_TIMEOUT(events.count(), 1, kTimeout);
+        QCOMPARE(events.at(0).at(0).toString(), QStringLiteral("themeChanged"));
+        QCOMPARE(events.at(0).at(1).toJsonObject(), QJsonObject());
+        QTest::qWait(50);
+        QCOMPARE(events.count(), 1);
+
+        bridge.close();
+        QApplication::setPalette(original);
+        QTest::qWait(50);
+        QCOMPARE(events.count(), 1);
+    }
+
+    void apiReloadsTheThemeStyleSheet()
+    {
+        const QPalette original = QApplication::palette();
+        QVERIFY(!addProbe().isEmpty());
+        FakeItemContext context(probeConfig());
+        PluginView view(context, f->fullServices());
+        PluginPage *page = loadPage(view);
+        QVERIFY(page);
+        // The theme's link, and one to another sheet, which stays as it is.
+        evaluate(page, QStringLiteral("for (const href of ['/_mirante/theme-1.css', 'other.css']) {"
+                                      "  const link = document.createElement('link');"
+                                      "  link.rel = 'stylesheet'; link.href = href;"
+                                      "  document.head.append(link);"
+                                      "} true;"));
+        const QString hrefs = QStringLiteral(
+            "Array.from(document.querySelectorAll('link')).map((l) => l.getAttribute('href')).join(' ')");
+        QCOMPARE(evaluate(page, hrefs).toString(), QStringLiteral("/_mirante/theme-1.css other.css"));
+
+        QPalette changed = original;
+        changed.setColor(QPalette::Highlight, QColor(0x65, 0x43, 0x21));
+        QApplication::setPalette(changed);
+        QTRY_COMPARE_WITH_TIMEOUT(evaluate(page, hrefs).toString(),
+                                  QStringLiteral("mirante-plugin://bridge-probe/_mirante/theme-1.css?load=1 other.css"),
+                                  kTimeout);
+        QApplication::setPalette(original);
+        QTRY_VERIFY_WITH_TIMEOUT(evaluate(page, hrefs).toString().contains(QStringLiteral("?load=2")), kTimeout);
     }
 
     void bridgeChecksThePermissionBeforeServicesAndArguments()

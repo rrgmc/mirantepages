@@ -13,8 +13,17 @@ namespace mirantepages {
 
 namespace {
 
-// Compiled into mp_kinds, so it is missing in mp_web's own tests.
+// Compiled into mp_kinds, so they are missing in mp_web's own tests.
 const QString kApiResource = QStringLiteral(":/plugin-api/api.js");
+const QString kUiResource = QStringLiteral(":/plugin-api/ui-1.css");
+
+QByteArray readResource(const QString &name)
+{
+    QFile file(name);
+    if (!file.exists() || !file.open(QIODevice::ReadOnly))
+        return {};
+    return file.readAll();
+}
 
 // Blocks every request outside mirante-plugin://<id>/, WebSocket
 // connections included. data: and blob: addresses never reach it; the
@@ -46,13 +55,11 @@ private:
 } // namespace
 
 PluginProfiles::PluginProfiles(std::function<PluginSnapshotPtr(const QString &id)> snapshot, QObject *parent)
-    : QObject(parent), m_snapshot(std::move(snapshot))
+    : QObject(parent),
+      m_snapshot(std::move(snapshot)),
+      m_apiScript(readResource(kApiResource)),
+      m_uiStyleSheet(readResource(kUiResource))
 {
-    if (QFile::exists(kApiResource)) {
-        QFile file(kApiResource);
-        if (file.open(QIODevice::ReadOnly))
-            m_apiScript = file.readAll();
-    }
 }
 
 PluginProfiles::~PluginProfiles()
@@ -85,6 +92,7 @@ QWebEngineProfile *PluginProfiles::profile(const QString &pluginId)
     auto *handler = new PluginSchemeHandler(
         pluginId, [this, pluginId] { return m_snapshot ? m_snapshot(pluginId) : nullptr; }, profile);
     handler->setApiScript(m_apiScript);
+    handler->setUiStyleSheet(m_uiStyleSheet);
     profile->installUrlSchemeHandler(QByteArray(plugins::kScheme), handler);
     profile->setUrlRequestInterceptor(new PluginInterceptor(pluginId, this, profile));
 
@@ -110,6 +118,15 @@ void PluginProfiles::setApiScript(const QByteArray &script)
     for (QWebEngineProfile *profile : std::as_const(m_profiles)) {
         if (auto *handler = profile->findChild<PluginSchemeHandler *>(QString(), Qt::FindDirectChildrenOnly))
             handler->setApiScript(script);
+    }
+}
+
+void PluginProfiles::setUiStyleSheet(const QByteArray &styleSheet)
+{
+    m_uiStyleSheet = styleSheet;
+    for (QWebEngineProfile *profile : std::as_const(m_profiles)) {
+        if (auto *handler = profile->findChild<PluginSchemeHandler *>(QString(), Qt::FindDirectChildrenOnly))
+            handler->setUiStyleSheet(styleSheet);
     }
 }
 

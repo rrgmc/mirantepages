@@ -1,0 +1,411 @@
+/*
+ * Mirante Pages style kit, components 1, served to plugin pages as
+ * /_mirante/ui-1.css. Load /_mirante/theme-1.css first: every rule here takes
+ * its colours and sizes from its --mp-* properties. Every class starts with
+ * "mp-", and nothing here styles a bare element outside .mp, so the kit never
+ * changes what a framework draws. These classes are part of the plugin API:
+ * a change that breaks pages comes as ui-2.css. See
+ * docs/plugins.md#the-style-kit and decision 0080.
+ */
+
+/* Defaults, so the page reads without theme-1.css too. */
+:root {
+  --mp-tint-colour: var(--mp-highlight, #2f6fde);
+}
+
+/* The page. Put it on <body>. */
+.mp {
+  margin: 0;
+  background: var(--mp-window, Canvas);
+  color: var(--mp-window-text, CanvasText);
+  font-family: var(--mp-font-family, system-ui, sans-serif);
+  font-size: var(--mp-font-size, 13px);
+  line-height: 1.4;
+  -webkit-font-smoothing: antialiased;
+}
+
+.mp *,
+.mp *::before,
+.mp *::after {
+  box-sizing: border-box;
+}
+
+/* The hidden attribute wins over the kit's display rules. */
+.mp [hidden] {
+  display: none !important;
+}
+
+.mp :focus-visible {
+  outline: 2px solid var(--mp-highlight);
+  outline-offset: 1px;
+}
+
+.mp a,
+.mp-link {
+  color: var(--mp-link);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.mp a:hover,
+.mp-link:hover {
+  text-decoration: underline;
+}
+
+/* A page that fills the tab: a toolbar at the top, then content that scrolls. */
+.mp-page {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+
+.mp-page > .mp-content {
+  flex: 1;
+  overflow: auto;
+}
+
+.mp-content {
+  padding: var(--mp-space-3) var(--mp-space-4);
+}
+
+/* Toolbar: a row of tool buttons and a title, as the app's page toolbar. */
+.mp-toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--mp-space-1);
+  min-height: 36px;
+  padding: var(--mp-space-1) var(--mp-space-2);
+  background: var(--mp-window);
+  border-bottom: 1px solid var(--mp-separator);
+}
+
+.mp-toolbar-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  padding: 0 var(--mp-space-1);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mp-spacer {
+  flex: 1;
+}
+
+/* Tool button: flat, with a light rounded fill under the mouse and a stronger
+   one while pressed or on (aria-pressed="true"). Put a 16 by 16 icon in it,
+   drawn in currentColor, or a short text. */
+.mp-tool-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--mp-space-1);
+  min-width: 26px;
+  height: 26px;
+  padding: 0 var(--mp-space-1);
+  border: 0;
+  border-radius: var(--mp-radius);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: default;
+}
+
+.mp-tool-button:hover {
+  background: var(--mp-hover);
+}
+
+.mp-tool-button:active,
+.mp-tool-button[aria-pressed="true"] {
+  background: var(--mp-pressed);
+}
+
+.mp-tool-button svg,
+.mp-row-icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* Push button. mp-button-default is the one Return would press. */
+.mp-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--mp-space-1);
+  height: 26px;
+  padding: 0 var(--mp-space-3);
+  border: 1px solid var(--mp-field-border);
+  border-radius: var(--mp-radius);
+  background: var(--mp-button);
+  color: var(--mp-button-text);
+  font: inherit;
+  cursor: default;
+}
+
+.mp-button:hover {
+  background-image: linear-gradient(var(--mp-hover), var(--mp-hover));
+}
+
+.mp-button:active {
+  background-image: linear-gradient(var(--mp-pressed), var(--mp-pressed));
+}
+
+.mp-button-default {
+  border-color: var(--mp-highlight);
+  background: var(--mp-highlight);
+  color: var(--mp-highlighted-text);
+}
+
+.mp-button:disabled,
+.mp-tool-button:disabled {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+/* Text fields, selects and text areas. */
+.mp-field {
+  height: 26px;
+  padding: 0 var(--mp-space-2);
+  border: 1px solid var(--mp-field-border);
+  border-radius: var(--mp-radius);
+  background: var(--mp-base);
+  color: var(--mp-text);
+  font: inherit;
+}
+
+textarea.mp-field {
+  height: auto;
+  min-height: 60px;
+  padding: var(--mp-space-1) var(--mp-space-2);
+}
+
+.mp-field::placeholder {
+  color: var(--mp-secondary-text);
+}
+
+.mp-field:focus {
+  border-color: var(--mp-highlight);
+  outline: none;
+}
+
+/* A row of a label, fields and buttons. */
+.mp-form-row {
+  display: flex;
+  align-items: center;
+  gap: var(--mp-space-2);
+  margin: var(--mp-space-2) 0;
+}
+
+.mp-form-row > .mp-field {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Headings and text. */
+.mp-heading {
+  margin: var(--mp-space-4) 0 var(--mp-space-1);
+  font-size: 1.08em;
+  font-weight: 700;
+}
+
+.mp-heading:first-child {
+  margin-top: 0;
+}
+
+.mp-secondary {
+  color: var(--mp-secondary-text);
+}
+
+.mp-code {
+  margin: var(--mp-space-1) 0;
+  padding: var(--mp-space-2);
+  overflow: auto;
+  border-radius: var(--mp-radius);
+  background: var(--mp-alternate-base);
+  color: var(--mp-text);
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  font-size: 0.92em;
+  white-space: pre-wrap;
+}
+
+.mp-separator {
+  height: 1px;
+  margin: var(--mp-space-3) 0;
+  border: 0;
+  background: var(--mp-separator);
+}
+
+/* List: rows drawn as the sidebar draws them. Mark the selected row with
+   aria-selected="true", and the open one, a softer fill, with
+   aria-current="true". */
+.mp-list {
+  margin: 0;
+  padding: var(--mp-space-1) 0;
+  list-style: none;
+}
+
+.mp-list-sidebar {
+  background: var(--mp-sidebar);
+}
+
+.mp-row {
+  display: flex;
+  align-items: center;
+  gap: var(--mp-space-2);
+  min-height: 26px;
+  margin: 0 var(--mp-space-1);
+  padding: 3px var(--mp-space-2);
+  border-radius: var(--mp-radius);
+  cursor: default;
+}
+
+.mp-row:hover {
+  background: var(--mp-hover);
+}
+
+.mp-row[aria-current="true"] {
+  background: var(--mp-selected-soft);
+}
+
+.mp-row[aria-selected="true"] {
+  background: var(--mp-highlight);
+  color: var(--mp-highlighted-text);
+}
+
+.mp-row-icon {
+  display: inline-flex;
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+.mp-row-icon img {
+  width: 16px;
+  height: 16px;
+}
+
+.mp-row-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.mp-row-title,
+.mp-row-detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mp-row-detail,
+.mp-row-meta {
+  color: var(--mp-secondary-text);
+  font-size: 0.92em;
+}
+
+.mp-row-meta {
+  flex: none;
+}
+
+.mp-row[aria-selected="true"] .mp-row-detail,
+.mp-row[aria-selected="true"] .mp-row-meta {
+  color: inherit;
+  opacity: 0.8;
+}
+
+/* A dot before a row's title, in --mp-tint-colour, as tab groups show theirs. */
+.mp-dot {
+  display: inline-block;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--mp-tint-colour);
+}
+
+/* Chip: a pill of a colour, as the sidebar's group headings and the
+   breadcrumb draw it. Set --mp-tint-colour on it for another colour. */
+.mp-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--mp-space-1);
+  padding: 0 var(--mp-space-2);
+  border: 1px solid color-mix(in srgb, var(--mp-tint-colour) 60%, var(--mp-window));
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--mp-tint-colour) 28%, var(--mp-window));
+  color: var(--mp-window-text);
+  font-size: 0.92em;
+  line-height: 1.6;
+  white-space: nowrap;
+}
+
+/* Band: a light tint of --mp-tint-colour behind a header, as the item tab
+   strip has. */
+.mp-band {
+  background: color-mix(in srgb, var(--mp-tint-colour) 12%, var(--mp-window));
+}
+
+/* Warning bar: dark text on amber, as the app's warning bar. */
+.mp-problem {
+  display: flex;
+  align-items: center;
+  gap: var(--mp-space-2);
+  padding: var(--mp-space-2) var(--mp-space-3);
+  background: var(--mp-problem);
+  color: var(--mp-problem-text);
+}
+
+.mp-problem:empty {
+  display: none;
+}
+
+/* State: a centred message in place of the content, as the app's
+   placeholders: loading, empty, failed, or "connect your account". */
+.mp-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--mp-space-2);
+  min-height: 60vh;
+  padding: var(--mp-space-5);
+  color: var(--mp-secondary-text);
+  text-align: center;
+}
+
+.mp-state-title {
+  color: var(--mp-window-text);
+  font-size: 1.15em;
+  font-weight: 600;
+}
+
+.mp-state-actions {
+  display: flex;
+  gap: var(--mp-space-2);
+  margin-top: var(--mp-space-2);
+}
+
+/* Spinner, for a state or a toolbar. */
+.mp-spinner {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--mp-separator);
+  border-top-color: var(--mp-highlight);
+  border-radius: 50%;
+  animation: mp-spin 0.8s linear infinite;
+}
+
+@keyframes mp-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mp-spinner {
+    animation-duration: 2.4s;
+  }
+}

@@ -1,8 +1,8 @@
 # Writing plugins
 
-This guide is for people who write plugins for Mirante Pages. A plugin is a web page, made of HTML, JavaScript and CSS, packed in a zip file. Each item of the `plugin` kind shows the plugin's page in a tab, and keeps the plugin's own data for that item in the workspace. The design and its reasons are in the [plugin system research](research/plugin-system.md) and decisions [0067](decisions/0067-plugins-are-pages-in-one-item-kind.md) to [0076](decisions/0076-miniz-and-qtkeychain.md) and [0078](decisions/0078-plugins-are-experimental-and-off-by-default.md) to [0081](decisions/0081-plugins-are-no-longer-experimental.md).
+This guide is for people who write plugins for Mirante Pages. A plugin is a web page, made of HTML, JavaScript and CSS, packed in a zip file. Each item of the `plugin` kind shows the plugin's page in a tab, and keeps the plugin's own data for that item in the workspace. The design and its reasons are in the [plugin system research](research/plugin-system.md) and decisions [0067](decisions/0067-plugins-are-pages-in-one-item-kind.md) to [0076](decisions/0076-miniz-and-qtkeychain.md) and [0078](decisions/0078-plugins-are-experimental-and-off-by-default.md) to [0081](decisions/0081-plugins-are-no-longer-experimental.md). The style kit is proposed in [decision 0080](decisions/0080-a-style-kit-for-plugin-pages.md).
 
-Plugins are off by default on each computer: turn them on in Settings, in the Plugins group. A change that would break existing plugins comes with a new `apiVersion` or `manifestVersion` ([decision 0081](decisions/0081-plugins-are-no-longer-experimental.md)).
+Plugins are off by default on each computer: turn them on in Settings, in the Plugins group. A change that would break existing plugins comes with a new `apiVersion` or `manifestVersion`, or, for the [style kit](#the-style-kit), a new file name ([decision 0081](decisions/0081-plugins-are-no-longer-experimental.md)).
 
 This version is phase 2. A plugin can show a page, keep its own data, make HTTPS requests through the app to the hosts its manifest lists, and keep secrets, such as tokens, in the system's key store. Its page itself still reaches nothing outside.
 
@@ -13,9 +13,9 @@ This version is phase 2. A plugin can show a page, keep its own data, make HTTPS
 ```
 hello/
   manifest.json
-  index.html     the entry: loads /_mirante/api.js, then app.js
+  index.html     the entry: loads the style kit and /_mirante/api.js, then app.js
   app.js         shows app.info, keeps a counter in data, sets the title, opens links
-  style.css
+  style.css      the few rules the style kit does not draw
   icon.svg
 ```
 
@@ -213,6 +213,93 @@ await app.secrets.remove("token");
 - Never run values from `data` as code.
 - Check the shape of every value before using it. `hello/app.js` checks that `data` is an object and that `count` is a safe integer, and uses 0 otherwise.
 - Another computer may run another version of the plugin. A plugin that changes the shape of its `data` should keep a version number inside it, read older shapes, and use `app.info.savedByVersion` to avoid overwriting data that a newer version wrote.
+
+## The style kit
+
+The app serves an optional style kit, so a plugin page can look like the rest of the app with no colours of its own ([decision 0080](decisions/0080-a-style-kit-for-plugin-pages.md)). It is two stylesheets under `/_mirante/`. Load either, both or none:
+
+```html
+<link rel="stylesheet" href="/_mirante/theme-1.css">
+<link rel="stylesheet" href="/_mirante/ui-1.css">
+<link rel="stylesheet" href="style.css">   <!-- your own rules, after the kit's -->
+```
+
+The number in each name is the kit's version. A change that would break pages written for a version comes as a new name, such as `ui-2.css`, and the app keeps serving the old one.
+
+### theme-1.css: tokens
+
+CSS custom properties, which the app makes from its own palette and font each time the page asks for the file. It also sets `color-scheme`, so scroll bars and the browser's own form controls follow the app.
+
+| Property | Value |
+|---|---|
+| `--mp-window`, `--mp-window-text` | The window's background and text |
+| `--mp-base`, `--mp-alternate-base`, `--mp-text` | The background of fields and lists, its alternate rows, and their text |
+| `--mp-secondary-text` | Muted text, such as details and placeholders |
+| `--mp-button`, `--mp-button-text` | Push buttons |
+| `--mp-highlight`, `--mp-highlighted-text` | The selected row and the current tab, and their text |
+| `--mp-link` | Links |
+| `--mp-hover`, `--mp-pressed` | The light and strong fills of flat controls, partly transparent, as the app's tool buttons |
+| `--mp-sidebar` | The sidebar's grey, a little darker than the window |
+| `--mp-separator`, `--mp-field-border` | Lines between parts, and the edges of fields and buttons |
+| `--mp-selected-soft` | The softer fill of the sidebar's open row |
+| `--mp-problem`, `--mp-problem-text` | The warning bar's amber and its dark text |
+| `--mp-font-family`, `--mp-font-size` | The app's font, and its size in CSS pixels |
+| `--mp-radius` | The corner radius of buttons, rows and fields: `5px` |
+| `--mp-space-1` to `--mp-space-5` | Spacing steps: 4, 8, 12, 16 and 24 pixels |
+| `--mp-scheme` | `light` or `dark` |
+
+When the app's palette changes, such as when Appearance in Settings or the system's mode changes, `api.js` loads `theme-1.css` again, so the page follows without reloading. That needs a page that has called `mirante.connect()`; any other page follows when it loads again.
+
+### ui-1.css: components
+
+Classes that draw what the app's own controls draw, using only the tokens. Every class starts with `mp-`, and the kit styles no bare element outside `.mp`, so it does not change what a framework draws.
+
+| Class | What it draws |
+|---|---|
+| `mp` | The page, on `<body>`: the window's background, text and font. Also makes `hidden` win over the kit's rules. |
+| `mp-page`, `mp-content` | A page that fills the tab, with a toolbar at the top and content that scrolls; padded content |
+| `mp-toolbar`, `mp-toolbar-title`, `mp-spacer` | A row of tool buttons and a title, with a line under it |
+| `mp-tool-button` | A flat button, with a fill under the mouse and a stronger one while pressed or with `aria-pressed="true"`. Holds a 16 by 16 icon drawn in `currentColor`, or a short text. |
+| `mp-button`, `mp-button-default` | A push button, and the one Return would press, in the highlight colour |
+| `mp-field`, `mp-form-row` | Text fields, selects and text areas; a row of a label, fields and buttons |
+| `mp-heading`, `mp-secondary`, `mp-code`, `mp-separator`, `mp-link` | A section heading, muted text, a block of code, a line, a link |
+| `mp-list`, `mp-list-sidebar` | A list of rows, on the window's background or the sidebar's grey |
+| `mp-row`, `mp-row-icon`, `mp-row-main`, `mp-row-title`, `mp-row-detail`, `mp-row-meta` | A row as the sidebar draws it: a 16 by 16 icon, a title and a line of detail, cut short with an ellipsis, and a muted value on the right. `aria-selected="true"` fills it with the highlight colour; `aria-current="true"` with the open row's softer fill. |
+| `mp-dot`, `mp-chip`, `mp-band` | A dot, a pill and a light band in `--mp-tint-colour`, the highlight colour unless set, as the app draws a tab group's colour |
+| `mp-problem` | A warning bar: dark text on amber. Hidden while empty. |
+| `mp-state`, `mp-state-title`, `mp-state-actions` | A centred message in place of the content: loading, empty, failed, or "connect your account" |
+| `mp-spinner` | A small spinner, for a state or a toolbar |
+
+A list of entries from a service, with a toolbar and a loading state:
+
+```html
+<body class="mp">
+<div class="mp-page">
+  <header class="mp-toolbar">
+    <span class="mp-toolbar-title">Saved for later</span>
+    <button class="mp-tool-button" id="refresh" type="button">Refresh</button>
+  </header>
+  <p class="mp-problem" id="problem" role="alert"></p>
+  <div class="mp-content">
+    <div class="mp-state" id="loading">
+      <span class="mp-spinner"></span>
+      <span class="mp-state-title">Loading…</span>
+    </div>
+    <ul class="mp-list" id="entries" hidden>
+      <li class="mp-row">
+        <span class="mp-row-main">
+          <span class="mp-row-title">A message</span>
+          <span class="mp-row-detail">#channel · Dana</span>
+        </span>
+        <span class="mp-row-meta">2 h</span>
+      </li>
+    </ul>
+  </div>
+</div>
+</body>
+```
+
+Fill rows from data or answers with `textContent`, never as HTML, as [`data` is untrusted input](#data-is-untrusted-input) says.
 
 ## Debugging folders
 
