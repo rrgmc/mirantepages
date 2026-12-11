@@ -1,6 +1,6 @@
 # 0067. Plugins are web pages in one general item kind
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-10
 
 ## Context

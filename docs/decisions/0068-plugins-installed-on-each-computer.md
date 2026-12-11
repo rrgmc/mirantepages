@@ -1,6 +1,6 @@
 # 0068. Plugins are zip files installed on each computer, and the workspace lists them
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-10
 
 ## Context

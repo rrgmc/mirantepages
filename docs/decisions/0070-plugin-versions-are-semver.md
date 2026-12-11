@@ -1,6 +1,6 @@
 # 0070. Plugin versions are SemVer, and are compared
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-10
 
 ## Context

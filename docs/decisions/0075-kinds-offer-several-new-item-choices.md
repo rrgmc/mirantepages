@@ -1,6 +1,6 @@
 # 0075. An item kind can offer several entries for new items
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-10
 
 ## Context

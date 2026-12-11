@@ -1,6 +1,6 @@
 # 0071. Plugin pages run in a sandboxed profile per plugin
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-10
 
 ## Context

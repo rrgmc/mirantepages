@@ -1,6 +1,6 @@
 # 0073. Debugging folders, outside every workspace, are the only unpacked plugins
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-10
 
 ## Context

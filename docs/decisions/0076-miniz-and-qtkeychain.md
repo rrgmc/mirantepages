@@ -1,6 +1,6 @@
 # 0076. miniz for zip files, and QtKeychain for secrets
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-10
 
 ## Context

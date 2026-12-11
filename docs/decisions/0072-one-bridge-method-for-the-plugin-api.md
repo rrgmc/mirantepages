@@ -1,6 +1,6 @@
 # 0072. The plugin API is one QWebChannel object with one call method
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-10
 
 ## Context
