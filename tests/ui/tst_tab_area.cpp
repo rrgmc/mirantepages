@@ -3,8 +3,9 @@
 // groups in the trash, a queued removal, tabsChanged, the breadcrumb's
 // segments and dot, its clicks, its menu and the menu's commands, and the
 // window shortcuts. Then focus tab groups: their hidden views, loading while
-// hidden, their breadcrumb and its menu, Close that only hides, Show in
-// Focus, and the pages the area's PageOwners moves between its views.
+// hidden, their breadcrumb and its menu, Close that only hides, an item
+// with a page in its tab group and another in its focus tab group, and the
+// area's two PageOwners.
 #include "../support/WebTestMain.h"
 
 #include "bridge/BrowserOpener.h"
@@ -17,7 +18,6 @@
 #include "ui/Breadcrumb.h"
 #include "ui/ColourDot.h"
 #include "ui/EntityActions.h"
-#include "ui/FocusPlaceholder.h"
 #include "ui/PageServices.h"
 #include "ui/SidebarModel.h"
 #include "ui/TabArea.h"
@@ -731,39 +731,40 @@ private slots:
         QCOMPARE(area.currentTab(), focusId);
     }
 
-    // Show in Focus in a tab group's placeholder shows the focus tab group
-    // at the item. The area's PageOwners moved the page there.
-    void showInFocusOpensTheFocusTabGroup()
+    // An item in a focus tab group has a page there and another in its tab
+    // group: neither takes the other's.
+    void focusAndHomeHaveTheirOwnPages()
     {
         TabArea area(*services);
         TabGroupView *home = area.openTabGroup(firstId, pageId(2));
         QPointer<ItemView> page = home->viewOf(pageId(2));
+        QVERIFY(page);
         area.openAllFocusGroups();
         model.setFocusGroup(focusGroup(focusId, {pageId(1), pageId(2)}));
         TabGroupView *focus = area.tabGroupView(focusId);
         QVERIFY(focus);
-        QCOMPARE(focus->viewOf(pageId(2)), page.data());
+        QVERIFY(focus->viewOf(pageId(2)));
+        QVERIFY(focus->viewOf(pageId(2)) != page.data());
+        QCOMPARE(home->viewOf(pageId(2)), page.data());
         QCOMPARE(area.itemView(pageId(2)), page.data());
-        QCOMPARE(home->viewOf(pageId(2)), nullptr);
         QCOMPARE(area.currentTab(), firstId);
-
         auto *stack = home->findChild<QStackedWidget *>(QStringLiteral("views"));
-        auto *placeholder = qobject_cast<FocusPlaceholder *>(stack->currentWidget());
-        QVERIFY(placeholder);
-        placeholder->findChild<QPushButton *>(QStringLiteral("showInFocusButton"))->click();
-        QCOMPARE(area.currentTab(), focusId);
-        QCOMPARE(focus->currentItemId(), pageId(2));
+        QCOMPARE(stack->currentWidget(), page.data());
     }
 
-    // The area puts its PageOwners in the services while it lives.
+    // The area puts its two PageOwners in the services while it lives.
     void ownersWhileTheAreaLives()
     {
         QCOMPARE(services->owners, nullptr);
+        QCOMPARE(services->focusOwners, nullptr);
         {
             TabArea area(*services);
             QVERIFY(services->owners);
+            QVERIFY(services->focusOwners);
+            QVERIFY(services->owners != services->focusOwners);
         }
         QCOMPARE(services->owners, nullptr);
+        QCOMPARE(services->focusOwners, nullptr);
     }
 
     void menuCopiesAddresses()

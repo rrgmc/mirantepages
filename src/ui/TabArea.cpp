@@ -48,6 +48,7 @@ struct TabArea::Private {
     TabArea *q;
     PageServices &services;
     PageOwners owners;              // set in services while the area lives
+    PageOwners focusOwners;         // the same, for focus tab groups
     bool focusGroupsOpen = false;   // openAllFocusGroups() was called
     Breadcrumb *breadcrumb = nullptr;
     QHBoxLayout *row = nullptr;   // the breadcrumb
@@ -180,11 +181,6 @@ struct TabArea::Private {
             if (id == current)
                 emit q->tabsChanged();
         });
-        // Show in Focus in a tab group's placeholder.
-        QObject::connect(tabGroupView, &TabGroupView::showInFocusRequested, q,
-                         [this](const QString &focusGroupId, const QString &itemId) {
-                             q->openFocusGroup(focusGroupId, itemId);
-                         });
         // Show in Sidebar in a focus tab group's tab menu.
         QObject::connect(tabGroupView, &TabGroupView::revealRequested, q, &TabArea::revealRequested);
     }
@@ -300,6 +296,8 @@ TabArea::TabArea(PageServices &services, QWidget *parent)
     // The views it opens hand pages to each other through it.
     if (!services.owners)
         services.owners = &d->owners;
+    if (!services.focusOwners)
+        services.focusOwners = &d->focusOwners;
     d->breadcrumb = new Breadcrumb(this);
     d->breadcrumb->setObjectName(QStringLiteral("breadcrumb"));
     d->pages = new QStackedWidget(this);
@@ -349,6 +347,8 @@ TabArea::~TabArea()
     // reach its PageOwners any more.
     if (d->services.owners == &d->owners)
         d->services.owners = nullptr;
+    if (d->services.focusOwners == &d->focusOwners)
+        d->services.focusOwners = nullptr;
 }
 
 Breadcrumb *TabArea::breadcrumb() const { return d->breadcrumb; }

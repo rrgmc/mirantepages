@@ -34,8 +34,9 @@ struct PageServices;
 // each focus tab group added later; a removed one's view closes. The
 // breadcrumb shows "Focus › Name", and its menu has Show in Sidebar, Open in
 // Browser, Copy All Addresses, Edit Focus Tab Group… and Close, which only
-// hides the view. The area owns the PageOwners that moves pages between its
-// views, and sets it in the PageServices it was given while it lives.
+// hides the view. The area owns the two PageOwners that move pages between
+// its tab groups and between its focus tab groups, and sets them in the
+// PageServices it was given while it lives.
 //
 // The area also holds the window's tab shortcuts, which act on the shown
 // tab group: Ctrl+T, Ctrl+W, Ctrl+Shift+W, Ctrl+S, the next and previous tab,
@@ -76,8 +77,8 @@ public:
     QWidget *view(const QString &id) const;
     TabGroupView *tabGroupView(const QString &id) const;
     TabGroupView *currentTabGroupView() const;
-    // The item's page view in any open view: its focus tab group's, or its
-    // tab group's. nullptr when none has one, as for a placeholder.
+    // The item's page view in an open view, the first opened that has one:
+    // its tab group's or its focus tab group's. nullptr when none has one.
     ItemView *itemView(const QString &itemId) const;
 
 signals:

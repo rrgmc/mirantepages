@@ -1,13 +1,14 @@
 // Tests PageOwners on its own, with fake holders, then with tab group views
-// on a model built by hand, whose fake web pages count their loads: a loaded
-// page moves from its home tab group to a focus tab group and back without a
-// reload, the same ItemView with the same address, whichever view syncs
-// first; its context reports to the view that has it; it leaves the view
-// pool in a focus tab group and comes back to it at home; it moves from one
-// focus tab group to another; a released page that no view takes is deleted
-// on the next turn of the event loop; two tab groups that hold the same item
-// id each keep their own page; a move hands the page to the new home only
-// once the old home lost the item; and a closing view drops its pages.
+// on a model built by hand, whose fake web pages count their loads: an item
+// added to a focus tab group gets a second page there, out of the view pool,
+// while its home tab group keeps its own, whichever view syncs first; each
+// page's context reports to its own view; the focus page goes when the item
+// leaves focus, and the home page stays; a page moves from one focus tab
+// group to another without a reload; a released page that no view takes is
+// deleted on the next turn of the event loop; two tab groups that hold the
+// same item id each keep their own page; a move hands the page to the new
+// home only once the old home lost the item; and a closing view drops its
+// pages.
 #include "../support/WebTestMain.h"
 
 #include "core/DeviceSettings.h"
@@ -16,7 +17,6 @@
 #include "kinds/ItemView.h"
 #include "kinds/KindRegistry.h"
 #include "ui/EntityActions.h"
-#include "ui/FocusPlaceholder.h"
 #include "ui/PageOwners.h"
 #include "ui/PageServices.h"
 #include "ui/TabGroupView.h"
@@ -181,6 +181,7 @@ private:
     std::unique_ptr<EntityActions> actions;
     ViewPool pool;
     std::unique_ptr<PageOwners> owners;
+    std::unique_ptr<PageOwners> focusOwners;
     std::unique_ptr<PageServices> services;
 
     std::unique_ptr<TabGroupView> home(const QString &id = tabGroupId)
@@ -201,17 +202,6 @@ private:
         other.items = items;
         changed.tabGroups.push_back(other);
         model.setTask(changed);
-    }
-
-    // Whether any tab of the view shows a FocusPlaceholder.
-    static bool hasFocusPlaceholder(const TabGroupView &view)
-    {
-        const QStackedWidget *stack = viewStack(view);
-        for (int i = 0; i < stack->count(); ++i) {
-            if (qobject_cast<FocusPlaceholder *>(stack->widget(i)))
-                return true;
-        }
-        return false;
     }
 
     std::unique_ptr<TabGroupView> focus(const QString &id = focusId)
@@ -237,8 +227,10 @@ private slots:
         loads.clear();
         pool.setLimit(12);
         owners = std::make_unique<PageOwners>();
-        services = std::make_unique<PageServices>(
-            PageServices{model, kinds, *actions, *settings, {nullptr, &pool, nullptr, nullptr}, nullptr, owners.get()});
+        focusOwners = std::make_unique<PageOwners>();
+        services = std::make_unique<PageServices>(PageServices{model, kinds, *actions, *settings,
+                                                               {nullptr, &pool, nullptr, nullptr}, nullptr,
+                                                               owners.get(), focusOwners.get()});
     }
 
     void cleanup()
@@ -246,6 +238,7 @@ private slots:
         // Released views not taken go with the owners.
         services.reset();
         owners.reset();
+        focusOwners.reset();
     }
 
     // PageOwners alone.
@@ -327,7 +320,7 @@ private slots:
 
     // With views.
 
-    void pageMovesToFocusAndBack_data()
+    void focusHasItsOwnPage_data()
     {
         QTest::addColumn<bool>("focusFirst");
         QTest::newRow("home view syncs first") << false;
@@ -335,7 +328,7 @@ private slots:
     }
 
     // The views hear the model's signals in the order they were made.
-    void pageMovesToFocusAndBack()
+    void focusHasItsOwnPage()
     {
         QFETCH(bool, focusFirst);
         std::unique_ptr<TabGroupView> inFocus;
@@ -347,59 +340,61 @@ private slots:
         QPointer<FakePage> first = page(atHome->viewOf(pageId(1)));
         QVERIFY(first && first->loaded);
         QVERIFY(pool.contains(first));
-        QStringList loaded = loads;
+        const QStringList loaded = loads;
 
-        // Into the focus tab group: the same page, loaded, out of the pool.
+        // Into the focus tab group: a second page, loaded, out of the pool.
+        // The home page stays, shown and in the pool.
         model.setFocusGroup(focusGroup(focusId, {pageId(1)}));
-        QCOMPARE(inFocus->viewOf(pageId(1)), first.data());
-        QCOMPARE(atHome->viewOf(pageId(1)), nullptr);
-        QVERIFY(qobject_cast<FocusPlaceholder *>(viewStack(*atHome)->currentWidget()));
-        QVERIFY(first->loaded);
-        QCOMPARE(first->currentUrl(), QUrl(pageUrl(1)));
-        QCOMPARE(loads, loaded);
-        QVERIFY(!pool.contains(first));
-        QCoreApplication::processEvents();
-        QVERIFY(first);
-        // Its context reports to the focus tab group now.
-        first->context.openTemporaryTab(QUrl(QStringLiteral("https://example.com/opened")));
-        QCOMPARE(inFocus->temporaryCount(), 1);
-        QCOMPARE(atHome->temporaryCount(), 0);
-        inFocus->closeCurrent();
-        QCOMPARE(inFocus->temporaryCount(), 0);
-        loaded = loads;   // with the temporary tab's page
-
-        // Back home: the same page again, in the pool.
-        model.setFocusGroup(focusGroup(focusId, {}));
+        QPointer<FakePage> second = page(inFocus->viewOf(pageId(1)));
+        QVERIFY(second);
+        QVERIFY(second != first);
         QCOMPARE(atHome->viewOf(pageId(1)), first.data());
         QCOMPARE(viewStack(*atHome)->currentWidget(), first.data());
-        QCOMPARE(inFocus->strip()->count(), 0);
-        QVERIFY(first->loaded);
-        QCOMPARE(loads, loaded);
+        QTRY_VERIFY(second->loaded);
+        QCOMPARE(loads, loaded + QStringList{pageUrl(1)});
+        QVERIFY(!pool.contains(second));
         QVERIFY(pool.contains(first));
         QCoreApplication::processEvents();
         QVERIFY(first);
+        QVERIFY(second);
+        // Each page's context reports to its own view.
+        second->context.openTemporaryTab(QUrl(QStringLiteral("https://example.com/opened")));
+        QCOMPARE(inFocus->temporaryCount(), 1);
+        QCOMPARE(atHome->temporaryCount(), 0);
         first->context.openTemporaryTab(QUrl(QStringLiteral("https://example.com/opened")));
         QCOMPARE(atHome->temporaryCount(), 1);
-        QCOMPARE(inFocus->temporaryCount(), 0);
+        QCOMPARE(inFocus->temporaryCount(), 1);
+
+        // Out of focus: the focus page goes, the home page stays.
+        model.setFocusGroup(focusGroup(focusId, {}));
+        QCOMPARE(atHome->viewOf(pageId(1)), first.data());
+        QCOMPARE(inFocus->viewOf(pageId(1)), nullptr);
+        QTRY_VERIFY(second.isNull());
+        QVERIFY(first);
+        QVERIFY(pool.contains(first));
     }
 
     // Moved from one focus tab group to another, as Add to Focus does in two
-    // steps, with its home open: the page goes along.
+    // steps, with its home open: the focus page goes along, and the home
+    // keeps its own.
     void pageMovesBetweenFocusTabGroups()
     {
         std::unique_ptr<TabGroupView> atHome = home();
         std::unique_ptr<TabGroupView> first = focus();
         std::unique_ptr<TabGroupView> second = focus(otherFocusId);
-        QPointer<ItemView> view = atHome->viewOf(pageId(2));
+        QPointer<ItemView> homePage = atHome->viewOf(pageId(2));
         model.setFocusGroup(focusGroup(focusId, {pageId(2)}));
-        QCOMPARE(first->viewOf(pageId(2)), view.data());
+        QPointer<ItemView> view = first->viewOf(pageId(2));
+        QVERIFY(view);
+        QVERIFY(view != homePage);
+        QTRY_VERIFY(page(view)->loaded);
         const QStringList loaded = loads;
 
         model.setFocusGroup(focusGroup(focusId, {}));
         model.setFocusGroup(focusGroup(otherFocusId, {pageId(2)}, 1));
         QCOMPARE(second->viewOf(pageId(2)), view.data());
         QCOMPARE(first->viewOf(pageId(2)), nullptr);
-        QCOMPARE(atHome->viewOf(pageId(2)), nullptr);
+        QCOMPARE(atHome->viewOf(pageId(2)), homePage.data());
         QCoreApplication::processEvents();
         QVERIFY(view);
         QCOMPARE(loads, loaded);
@@ -423,8 +418,8 @@ private slots:
     }
 
     // Two tab groups that hold the same item id, as after changes on two
-    // computers: each keeps its own page through any number of syncs, and
-    // neither shows the placeholder of an item not in focus.
+    // computers: each keeps its own page through any number of syncs, with
+    // the item in focus or not.
     void twoTabGroupsWithTheSameItemKeepTheirPages()
     {
         addOtherTabGroup({makePage(1)});
@@ -445,35 +440,24 @@ private slots:
             QCoreApplication::processEvents();
             QCOMPARE(first->viewOf(pageId(1)), firstPage.data());
             QCOMPARE(second->viewOf(pageId(1)), secondPage.data());
-            QVERIFY(!hasFocusPlaceholder(*second));
             first->setCurrentItem(pageId(1));
             QCOMPARE(viewStack(*first)->currentWidget(), firstPage.data());
         }
 
-        // In focus, then out: each tab group ends with a page of its own,
-        // and they stay put.
+        // In focus, then out: each tab group keeps its own page, and the
+        // focus tab group has a third.
         model.setFocusGroup(focusGroup(focusId, {pageId(1)}));
         std::unique_ptr<TabGroupView> inFocus = focus();
-        QVERIFY(inFocus->viewOf(pageId(1)));
-        QCOMPARE(first->viewOf(pageId(1)), nullptr);
-        QCOMPARE(second->viewOf(pageId(1)), nullptr);
-        QVERIFY(hasFocusPlaceholder(*first));
-        QVERIFY(hasFocusPlaceholder(*second));
+        QPointer<ItemView> focusPage = inFocus->viewOf(pageId(1));
+        QVERIFY(focusPage);
+        QVERIFY(focusPage != firstPage && focusPage != secondPage);
+        QCOMPARE(first->viewOf(pageId(1)), firstPage.data());
+        QCOMPARE(second->viewOf(pageId(1)), secondPage.data());
         model.setFocusGroup(focusGroup(focusId, {}));
-        QCoreApplication::processEvents();
-        firstPage = first->viewOf(pageId(1));
-        secondPage = second->viewOf(pageId(1));
-        QVERIFY(firstPage);
-        QVERIFY(secondPage);
-        QVERIFY(firstPage != secondPage);
-        QVERIFY(!hasFocusPlaceholder(*first));
-        QVERIFY(!hasFocusPlaceholder(*second));
-        Task changed = *model.task(taskId);
-        changed.title = QStringLiteral("Release 3.0");
-        model.setTask(changed);
         QCoreApplication::processEvents();
         QCOMPARE(first->viewOf(pageId(1)), firstPage.data());
         QCOMPARE(second->viewOf(pageId(1)), secondPage.data());
+        QTRY_VERIFY(focusPage.isNull());
     }
 
     // A move whose destination arrives first, as a task file from sync: the
@@ -494,7 +478,6 @@ private slots:
         QVERIFY(destination->viewOf(pageId(2)));
         QVERIFY(destination->viewOf(pageId(2)) != sourcePage.data());
         QCOMPARE(source->viewOf(pageId(2)), sourcePage.data());
-        QVERIFY(!hasFocusPlaceholder(*source));
 
         changed.tabGroups[0].items.erase(changed.tabGroups[0].items.begin() + 1);
         model.setTask(changed);
@@ -504,7 +487,7 @@ private slots:
     }
 
     // A move in one change, whose new home syncs first: the page goes along,
-    // without a reload, and the old home shows no placeholder.
+    // without a reload.
     void moveInOneChangeTakesThePage()
     {
         addOtherTabGroup({});
@@ -520,7 +503,6 @@ private slots:
         model.setTask(changed);
         QCOMPARE(destination->viewOf(pageId(2)), moved.data());
         QCOMPARE(source->strip()->indexOfItem(pageId(2)), -1);
-        QVERIFY(!hasFocusPlaceholder(*source));
         QCoreApplication::processEvents();
         QVERIFY(moved);
         QCOMPARE(loads, loaded);
@@ -532,10 +514,11 @@ private slots:
         model.setFocusGroup(focusGroup(focusId, {pageId(1)}));
         std::unique_ptr<TabGroupView> inFocus = focus();
         QPointer<ItemView> view = inFocus->viewOf(pageId(1));
-        QVERIFY(owners->holderOf(pageId(1)));
+        QVERIFY(focusOwners->holderOf(pageId(1)));
+        QCOMPARE(owners->holderOf(pageId(1)), nullptr);
         inFocus.reset();
         QVERIFY(view.isNull());
-        QCOMPARE(owners->holderOf(pageId(1)), nullptr);
+        QCOMPARE(focusOwners->holderOf(pageId(1)), nullptr);
 
         std::unique_ptr<TabGroupView> atHome = home();
         QVERIFY(owners->holderOf(pageId(2)));

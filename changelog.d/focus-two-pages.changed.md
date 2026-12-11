@@ -1,0 +1,1 @@
+- An item added to a focus tab group stays shown in its own tab group, with a page of its own, instead of "Open in Focus".

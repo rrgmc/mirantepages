@@ -16,23 +16,23 @@ public:
     virtual ~PageHolder() = default;
     // Takes the item's view out of the holder's stack and out of the view
     // pool, and returns it without deleting it, hidden and without a parent,
-    // for the holder taker. A tab group's tab then shows its placeholder; a
-    // focus tab group drops the tab. nullptr if the holder has no view for
-    // the item, or keeps it: a tab group gives it up only to the focus tab
-    // group that shows the item, or, when its tab group no longer holds the
-    // item, to the item's new home.
+    // for the holder taker, and drops the tab. nullptr if the holder has no
+    // view for the item, or keeps it: a tab group gives it up only when it no
+    // longer holds the item, to the item's new home; a focus tab group to
+    // the focus tab group that now shows the item.
     virtual ItemView *releaseView(const QString &itemId, const PageHolder *taker) = 0;
 };
 
 // Hands an item's page from one tab group view to another, so it moves
-// without a reload: its history, scroll position and form state stay. See
-// docs/ui.md#focus and decision 0056.
+// without a reload: its history, scroll position and form state stay.
 //
-// An item has at most one page. Its owner is the view of the focus tab group
-// of its visible reference, if there is one, else the view of its home tab
-// group (docs/plans/m6-focus.md). When a reference is added or removed, both
-// views hear the model's signals, in an order that is not known. The handoff
-// works in either order:
+// There are two: one for tab groups, as when an item moves to another tab
+// group, and one for focus tab groups, as when Add to Focus moves an item to
+// another focus tab group. A page never goes from a tab group to a focus tab
+// group: an item in a focus tab group has a page there and another in its
+// home tab group (decision 0083). Within each, an item has at most one page.
+// When an item moves, both views hear the model's signals, in an order that
+// is not known. The handoff works in either order:
 //
 // - The view that now needs the page syncs first. It calls take(), which
 //   asks the holder for the view with PageHolder::releaseView(), and puts it
@@ -47,9 +47,9 @@ public:
 // open, or the item may be gone.
 //
 // Each view calls hold() for every page it makes or takes, and drop() or
-// dropAll() when it deletes them. TabArea owns the one PageOwners and puts it
-// in PageServices; without it, as in tests that do not need it, every view
-// makes its own pages.
+// dropAll() when it deletes them. TabArea owns the two PageOwners and puts
+// them in PageServices; without them, as in tests that do not need them,
+// every view makes its own pages.
 class PageOwners : public QObject {
     Q_OBJECT
 public:
