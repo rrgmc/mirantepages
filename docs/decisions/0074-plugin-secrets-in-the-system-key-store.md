@@ -1,6 +1,6 @@
 # 0074. Plugin secrets are kept in the system's key store
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-10
 
 ## Context

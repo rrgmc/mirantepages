@@ -1,6 +1,6 @@
 # 0079. Debugging folders need plugin developer mode
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-11
 
 ## Context

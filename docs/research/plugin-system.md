@@ -1,6 +1,6 @@
 # Plugin system
 
-- Status: Phase 1 is built, as the code plan [m7-plugins.md](../plans/m7-plugins.md) describes; its guide for plugin authors is [plugins.md](../plugins.md). Phase 2 is built, as the code plan [m8-plugins-network.md](../plans/m8-plugins-network.md) describes. Phase 3 is research. Its decisions are recorded, as Proposed, in decisions 0067 to 0076 and 0078, listed in [decisions](#decisions).
+- Status: Phase 1 is built, as the code plan [m7-plugins.md](../plans/m7-plugins.md) describes; its guide for plugin authors is [plugins.md](../plugins.md). Phase 2 is built, as the code plan [m8-plugins-network.md](../plans/m8-plugins-network.md) describes. Phase 3 is research. Its decisions are recorded, as Accepted, in decisions 0067 to 0076, 0078 and 0079, listed in [decisions](#decisions).
 - Date: 2026-12-10
 
 This document describes a plugin system for Mirante Pages in enough detail to implement it. Part 1 is the design: what a plugin is and how it is kept safe. Part 2 is the implementation: classes, files, protocols, settings, build changes, tests, and the checks that end the first phase.
@@ -941,7 +941,7 @@ By hand, on each system, with a plugin made for the check (`tests/data/plugins/h
 
 ## Decisions
 
-The records of this design, as Proposed:
+The records of this design, as Accepted:
 
 1. [0067](../decisions/0067-plugins-are-pages-in-one-item-kind.md): plugins are web pages in one general item kind, and the app has no site-specific code.
 2. [0068](../decisions/0068-plugins-installed-on-each-computer.md): plugins are `.mpplugin` zip files installed on each computer, and the workspace lists the plugins it uses.
@@ -954,3 +954,4 @@ The records of this design, as Proposed:
 9. [0075](../decisions/0075-kinds-offer-several-new-item-choices.md): an item kind can offer several entries for new items.
 10. [0076](../decisions/0076-miniz-and-qtkeychain.md): miniz for zip files, and QtKeychain for secrets.
 11. [0078](../decisions/0078-plugins-are-experimental-and-off-by-default.md): plugins are experimental, and off by default behind a setting.
+12. [0079](../decisions/0079-plugin-developer-mode.md): debugging folders need plugin developer mode, a second setting, off by default.

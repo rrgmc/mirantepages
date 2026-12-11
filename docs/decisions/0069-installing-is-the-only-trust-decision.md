@@ -1,6 +1,6 @@
 # 0069. Installing a plugin is the only trust decision
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-10
 
 ## Context
