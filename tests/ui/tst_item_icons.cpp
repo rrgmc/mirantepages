@@ -555,6 +555,7 @@ private slots:
         DeviceSettings settings(dir.filePath(QStringLiteral("settings.ini")));
         PluginLibrary library(dir.filePath(QStringLiteral("plugins.d")), settings,
                               *PluginVersion::parse(QStringLiteral("1.0.0")));
+        library.setDeveloperMode(true);
         library.setEnabled(true);
         const QString hello = QStringLiteral(MP_TEST_DATA_DIR "/plugins/hello");
         QCOMPARE(library.addDebugFolder(hello), QString());

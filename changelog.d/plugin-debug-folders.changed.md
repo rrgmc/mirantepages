@@ -1,0 +1,1 @@
+- "Plugin developer mode", in the Plugins group of Settings and off by default, now gates debugging folders, Pack and Inspect. Turn it on to keep running plugins from debugging folders.

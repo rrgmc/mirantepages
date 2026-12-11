@@ -126,6 +126,7 @@ private slots:
         dir = std::make_unique<QTemporaryDir>();
         QVERIFY(dir->isValid());
         settings = std::make_unique<DeviceSettings>(dir->filePath(QStringLiteral("settings.ini")));
+        settings->setPluginDeveloperMode(true);   // for the debugging folders
         library = std::make_unique<PluginLibrary>(pluginsDir(), *settings, appVersion());
     }
 
@@ -363,6 +364,40 @@ private slots:
         QVERIFY(writeFile(keep, "x"));
         QVERIFY(!library->uninstall(QStringLiteral("../keep")).isEmpty());
         QVERIFY(QFileInfo::exists(keep));
+    }
+
+    // Off, debugging folders stay in the settings but are not read: the
+    // installed plugin runs, a folder cannot be added, and turning the mode
+    // on brings the folders back (decision 0079).
+    void developerModeOff()
+    {
+        QVERIFY(enableAndWait());
+        QVERIFY(install(packed(QStringLiteral("alpha"), QStringLiteral("1.0.0"))));
+        const QString folder = source(QStringLiteral("alpha"), QStringLiteral("2.0.0"));
+        QCOMPARE(library->addDebugFolder(folder), QString());
+        QCOMPARE(library->find(QStringLiteral("alpha"))->snapshot->source, PluginSnapshot::Source::Debugging);
+
+        QSignalSpy changed(library.get(), &PluginLibrary::changed);
+        library->setDeveloperMode(false);
+        QVERIFY(!library->isDeveloperMode());
+        QVERIFY(!settings->pluginDeveloperMode());
+        QCOMPARE(changed.count(), 1);
+        std::optional<PluginEntry> entry = library->find(QStringLiteral("alpha"));
+        QCOMPARE(entry->state, PluginState::Runs);
+        QCOMPARE(entry->snapshot->source, PluginSnapshot::Source::Installed);
+        QCOMPARE(library->snapshotForLoad(QStringLiteral("alpha"))->source, PluginSnapshot::Source::Installed);
+        QCOMPARE(library->debugFolders(), QStringList{folder});
+        QVERIFY(library->addDebugFolder(source(QStringLiteral("beta"), QStringLiteral("1.0.0")))
+                    .contains(QLatin1String("developer mode")));
+        QCOMPARE(library->debugFolders(), QStringList{folder});
+
+        // A new library reads the mode from the settings.
+        PluginLibrary again(pluginsDir(), *settings, appVersion());
+        QVERIFY(!again.isDeveloperMode());
+
+        library->setDeveloperMode(true);
+        QVERIFY(settings->pluginDeveloperMode());
+        QCOMPARE(library->find(QStringLiteral("alpha"))->snapshot->source, PluginSnapshot::Source::Debugging);
     }
 
     void debuggingFolderReplacesInstalled()

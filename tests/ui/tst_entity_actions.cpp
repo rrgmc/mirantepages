@@ -3505,6 +3505,7 @@ private:
 
         PluginFixture()
         {
+            library.setDeveloperMode(true);
             library.setEnabled(true);
             ok = dir.isValid() && library.addDebugFolder(QStringLiteral(MP_TEST_DATA_DIR "/plugins/hello")).isEmpty()
                  && library.find(QStringLiteral("hello")).has_value();

@@ -116,6 +116,10 @@ public:
     // Whether plugins are on: false by default, and when missing.
     bool pluginsEnabled() const;
     void setPluginsEnabled(bool on);
+    // Whether plugin developer mode is on, which debugging folders need:
+    // false by default, and when missing. See decision 0079.
+    bool pluginDeveloperMode() const;
+    void setPluginDeveloperMode(bool on);
     // The debugging folders, as added: absolute paths, in the order added.
     QStringList debugPluginFolders() const;
     void setDebugPluginFolders(const QStringList &dirs);

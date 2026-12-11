@@ -1,8 +1,10 @@
 // Tests PluginsDialog with a real PluginLibrary on a temporary folder: the
 // rows and states of an installed plugin and a debugging folder; Install
 // Plugin… through the install dialog; Uninstall, asked first; Add Debugging
-// Folder… refusing a folder inside a workspace, and Remove Debugging
-// Folder; Pack…; Get New Version; the section "Used by this workspace", whose
+// Folder… refusing a folder inside a workspace, a row for each of two
+// debugging folders with one id, and Remove Debugging Folder; the debugging
+// folders and their buttons hidden without plugin developer mode; Pack…; Get
+// New Version; the section "Used by this workspace", whose
 // entries' addresses go through openUntrustedUrl; closing when plugins are
 // turned off; and, with PluginSecrets over FakeSecretStore, Forget Secrets…,
 // rows for kept secrets of plugins not installed, and Uninstall's check box.
@@ -144,6 +146,7 @@ private slots:
         dir = std::make_unique<QTemporaryDir>();
         QVERIFY(dir->isValid());
         settings = std::make_unique<DeviceSettings>(dir->filePath(QStringLiteral("settings.ini")));
+        settings->setPluginDeveloperMode(true);   // for the debugging folders
         library = std::make_unique<PluginLibrary>(dir->filePath(QStringLiteral("plugins.d")), *settings, appVersion());
         library->setEnabled(true);
         QTRY_VERIFY(!library->isReading());
@@ -256,6 +259,68 @@ private slots:
         dialog->removeDebugFolder(minimalDir);
         QVERIFY(library->debugFolders().isEmpty());
         QTRY_COMPARE(pluginRows()->topLevelItemCount(), 0);
+    }
+
+    void duplicateFoldersHaveARowEach()
+    {
+        const QString copy = dir->filePath(QStringLiteral("copy/minimal"));
+        QVERIFY(copyFolder(dataDir + QStringLiteral("/minimal"), copy));
+        dialog->setChooseFolder([copy] { return copy; });
+        dialog->addDebugFolder();
+        QVERIFY(informs.isEmpty());
+        const QString copyStored = library->debugFolders().value(1);
+        QCOMPARE(library->find(QStringLiteral("minimal"))->state, PluginState::Duplicate);
+
+        // One row per folder, each with its own folder and the duplicate's
+        // state.
+        QTRY_COMPARE(pluginRows()->topLevelItemCount(), 2);
+        const QStringList shown = rows(pluginRows());
+        const auto rowOf = [&shown](const QString &folder) {
+            for (int i = 0; i < shown.size(); ++i) {
+                if (shown.at(i).contains(QStringLiteral("Debugging: ") + QDir::toNativeSeparators(folder)))
+                    return i;
+            }
+            return -1;
+        };
+        const int first = rowOf(minimalDir);
+        const int second = rowOf(copyStored);
+        QVERIFY(first >= 0 && second >= 0 && first != second);
+        QVERIFY(shown.at(first).endsWith(QStringLiteral("Duplicate")));
+        QVERIFY(shown.at(second).endsWith(QStringLiteral("Duplicate")));
+
+        // Remove Debugging Folder removes the selected row's folder.
+        auto *removeFolder = dialog->findChild<QPushButton *>(QStringLiteral("removeDebugFolder"));
+        QVERIFY(removeFolder);
+        pluginRows()->setCurrentItem(pluginRows()->topLevelItem(second));
+        QVERIFY(removeFolder->isEnabled());
+        removeFolder->click();
+        QCOMPARE(library->debugFolders(), QStringList{minimalDir});
+        QTRY_COMPARE(pluginRows()->topLevelItemCount(), 1);
+        QCOMPARE(library->find(QStringLiteral("minimal"))->state, PluginState::Runs);
+    }
+
+    // Off, the debugging folder's buttons are hidden and its row is gone;
+    // on again, they come back (decision 0079).
+    void developerModeHidesDebuggingFolders()
+    {
+        auto *addFolder = dialog->findChild<QPushButton *>(QStringLiteral("addDebugFolder"));
+        auto *removeFolder = dialog->findChild<QPushButton *>(QStringLiteral("removeDebugFolder"));
+        auto *pack = dialog->findChild<QPushButton *>(QStringLiteral("pack"));
+        QVERIFY(addFolder && removeFolder && pack);
+        QVERIFY(!addFolder->isHidden() && !removeFolder->isHidden() && !pack->isHidden());
+        QCOMPARE(pluginRows()->topLevelItemCount(), 1);
+
+        library->setDeveloperMode(false);
+        QTRY_VERIFY(addFolder->isHidden());
+        QVERIFY(removeFolder->isHidden());
+        QVERIFY(pack->isHidden());
+        QCOMPARE(pluginRows()->topLevelItemCount(), 0);
+        QCOMPARE(library->debugFolders(), QStringList{minimalDir});
+
+        library->setDeveloperMode(true);
+        QTRY_VERIFY(!addFolder->isHidden());
+        QVERIFY(!removeFolder->isHidden() && !pack->isHidden());
+        QCOMPARE(pluginRows()->topLevelItemCount(), 1);
     }
 
     void packADebuggingFolder()

@@ -218,15 +218,17 @@ await app.secrets.remove("token");
 
 A debugging folder is a local folder with a `manifest.json` at its top, used in place of an installed file, as Chrome's "Load unpacked" is. It is for writing a plugin, not for using one.
 
+- **Developer mode.** Debugging folders need "Plugin developer mode", in the Plugins group of Settings, off by default ([decision 0079](decisions/0079-plugin-developer-mode.md)), as Chrome's "Load unpacked" needs its Developer mode. While it is off, the Plugins dialog hides **Add Debugging Folder…**, **Remove Debugging Folder** and **Pack…**, and no debugging folder is read: a plugin that is installed runs as installed, and one that is only in a debugging folder is not installed. The list of folders is kept for when the mode is turned on again.
+
 - **Adding.** In the Plugins dialog, **Add Debugging Folder…** adds one; **Remove Debugging Folder** removes it. The list is kept on this computer only.
 - **Read at each load.** The app reads the folder again each time a page of the plugin loads, and when Reload is chosen in the tab's menu, so a change shows after a reload. The same rules and limits as for an archive apply. Names that start with `.` are skipped, and symbolic links are refused.
 - **It wins.** When a debugging folder and an installed plugin have the same id, the debugging folder runs on this computer, and the Plugins dialog marks it **Debugging**. Two debugging folders with the same id are a duplicate, and neither runs.
-- **Outside every workspace folder.** A folder inside a workspace would let sync change code that runs. The app refuses a debugging folder that is inside the open workspace or a workspace in the recent list, or that is one of them, also when it is reached through a symbolic link. A Windows shortcut (`.lnk`) to a folder is refused: add the folder itself. It checks when the folder is added, when a workspace opens, and before each page load. Such a folder does not run, and its tab says "This plugin's debugging folder is inside a workspace folder."
+- **Outside every workspace folder.** A folder inside a workspace would let sync change code that runs. The app refuses a debugging folder that is inside the open workspace or a workspace in the recent list, or that is one of them, also when it is reached through a symbolic link or, on Windows, a directory junction. A Windows shortcut (`.lnk`) to a folder is refused: add the folder itself. It checks when the folder is added, when a workspace opens, and before each page load. Such a folder does not run, and its tab says "This plugin's debugging folder is inside a workspace folder."
 - **Outside every synced folder.** The app cannot know about other synced folders, such as a Dropbox or iCloud Drive folder that is not a workspace. A debugging folder inside one would run whatever the sync tool writes there. Keep debugging folders out of every synced folder.
 
 ### Inspect
 
-The tab's menu of a plugin from a debugging folder has **Inspect**. It opens the page's developer tools in a window. Only plugins from debugging folders have it. Their console messages also go to the app's log, with the plugin's id.
+The tab's menu of a plugin from a debugging folder has **Inspect**. It opens the page's developer tools in a window. Only plugins from debugging folders have it, so only in plugin developer mode. Their console messages also go to the app's log, with the plugin's id.
 
 ### Packing
 

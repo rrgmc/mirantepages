@@ -1,5 +1,6 @@
 #include "ui/PluginsDialog.h"
 
+#include "platform/base/RealPath.h"
 #include "plugins/PluginFolder.h"
 #include "plugins/PluginLibrary.h"
 #include "plugins/PluginPacker.h"
@@ -122,6 +123,7 @@ struct PluginsDialog::Private {
     QPushButton *forgetSecrets = nullptr;
     QPushButton *showInFolder = nullptr;
     QPushButton *pack = nullptr;
+    QPushButton *addFolder = nullptr;
     QPushButton *removeFolder = nullptr;
     QTreeWidget *uses = nullptr;
     QPushButton *useNewVersion = nullptr;
@@ -161,8 +163,17 @@ struct PluginsDialog::Private {
         return id;
     }
 
-    // The selected row's entry, matched by id and by the snapshot's path,
-    // since a refused file and a folder may share an id.
+    // The snapshots an entry shows as rows: every folder of a duplicate,
+    // so each can be removed by itself, else the one that runs.
+    static QList<PluginSnapshotPtr> shownSnapshots(const PluginEntry &entry)
+    {
+        if (entry.state == PluginState::Duplicate && !entry.duplicates.isEmpty())
+            return entry.duplicates;
+        return {entry.snapshot};
+    }
+
+    // The selected row's entry, matched by id and by the path of one of its
+    // rows, since a refused file and a folder may share an id.
     std::optional<PluginEntry> selectedEntry() const
     {
         const QTreeWidgetItem *row = plugins->currentItem();
@@ -171,10 +182,28 @@ struct PluginsDialog::Private {
         const QString id = row->data(NameColumn, kIdRole).toString();
         const QString path = row->data(NameColumn, kPathRole).toString();
         for (const PluginEntry &each : library.all()) {
-            if (each.id == id && (each.snapshot ? each.snapshot->path : QString()) == path)
-                return each;
+            if (each.id != id)
+                continue;
+            for (const PluginSnapshotPtr &shown : shownSnapshots(each)) {
+                if ((shown ? shown->path : QString()) == path)
+                    return each;
+            }
         }
         return std::nullopt;
+    }
+
+    // The snapshot of the selected row: for a duplicate, that row's folder.
+    PluginSnapshotPtr selectedSnapshot() const
+    {
+        const std::optional<PluginEntry> selected = selectedEntry();
+        if (!selected)
+            return {};
+        const QString path = plugins->currentItem()->data(NameColumn, kPathRole).toString();
+        for (const PluginSnapshotPtr &shown : shownSnapshots(*selected)) {
+            if (shown && shown->path == path)
+                return shown;
+        }
+        return {};
     }
 
     QString selectedUseId() const
@@ -199,9 +228,9 @@ struct PluginsDialog::Private {
         const QStringList folders = library.debugFolders();
         if (folders.contains(path))
             return path;
-        const QString canonical = QFileInfo(path).canonicalFilePath();
+        const QString canonical = platform::realPath(path);
         for (const QString &folder : folders) {
-            if (!canonical.isEmpty() && QFileInfo(folder).canonicalFilePath() == canonical)
+            if (!canonical.isEmpty() && platform::realPath(folder) == canonical)
                 return folder;
         }
         return {};
@@ -232,25 +261,28 @@ struct PluginsDialog::Private {
         // Item views show their texts as plain text, so names from files
         // stay text.
         for (const PluginEntry &each : library.all()) {
-            const bool good = readWell(each.snapshot);
-            const QString path = each.snapshot ? each.snapshot->path : QString();
-            const bool debugging = each.snapshot && each.snapshot->source == PluginSnapshot::Source::Debugging;
-            auto *row = new QTreeWidgetItem(plugins);
-            row->setText(NameColumn, good ? each.snapshot->manifest.name : each.id);
-            row->setIcon(NameColumn, iconOf(each));
-            row->setText(IdColumn, each.id);
-            row->setText(VersionColumn, good ? each.snapshot->manifest.version.toString() : QString());
-            row->setText(SourceColumn, debugging ? PluginsDialog::tr("Debugging: %1").arg(QDir::toNativeSeparators(path))
-                                                 : PluginsDialog::tr("Installed"));
-            row->setText(StateColumn, stateText(each.state));
-            // Reasons quote names from the plugin's files: plain text, as
-            // tooltips would otherwise guess rich text.
-            const QString why = pluginStateReason(each);
-            row->setToolTip(StateColumn, why.isEmpty() ? QString() : Qt::convertFromPlainText(why));
-            row->setData(NameColumn, kIdRole, each.id);
-            row->setData(NameColumn, kPathRole, path);
-            if (each.id == selectedId && path == selectedPath)
-                plugins->setCurrentItem(row);
+            for (const PluginSnapshotPtr &shown : shownSnapshots(each)) {
+                const bool good = readWell(shown);
+                const QString path = shown ? shown->path : QString();
+                const bool debugging = shown && shown->source == PluginSnapshot::Source::Debugging;
+                auto *row = new QTreeWidgetItem(plugins);
+                row->setText(NameColumn, good ? shown->manifest.name : each.id);
+                row->setIcon(NameColumn, iconOf(each));
+                row->setText(IdColumn, each.id);
+                row->setText(VersionColumn, good ? shown->manifest.version.toString() : QString());
+                row->setText(SourceColumn,
+                             debugging ? PluginsDialog::tr("Debugging: %1").arg(QDir::toNativeSeparators(path))
+                                       : PluginsDialog::tr("Installed"));
+                row->setText(StateColumn, stateText(each.state));
+                // Reasons quote names from the plugin's files: plain text, as
+                // tooltips would otherwise guess rich text.
+                const QString why = pluginStateReason(each);
+                row->setToolTip(StateColumn, why.isEmpty() ? QString() : Qt::convertFromPlainText(why));
+                row->setData(NameColumn, kIdRole, each.id);
+                row->setData(NameColumn, kPathRole, path);
+                if (each.id == selectedId && path == selectedPath)
+                    plugins->setCurrentItem(row);
+            }
         }
         // Plugins gone from this computer whose secrets stay: a row each,
         // or they could never be forgotten. Named by id, the only thing
@@ -297,16 +329,22 @@ struct PluginsDialog::Private {
     void updateButtons()
     {
         const std::optional<PluginEntry> selected = selectedEntry();
-        const bool debugging =
-            selected && selected->snapshot && selected->snapshot->source == PluginSnapshot::Source::Debugging;
+        const PluginSnapshotPtr shown = selectedSnapshot();
+        const bool debugging = shown && shown->source == PluginSnapshot::Source::Debugging;
         reason->setText(selected ? pluginStateReason(*selected) : QString());
         reason->setVisible(!reason->text().isEmpty());
         getNewVersion->setEnabled(selected && !updateUrlOf(*selected).isEmpty());
         uninstall->setEnabled(selected && selected->installed != nullptr);
         forgetSecrets->setEnabled(keepsSecrets(selectedId()));
-        showInFolder->setEnabled(selected && selected->snapshot && !selected->snapshot->path.isEmpty());
-        pack->setEnabled(debugging && readWell(selected->snapshot));
-        removeFolder->setEnabled(debugging && !storedFolder(selected->snapshot->path).isEmpty());
+        showInFolder->setEnabled(shown && !shown->path.isEmpty());
+        pack->setEnabled(debugging && readWell(shown));
+        removeFolder->setEnabled(debugging && !storedFolder(shown->path).isEmpty());
+        // Debugging folders are for plugin developer mode only (decision
+        // 0079).
+        const bool developer = library.isDeveloperMode();
+        addFolder->setVisible(developer);
+        removeFolder->setVisible(developer);
+        pack->setVisible(developer);
 
         const QString useId = selectedUseId();
         const auto use = useEntry(useId);
@@ -407,10 +445,10 @@ PluginsDialog::PluginsDialog(PluginLibrary &library, PluginSecrets *secrets, Ent
     listRow->addWidget(d->plugins, 1);
     listRow->addLayout(side);
 
-    auto *addFolder = button(tr("Add Debugging Folder…"), QStringLiteral("addDebugFolder"), this);
+    d->addFolder = button(tr("Add Debugging Folder…"), QStringLiteral("addDebugFolder"), this);
     d->removeFolder = button(tr("Remove Debugging Folder"), QStringLiteral("removeDebugFolder"), this);
     auto *folderRow = new QHBoxLayout;
-    folderRow->addWidget(addFolder);
+    folderRow->addWidget(d->addFolder);
     folderRow->addWidget(d->removeFolder);
     folderRow->addStretch(1);
 
@@ -441,10 +479,10 @@ PluginsDialog::PluginsDialog(PluginLibrary &library, PluginSecrets *secrets, Ent
     layout->addWidget(buttons);
 
     connect(installButton, &QPushButton::clicked, this, [this] { installPlugin(); });
-    connect(addFolder, &QPushButton::clicked, this, [this] { addDebugFolder(); });
+    connect(d->addFolder, &QPushButton::clicked, this, [this] { addDebugFolder(); });
     connect(d->removeFolder, &QPushButton::clicked, this, [this] {
-        if (const std::optional<PluginEntry> selected = d->selectedEntry(); selected && selected->snapshot)
-            removeDebugFolder(d->storedFolder(selected->snapshot->path));
+        if (const PluginSnapshotPtr shown = d->selectedSnapshot())
+            removeDebugFolder(d->storedFolder(shown->path));
     });
     connect(d->getNewVersion, &QPushButton::clicked, this, [this] {
         if (const std::optional<PluginEntry> selected = d->selectedEntry())
@@ -456,12 +494,12 @@ PluginsDialog::PluginsDialog(PluginLibrary &library, PluginSecrets *secrets, Ent
     });
     connect(d->forgetSecrets, &QPushButton::clicked, this, [this] { forgetSecrets(d->selectedId()); });
     connect(d->showInFolder, &QPushButton::clicked, this, [this] {
-        if (const std::optional<PluginEntry> selected = d->selectedEntry(); selected && selected->snapshot)
-            showInFolder(selected->snapshot->path);
+        if (const PluginSnapshotPtr shown = d->selectedSnapshot())
+            showInFolder(shown->path);
     });
     connect(d->pack, &QPushButton::clicked, this, [this] {
-        if (const std::optional<PluginEntry> selected = d->selectedEntry(); selected && selected->snapshot)
-            pack(selected->snapshot->path);
+        if (const PluginSnapshotPtr shown = d->selectedSnapshot())
+            pack(shown->path);
     });
     connect(d->useNewVersion, &QPushButton::clicked, this, [this] { getWorkspaceVersion(d->selectedUseId()); });
     connect(d->removeFromWorkspace, &QPushButton::clicked, this,

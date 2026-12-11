@@ -2423,6 +2423,7 @@ private slots:
         QVERIFY(bar->text().contains(QStringLiteral("Minimal")));
 
         // Installed here, by a debugging folder: the bar goes.
+        library.setDeveloperMode(true);
         QCOMPARE(library.addDebugFolder(dataDir + QStringLiteral("/plugins/minimal")), QString());
         QVERIFY(bar->isHidden());
         // Gone again: a hidden bar stays hidden until the next opening.
