@@ -18,6 +18,16 @@ Add a section under [Entries](#entries), newest first, with these parts:
 
 ## Entries
 
+### Qt WebEngine: the app ends at start when the working folder is System32
+
+- **Found.** 2026-12-11, after installing Mirante Pages 1.6.0, Qt 6.10.3 and Qt WebEngine 6.10.3, on Windows 11. It happened with every version from 1.0.0.
+- **Symptom.** The setup's "Run Mirante Pages" shows a busy cursor for a few seconds, and the app never appears. Starting it from the Start menu works.
+- **Signature.** Windows' Application log: "Application Error", module `Qt6WebEngineCore.dll`, exception code `0x80000003`, about seven seconds after the start. The crash dump's main thread is in `QWebEngineProfile::defaultProfile` (or the `QWebEngineProfile` constructor) → `QtWebEngineCore::ProfileAdapter::ProfileAdapter` → an `int 3` in `Qt6WebEngineCore`: a failed Chromium check while Qt WebEngine starts. No check message is left in memory.
+- **Cause.** The working folder is `C:\Windows\System32`, which Explorer gives an app it starts by its path, as the setup's `Exec '"$WINDIR\explorer.exe" "$INSTDIR\bin\mirantepages.exe"'` does. Starting the installed app directly in that folder ends it the same way; in `C:\Windows`, the install folder or the user's folder it starts. No DLL comes from System32 in place of the app's own. Which Chromium check fails is not known without Qt WebEngine's debug symbols.
+- **Upstream.** Not reported.
+- **In the app.** `platform::moveToAppFolder()` in `src/platform/WorkingFolder_windows.cpp` makes the app's folder the working folder at start, in `src/main.cpp`, after the command line's paths are made absolute and before Qt WebEngine starts.
+- **Remove when.** After upgrading Qt WebEngine, a build without the call starts with `Start-Process mirantepages.exe -WorkingDirectory C:\Windows\System32` and stays running.
+
 ### Qt Widgets: the window blinks when its first web view is added
 
 - **Found.** 2026-12-11, while checking milestone M7 of Mirante Pages 1.5.0 by hand, Qt 6.10.3 and Qt WebEngine 6.10.3, on Windows 11.
