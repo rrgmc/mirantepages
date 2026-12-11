@@ -50,5 +50,10 @@ The boxes are ticked once every system passes.
   - With a hidden page limit of 1, staged loading stops once the limit is reached, so plugin tabs may wait until shown; with the default limit they load one after another.
   - Every plugin page load writes "Unrecognized Content-Security-Policy directive 'webrtc'" to the log for a debugging folder. The plan keeps the directive.
   - Once, choosing a file with Command-Shift-G in the Install Plugin file dialog seemed to stop taking clicks for a moment. Not reproduced; it may belong to the system's file dialog.
-- **Windows**: not checked yet.
+- **Windows 11, 2026-12-11**, with the release build of master at 1c86de9, started from `build\release\bin`, and two instances on a copy of the sample workspace. Every check passes but one, with these notes:
+  - **Fails:** a directory junction outside the workspace folder that points into it is accepted as a debugging folder; a symbolic link is refused. Qt 6 does not count a junction as a symbolic link, and `QFileInfo::canonicalFilePath()` does not follow it, so the check compares the junction's own path. To fix.
+  - Adding that junction, which points at a copy of `hello`, made two debugging folders with one id. The Plugins dialog then shows one row, with the first folder, so the second cannot be selected or removed by itself: removing the first and then the second was the way out. To fix.
+  - Unloading a plugin page with its Inspect window open logs "failed to transition from Active to Discarded state: DevTools open", as Chromium keeps a page with open developer tools active, as on macOS.
+  - The "webrtc" Content-Security-Policy message is in the log for a debugging folder, as on macOS.
+  - Nothing shows whether an item's title follows the page or was set by hand, and a renamed item cannot go back to following it. That is the design, for web pages too; a change is to be proposed.
 - **Linux**: not checked yet.
