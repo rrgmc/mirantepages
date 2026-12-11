@@ -218,7 +218,10 @@ Settings that belong to one computer are kept with `QSettings`, outside the work
 - the recent destinations of the destination picker and the extension's picker, per workspace, at most eight.
 - whether the user unregistered the extension's native messaging host, so the app does not register it again at start;
 - whether plugins are on, `plugins/enabled`, false when missing ([decision 0078](decisions/0078-plugins-are-experimental-and-off-by-default.md));
-- the plugins' [debugging folders](plugins.md#debugging-folders), `plugins/debugFolders`, a list of absolute paths in the order added.
+- the plugins' [debugging folders](plugins.md#debugging-folders), `plugins/debugFolders`, a list of absolute paths in the order added;
+- the names of the plugins' [secrets](plugins.md#secrets), never their values: `plugins/secretNames/<workspace key>/<plugin id>`, a list of names in the order first set, and `plugins/secretsId`, a UUID made on first use. The workspace key is the workspace's id when it holds only letters, digits, `_` and `-`, else `h-` and 16 hexadecimal digits of its SHA-1, as the folders of web logins use.
+
+The values of plugin secrets are in the system's key store, under the service "Mirante Pages plugins", each with the key `<secrets id>/<workspace key>/<plugin id>/<name>`. The secrets id ties them to the settings file that indexes them, so a second instance started with its own `--settings` file has secrets of its own, as a second computer would.
 
 Web logins and the page cache are kept in the app's local data folder, under `profiles/<workspace id>/p-<profile id>`, never in the workspace.
 

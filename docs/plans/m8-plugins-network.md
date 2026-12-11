@@ -506,6 +506,21 @@ GitHub's unauthenticated limit, 60 requests an hour, is enough for the checks; a
 | D. UI | medium | dialogs specified here |
 | Review of the milestone's diff | high | as CLAUDE.local.md says |
 
+In the end the parts ran one after another, each in the milestone's worktree, not in parallel worktrees. The machine has no `ccache`, so each extra worktree meant a cold build, and builds run one at a time anyway.
+
+## Found while building
+
+Where the code differs from the sections above, the code is right, and these are why.
+
+- **A connection error with a status** resolves as `network`, not with the status: a reply cut short mid-body has a status but an incomplete body. HTTP errors such as 404 and 500 still resolve with their status.
+- **Body headers on redirects.** When a redirect turns a request into a `GET`, `Content-Type`, `Content-Encoding`, `Content-Language` and `Content-Location` are dropped with the body, as the fetch standard does.
+- **`HEAD`** is sent with `QNetworkAccessManager::head()`, since a custom verb would wait for the body its `Content-Length` announces, and the early size check is skipped for it.
+- **Base64 without padding**, such as `YQ`, is accepted: `QByteArray::fromBase64Encoding` with `AbortOnBase64DecodingErrors` allows it.
+- **The 33rd name** is checked when the `set` job starts, not when `set` is called, so several calls made at once cannot all pass before any adds its name.
+- **A store write that answers NotFound** is a failure, answered `unavailable`.
+- **A refused local connection** never finishes a `QNetworkAccessManager` request on macOS with Qt 6.10.3; see [bugs in external libraries](../external-bugs.md#qt-network-a-refused-connection-never-finishes-a-qnetworkaccessmanager-request-on-macos). The request's own timer ends it with `timeout`.
+- **`isPlainName()`** used `^…$`, where `$` also matches before a final newline, so an id ending in a newline counted as plain. `workspaceKey()` now uses an anchored pattern, so such an id is hashed. No real workspace id has a newline.
+
 ## Open questions for the user
 
 1. **The secrets id.** This plan puts a UUID from device settings in every key, so a second instance with its own `--settings` file has its own secrets, as a second computer would. The cost: deleting the settings file leaves that file's secrets in the key store, unreachable, until removed by hand in the system's key store app. The alternative is keys without it, as the research document has them, where two instances on one computer share secrets but only the one that set a name can forget it.

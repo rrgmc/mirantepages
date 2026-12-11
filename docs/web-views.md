@@ -129,18 +129,25 @@ A plugin page runs in Chromium's renderer sandbox, as every page does. `PluginPa
 
 | Limit | How |
 |---|---|
-| No network | The profile's interceptor. Images, scripts, styles and fonts must be files of the plugin. |
+| No network from the page | The profile's interceptor. Images, scripts, styles and fonts must be files of the plugin. The page reaches its listed hosts only through the API's `fetch`, which the app makes: see [plugin requests](#plugin-requests-and-secrets). |
 | No navigation | `acceptNavigationRequest` accepts only `mirante-plugin://<plugin id>/`, compared as parts. A refused link is not opened elsewhere either: plugins open links through the API. |
 | No windows | `createWindow` returns none. `JavascriptCanOpenWindows` and `NavigateOnDropEnabled` are off, and `DnsPrefetchEnabled` stays off. |
 | No permissions | Every permission request is denied without asking, and so are file system access, screen sharing, WebAuthn and protocol handler requests. |
 | No service workers | The scheme does not allow them. |
 | WebRTC limited | `WebRTCPublicInterfacesOnly` is on, and a script injected at document creation, in every frame, removes `RTCPeerConnection`, `webkitRTCPeerConnection` and `RTCDataChannel` before the page's own scripts run. This is best effort: the tests record that a new frame's `contentWindow` still has `RTCPeerConnection`. |
 | Content security policy | `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; webrtc 'block'`, on every reply, scripts included. It allows no inline script, no `eval` and no WebAssembly. `webrtc 'block'` is not enforced by the Chromium of Qt 6.10. The interceptor is the real boundary; the policy is a second layer. |
-| Limits on the API | The page reaches the app only through one `QWebChannel` object, `PluginBridge`, which checks the rate, the method and the arguments of each call. Phase 1's calls need no permission; phase 2 checks `fetch` and secrets against the manifest at the same place. |
+| Limits on the API | The page reaches the app only through one `QWebChannel` object, `PluginBridge`, which checks the rate, the method, the permission and the arguments of each call, in that order. `fetch` needs the manifest's `fetch` permission and `secrets.*` its `secrets` permission; the other calls need none. |
 
 Console messages reach the app's log, with the plugin's id, only for plugins from debugging folders.
 
 **What the sandbox does not stop.** It protects the user from a plugin's mistakes, not from a plugin written to do harm. Such a plugin can reach the network through WebRTC in a new frame. `<link rel="preconnect">` and `<link rel="dns-prefetch">` do not reach the interceptor, and a DNS lookup can carry a few bytes. That is why installing a plugin is the trust decision ([decision 0069](decisions/0069-installing-is-the-only-trust-decision.md)).
+
+### Plugin requests and secrets
+
+The API's `fetch` and `secrets` calls are served by two objects that `main.cpp` makes, whether plugins are on or off; they do nothing until a page calls them. The rules plugin authors see are in [writing plugins](plugins.md#fetch); the code plan is [m8-plugins-network.md](plans/m8-plugins-network.md).
+
+- **`PluginNetwork`** (in `src/web/`) makes every `fetch` with one `QNetworkAccessManager`. Each request loads and saves no cookies, uses no cache, reuses no credentials, and sends the plugin profiles' user agent. Redirects are followed by hand, each one checked again against the manifest's hosts by `PluginFetchRules` (in `src/plugins/`), which also checks every request before it is sent. Certificate errors are never ignored. Each plugin has a queue: at most 4 requests run at once, and at most 100 wait. A timer per request measures its time limit from when it leaves the queue to its last byte, across redirects. An answer over 10 MB is stopped. When a page unloads, its requests are cancelled and their answers dropped.
+- **`PluginSecrets`** (in `src/web/`) checks each secrets call, keeps the names of a plugin's secrets per workspace in device settings, and the values in the system's key store through `KeychainStore`, which wraps QtKeychain under the service "Mirante Pages plugins". Store jobs run one at a time, in order. A name is added to the index before its value is written, and removed after its value is deleted, so **Forget Secrets** always finds every value. QtKeychain's plain-text fallback stays off: without a key store, the calls fail. `MainWindow` tells it the open workspace's id, which a page reads once when it loads.
 
 ## Opening pages in the browser
 

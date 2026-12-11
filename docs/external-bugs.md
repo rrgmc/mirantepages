@@ -18,6 +18,16 @@ Add a section under [Entries](#entries), newest first, with these parts:
 
 ## Entries
 
+### Qt Network: a refused connection never finishes a QNetworkAccessManager request on macOS
+
+- **Found.** 2026-12-10, while writing the plugins' `fetch` of Mirante Pages 1.4.2 (milestone M8), Qt 6.10.3, on macOS 27.2.
+- **Symptom.** A plugin's `fetch` to a server that refuses the connection ends with `timeout` after its time limit, not at once with `network`. A request to `localhost`, when nothing listens on `::1`, takes about 29 seconds before it reaches the IPv4 address.
+- **Signature.** A plain `QTcpSocket` connecting to a closed local port reports `QAbstractSocket::NetworkError` after about 13 ms, where the system returns "connection refused" (`ECONNREFUSED`). A `QNetworkReply` for the same address emits neither `errorOccurred` nor `finished`.
+- **Cause.** Not studied in Qt's source. Qt's socket engine probably maps the refused connection to the wrong error, and the HTTP layer then neither fails the request nor tries the next address soon.
+- **Upstream.** Not reported.
+- **In the app.** `PluginNetwork`'s own timer ends such a request with `timeout`. `tests/web/tst_plugin_network.cpp` listens on both `127.0.0.1` and `::1`, and tests the `network` code with a server that closes the connection without answering instead of a refused port.
+- **Remove when.** After upgrading Qt, a `QNetworkAccessManager` request to a closed local port finishes at once with `ConnectionRefusedError`. Then a test of a refused port can be added.
+
 ### Qt WebEngine: a failed scheme request gives fetch() a body that never ends
 
 - **Found.** 2026-12-10, while writing the plugin scheme of Mirante Pages 1.4.1 (milestone M7), Qt 6.10.3 and Qt WebEngine 6.10.3, on macOS.
