@@ -1,1 +1,0 @@
-- On Windows, "Run Mirante Pages" at the end of the setup starts the app. Before, the app ended at once when it was started there, or from anything else that started it in the Windows system folder.
