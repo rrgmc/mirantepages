@@ -1,6 +1,6 @@
 # Plugin system
 
-- Status: Phase 1 is built, as the code plan [m7-plugins.md](../plans/m7-plugins.md) describes; its guide for plugin authors is [plugins.md](../plugins.md). Phases 2 and 3 are research. Its decisions are recorded, as Proposed, in decisions 0067 to 0076 and 0078, listed in [decisions](#decisions).
+- Status: Phase 1 is built, as the code plan [m7-plugins.md](../plans/m7-plugins.md) describes; its guide for plugin authors is [plugins.md](../plugins.md). Phase 2 is planned in [m8-plugins-network.md](../plans/m8-plugins-network.md). Phase 3 is research. Its decisions are recorded, as Proposed, in decisions 0067 to 0076 and 0078, listed in [decisions](#decisions).
 - Date: 2026-12-10
 
 This document describes a plugin system for Mirante Pages in enough detail to implement it. Part 1 is the design: what a plugin is and how it is kept safe. Part 2 is the implementation: classes, files, protocols, settings, build changes, tests, and the checks that end the first phase.
@@ -412,7 +412,7 @@ A plugin that lists the messages a user marked "for later" in a chat service, su
 
 # Part 2: Implementation
 
-The phase 1 code plan, [m7-plugins.md](../plans/m7-plugins.md), refines this part after reading the code it touches; where they differ, the plan wins, and it lists the differences.
+The phase 1 code plan, [m7-plugins.md](../plans/m7-plugins.md), and the phase 2 code plan, [m8-plugins-network.md](../plans/m8-plugins-network.md), refine this part after reading the code it touches; where they differ, the plans win, and they list the differences.
 
 This part follows the repository's rules in [CLAUDE.md](../../CLAUDE.md): one branch and worktree per piece of work, decision records before the code, docs updated in the same commit as behaviour, a changelog fragment, `task test` passing on the three systems, and platform code only in `src/platform/`. None of the code below differs per system except where noted.
 

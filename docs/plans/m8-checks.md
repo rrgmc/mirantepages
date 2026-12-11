@@ -1,0 +1,47 @@
+# M8 Plugins, phase 2: checks by hand
+
+Run each on macOS, Windows and Linux, in a release build, with plugins turned on, and with a second instance (`--workspace`, `--settings`, `--web-data`) as the second computer where a check says so. The plugin is `tests/data/plugins/net-check/`: a page with one button per `fetch` case, against the public GitHub API, and a token field kept with `secrets`. Its hosts are `api.github.com` and `avatars.githubusercontent.com`. A GitHub personal access token with no scopes is enough for the token checks. The code plan is [m8-plugins-network.md](m8-plugins-network.md).
+
+## Installing
+
+- [ ] Installing `net-check` shows its two hosts and the permissions `fetch` and `secrets`, each with its meaning.
+- [ ] A copy of its manifest with `hosts` emptied shows "It asks for fetch but names no host, so it cannot reach any."
+
+## fetch
+
+- [ ] **Zen** shows a line of text, and **Markdown** shows `<p><strong>bold</strong></p>`.
+- [ ] **Rate limit** shows 60 without a token.
+- [ ] **Avatar** shows GitHub's image.
+- [ ] **Not found** shows status 404, not an error.
+- [ ] **Not listed** and **Redirect elsewhere** show `hostNotAllowed`; **Plain HTTP** and **Forbidden header** show `badRequest`; **Timeout** shows `timeout`.
+- [ ] **Six at once** shows six answers.
+- [ ] With the network off, **Zen** shows `network`.
+- [ ] Unloading the tab while **Six at once** runs, then opening it again, works, and the log shows no warning about a reply after the page closed.
+
+## secrets
+
+- [ ] Saving a token shows "Token: set (N characters)", and **Rate limit** then shows 5000.
+- [ ] The token survives closing the tab group and restarting the app.
+- [ ] The token is in the system's key store under the service "Mirante Pages plugins": Keychain Access on macOS, Credential Manager's Windows Credentials on Windows, Passwords and Keys (Seahorse) on Linux. Its key starts with the settings file's secrets id, then the workspace's id, `net-check` and `token`.
+- [ ] `workspace.mirantepages`, the task files and the settings file hold the name `token` at most, never its value.
+- [ ] **Large secret** stores 16,384 characters and reads them back, and refuses 16,385 with `tooLarge`. On Windows this checks QtKeychain's limit of Credential Manager.
+- [ ] A second workspace on the same instance shows "Token: not set"; a token saved there does not change the first workspace's.
+- [ ] The second instance, on the same workspace, shows "Token: not set": its settings file has its own secrets id.
+- [ ] **Remove** shows "Token: not set", and the entry is gone from the key store.
+- [ ] macOS, release build signed with the Developer ID: saving and reading the token shows no keychain prompt.
+- [ ] Linux, in a session without a Secret Service or KWallet (for example, with `gnome-keyring-daemon` stopped and no KWallet): saving the token shows `unavailable`, and no file in the settings or web data folders holds it.
+
+## The Plugins dialog
+
+Opened with File > Plugins….
+
+- [ ] **Forget Secrets…** is enabled for `net-check` while it keeps a token in any workspace, and disabled after **Remove** in every workspace.
+- [ ] **Forget Secrets…** asks, then removes the tokens of both workspaces; the open pages show "Token: not set" after reloading.
+- [ ] **Uninstall…** of `net-check` with a token kept shows the check box "Also forget its secrets on this computer", off. Leaving it off: the dialog then shows a row "net-check", "Not installed; secrets kept", with only **Forget Secrets…** enabled. Installing again finds the token.
+- [ ] Uninstalling with the box ticked removes the token from the key store, and no row stays.
+- [ ] Uninstalling a plugin without secrets, such as `hello`, asks the question of phase 1, without a check box.
+
+## Packages
+
+- [ ] Linux: `dpkg-deb -f mirantepages_*_amd64.deb Depends` names `libsecret-1-0`, and the package installs and runs the checks above on a fresh Ubuntu.
+- [ ] macOS and Windows: the installed app runs the checks above without any new file next to it.
