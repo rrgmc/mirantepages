@@ -2,6 +2,14 @@
 
 All notable changes to Mirante Pages are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.5.0] - 2026-12-11
+
+### Added
+
+- Experimental plugins: web pages in zip files, installed on each computer, turned on in Settings.
+- Experimental plugins can make HTTPS requests to the hosts they name, and keep secrets in the system's key store. The Plugins dialog can forget a plugin's secrets, also when uninstalling it.
+- File > Plugins… opens the Plugins dialog while plugins are on.
+
 ## [1.4.2] - 2026-12-10
 
 ### Changed
