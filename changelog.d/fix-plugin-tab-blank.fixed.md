@@ -1,1 +1,0 @@
-- The first tab added to an empty tab group loads at once. Before, a plugin tab there stayed blank until another tab was shown and then it again.
