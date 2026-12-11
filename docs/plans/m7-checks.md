@@ -4,8 +4,8 @@ Run each on macOS, Windows and Linux, in a release build, with a workspace opene
 
 ## The setting
 
-- [ ] On a new settings file, Settings shows the Plugins group with "Experimental" after its title, "Turn on plugins" off, and **Plugins…** disabled. The `+` menus have no plugin entries.
-- [ ] Turning it on enables **Plugins…** at once, without a restart.
+- [ ] On a new settings file, Settings shows the Plugins group with "Experimental" after its title and "Turn on plugins" off, and File > Plugins… is disabled. The `+` menus have no plugin entries.
+- [ ] Checking "Turn on plugins" changes nothing until OK; Cancel leaves plugins off. After OK, File > Plugins… is enabled, without a restart.
 - [ ] With a plugin tab open, turning plugins off shows "Plugins are turned off in Settings." in the tab; its **Settings…** opens Settings. The item keeps its counter, and turning plugins on again brings the page back.
 
 ## Debugging folders
@@ -30,8 +30,8 @@ Run each on macOS, Windows and Linux, in a release build, with a workspace opene
 - [ ] On the second instance, with plugins on and `hello` not installed, opening the workspace shows the bar naming it, once. The Plugins dialog lists it under "Used by this workspace" as Not installed. Its tab shows "Hello is not installed on this computer." with **Get New Version**, which shows the address's host before opening it.
 - [ ] On the second instance with plugins off, opening the workspace shows no bar; turning plugins on in Settings then shows it, once.
 - [ ] **Install Plugin…** with `hello.mpplugin` on the second instance says **Install**, and the tab turns into the page. Changing the counter on one instance updates the open page on the other without reloading it.
-- [ ] Packing version 1.1.0 and installing it on the first instance says **Update from 1.0.0 to 1.1.0**, and raises the list's version. The second instance shows the bar on its next opening of the workspace, and the version bar on the plugin's tab with **Get New Version**; the page still runs.
-- [ ] Installing 1.1.0 on the second instance removes both bars. Installing the same file again says **Reinstall**; installing 1.0.0 says **Downgrade** and asks again.
+- [ ] Packing version 1.1.0 and installing it on the first instance, which has only the debugging folder, says **Install**, and raises the list's version. The second instance shows the bar on its next opening of the workspace, and the version bar on the plugin's tab with **Get New Version**; the page still runs.
+- [ ] Installing 1.1.0 on the second instance says **Update from 1.0.0 to 1.1.0**, and removes both bars at once. Installing the same file again says **Reinstall**; installing 1.0.0 says **Downgrade** and asks again.
 - [ ] Uninstalling shows "not installed" in the open tab, and the item keeps its counter for when it is installed again.
 - [ ] **Remove from Workspace** drops the entry, after saying how many items use it; making another `hello` item adds it again.
 
@@ -39,3 +39,16 @@ Run each on macOS, Windows and Linux, in a release build, with a workspace opene
 
 - [ ] Unloading by the hidden page limit, and staged loading of a tab group with several plugin tabs, behave as with web pages.
 - [ ] Minimising the window freezes a plugin page, and it comes back when the window shows.
+
+## Results
+
+The boxes are ticked once every system passes.
+
+- **macOS 26, 2026-12-10**, with the release build of master at 744841c and two instances on a copy of the sample workspace. Every check passes, with these notes:
+  - The notice bar stayed after the plugins it named were installed. Fixed by having the bar follow the library while it shows; checked again by hand with the fix.
+  - Freezing a minimised window does not freeze a plugin page while its Inspect window is open, as for web pages: Chromium keeps a page with open developer tools active.
+  - With a hidden page limit of 1, staged loading stops once the limit is reached, so plugin tabs may wait until shown; with the default limit they load one after another.
+  - Every plugin page load writes "Unrecognized Content-Security-Policy directive 'webrtc'" to the log for a debugging folder. The plan keeps the directive.
+  - Once, choosing a file with Command-Shift-G in the Install Plugin file dialog seemed to stop taking clicks for a moment. Not reproduced; it may belong to the system's file dialog.
+- **Windows**: not checked yet.
+- **Linux**: not checked yet.

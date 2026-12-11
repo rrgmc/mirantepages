@@ -8,7 +8,6 @@
 #include "platform/base/HostRegistration.h"
 #include "plugins/PluginLibrary.h"
 #include "ui/InstallExtensionDialog.h"
-#include "ui/PluginsDialog.h"
 
 #include <QCoreApplication>
 
@@ -91,10 +90,6 @@ struct SettingsDialog::Private {
     // The Plugins section; all null without the library.
     PluginLibrary *plugins = nullptr;
     QCheckBox *pluginsEnabled = nullptr;
-    QPushButton *pluginsButton = nullptr;
-    EntityActions *pluginActions = nullptr;
-    std::function<void(const QUrl &)> openUntrustedUrl;
-    std::function<void(QDialog &)> pluginsExec = [](QDialog &dialog) { dialog.exec(); };
 
     bool hasExtension() const { return registration && server; }
     // Only the instance that serves the extension changes the registration,
@@ -224,9 +219,8 @@ struct SettingsDialog::Private {
         return box;
     }
 
-    // The experimental plugins. The box acts at once, as Register does, and
-    // Cancel does not undo it: Plugins… in the same section needs plugins
-    // on, and Settings is modal.
+    // The experimental plugins. The box takes effect on OK, as the other
+    // options do; File > Plugins… opens the Plugins dialog.
     QGroupBox *buildPlugins()
     {
         auto *box = new QGroupBox(q);
@@ -252,25 +246,9 @@ struct SettingsDialog::Private {
         pluginsEnabled->setToolTip(
             SettingsDialog::tr("Plugins are experimental. They may change, or be removed, in a later version."));
 
-        pluginsButton = new QPushButton(SettingsDialog::tr("Plugins…"), box);
-        pluginsButton->setObjectName(QStringLiteral("showPlugins"));
-        pluginsButton->setAutoDefault(false);
-        pluginsButton->setEnabled(pluginsEnabled->isChecked());
-        auto *buttonRow = new QHBoxLayout;
-        buttonRow->addWidget(pluginsButton);
-        buttonRow->addStretch(1);
-
-        QObject::connect(pluginsEnabled, &QCheckBox::toggled, q, [this](bool on) {
-            settings->setPluginsEnabled(on);
-            plugins->setEnabled(on);
-            pluginsButton->setEnabled(on);
-        });
-        QObject::connect(pluginsButton, &QPushButton::clicked, q, &SettingsDialog::showPlugins);
-
         auto *layout = new QVBoxLayout(box);
         layout->addLayout(titleRow);
         layout->addWidget(pluginsEnabled);
-        layout->addLayout(buttonRow);
         return box;
     }
 
@@ -489,17 +467,15 @@ void SettingsDialog::accept()
     // Without a tray the box is off and disabled; the stored choice stays.
     if (d->closeToTray->isEnabled())
         d->settings->setCloseToTray(closeToTray());
+    // Plugins turn on or off without a restart. An unchanged box reads
+    // nothing again.
+    if (d->plugins) {
+        d->settings->setPluginsEnabled(pluginsEnabled());
+        if (d->plugins->isEnabled() != pluginsEnabled())
+            d->plugins->setEnabled(pluginsEnabled());
+    }
     QDialog::accept();
 }
-
-void SettingsDialog::setPluginActions(EntityActions *actions) { d->pluginActions = actions; }
-
-void SettingsDialog::setOpenUntrustedUrl(std::function<void(const QUrl &)> open)
-{
-    d->openUntrustedUrl = std::move(open);
-}
-
-void SettingsDialog::setPluginsExec(std::function<void(QDialog &)> exec) { d->pluginsExec = std::move(exec); }
 
 bool SettingsDialog::pluginsEnabled() const { return d->pluginsEnabled && d->pluginsEnabled->isChecked(); }
 
@@ -507,14 +483,6 @@ void SettingsDialog::setPluginsEnabled(bool on)
 {
     if (d->pluginsEnabled)
         d->pluginsEnabled->setChecked(on);
-}
-
-void SettingsDialog::showPlugins()
-{
-    if (!d->plugins || !d->pluginsEnabled->isChecked() || !d->plugins->isEnabled())
-        return;
-    PluginsDialog dialog(*d->plugins, d->pluginActions, d->openUntrustedUrl, this);
-    d->pluginsExec(dialog);
 }
 
 QString SettingsDialog::hostStateText() const { return d->hostState ? d->hostState->text() : QString(); }

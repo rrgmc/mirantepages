@@ -767,7 +767,14 @@ struct MainWindow::Private {
             pluginNoticeBar->hide();
             return;
         }
-        if (!pluginNoticePending || plugins->isReading())
+        if (!pluginNoticePending) {
+            // A bar on show follows the library, so installing or updating
+            // what it names hides it. A closed bar stays closed.
+            if (!pluginNoticeBar->isHidden())
+                pluginNoticeBar->showFor(plugins->workspaceUses());
+            return;
+        }
+        if (plugins->isReading())
             return;
         pluginNoticePending = false;
         pluginNoticeBar->showFor(plugins->workspaceUses());
@@ -781,10 +788,6 @@ struct MainWindow::Private {
     void showSettings()
     {
         SettingsDialog dialog(settings, q, hostRegistration, extensionServer, plugins);
-        if (plugins) {
-            dialog.setPluginActions(actions);
-            dialog.setOpenUntrustedUrl([this](const QUrl &url) { q->openUntrustedUrl(url); });
-        }
         dialog.setHotkeyError(hotkeyError);
         dialog.setTrayAvailable(trayPresent);
         if (offersStartAtSignIn)

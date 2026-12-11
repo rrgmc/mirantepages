@@ -40,6 +40,7 @@
 #include "plugins/PluginVersion.h"
 #include "platform/base/HostRegistration.h"
 #include "ui/Breadcrumb.h"
+#include "ui/PluginNoticeBar.h"
 #include "ui/PluginsDialog.h"
 #include "ui/ColourDot.h"
 #include "ui/ConflictBar.h"
@@ -2392,6 +2393,43 @@ private slots:
         QCOMPARE(window->workspace(), sampleDir);
         QCOMPARE(settings->recentWorkspaces(), QStringList{sampleDir});
         QVERIFY(model->tabGroup(reviewId));
+    }
+
+    // The notice bar names a plugin the workspace lists and this computer
+    // lacks, and goes once the plugin runs here.
+    void pluginNoticeFollowsTheLibrary()
+    {
+        const QString workspaceFile = QDir(sampleDir).filePath(QStringLiteral("workspace.mirantepages"));
+        QFile file(workspaceFile);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QJsonObject json = QJsonDocument::fromJson(file.readAll()).object();
+        file.close();
+        json.insert(QStringLiteral("plugins"),
+                    QJsonArray{QJsonObject{{QStringLiteral("id"), QStringLiteral("minimal")},
+                                           {QStringLiteral("name"), QStringLiteral("Minimal")},
+                                           {QStringLiteral("version"), QStringLiteral("1.0.0")}}});
+        QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        QVERIFY(file.write(QJsonDocument(json).toJson()) > 0);
+        file.close();
+
+        PluginLibrary library(dir->filePath(QStringLiteral("plugins.d")), *settings,
+                              *PluginVersion::parse(QStringLiteral("1.0.0")));
+        library.setEnabled(true);
+        window->setPlugins(&library);
+        openSample();
+        auto *bar = window->findChild<PluginNoticeBar *>(QStringLiteral("pluginNoticeBar"));
+        QVERIFY(bar);
+        QTRY_VERIFY(!bar->isHidden());
+        QVERIFY(bar->text().contains(QStringLiteral("Minimal")));
+
+        // Installed here, by a debugging folder: the bar goes.
+        QCOMPARE(library.addDebugFolder(dataDir + QStringLiteral("/plugins/minimal")), QString());
+        QVERIFY(bar->isHidden());
+        // Gone again: a hidden bar stays hidden until the next opening.
+        library.removeDebugFolder(library.debugFolders().constFirst());
+        QVERIFY(bar->isHidden());
+        // The library goes before the window: drop the window first.
+        window.reset();
     }
 
     // File > Plugins…: hidden without plugins, enabled while they are on,
