@@ -757,6 +757,9 @@ Store::Private::Reload Store::Private::reloadFile(const QString &path)
 
     Reload result = Reload::Applied;
     applying = true;
+    // Files read from disk carry their own changed times.
+    const bool stamping = model.stampsChanges();
+    model.setStampChanges(false);
     if (workspace) {
         model.setWorkspace(*workspace);
     } else if (group) {
@@ -780,6 +783,7 @@ Store::Private::Reload Store::Private::reloadFile(const QString &path)
     } else if (focusGroup) {
         model.setFocusGroup(*focusGroup);
     }
+    model.setStampChanges(stamping);
     applying = false;
 
     if (result == Reload::Orphan) {

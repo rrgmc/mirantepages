@@ -19,8 +19,8 @@
 ```
 
 - **Toolbar**, across the top: Sidebar, New, Inbox, a search field for [Go To…](#switcher) and Settings. See [the toolbar](#toolbar).
-- **Sidebar**, on the left: a row of buttons, the Inbox, [Favorites](#favorites), the [Trash](#trash) while it holds something, the [Focus](#focus) section, then groups, projects, tasks and tab groups as a tree. A tab group shows its colour dot and its number of items. The workspace's name is in the window title.
-- **Breadcrumb**: where the shown tab group lives, its group, project and task, then its name with a dot in its colour. See [the breadcrumb](#breadcrumb). It shows "Inbox", "Favorites" or "Trash" while one of them is shown, and "Focus › Name" for a [focus tab group](#focus).
+- **Sidebar**, on the left: a row of buttons, the Inbox, [Favorites](#favorites), [Recent](#recent), the [Trash](#trash) while it holds something, the [Focus](#focus) section, then groups, projects, tasks and tab groups as a tree. A tab group shows its colour dot and its number of items. The workspace's name is in the window title.
+- **Breadcrumb**: where the shown tab group lives, its group, project and task, then its name with a dot in its colour. See [the breadcrumb](#breadcrumb). It shows "Inbox", "Favorites", "Recent" or "Trash" while one of them is shown, and "Focus › Name" for a [focus tab group](#focus).
 - **Item tab strip**: the items of the shown tab group, as tabs, in their order. See [tabs](#tabs).
 - **Page area**: the current tab's view. A web page shows a toolbar above it. See [the page toolbar](#the-page-toolbar).
 
@@ -56,13 +56,13 @@ The View menu's commands work from anywhere in the main window, also while a pag
 | Group | Commands |
 |---|---|
 | What shows | Sidebar (`F4`), Show Done and Archived Tasks (`Ctrl+Shift+H`) |
-| Where to go | Go To… (`Ctrl+K`), Go to Inbox (`Ctrl+Shift+1`), Go to Favorites (`Ctrl+Shift+2`), Go to Trash (`Ctrl+Shift+3`) |
+| Where to go | Go To… (`Ctrl+K`), Go to Inbox (`Ctrl+Shift+1`), Go to Favorites (`Ctrl+Shift+2`), Go to Recent (`Ctrl+Shift+4`), Go to Trash (`Ctrl+Shift+3`) |
 | Where the focus goes | Show Selected in Sidebar (`F5`), Focus Sidebar (`Ctrl+Shift+E`), Focus Page (`Ctrl+Shift+B`) |
 | The whole tree | Expand All (`F7`), Collapse All (`F8`), Collapse All but Selected (`F6`) |
 | The selected row | Expand Selected Row (`Shift+F7`), Collapse Selected Row (`Shift+F8`) |
 
-- **Go to Inbox**, **Go to Favorites** and **Go to Trash** open the Inbox, [Favorites](#favorites) and the [Trash](#trash), as their sidebar rows do. If one is open already, its tab is shown. On macOS their keys are `Command+Shift+1`, `Command+Shift+2` and `Control+Shift+3`, since `Command+Shift+3` takes a screenshot there.
-- **Focus Page** moves the keyboard focus into the body of what the page area shows: the current tab's web page, not its address field, or a note's editor or preview, whichever shows. While the Inbox, Favorites or the Trash shows, the focus goes to its list, or to the page of the Inbox preview that shows.
+- **Go to Inbox**, **Go to Favorites**, **Go to Recent** and **Go to Trash** open the Inbox, [Favorites](#favorites), [Recent](#recent) and the [Trash](#trash), as their sidebar rows do. If one is open already, its tab is shown. On macOS their keys are `Command+Shift+1`, `Command+Shift+2`, `Control+Shift+4` and `Control+Shift+3`, since `Command+Shift+3` and `Command+Shift+4` take screenshots there.
+- **Focus Page** moves the keyboard focus into the body of what the page area shows: the current tab's web page, not its address field, or a note's editor or preview, whichever shows. While the Inbox, Favorites, Recent or the Trash shows, the focus goes to its list, or to the page of the Inbox preview that shows.
 - The sidebar's commands are described in [the sidebar](#sidebar).
 
 ## Sidebar
@@ -72,7 +72,7 @@ The View menu's commands work from anywhere in the main window, also while a pag
 - **Expand and collapse from the keyboard**, with [View menu](#the-view-menu) commands that work from anywhere in the main window:
   - **Expand All** (`F7`) and **Collapse All** (`F8`) do what the header's buttons do, in two steps each. Expanding opens the projects, then the tasks. Collapsing closes the tasks, then the projects.
   - **Collapse All but Selected** (`F6`) collapses in the same two steps, but keeps the selected row and its parents open. The first press closes the other tasks and the other tab groups of the selected row's task. The second press closes the other projects. With no selected row, it keeps the row of what the page area shows.
-  - **Show Selected in Sidebar** (`F5`) shows the sidebar if it is hidden, expands the selected row's parents and scrolls to it. With no selected row, it shows and selects the row of what the page area shows. Outside the sidebar, on the Inbox, Favorites, the Trash or a focus tab group, it reveals what that view shows instead: the first selected favourite's row, the focus tab group's current item under it, else the view's own row. Opening those views leaves the sidebar's selected row elsewhere.
+  - **Show Selected in Sidebar** (`F5`) shows the sidebar if it is hidden, expands the selected row's parents and scrolls to it. With no selected row, it shows and selects the row of what the page area shows. Outside the sidebar, on the Inbox, Favorites, Recent, the Trash or a focus tab group, it reveals what that view shows instead: the first selected row of Favorites or Recent, the focus tab group's current item under it, else the view's own row. Opening those views leaves the sidebar's selected row elsewhere.
   - **Expand Selected Row** (`Shift+F7`) opens the selected row, its parents and every row under it. **Collapse Selected Row** (`Shift+F8`) closes the rows under the selected row; when none of them is open, it closes the row itself. With no selected row, both use the row of what the page area shows.
   - **Focus Sidebar** (`Ctrl+Shift+E`, `Command+Shift+E` on macOS) shows the sidebar if it is hidden and moves the keyboard focus to it. With no selected row, it selects the row of what the page area shows, else the first row. `Escape` in the sidebar moves the focus back to the shown page, to the widget that last had it. **Focus Page** (`Ctrl+Shift+B`) moves it into the page's body instead.
   - **Show Done and Archived Tasks** has the key `Ctrl+Shift+H` (`Command+Shift+H` on macOS).
@@ -81,7 +81,7 @@ The View menu's commands work from anywhere in the main window, also while a pag
   - `Ctrl+D` (`Command+D` on macOS) marks the tasks of the selected rows done. When they are all done or archived, it marks them active. When done tasks are hidden, the selection moves to the next task, else the one before, else the project.
 - Done and archived tasks are hidden. A filter button shows them, dimmed.
 - **Open a tab group**: click it, or select it and press `Enter`. It shows in the main window, in place of what was shown.
-- **Select several rows of one kind**: `Ctrl+click` (`Command+click` on macOS) adds a row to the selection or takes it out, `Shift+click` adds the rows from the last one clicked to the one clicked now. Selecting a row of another kind starts a new selection with it, and a range keeps only the rows of the clicked row's kind. The Inbox, Favorites and the Trash are selected alone. A click with `Ctrl` or `Shift` opens nothing. Collapsing a row takes the rows under it out of the selection. See [decision 0040](decisions/0040-select-several-sidebar-rows-of-one-kind.md).
+- **Select several rows of one kind**: `Ctrl+click` (`Command+click` on macOS) adds a row to the selection or takes it out, `Shift+click` adds the rows from the last one clicked to the one clicked now. Selecting a row of another kind starts a new selection with it, and a range keeps only the rows of the clicked row's kind. The Inbox, Favorites, Recent and the Trash are selected alone. A click with `Ctrl` or `Shift` opens nothing. Collapsing a row takes the rows under it out of the selection. See [decision 0040](decisions/0040-select-several-sidebar-rows-of-one-kind.md).
 - A **`+` button** in the sidebar header offers New Group…, New Project…, New Task… and New Tab Group…. Each new entity goes in the selected row's group, project or task; an entry is disabled when the selection has none.
 - **Context menus** create, rename, recolour, move and delete each entity:
 
@@ -89,6 +89,7 @@ The View menu's commands work from anywhere in the main window, also while a pag
   |---|---|
   | Inbox | Open |
   | Favorites | Open |
+  | Recent | Open |
   | Trash | Open, Empty Trash… |
   | Focus | New Focus Tab Group… |
   | Focus tab group | Open, Open in Browser, Copy All Addresses, Edit Focus Tab Group…, Delete Focus Tab Group… |
@@ -122,11 +123,11 @@ The View menu's commands work from anywhere in the main window, also while a pag
 - **Deleting.** "Delete Project…" and "Delete Task…" move the project or task to the [trash](#trash), without a question, since it can be undone. Holding `Shift` while choosing them deletes for good, after a confirmation. "Delete Group…" asks first and names what goes with the group, such as "Delete group Work, its 2 projects and 5 tasks?". "Remove Tab Group…" and "Remove Item…" ask first, unless `Shift` is held, then show the Undo bar for ten seconds. Several selected rows get one question, naming the counts, such as "Remove 3 tab groups and their 12 items?", and one Undo. The open tabs save their last edits before the removal, so Undo brings a note back with its last typing. See [decision 0016](decisions/0016-closing-a-tab-removes-the-item-after-confirmation.md).
 - **Drag and drop** reorders siblings and moves projects, tasks, tab groups and items to new parents: a project onto a group, a task onto a project, a tab group onto a task, an item onto a tab group, at the end, or between the rows of another parent at that place. Dragging a selected row takes all the selected rows, which go there together in their order. The drop line shows only where the drop would be taken. Groups only reorder. A drop on the dragged row or its own children is refused. Dropping Inbox entries on a tab group files them. Dropping an item from a tab strip on a tab group in the sidebar moves the item there.
 - **Expanding a tab group** in the sidebar lists its items. Clicking an item opens its tab group and selects that tab.
-- **The open row.** The row of what the page area shows gets a soft tint of the highlight colour, so it can be found after another row was selected: the current tab's item, else its tab group when a temporary tab is current, or the Inbox, Favorites or the Trash. If a collapsed row hides it, the nearest row that can be seen takes the tint instead, such as the task of a tab group whose task is closed. The tint follows as rows open and close, and the selection's full colour covers it. Mirante tints the row of the dashboard cell under the mouse the same way.
+- **The open row.** The row of what the page area shows gets a soft tint of the highlight colour, so it can be found after another row was selected: the current tab's item, else its tab group when a temporary tab is current, or the Inbox, Favorites, Recent or the Trash. If a collapsed row hides it, the nearest row that can be seen takes the tint instead, such as the task of a tab group whose task is closed. The tint follows as rows open and close, and the selection's full colour covers it. Mirante tints the row of the dashboard cell under the mouse the same way.
 
 ## Open tab groups
 
-One tab group shows at a time, or the Inbox, Favorites or the Trash. There is no row of open tab groups. See [decision 0038](decisions/0038-one-shown-tab-group-with-a-breadcrumb.md).
+One tab group shows at a time, or the Inbox, Favorites, Recent or the Trash. There is no row of open tab groups. See [decision 0038](decisions/0038-one-shown-tab-group-with-a-breadcrumb.md).
 
 - Opening a tab group shows it. The tab groups shown before stay open out of sight, so showing one again, from the sidebar, the switcher or the extension, keeps its pages where they were.
 - **Loading.** The current tab of a tab group that opens loads at once. The others load a few at a time after it (three by default), so a group of twenty pages does not start twenty loads at once. Loading stops when the [hidden page limit](web-views.md#memory-policy) is reached; the remaining tabs load when shown. The pages of tab groups shown before count as hidden pages, so the limit unloads them first. See [decision 0021](decisions/0021-load-all-tabs-a-few-at-a-time.md).
@@ -232,6 +233,18 @@ Favorites are items the user marked, to go to them from one list. See [decision 
 - **The right-click menu** holds Open and Show in Sidebar for one row, then Reload, Back to Saved and Rename to Page Title while the item's page is open, Copy Address, Open in Browser, Edit Item… for one row, and Remove from Favorites. Several rows can be selected; the menu acts on all of them.
 - `Delete`, and `Backspace` on macOS, takes the selected rows out of Favorites, without a question. The items stay where they are.
 
+## Recent
+
+Recent lists the items changed last and the items opened last, to get back to them. See [decision 0084](decisions/0084-recent-changed-and-opened-items.md).
+
+- A **Recent** row with a clock, after Favorites in the sidebar, shows always, with no number. Opening it shows a view in the page area, like Favorites, with two tabs: **Changed** first, then **Opened**. It opens at Changed.
+- **Changed** lists the 50 items of tab groups changed last, newest first, from every computer that edits the workspace. An item counts as changed when its title, icon, profile or kind changes, or anything its kind keeps, such as its address, its mobile version setting, a note's text or a plugin's data; when it moves to another tab group; or when it is filed from the Inbox. Its zoom, its favorite flag, its place within its tab group, and its title while it follows the page do not count. An item never changed counts from when it was added. See [data model](data-model.md#item).
+- **Opened** lists the items whose tab was shown on this computer, most recent first, from the last 50 shown; items removed since then are left out. Each computer keeps its own list, which is not synced. Showing what was shown at the last start does not count.
+- **The lists** show each item's icon and title, where it lives, such as "Work › backend › SW-1234 › Review", its address, and when it was changed or opened. Items of done and archived tasks are dimmed. Items whose task or project is in the trash, and items of the Inbox, are left out. The lists follow changes at once.
+- **Opening a row**, by double-click or `Enter`, shows its tab group at its tab, and selects the item's row in the sidebar, as in Favorites.
+- **The right-click menu** holds Open and Show in Sidebar for one row, then Reload, Back to Saved and Rename to Page Title while the item's page is open, Copy Address, Open in Browser, Edit Item… for one row, and Add to Favorites or Remove from Favorites. On Opened it ends with Remove from Recent.
+- `Delete`, and `Backspace` on macOS, takes the selected rows out of Opened, without a question. The items stay where they are. Changed has no such key.
+
 ## Trash
 
 Projects and tasks deleted from the sidebar go to the trash first. See [decision 0025](decisions/0025-trash-as-a-list-in-a-top-tab.md) and [data model](data-model.md#trash).
@@ -250,7 +263,7 @@ Projects and tasks deleted from the sidebar go to the trash first. See [decision
 
 Focus tab groups gather items from anywhere in the workspace, to work on them together. Their pages stay loaded. See [decision 0056](decisions/0056-focus-tab-groups-of-item-references.md), [decision 0083](decisions/0083-an-item-in-focus-keeps-its-home-page.md) and [data model](data-model.md#focus-tab-group).
 
-- **The Focus section** is at the top of the sidebar tree, after the Inbox, Favorites and the Trash. Its heading row is shown always, so a first focus tab group can be made from its menu or the sidebar's `+` button (New Focus Tab Group…). Its rows are the focus tab groups, in the user's order, with a dot in their colour and their number of tabs. They reorder by dragging.
+- **The Focus section** is at the top of the sidebar tree, after the Inbox, Favorites, Recent and the Trash. Its heading row is shown always, so a first focus tab group can be made from its menu or the sidebar's `+` button (New Focus Tab Group…). Its rows are the focus tab groups, in the user's order, with a dot in their colour and their number of tabs. They reorder by dragging.
 - **A focus tab group** opens, expands and shows as a tab group does, with "Focus › Name" in the breadcrumb, on a band and a pill of its own colour. Its tab strip sits on a light tint of its own colour. Its tabs reorder by dragging, and select several as other tabs do.
 - **It holds references.** Each tab is an item that stays in its own tab group, its home. Changes to the item, such as a rename or a new saved address, show in both places. An item is in at most one focus tab group.
 - **Adding.** "Add to Focus ▸", in the menu of a tab or an item row, lists the focus tab groups and "New Focus Tab Group…". It adds every selected tab or item at the end. One already in another focus tab group moves there; one already in this one stays where it is. The menu of an item already in a focus tab group has **Remove from Focus** instead, which takes it out. When the selection mixes items in focus and items not in focus, the menu has both: Add to Focus takes them all, and Remove from Focus takes out those in focus. Dropping tabs or item rows on a focus tab group in the sidebar adds them at that place; dropping them between its tabs reorders.

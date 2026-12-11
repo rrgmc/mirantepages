@@ -148,8 +148,10 @@ FavoritesView::FavoritesView(const Model &model, const KindRegistry &kinds, Enti
         QMenu menu(this);
         menu.setObjectName(QStringLiteral("favoritesMenu"));
         if (ids.size() == 1) {
-            menu.addAction(tr("Open"), this, [this, row] { d->open(row); });
+            // By id: a refill while the menu is open deletes the row.
             const QString id = ids.first();
+            const QString tabGroupId = row->data(TitleColumn, TabGroupIdRole).toString();
+            menu.addAction(tr("Open"), this, [this, tabGroupId, id] { emit openRequested(tabGroupId, id); });
             menu.addAction(tr("Show in Sidebar"), this, [this, id] { emit revealRequested(id); });
             menu.addSeparator();
         }

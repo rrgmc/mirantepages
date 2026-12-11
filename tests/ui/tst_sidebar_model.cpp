@@ -308,6 +308,7 @@ private slots:
     void trashRowFollowsTrashing();
     void trashCountRepaints();
     void favoritesRow();
+    void recentRow();
     void dragFlags();
     void mimeDataRoundTrip();
     void dropGroups();
@@ -347,7 +348,7 @@ void TestSidebarModel::cleanup() { QApplication::setPalette(originalPalette); }
 void TestSidebarModel::structure()
 {
     Fixture f;
-    QCOMPARE(childIds(*f.sidebar, {}), (QStringList{kInboxId, kFavoritesId, kTrashId, kFocusId, work, personal}));
+    QCOMPARE(childIds(*f.sidebar, {}), (QStringList{kInboxId, kFavoritesId, kRecentId, kTrashId, kFocusId, work, personal}));
     const QModelIndex inbox = f.sidebar->index(0, 0);
     QCOMPARE(inbox.data(SidebarModel::KindRole).toInt(), int(SidebarModel::Kind::Inbox));
     QCOMPARE(inbox.data().toString(), QStringLiteral("Inbox"));
@@ -647,7 +648,7 @@ void TestSidebarModel::modelResetResets()
     data.groups.pop_back();   // the work group
     f.model.reset(data);
     QCOMPARE(reset.count(), 1);
-    QCOMPARE(childIds(*f.sidebar, {}), (QStringList{kInboxId, kFavoritesId, kTrashId, kFocusId, personal}));
+    QCOMPARE(childIds(*f.sidebar, {}), (QStringList{kInboxId, kFavoritesId, kRecentId, kTrashId, kFocusId, personal}));
 }
 
 // The tester stays attached through every kind of change.
@@ -663,7 +664,7 @@ void TestSidebarModel::testerThroughChanges()
     f.model.removeGroup(personal);
     f.sidebar->setShowClosedTasks(false);
     f.model.reset(sampleData());
-    QCOMPARE(childIds(*f.sidebar, {}), (QStringList{kInboxId, kFavoritesId, kTrashId, kFocusId, work, personal}));
+    QCOMPARE(childIds(*f.sidebar, {}), (QStringList{kInboxId, kFavoritesId, kRecentId, kTrashId, kFocusId, work, personal}));
 }
 
 // The Trash row: after the Inbox and Favorites, with the number of projects and tasks in
@@ -673,7 +674,7 @@ void TestSidebarModel::trashRow()
     Fixture f;
     const QModelIndex trash = f.at(kTrashId);
     QVERIFY(trash.isValid());
-    QCOMPARE(trash.row(), 2);
+    QCOMPARE(trash.row(), 3);
     QVERIFY(!trash.parent().isValid());
     QCOMPARE(trash.data(SidebarModel::KindRole).toInt(), int(Kind::Trash));
     QCOMPARE(trash.data(SidebarModel::IdRole).toString(), kTrashId);
@@ -688,6 +689,22 @@ void TestSidebarModel::trashRow()
     QVERIFY(f.sidebar->flags(trash) & Qt::ItemNeverHasChildren);
     QVERIFY(!(f.sidebar->flags(trash) & Qt::ItemIsDragEnabled));
     QVERIFY(!(f.sidebar->flags(trash) & Qt::ItemIsDropEnabled));
+}
+
+// The Recent row: after Favorites, always, with no number.
+void TestSidebarModel::recentRow()
+{
+    Fixture f;
+    const QModelIndex recent = f.at(kRecentId);
+    QVERIFY(recent.isValid());
+    QCOMPARE(recent.row(), 2);
+    QCOMPARE(recent.data(SidebarModel::KindRole).toInt(), int(Kind::Recent));
+    QCOMPARE(recent.data().toString(), QStringLiteral("Recent"));
+    QVERIFY(!recent.data(SidebarModel::CountRole).isValid());
+    QCOMPARE(iconImage(recent.data(Qt::DecorationRole).value<QIcon>()), iconImage(lineIcon(QStringLiteral("recent"))));
+    QVERIFY(f.sidebar->flags(recent) & Qt::ItemNeverHasChildren);
+    QVERIFY(!(f.sidebar->flags(recent) & Qt::ItemIsDragEnabled));
+    QVERIFY(!(f.sidebar->flags(recent) & Qt::ItemIsDropEnabled));
 }
 
 // The Favorites row: after the Inbox, always, with the number of favorite
@@ -738,12 +755,12 @@ void TestSidebarModel::trashRowFollowsTrashing()
     trashed.trashedAt.clear();
     f.model.setTask(trashed);
     QVERIFY(!f.at(kTrashId).isValid());
-    QCOMPARE(childIds(*f.sidebar, {}), (QStringList{kInboxId, kFavoritesId, kFocusId, work, personal}));
+    QCOMPARE(childIds(*f.sidebar, {}), (QStringList{kInboxId, kFavoritesId, kRecentId, kFocusId, work, personal}));
 
     Task fix = *f.model.task(fixLogin);
     fix.trashedAt = QStringLiteral("2026-12-01T00:00:00Z");
     f.model.setTask(fix);
-    QCOMPARE(childIds(*f.sidebar, {}), (QStringList{kInboxId, kFavoritesId, kTrashId, kFocusId, work, personal}));
+    QCOMPARE(childIds(*f.sidebar, {}), (QStringList{kInboxId, kFavoritesId, kRecentId, kTrashId, kFocusId, work, personal}));
     QCOMPARE(f.at(kTrashId).data(SidebarModel::CountRole).toInt(), 1);
     QVERIFY(!f.at(fixLogin).isValid());
 
@@ -826,14 +843,15 @@ void TestSidebarModel::dropGroups()
     QVERIFY(f.canDrop(*data, -1, {}));                  // on the empty space: at the end
     QVERIFY(!f.canDrop(*data, 0, {}));                  // before the Inbox
     QVERIFY(!f.canDrop(*data, 1, {}));                  // before Favorites
-    QVERIFY(!f.canDrop(*data, 2, {}));                  // before the Trash
-    QVERIFY(!f.canDrop(*data, 3, {}));                  // before the Focus heading
+    QVERIFY(!f.canDrop(*data, 2, {}));                  // before Recent
+    QVERIFY(!f.canDrop(*data, 3, {}));                  // before the Trash
+    QVERIFY(!f.canDrop(*data, 4, {}));                  // before the Focus heading
     QVERIFY(!f.canDrop(*data, -1, kFocusId));           // on it
     QVERIFY(f.canDrop(*data, -1, work));                // on a group: before it
     QVERIFY(!f.canDrop(*data, 0, work));                // among projects
     QVERIFY(!f.canDrop(*data, -1, backend));
     const auto workData = rowData(Kind::Group, work);
-    QVERIFY(f.canDrop(*workData, 6, {}));               // after Personal: the end
+    QVERIFY(f.canDrop(*workData, 7, {}));               // after Personal: the end
 }
 
 void TestSidebarModel::dropProjects()
@@ -1208,7 +1226,7 @@ void TestSidebarModel::focusHeadingAlwaysShown()
     Fixture f;
     const QModelIndex focus = f.at(kFocusId);
     QVERIFY(focus.isValid());
-    QCOMPARE(focus.row(), 3);
+    QCOMPARE(focus.row(), 4);
     QVERIFY(!focus.parent().isValid());
     QCOMPARE(focus.data(SidebarModel::KindRole).toInt(), int(Kind::Focus));
     QCOMPARE(focus.data().toString(), QStringLiteral("Focus"));
@@ -1225,7 +1243,7 @@ void TestSidebarModel::focusHeadingAlwaysShown()
     Task trashed = *restored.model.task(trashedTask);
     trashed.trashedAt.clear();
     restored.model.setTask(trashed);
-    QCOMPARE(childIds(*restored.sidebar, {}), (QStringList{kInboxId, kFavoritesId, kFocusId, work, personal}));
+    QCOMPARE(childIds(*restored.sidebar, {}), (QStringList{kInboxId, kFavoritesId, kRecentId, kFocusId, work, personal}));
 }
 
 void TestSidebarModel::focusRows()

@@ -432,6 +432,7 @@ std::optional<Item> Item::fromJson(const QJsonObject &json, QString *error)
     r.object(QStringLiteral("config"), &item.config);
     r.string(QStringLiteral("profile"), &item.profile);
     r.string(QStringLiteral("addedAt"), &item.addedAt);
+    r.string(QStringLiteral("changedAt"), &item.changedAt);
     r.string(QStringLiteral("source"), &item.source);
     r.string(QStringLiteral("icon"), &item.icon);
     r.boolean(QStringLiteral("favorite"), &item.favorite);
@@ -450,6 +451,8 @@ QJsonObject Item::toJson() const
     };
     if (titleFromPage)
         json.insert(QStringLiteral("titleFromPage"), true);
+    if (!changedAt.isEmpty())
+        json.insert(QStringLiteral("changedAt"), changedAt);
     if (!profile.isEmpty())
         json.insert(QStringLiteral("profile"), profile);
     if (!source.isEmpty())

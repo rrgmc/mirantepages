@@ -62,6 +62,7 @@
 #include "ui/TabStrip.h"
 #include "ui/Tints.h"
 #include "ui/FavoritesView.h"
+#include "ui/RecentView.h"
 #include "ui/TrashView.h"
 #include "ui/UndoBar.h"
 #include "ui/UpdateBar.h"
@@ -408,9 +409,9 @@ private slots:
         openSample();
         SidebarModel *sidebarModel = window->sidebar()->model();
         QVERIFY(sidebarModel);
-        // The Inbox, Favorites, the Trash, since the sample has trashed
-        // entries, the Focus heading, Work and Personal.
-        QCOMPARE(sidebarModel->rowCount(), 6);
+        // The Inbox, Favorites, Recent, the Trash, since the sample has
+        // trashed entries, the Focus heading, Work and Personal.
+        QCOMPARE(sidebarModel->rowCount(), 7);
     }
 
     void openThroughWorkspaceFile()
@@ -1187,6 +1188,53 @@ private slots:
         QCOMPARE(window->currentTab(), kFavoritesId);
     }
 
+    // Recent opens from the sidebar at its Changed tab; an item shown in a
+    // tab is listed first in Opened, and a row opens its item in its tab
+    // group. Restoring what was shown at the next start records nothing.
+    void recentTab()
+    {
+        openSample();
+        window->openTabGroup(reviewId);
+        const QString shownItem = window->tabGroupView(reviewId)->currentItemId();
+        QVERIFY(!shownItem.isEmpty());
+        emit window->sidebar()->recentOpenRequested();
+        QCOMPARE(window->currentTab(), kRecentId);
+        QCOMPARE(window->breadcrumb()->texts(), QStringList{QStringLiteral("Recent")});
+        QCOMPARE(window->sidebar()->openRowId(), kRecentId);
+        auto *recent = qobject_cast<RecentView *>(currentPage());
+        QVERIFY(recent);
+        QCOMPARE(recent->currentTab(), RecentView::Tab::Changed);
+        QVERIFY(!recent->shownIds(RecentView::Tab::Changed).isEmpty());
+        QCOMPARE(recent->shownIds(RecentView::Tab::Opened).value(0), shownItem);
+
+        // A rename moves the item first in Changed.
+        Item pipeline = *model->item(pipelineItemId);
+        pipeline.title = QStringLiteral("Pipeline renamed");
+        model->setItem(model->tabGroupOfItem(pipelineItemId)->id, pipeline);
+        QCOMPARE(recent->shownIds(RecentView::Tab::Changed).value(0), pipelineItemId);
+
+        recent->open(pipelineItemId);
+        const QString tabGroupId = model->tabGroupOfItem(pipelineItemId)->id;
+        QCOMPARE(window->currentTab(), tabGroupId);
+        QCOMPARE(window->sidebar()->currentId(), pipelineItemId);
+        QCOMPARE(settings->openedItems(window->workspace()).front().itemId, pipelineItemId);
+
+        // Away to Recent and back to the same item: it is recorded again.
+        settings->removeOpenedItems(window->workspace(), {pipelineItemId});
+        window->openRecent();
+        window->openTabGroup(tabGroupId);
+        QCOMPARE(settings->openedItems(window->workspace()).front().itemId, pipelineItemId);
+
+        // Restored at the next start, without recording the restored item,
+        // even when the tab area reports a change later.
+        settings->removeOpenedItems(window->workspace(), {pipelineItemId});
+        const QString first = settings->openedItems(window->workspace()).front().itemId;
+        openSample();
+        QCOMPARE(window->currentTab(), tabGroupId);
+        emit window->tabArea()->tabsChanged();
+        QCOMPARE(settings->openedItems(window->workspace()).front().itemId, first);
+    }
+
     void trashedTaskClosesItsTabGroups()
     {
         openSample();
@@ -1839,17 +1887,20 @@ private slots:
         QCOMPARE(goTo->text(), QStringLiteral("&Go To…"));
     }
 
-    // Ctrl+Shift+1, 2 and 3 open the Inbox, Favorites and the Trash, from
-    // the View menu; the Trash's key is the platform's. See docs/ui.md#toolbar.
+    // Ctrl+Shift+1, 2, 4 and 3 open the Inbox, Favorites, Recent and the
+    // Trash, from the View menu; the keys of Recent and the Trash are the
+    // platform's. See docs/ui.md#toolbar.
     void viewMenuOpensTheInboxFavoritesAndTrash()
     {
         const QList<std::pair<QString, QString>> commands{
             {QStringLiteral("openInboxAction"), kInboxId},
             {QStringLiteral("openFavoritesAction"), kFavoritesId},
+            {QStringLiteral("openRecentAction"), kRecentId},
             {QStringLiteral("openTrashAction"), kTrashId},
         };
         const QList<QKeySequence> keys{QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_1),
-                                       QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_2), platform::openTrashKey()};
+                                       QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_2), platform::openRecentKey(),
+                                       platform::openTrashKey()};
         for (qsizetype i = 0; i < commands.size(); ++i) {
             auto *action = window->findChild<QAction *>(commands[i].first);
             QVERIFY2(action, qPrintable(commands[i].first));
@@ -1995,7 +2046,8 @@ private slots:
         QCOMPARE(names, (QStringList{QStringLiteral("showSidebar"), QStringLiteral("showClosedTasks"),
                                      QStringLiteral("-"), QStringLiteral("goToAction"),
                                      QStringLiteral("openInboxAction"), QStringLiteral("openFavoritesAction"),
-                                     QStringLiteral("openTrashAction"), QStringLiteral("-"),
+                                     QStringLiteral("openRecentAction"), QStringLiteral("openTrashAction"),
+                                     QStringLiteral("-"),
                                      QStringLiteral("showSelectedAction"), QStringLiteral("focusSidebarAction"),
                                      QStringLiteral("focusPageAction"), QStringLiteral("-"),
                                      QStringLiteral("expandAllAction"), QStringLiteral("collapseAllAction"),

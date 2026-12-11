@@ -19,10 +19,12 @@ inline const QString kInboxId = QStringLiteral("inbox");
 inline const QString kTrashId = QStringLiteral("trash");
 // The id of the Favorites row in the sidebar and of the Favorites view.
 inline const QString kFavoritesId = QStringLiteral("favorites");
+// The id of the Recent row in the sidebar and of the Recent view.
+inline const QString kRecentId = QStringLiteral("recent");
 // The id of the Focus heading row in the sidebar. See docs/ui.md#focus.
 inline const QString kFocusId = QStringLiteral("focus");
 
-// The sidebar's tree: the Inbox first, then Favorites, then the Trash while
+// The sidebar's tree: the Inbox first, then Favorites, then Recent, then the Trash while
 // it holds something, then the Focus heading, then groups, projects, tasks, tab groups and items. See
 // docs/ui.md#sidebar and docs/plans/m2-editing-and-sync.md#sidebar.
 //
@@ -38,8 +40,9 @@ public:
     // Focus is the heading of the focus tab groups; FocusGroup a focus tab
     // group; FocusItem a visible reference in one, whose IdRole is the item's
     // id, so indexOf() keeps finding the item's home row.
-    // Favorites is the row of the favorite items' list.
-    enum class Kind { Inbox, Trash, Group, Project, Task, TabGroup, Item, Focus, FocusGroup, FocusItem, Favorites };
+    // Favorites is the row of the favorite items' list, Recent the row of
+    // the items changed and opened last.
+    enum class Kind { Inbox, Trash, Group, Project, Task, TabGroup, Item, Focus, FocusGroup, FocusItem, Favorites, Recent };
     Q_ENUM(Kind)
     enum Role {
         KindRole = Qt::UserRole + 1,  // Kind, as int

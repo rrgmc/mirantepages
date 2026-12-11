@@ -11,6 +11,7 @@
 #include <QUuid>
 
 #include <cstddef>
+#include <functional>
 #include <utility>
 
 using namespace mirantepages;
@@ -208,6 +209,41 @@ private slots:
 
         // Each one gets its own id.
         QVERIFY(edits::newGroup(QString()).id != group.id);
+    }
+
+    // What counts as a change of an item for Recent.
+    void changesContent()
+    {
+        Item before = edits::newItem(QStringLiteral("web"), QStringLiteral("Docs"),
+                                     QJsonObject{{QStringLiteral("url"), QStringLiteral("https://a.example/")}});
+        QVERIFY(!edits::changesContent(before, before));
+        const auto changed = [&before](const std::function<void(Item &)> &change) {
+            Item after = before;
+            change(after);
+            return edits::changesContent(before, after);
+        };
+        QVERIFY(changed([](Item &item) { item.title = QStringLiteral("Other"); }));
+        QVERIFY(changed([](Item &item) { item.kind = QStringLiteral("markdown"); }));
+        QVERIFY(changed([](Item &item) { item.profile = QStringLiteral("work"); }));
+        QVERIFY(changed([](Item &item) { item.icon = QStringLiteral("logo:jira"); }));
+        QVERIFY(changed([](Item &item) { item.config.insert(QStringLiteral("url"), QStringLiteral("https://b.example/")); }));
+        QVERIFY(changed([](Item &item) { item.config.insert(QStringLiteral("text"), QStringLiteral("note")); }));
+        QVERIFY(!changed([](Item &item) { item.config.insert(QStringLiteral("zoom"), 1.25); }));
+        QVERIFY(!changed([](Item &item) { item.favorite = true; }));
+        QVERIFY(!changed([](Item &item) { item.changedAt = QStringLiteral("2026-12-11T10:00:00Z"); }));
+        QVERIFY(!changed([](Item &item) {
+            item.titleFromPage = true;
+            item.title = QStringLiteral("Page title");
+        }));
+    }
+
+    void lastChanged()
+    {
+        Item item;
+        item.addedAt = QStringLiteral("2026-12-01T10:00:00Z");
+        QCOMPARE(edits::lastChanged(item), QStringLiteral("2026-12-01T10:00:00Z"));
+        item.changedAt = QStringLiteral("2026-12-11T10:00:00Z");
+        QCOMPARE(edits::lastChanged(item), QStringLiteral("2026-12-11T10:00:00Z"));
     }
 
     void nextOrder()

@@ -120,7 +120,7 @@ int trashCount(const Model &model)
     return count;
 }
 
-// The Inbox first, then Favorites, then the Trash while it holds something, then the Focus
+// The Inbox first, then Favorites, then Recent, then the Trash while it holds something, then the Focus
 // heading, always, with the focus tab groups in order and their visible
 // references, then groups, projects and tasks, sorted, then the tab groups
 // and items of each task in their stored order.
@@ -129,6 +129,7 @@ Tree buildTree(const Model &model, bool showClosedTasks)
     Tree tree;
     addNode(tree, SidebarModel::Kind::Inbox, kInboxId, -1);
     addNode(tree, SidebarModel::Kind::Favorites, kFavoritesId, -1);
+    addNode(tree, SidebarModel::Kind::Recent, kRecentId, -1);
     if (trashCount(model) > 0)
         addNode(tree, SidebarModel::Kind::Trash, kTrashId, -1);
     const int focusNode = addNode(tree, SidebarModel::Kind::Focus, kFocusId, -1);
@@ -181,7 +182,8 @@ std::optional<SidebarModel::Kind> parentKind(SidebarModel::Kind kind)
 bool isDraggable(SidebarModel::Kind kind)
 {
     return kind != SidebarModel::Kind::Inbox && kind != SidebarModel::Kind::Trash
-        && kind != SidebarModel::Kind::Favorites && kind != SidebarModel::Kind::Focus;
+        && kind != SidebarModel::Kind::Favorites && kind != SidebarModel::Kind::Recent
+        && kind != SidebarModel::Kind::Focus;
 }
 
 bool isFocusRow(SidebarModel::Kind kind)
@@ -709,6 +711,14 @@ QVariant SidebarModel::data(const QModelIndex &index, int role) const
         if (role == Qt::ToolTipRole)
             return tr("Items marked as favorites, from every tab group");
         return {};
+    case Kind::Recent:
+        if (role == Qt::DisplayRole)
+            return tr("Recent");
+        if (role == Qt::DecorationRole)
+            return lineIcon(QStringLiteral("recent"));
+        if (role == Qt::ToolTipRole)
+            return tr("Items changed or opened last, from every tab group");
+        return {};
     case Kind::Trash:
         if (role == Qt::DisplayRole)
             return tr("Trash");
@@ -852,6 +862,7 @@ Qt::ItemFlags SidebarModel::flags(const QModelIndex &index) const
     case Kind::Inbox:
     case Kind::Trash:
     case Kind::Favorites:
+    case Kind::Recent:
         flags |= Qt::ItemNeverHasChildren;
         break;
     case Kind::Focus:

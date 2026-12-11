@@ -174,6 +174,7 @@ private slots:
     void moveElsewhereKeepsTabGroupInATask();
     void focusGroupReloads();
     void focusConflictCopies();
+    void reloadedItemsKeepTheirChangedTimes();
 
 private:
     std::unique_ptr<QTemporaryDir> m_dir;
@@ -646,6 +647,36 @@ void TestStoreReload::focusConflictCopies()
     QCOMPARE(readFile(path(focusPath(uid('7', 1)))), theirs);
     QCOMPARE(m_store->conflicts().size(), std::size_t(1));
     QVERIFY(m_store->problems().empty());
+}
+
+// An item changed on another computer keeps the changedAt of its file, or
+// none, and nothing is written back (docs/data-model.md#item).
+void TestStoreReload::reloadedItemsKeepTheirChangedTimes()
+{
+    writeFile(path(taskPath(uid('c', 1))), taskWithTabGroups(uid('c', 1), uid('b', 1), {uid('d', 1)}));
+    open();
+    Model &model = *m_model;
+    const QString itemId = QLatin1Char('e') + uid('d', 1).mid(1);
+    QVERIFY(model.item(itemId));
+    QVERIFY(model.stampsChanges());
+
+    QJsonObject json = QJsonDocument::fromJson(taskWithTabGroups(uid('c', 1), uid('b', 1), {uid('d', 1)})).object();
+    QJsonArray tabGroups = json.value(QStringLiteral("tabGroups")).toArray();
+    QJsonObject tabGroup = tabGroups.at(0).toObject();
+    QJsonArray items = tabGroup.value(QStringLiteral("items")).toArray();
+    QJsonObject item = items.at(0).toObject();
+    item.insert(QStringLiteral("title"), QStringLiteral("Renamed elsewhere"));
+    items.replace(0, item);
+    tabGroup.insert(QStringLiteral("items"), items);
+    tabGroups.replace(0, tabGroup);
+    json.insert(QStringLiteral("tabGroups"), tabGroups);
+    writeFile(path(taskPath(uid('c', 1))), QJsonDocument(json).toJson());
+
+    QTRY_COMPARE_WITH_TIMEOUT(model.item(itemId)->title, QStringLiteral("Renamed elsewhere"), kTimeout);
+    QVERIFY(model.item(itemId)->changedAt.isEmpty());
+    QVERIFY(model.stampsChanges());
+    QTest::qWait(200);
+    QCOMPARE(m_written->count(), 0);
 }
 
 QTEST_GUILESS_MAIN(TestStoreReload)

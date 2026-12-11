@@ -269,8 +269,12 @@ struct EntityActions::Private
         QSet<QString> used;
         for (const InboxEntry *entry : list) {
             Item item = entry->item;
-            if (item.id.isEmpty() || used.contains(item.id) || model.item(item.id))
+            if (item.id.isEmpty() || used.contains(item.id) || model.item(item.id)) {
                 item.id = edits::newId();
+                // Filing counts as a change for Recent, which the model
+                // cannot tell for an item with a new id.
+                item.changedAt = edits::nowUtc();
+            }
             used.insert(item.id);
             items.push_back(item);
         }
@@ -1018,6 +1022,7 @@ void EntityActions::editRow(SidebarModel::Kind kind, const QString &id)
     case SidebarModel::Kind::Inbox:
     case SidebarModel::Kind::Trash:
     case SidebarModel::Kind::Favorites:
+    case SidebarModel::Kind::Recent:
     case SidebarModel::Kind::Focus:
         break;
     }
@@ -1154,6 +1159,7 @@ void EntityActions::moveRow(SidebarModel::Kind kind, const QString &id, const QS
     case SidebarModel::Kind::Inbox:
     case SidebarModel::Kind::Trash:
     case SidebarModel::Kind::Favorites:
+    case SidebarModel::Kind::Recent:
     case SidebarModel::Kind::Focus:
         break;
     }
@@ -1762,6 +1768,7 @@ void EntityActions::removeRow(SidebarModel::Kind kind, const QString &id, const 
     case SidebarModel::Kind::Inbox:
     case SidebarModel::Kind::Trash:
     case SidebarModel::Kind::Favorites:
+    case SidebarModel::Kind::Recent:
     case SidebarModel::Kind::Focus:
         break;
     }
@@ -1808,6 +1815,7 @@ void EntityActions::removeRows(SidebarModel::Kind kind, const QStringList &ids)
     case SidebarModel::Kind::Inbox:
     case SidebarModel::Kind::Trash:
     case SidebarModel::Kind::Favorites:
+    case SidebarModel::Kind::Recent:
     case SidebarModel::Kind::Focus:
         break;
     }
@@ -2019,6 +2027,9 @@ void EntityActions::fillMenu(QMenu *menu, SidebarModel::Kind kind, const QString
     case SidebarModel::Kind::Favorites:
         menu->addAction(tr("Open"), this, [this] { emit openFavoritesRequested(); });
         break;
+    case SidebarModel::Kind::Recent:
+        menu->addAction(tr("Open"), this, [this] { emit openRecentRequested(); });
+        break;
     case SidebarModel::Kind::Focus:
         menu->addAction(tr("New Focus Tab Group…"), this, [this] { newFocusGroup(); });
         break;
@@ -2178,6 +2189,7 @@ void EntityActions::fillRowsMenu(QMenu *menu, SidebarModel::Kind kind, const QSt
     case SidebarModel::Kind::Inbox:
     case SidebarModel::Kind::Trash:
     case SidebarModel::Kind::Favorites:
+    case SidebarModel::Kind::Recent:
     case SidebarModel::Kind::Focus:
     case SidebarModel::Kind::FocusGroup:
         break;
@@ -2317,6 +2329,7 @@ void EntityActions::fillAddMenu(QMenu *menu, SidebarModel::Kind selectedKind, co
     case SidebarModel::Kind::Inbox:
     case SidebarModel::Kind::Trash:
     case SidebarModel::Kind::Favorites:
+    case SidebarModel::Kind::Recent:
     case SidebarModel::Kind::Focus:
     case SidebarModel::Kind::FocusGroup:
     case SidebarModel::Kind::FocusItem:
@@ -2484,6 +2497,7 @@ QString EntityActions::duplicateItem(const QString &id)
     Item copy = *item;
     copy.id = edits::newId();
     copy.addedAt = edits::nowUtc();
+    copy.changedAt.clear();
     // One entry in Favorites per page the user chose.
     copy.favorite = false;
     return addItem(tabGroup->id, copy, beforeId);
@@ -2915,6 +2929,19 @@ void EntityActions::fillFavoritesMenu(QMenu *menu, const QStringList &itemIds)
         menu->addSeparator();
     }
     menu->addAction(tr("Remove from Favorites"), this, [this, itemIds] { setFavorite(itemIds, false); });
+}
+
+void EntityActions::fillRecentMenu(QMenu *menu, const QStringList &itemIds)
+{
+    if (!menu || itemIds.isEmpty())
+        return;
+    addItemPageActions(menu, itemIds);
+    menu->addSeparator();
+    if (itemIds.size() == 1) {
+        const QString id = itemIds.first();
+        menu->addAction(tr("Edit Item…"), this, [this, id] { editItem(id); });
+    }
+    addFavoriteAction(menu, itemIds);
 }
 
 void EntityActions::addFocusMenu(QMenu *menu, const QStringList &itemIds)

@@ -3,9 +3,9 @@
 // Tests Model: the default profile, reset, lookups, children, the tab group
 // and item indexes, the trash, the setters and removers and their signals,
 // the order of the Inbox, all projects and tasks, moving and removing tab
-// groups and items, duplicate ids during a reload, and focus tab groups:
-// their order, items found in tasks and the Inbox, visible references, and
-// signals.
+// groups and items, duplicate ids during a reload, focus tab groups: their
+// order, items found in tasks and the Inbox, visible references, and
+// signals, and Recent's changed times.
 #include "core/Model.h"
 
 #include <QSignalSpy>
@@ -203,6 +203,10 @@ private slots:
     void firstFocusGroupInOrderWins();
     void setFocusGroupEmitsAddedChangedOrNothing();
     void removeFocusGroup();
+    void stampsChangedItems();
+    void stampsMovedAndFiledItems();
+    void stampingOffKeepsGivenTimes();
+    void stampsAgainstTheTaskOwnCopy();
 };
 
 void TestModel::emptyModelHasOneProfile()
@@ -904,13 +908,16 @@ void TestModel::moveItemAcrossTasks()
     Model model;
     fill(model);
     QSignalSpy changed(&model, &Model::taskChanged);
-    const Item original = *model.item(QStringLiteral("i1"));
+    model.setClock([] { return QStringLiteral("2026-12-11T10:00:00Z"); });
+    Item original = *model.item(QStringLiteral("i1"));
 
     model.moveItem(QStringLiteral("i1"), QStringLiteral("tg3"), 1);
     QCOMPARE(spied(changed), (QStringList{QStringLiteral("t2"), QStringLiteral("t1")}));
     QCOMPARE(itemIds(model.tabGroup(QStringLiteral("tg1"))), QStringList{QStringLiteral("i2")});
     QCOMPARE(itemIds(model.tabGroup(QStringLiteral("tg3"))), (QStringList{QStringLiteral("i4"), QStringLiteral("i1")}));
     QCOMPARE(model.tabGroupOfItem(QStringLiteral("i1"))->id, QStringLiteral("tg3"));
+    // A move to another tab group is a change for Recent.
+    original.changedAt = QStringLiteral("2026-12-11T10:00:00Z");
     QCOMPARE(*model.item(QStringLiteral("i1")), original);
 }
 
@@ -1265,6 +1272,117 @@ void TestModel::removeFocusGroup()
     QCOMPARE(removed.count(), 1);
     // The item stays.
     QVERIFY(model.item(QStringLiteral("i1")));
+}
+
+// Recent's changed times: an edit that changesContent() stamps the item with
+// the clock's time; other edits keep the time held, even from an older copy.
+void TestModel::stampsChangedItems()
+{
+    Model model;
+    fill(model);
+    QString now = QStringLiteral("2026-12-11T10:00:00Z");
+    model.setClock([&now] { return now; });
+    QVERIFY(model.stampsChanges());
+
+    Item item = *model.item(QStringLiteral("i1"));
+    item.title = QStringLiteral("Renamed");
+    model.setItem(QStringLiteral("tg1"), item);
+    QCOMPARE(model.item(QStringLiteral("i1"))->changedAt, now);
+
+    // The zoom, the favorite flag and a title that follows the page do not count.
+    now = QStringLiteral("2026-12-11T11:00:00Z");
+    item = *model.item(QStringLiteral("i1"));
+    item.config.insert(QStringLiteral("zoom"), 1.5);
+    item.favorite = true;
+    model.setItem(QStringLiteral("tg1"), item);
+    item = *model.item(QStringLiteral("i1"));
+    item.titleFromPage = true;
+    item.title = QStringLiteral("Page title");
+    model.setItem(QStringLiteral("tg1"), item);
+    QCOMPARE(model.item(QStringLiteral("i1"))->changedAt, QStringLiteral("2026-12-11T10:00:00Z"));
+
+    // A config change does.
+    item = *model.item(QStringLiteral("i1"));
+    item.config.insert(QStringLiteral("url"), QStringLiteral("https://example.com/"));
+    model.setItem(QStringLiteral("tg1"), item);
+    QCOMPARE(model.item(QStringLiteral("i1"))->changedAt, now);
+
+    // A caller cannot set the time back with an older copy of an unchanged item.
+    QSignalSpy changed(&model, &Model::taskChanged);
+    Item copy = *model.item(QStringLiteral("i1"));
+    copy.changedAt.clear();
+    model.setItem(QStringLiteral("tg1"), copy);
+    QCOMPARE(changed.count(), 0);
+    QCOMPARE(model.item(QStringLiteral("i1"))->changedAt, now);
+
+    // A new item is not stamped.
+    model.setItem(QStringLiteral("tg1"), makeItem(QStringLiteral("i9"), QStringLiteral("2026-01-01T00:00:00Z")));
+    QVERIFY(model.item(QStringLiteral("i9"))->changedAt.isEmpty());
+}
+
+// A move to another tab group, and filing an item of the Inbox, are changes;
+// a move within its tab group is not.
+void TestModel::stampsMovedAndFiledItems()
+{
+    Model model;
+    fill(model);
+    model.setClock([] { return QStringLiteral("2026-12-11T10:00:00Z"); });
+
+    model.moveItem(QStringLiteral("i2"), QStringLiteral("tg1"), 0);
+    QVERIFY(model.item(QStringLiteral("i2"))->changedAt.isEmpty());
+
+    model.moveItem(QStringLiteral("i3"), QStringLiteral("tg1"), -1);
+    QCOMPARE(model.item(QStringLiteral("i3"))->changedAt, QStringLiteral("2026-12-11T10:00:00Z"));
+
+    const Item filed = model.inboxEntry(QStringLiteral("e1"))->item;
+    model.setItem(QStringLiteral("tg3"), filed);
+    QCOMPARE(model.item(filed.id)->changedAt, QStringLiteral("2026-12-11T10:00:00Z"));
+}
+
+// Off, as Store turns it while it applies files, the times given are kept;
+// the setting survives reset().
+void TestModel::stampingOffKeepsGivenTimes()
+{
+    Model model;
+    model.setStampChanges(false);
+    fill(model);
+    QVERIFY(!model.stampsChanges());
+    Item item = *model.item(QStringLiteral("i1"));
+    item.title = QStringLiteral("Renamed elsewhere");
+    item.changedAt = QStringLiteral("2026-12-01T09:00:00Z");
+    model.setItem(QStringLiteral("tg1"), item);
+    QCOMPARE(model.item(QStringLiteral("i1"))->changedAt, QStringLiteral("2026-12-01T09:00:00Z"));
+    item.title = QStringLiteral("Renamed again");
+    item.changedAt.clear();
+    model.setItem(QStringLiteral("tg1"), item);
+    QVERIFY(model.item(QStringLiteral("i1"))->changedAt.isEmpty());
+}
+
+// While a reload of a move made elsewhere has read only the new task file,
+// two tasks hold the same item. An edit of the old task compares the item
+// with its own copy, so the item is not stamped as if it had moved. A tab
+// group moved to another task keeps its items' times.
+void TestModel::stampsAgainstTheTaskOwnCopy()
+{
+    Model model;
+    fill(model);
+    model.setClock([] { return QStringLiteral("2026-12-11T10:00:00Z"); });
+
+    model.setStampChanges(false);
+    Task t2 = *model.task(QStringLiteral("t2"));
+    t2.tabGroups.front().items.push_back(*model.item(QStringLiteral("i1")));
+    model.setTask(t2);
+    model.setStampChanges(true);
+    QCOMPARE(model.tabGroupOfItem(QStringLiteral("i1"))->id, QStringLiteral("tg3"));
+
+    Task t1 = *model.task(QStringLiteral("t1"));
+    t1.title = QStringLiteral("Renamed");
+    model.setTask(t1);
+    for (const Item &item : model.task(QStringLiteral("t1"))->tabGroups.front().items)
+        QVERIFY2(item.changedAt.isEmpty(), qPrintable(item.id));
+
+    model.moveTabGroup(QStringLiteral("tg2"), QStringLiteral("t3"), -1);
+    QVERIFY(model.item(QStringLiteral("i3"))->changedAt.isEmpty());
 }
 
 QTEST_GUILESS_MAIN(TestModel)

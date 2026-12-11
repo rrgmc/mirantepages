@@ -25,5 +25,8 @@ QKeySequence defaultGlobalHotkey();
 // Favorites: Control+Shift+3 on macOS, where Command+Shift+3 takes a
 // screenshot; Ctrl+Shift+3 elsewhere.
 QKeySequence openTrashKey();
+// The key that opens Recent: Control+Shift+4 on macOS, where Command+Shift+4
+// takes a screenshot of an area; Ctrl+Shift+4 elsewhere.
+QKeySequence openRecentKey();
 
 } // namespace mirantepages::platform

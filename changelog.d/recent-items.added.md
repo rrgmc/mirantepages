@@ -1,0 +1,1 @@
+- A Recent view, after Favorites in the sidebar, lists the items changed last and, in a second tab, the items opened last on this computer. Go to Recent is in the View menu, with `Ctrl+Shift+4` (`Control+Shift+4` on macOS).
