@@ -1,6 +1,6 @@
 # 0080. The app serves an optional style kit to plugin pages
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-11
 
 ## Context
