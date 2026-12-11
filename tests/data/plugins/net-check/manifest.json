@@ -1,0 +1,10 @@
+{
+  "manifestVersion": 1,
+  "id": "net-check",
+  "name": "Net Check",
+  "version": "1.0.0",
+  "entry": "index.html",
+  "icon": "icon.svg",
+  "hosts": ["api.github.com", "avatars.githubusercontent.com"],
+  "permissions": ["fetch", "secrets"]
+}
