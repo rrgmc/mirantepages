@@ -1,1 +1,0 @@
-- Plugin pages can use a style kit that the app serves, so they look like the app and follow its light or dark appearance. The Hello example uses it.

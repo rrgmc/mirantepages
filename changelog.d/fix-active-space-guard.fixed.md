@@ -1,1 +1,0 @@
-- Fixed a crash on macOS when a page was opened from the browser extension, or the app was brought to the front from outside it.

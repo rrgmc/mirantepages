@@ -1,1 +1,0 @@
-- An item in a focus tab group shows a dot in that focus tab group's colour at the right of its row in the sidebar, and its tooltip names the focus tab group.
