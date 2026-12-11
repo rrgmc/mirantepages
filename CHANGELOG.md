@@ -2,6 +2,18 @@
 
 All notable changes to Mirante Pages are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.5.1] - 2026-12-11
+
+### Changed
+
+- "Plugin developer mode", in the Plugins group of Settings and off by default, now gates debugging folders, Pack and Inspect. Turn it on to keep running plugins from debugging folders.
+
+### Fixed
+
+- The first tab added to an empty tab group loads at once. Before, a plugin tab there stayed blank until another tab was shown and then it again.
+- On Windows, a debugging folder reached through a directory junction into a workspace folder is refused, as one reached through a symbolic link already was.
+- When two debugging folders have the same plugin id, the Plugins dialog lists each of them, so either can be removed.
+
 ## [1.5.0] - 2026-12-11
 
 ### Added
