@@ -45,3 +45,15 @@ Opened with File > Plugins….
 
 - [ ] Linux: `dpkg-deb -f mirantepages_*_amd64.deb Depends` names `libsecret-1-0`, and the package installs and runs the checks above on a fresh Ubuntu.
 - [ ] macOS and Windows: the installed app runs the checks above without any new file next to it.
+
+## Results
+
+The boxes are ticked once every system passes.
+
+- **macOS 27, 2026-12-11**, with the signed and notarised `v1.5.0` package installed in `/Applications`, and two instances (`--workspace`, `--settings`, `--web-data`) on a new workspace, with a second workspace for instance A. Every check of Installing, fetch, secrets and the Plugins dialog passes, with these notes:
+  - Saving and reading the token showed no keychain prompt. QtKeychain logs "The application has no keychain access group entitlement (e.g. no application identifier); using the file-based keychain." at start: it keeps the secrets in the login keychain, where Keychain Access shows them.
+  - In the second workspace, a newly added Net Check tab stayed blank until another tab was chosen and then it again. The tab group was empty: the first view put in an empty tab group showed before the tab group listened to it, so it never loaded. Fixed in `TabGroupView`, with a test; not checked again by hand yet.
+  - The key store entries were read with `security dump-keychain`, without their values; after **Forget Secrets…** and **Uninstall…** with the box ticked, none was left, and the settings file held no secret names.
+  - The checks for a Linux session without a key store, and the `.deb` on a fresh Ubuntu, need Linux. The release workflow of `v1.5.0` checked that the `.deb` depends on `libsecret-1-0`.
+- **Windows**: not checked yet.
+- **Linux**: not checked yet.

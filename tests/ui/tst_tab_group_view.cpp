@@ -2136,6 +2136,45 @@ private slots:
         QVERIFY(first->loaded);
     }
 
+    // The first view of an empty tab group becomes the stack's current
+    // widget, and so shows, as it is put in the stack: shown, it loads, as
+    // the + button's new tab and a page added by sync do.
+    void firstViewOfAnEmptyTabGroupLoads()
+    {
+        model.reset(modelData(pagesTabGroup(0)));
+        TabGroupView view(*services, tabGroupId);
+        view.show();
+        QCOMPARE(view.strip()->count(), 0);
+        view.addBlankPage();
+        HeavyView *blank = heavy(view.currentView());
+        QVERIFY(blank);
+        QVERIFY(blank->isVisible());
+        QVERIFY(blank->loaded);
+
+        // Added by a change of the model, as sync brings it.
+        model.reset(modelData(pagesTabGroup(0)));
+        QCOMPARE(view.strip()->count(), 0);
+        TabGroup synced = pagesTabGroup(1);
+        Task changed = task({synced});
+        model.setTask(changed);
+        HeavyView *page = heavy(view.viewOf(pageId(1)));
+        QVERIFY(page);
+        QVERIFY(page->isVisible());
+        QVERIFY(page->loaded);
+
+        // While the tab group is hidden it waits to be shown.
+        view.hide();
+        model.reset(modelData(pagesTabGroup(0)));
+        loadOrder.clear();
+        model.setTask(changed);
+        page = heavy(view.viewOf(pageId(1)));
+        QVERIFY(page);
+        QVERIFY(!page->loaded);
+        view.show();
+        QVERIFY(page->loaded);
+        QCOMPARE(loadOrder, QStringList{pageUrl(1)});
+    }
+
     void unloadedTabIconIsNotDimmed()
     {
         TabGroupView view(*services, tabGroupId);

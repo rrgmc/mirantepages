@@ -400,12 +400,14 @@ struct TabGroupView::Private : TabHost, PageHolder {
         refreshTab(id);
     }
 
-    // Puts a view in the stack at index (-1: the end) and listens to it.
+    // Listens to a view and puts it in the stack at index (-1: the end).
+    // Listening comes first: the first view of an empty stack becomes its
+    // current one, and so shows, as it goes in, and that show loads it.
     void attachView(ItemView *view, int index)
     {
-        stack->insertWidget(index < 0 ? stack->count() : index, view);
         view->installEventFilter(watcher);
         QObject::connect(view, &ItemView::loadedChanged, q, [this, view](bool loaded) { loadedChanged(view, loaded); });
+        stack->insertWidget(index < 0 ? stack->count() : index, view);
     }
 
     // Takes a view out of the stack and the pool, and stops listening to it.
