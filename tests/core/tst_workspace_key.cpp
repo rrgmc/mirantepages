@@ -96,6 +96,16 @@ private slots:
         QFETCH(QString, id);
         QCOMPARE(workspaceKey(id), oldWorkspaceFolder(id));
     }
+
+    // The one change from before: "$" of the old pattern also matched before
+    // a final newline, so such an id counted as plain and kept its newline.
+    void finalNewlineHashed()
+    {
+        const QString id = QStringLiteral("abc\n");
+        QVERIFY(!isPlainName(id));
+        QVERIFY(workspaceKey(id).startsWith(QStringLiteral("h-")));
+        QCOMPARE(oldWorkspaceFolder(id), id);
+    }
 };
 
 QTEST_GUILESS_MAIN(TestWorkspaceKey)

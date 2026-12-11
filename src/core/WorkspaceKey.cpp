@@ -7,7 +7,8 @@ namespace mirantepages {
 
 bool isPlainName(const QString &s)
 {
-    static const QRegularExpression plain(QStringLiteral("^[A-Za-z0-9_-]+$"));
+    // anchoredPattern, not ^…$: "$" also matches before a final newline.
+    static const QRegularExpression plain(QRegularExpression::anchoredPattern(QStringLiteral("[A-Za-z0-9_-]+")));
     return plain.match(s).hasMatch();
 }
 
