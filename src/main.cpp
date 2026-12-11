@@ -23,8 +23,11 @@
 #include "ui/OpenedAddresses.h"
 #include "ui/UpdateChecks.h"
 #include "web/IconCache.h"
+#include "web/KeychainStore.h"
 #include "web/PageUnloader.h"
+#include "web/PluginNetwork.h"
 #include "web/PluginProfiles.h"
+#include "web/PluginSecrets.h"
 #include "web/PluginScheme.h"
 #include "web/ProfileManager.h"
 #include "web/SingleInstance.h"
@@ -191,6 +194,13 @@ int main(int argc, char *argv[])
     pluginLibrary.setEnabled(settings.pluginsEnabled());
     mirantepages::PluginProfiles pluginProfiles(
         [&pluginLibrary](const QString &id) { return pluginLibrary.served(id); });
+    // The API's fetch and secrets. Made whether plugins are on or off: they
+    // hold no thread and touch neither the network nor the key store until a
+    // page calls them. The service name names entries in the key store, so
+    // it is never translated. See docs/plans/m8-plugins-network.md#maincpp.
+    mirantepages::KeychainStore keychain(QStringLiteral("Mirante Pages plugins"));
+    mirantepages::PluginSecrets pluginSecrets(keychain, settings);
+    mirantepages::PluginNetwork pluginNetwork(pluginProfiles.userAgent());
 
     // The kinds are made before the window, so the plugin kind's callbacks
     // reach it through a pointer set once it exists.
@@ -198,6 +208,8 @@ int main(int argc, char *argv[])
     mirantepages::PluginServices pluginServices;
     pluginServices.library = &pluginLibrary;
     pluginServices.profiles = &pluginProfiles;
+    pluginServices.network = &pluginNetwork;
+    pluginServices.secrets = &pluginSecrets;
     pluginServices.showPlugins = [&mainWindow] {
         if (mainWindow)
             mainWindow->showPlugins();
