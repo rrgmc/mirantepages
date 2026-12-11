@@ -3,7 +3,8 @@
 // Tests DeviceSettings on a temporary INI file: the last workspace, the
 // recent list, the window geometry and splitter, the sidebar state, recent
 // destinations and open tabs of each workspace, the two page counts,
-// whether the host's registration is off, and the plugin settings.
+// whether the host's registration is off, the plugin settings, and the
+// names of plugin secrets.
 #include "core/DeviceSettings.h"
 
 #include <QCryptographicHash>
@@ -12,6 +13,7 @@
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QUuid>
 
 #include <memory>
 
@@ -539,6 +541,123 @@ private slots:
         QVERIFY(DeviceSettings(iniPath()).debugPluginFolders().isEmpty());
         const QSettings file(iniPath(), QSettings::IniFormat);
         QVERIFY(!file.contains(QStringLiteral("plugins/debugFolders")));
+    }
+
+    // The secrets id is a UUID without braces, made on the first call and
+    // kept in the file; another settings file gets another.
+    void pluginSecretsIdMadeOnce()
+    {
+        {
+            const QSettings file(iniPath(), QSettings::IniFormat);
+            QVERIFY(!file.contains(QStringLiteral("plugins/secretsId")));
+        }
+        QString id;
+        {
+            DeviceSettings device(iniPath());
+            id = device.pluginSecretsId();
+            QVERIFY(!id.isEmpty());
+            QVERIFY(!id.contains(QLatin1Char('{')));
+            QVERIFY(!QUuid::fromString(id).isNull());
+            QCOMPARE(device.pluginSecretsId(), id);
+        }
+        QCOMPARE(DeviceSettings(iniPath()).pluginSecretsId(), id);
+        {
+            const QSettings file(iniPath(), QSettings::IniFormat);
+            QCOMPARE(file.value(QStringLiteral("plugins/secretsId")).toString(), id);
+        }
+
+        DeviceSettings other(dir->filePath(QStringLiteral("other.ini")));
+        QVERIFY(other.pluginSecretsId() != id);
+    }
+
+    // Names are kept in order, one name as well as several, per workspace
+    // key and plugin, under plugins/secretNames.
+    void pluginSecretNamesRoundTrip()
+    {
+        const QString ws = QStringLiteral("work");
+        const QString plugin = QStringLiteral("com.example.later");
+        QVERIFY(DeviceSettings(iniPath()).pluginSecretNames(ws, plugin).isEmpty());
+
+        const QStringList one{QStringLiteral("token")};
+        DeviceSettings(iniPath()).setPluginSecretNames(ws, plugin, one);
+        QCOMPARE(DeviceSettings(iniPath()).pluginSecretNames(ws, plugin), one);
+
+        const QStringList three{QStringLiteral("z"), QStringLiteral("a.b"), QStringLiteral("m-1_2")};
+        DeviceSettings(iniPath()).setPluginSecretNames(ws, plugin, three);
+        QCOMPARE(DeviceSettings(iniPath()).pluginSecretNames(ws, plugin), three);
+        QVERIFY(DeviceSettings(iniPath()).pluginSecretNames(QStringLiteral("other"), plugin).isEmpty());
+        QVERIFY(DeviceSettings(iniPath()).pluginSecretNames(ws, QStringLiteral("other")).isEmpty());
+
+        const QSettings file(iniPath(), QSettings::IniFormat);
+        QCOMPARE(file.value(QStringLiteral("plugins/secretNames/work/com.example.later")).toStringList(), three);
+    }
+
+    // An empty list removes the key, and the workspace's group once no
+    // plugin is left in it.
+    void pluginSecretNamesEmptyRemoves()
+    {
+        const QString ws = QStringLiteral("work");
+        const QString a = QStringLiteral("plugin.a");
+        const QString b = QStringLiteral("plugin.b");
+        {
+            DeviceSettings device(iniPath());
+            device.setPluginSecretNames(ws, a, {QStringLiteral("x")});
+            device.setPluginSecretNames(ws, b, {QStringLiteral("y")});
+            device.setPluginSecretNames(QStringLiteral("home"), a, {QStringLiteral("z")});
+        }
+
+        DeviceSettings(iniPath()).setPluginSecretNames(ws, a, {});
+        {
+            const QSettings file(iniPath(), QSettings::IniFormat);
+            QVERIFY(!file.contains(QStringLiteral("plugins/secretNames/work/plugin.a")));
+            QVERIFY(file.contains(QStringLiteral("plugins/secretNames/work/plugin.b")));
+        }
+
+        DeviceSettings(iniPath()).setPluginSecretNames(ws, b, {});
+        QSettings file(iniPath(), QSettings::IniFormat);
+        file.beginGroup(QStringLiteral("plugins/secretNames"));
+        QCOMPARE(file.childGroups(), QStringList{QStringLiteral("home")});
+        file.endGroup();
+
+        // Removing the last one leaves no group of names at all.
+        DeviceSettings(iniPath()).setPluginSecretNames(QStringLiteral("home"), a, {});
+        QSettings after(iniPath(), QSettings::IniFormat);
+        after.beginGroup(QStringLiteral("plugins/secretNames"));
+        QVERIFY(after.childGroups().isEmpty());
+        QVERIFY(after.childKeys().isEmpty());
+    }
+
+    // The workspaces of one plugin, and every plugin with names, sorted and
+    // once each.
+    void pluginSecretWorkspacesAndPlugins()
+    {
+        DeviceSettings device(iniPath());
+        QVERIFY(device.pluginSecretWorkspaces(QStringLiteral("p")).isEmpty());
+        QVERIFY(device.pluginsWithSecretNames().isEmpty());
+
+        device.setPluginSecretNames(QStringLiteral("w1"), QStringLiteral("zeta"), {QStringLiteral("a")});
+        device.setPluginSecretNames(QStringLiteral("w2"), QStringLiteral("zeta"), {QStringLiteral("b")});
+        device.setPluginSecretNames(QStringLiteral("w2"), QStringLiteral("alpha"), {QStringLiteral("c")});
+        device.setPluginSecretNames(QStringLiteral("h-0123456789abcdef"), QStringLiteral("mid.dle"),
+                                    {QStringLiteral("d")});
+
+        QStringList zeta = device.pluginSecretWorkspaces(QStringLiteral("zeta"));
+        zeta.sort();
+        QCOMPARE(zeta, (QStringList{QStringLiteral("w1"), QStringLiteral("w2")}));
+        QCOMPARE(device.pluginSecretWorkspaces(QStringLiteral("alpha")), QStringList{QStringLiteral("w2")});
+        QCOMPARE(device.pluginSecretWorkspaces(QStringLiteral("mid.dle")),
+                 QStringList{QStringLiteral("h-0123456789abcdef")});
+        QVERIFY(device.pluginSecretWorkspaces(QStringLiteral("none")).isEmpty());
+        QCOMPARE(device.pluginsWithSecretNames(),
+                 (QStringList{QStringLiteral("alpha"), QStringLiteral("mid.dle"), QStringLiteral("zeta")}));
+
+        // From another instance on the file, and after names are removed.
+        device.setPluginSecretNames(QStringLiteral("w1"), QStringLiteral("zeta"), {});
+        const DeviceSettings again(iniPath());
+        QCOMPARE(again.pluginSecretWorkspaces(QStringLiteral("zeta")), QStringList{QStringLiteral("w2")});
+        device.setPluginSecretNames(QStringLiteral("w2"), QStringLiteral("zeta"), {});
+        QVERIFY(device.pluginSecretWorkspaces(QStringLiteral("zeta")).isEmpty());
+        QCOMPARE(device.pluginsWithSecretNames(), (QStringList{QStringLiteral("alpha"), QStringLiteral("mid.dle")}));
     }
 };
 
