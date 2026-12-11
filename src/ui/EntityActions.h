@@ -347,9 +347,10 @@ public:
     // Open in Browser and Copy All Addresses of a focus tab group's visible items.
     void openFocusGroupInBrowser(const QString &focusGroupId);
     void copyFocusGroupAddresses(const QString &focusGroupId);
-    // Adds "Add to Focus ▸": the focus tab groups, a separator and "New
-    // Focus Tab Group…", which adds the items to the new one. Nothing for
-    // no items.
+    // Adds "Add to Focus ▸" when an item is in no focus tab group: the
+    // focus tab groups, a separator and "New Focus Tab Group…", which adds
+    // the items to the new one. Adds "Remove from Focus" when an item is in
+    // one, which takes those items out of theirs. Nothing for no items.
     void addFocusMenu(QMenu *menu, const QStringList &itemIds);
 
     // The commands of a sidebar row, a TrashView row and the + button. See
@@ -392,6 +393,8 @@ private:
     // Reload, Back to Saved, Copy Address or Addresses and Open in Browser,
     // for items in a sidebar menu.
     void addItemPageActions(QMenu *menu, const QStringList &ids);
+    // "Add to Focus ▸" for addFocusMenu(), on items that exist.
+    void addToFocusMenu(QMenu *menu, const QStringList &ids);
 
     struct Private;
     std::unique_ptr<Private> d;

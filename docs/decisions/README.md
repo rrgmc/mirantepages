@@ -63,7 +63,7 @@ Each file records one design decision: what was decided, what else was considere
 | [0053](0053-the-windows-setup-closes-the-running-app.md) | The Windows setup closes the running app | Accepted |
 | [0054](0054-profile-setting-to-report-a-newer-chrome-version.md) | A profile setting reports a newer Chrome version | Superseded by 0058 |
 | [0055](0055-a-toolbar-across-the-top-of-the-window.md) | A toolbar across the top of the window | Proposed |
-| [0056](0056-focus-tab-groups-of-item-references.md) | Focus tab groups hold references to items | Proposed |
+| [0056](0056-focus-tab-groups-of-item-references.md) | Focus tab groups hold references to items | Proposed; two pages per item in focus by 0083 |
 | [0057](0057-the-breadcrumb-on-a-band-with-a-chip.md) | The breadcrumb on a band, with a chip on the shown tab group | Proposed |
 | [0058](0058-each-page-can-report-a-newer-chrome-version.md) | Each page can report a newer Chrome version | Proposed |
 | [0059](0059-favorites-as-a-flag-on-items.md) | Favorites are a flag on items, listed like the Inbox | Proposed |
@@ -90,6 +90,7 @@ Each file records one design decision: what was decided, what else was considere
 | [0080](0080-a-style-kit-for-plugin-pages.md) | The app serves an optional style kit to plugin pages | Accepted |
 | [0081](0081-plugins-are-no-longer-experimental.md) | Plugins are no longer experimental, and stay off by default | Accepted |
 | [0082](0082-a-dock-click-can-hide-the-app.md) | A click on the Dock icon can hide the app | Accepted |
+| [0083](0083-an-item-in-focus-keeps-its-home-page.md) | An item in focus keeps its page in its home tab group | Proposed |
 
 ## Template
 

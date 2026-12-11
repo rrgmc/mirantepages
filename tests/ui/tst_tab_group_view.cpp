@@ -15,9 +15,9 @@
 //
 // Then focus tab groups (M6): a focus view's tabs follow the visible
 // references, its tint, its removal, closing, Keep, menus, drops and
-// reorder, its loading outside the view pool; and in a tab group, the
-// placeholder of an item in a focus tab group. tst_page_owners tests the
-// handoff of pages between the two.
+// reorder, its loading outside the view pool; and in a tab group, an item
+// in a focus tab group keeps its own page. tst_page_owners tests the
+// handoff of pages between views.
 //
 // Then the kinds' choices of M7: addChoice() makes the tab current, the +
 // menus list a plugin-like kind's choices, a focus view refuses them, and a
@@ -33,7 +33,6 @@
 #include "kinds/KindRegistry.h"
 #include "ui/DestinationPicker.h"
 #include "ui/EntityActions.h"
-#include "ui/FocusPlaceholder.h"
 #include "ui/ItemPlaceholder.h"
 #include "ui/LineIcons.h"
 #include "ui/PageServices.h"
@@ -2832,49 +2831,32 @@ private slots:
     // place of its view; its tab keeps its title and icon. Show in Focus asks
     // for the focus tab group at that item. Without PageOwners, the view is
     // made again when the reference goes.
-    void placeholderForAnItemInFocus()
+    // In a tab group, an item in a focus tab group keeps its page, shown in
+    // its tab, through the reference's changes (decision 0083).
+    void itemInFocusKeepsItsPage()
     {
         TabGroupView view(*services, tabGroupId);
-        TabStrip *strip = view.strip();
-        QVERIFY(!strip->isClosable());
         QPointer<ItemView> web = view.viewOf(webId);
+        QVERIFY(web);
         model.setFocusGroup(focusGroup(focusId, {webId}));
-        QCOMPARE(view.viewOf(webId), nullptr);
-        QTRY_VERIFY(web.isNull());
-        QCOMPARE(strip->tabText(0), QStringLiteral("MR !13500"));
-        // Its page is elsewhere.
-        QCOMPARE(imageOf(strip, strip->tabIcon(0)), imageOf(strip, lineIcon(QStringLiteral("page"))));
-        auto *placeholder = qobject_cast<FocusPlaceholder *>(viewStack(view)->currentWidget());
-        QVERIFY(placeholder);
-        QCOMPARE(placeholder->text(), QStringLiteral("Open in Focus › Focus work"));
+        QCOMPARE(view.viewOf(webId), web.data());
+        QCOMPARE(viewStack(view)->currentWidget(), web.data());
         QCOMPARE(viewStack(view)->count(), 3);
-        QVERIFY(view.findChild<QStackedWidget *>(QStringLiteral("toolbars"))->isHidden());
 
-        QSignalSpy show(&view, &TabGroupView::showInFocusRequested);
-        placeholder->findChild<QPushButton *>(QStringLiteral("showInFocusButton"))->click();
-        QCOMPARE(show.count(), 1);
-        QCOMPARE(show.at(0).at(0).toString(), focusId);
-        QCOMPARE(show.at(0).at(1).toString(), webId);
-
-        // The focus tab group renamed: the placeholder follows.
         FocusGroup group = focusGroup(focusId, {webId});
         group.name = QStringLiteral("Deep work");
         model.setFocusGroup(group);
-        QCOMPARE(placeholder->text(), QStringLiteral("Open in Focus › Deep work"));
-
-        // The reference goes: the item's view is back.
         model.setFocusGroup(focusGroup(focusId, {}));
-        QVERIFY(heavy(view.viewOf(webId)));
-        QCOMPARE(viewStack(view)->currentWidget(), view.viewOf(webId));
+        QCoreApplication::processEvents();
+        QCOMPARE(view.viewOf(webId), web.data());
         QCOMPARE(viewStack(view)->count(), 3);
 
-        // A tab group opened while the item is in focus starts with the placeholder.
+        // A tab group opened while an item is in focus makes its page.
         model.setFocusGroup(focusGroup(focusId, {noteId}));
         TabGroupView later(*services, tabGroupId);
-        QVERIFY(later.viewOf(webId));
-        QCOMPARE(later.viewOf(noteId), nullptr);
+        QVERIFY(later.viewOf(noteId));
         later.setCurrentItem(noteId);
-        QVERIFY(qobject_cast<FocusPlaceholder *>(viewStack(later)->currentWidget()));
+        QCOMPARE(viewStack(later)->currentWidget(), later.viewOf(noteId));
     }
 
     // A focus tab group's pages are not in the view pool and do not count

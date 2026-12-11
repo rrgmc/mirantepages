@@ -40,11 +40,15 @@ struct PageServices {
     // The icons items show; null in tests that do not need them, where
     // tabs show their page's icon or their kind's line icon.
     ItemIcons *itemIcons = nullptr;
-    // Hands an item's page between tab group views, so it moves to and from
-    // a focus tab group without a reload. TabArea sets it to its own while it
-    // lives. Null, as in tests that do not need it: each view makes its own
-    // pages.
+    // Hand an item's page between views without a reload: owners between
+    // tab groups, as when an item moves to another tab group, and
+    // focusOwners between focus tab groups, as when Add to Focus moves an
+    // item to another one. A page never goes from one kind of view to the
+    // other: an item in a focus tab group has a page in each (decision
+    // 0083). TabArea sets both to its own while it lives. Null, as in tests
+    // that do not need them: each view makes its own pages.
     PageOwners *owners = nullptr;
+    PageOwners *focusOwners = nullptr;
 };
 
 } // namespace mirantepages
