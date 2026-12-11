@@ -440,6 +440,16 @@ struct MainWindow::Private {
             if (!q->isVisible())
                 q->bringToFront();
         });
+        // A click on the Dock icon of the app in front hides it, when the
+        // setting is on. A modal dialog stays, as with the hotkey.
+        QObject::connect(tray, &platform::Tray::dockClickedInFront, q, [this] {
+            if (!q->isVisible()) {
+                q->bringToFront();
+                return;
+            }
+            if (settings.dockClickHides() && !q->isMinimized() && !QApplication::activeModalWidget())
+                q->hideToTray();
+        });
         q->setTrayPresent(true);
         // A hidden start shows no Dock icon on macOS.
         if (startedHidden && !q->isVisible())
@@ -794,6 +804,8 @@ struct MainWindow::Private {
         dialog.setTrayAvailable(trayPresent);
         if (offersStartAtSignIn)
             dialog.setStartAtSignIn(platform::loginitem::isEnabled());
+        if (trayPresent && platform::Tray::reportsDockClicks())
+            dialog.offerDockClickHides();
         if (dialog.exec() != QDialog::Accepted)
             return;
         if (web.pool)

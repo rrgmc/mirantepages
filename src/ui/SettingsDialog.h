@@ -74,6 +74,13 @@ public:
     void setStartAtSignIn(bool on);
     bool startAtSignIn() const;
     bool offersStartAtSignIn() const;
+    // Shows "Clicking the Dock icon hides Mirante Pages when it is in front".
+    // Without a call it stays hidden, as on Windows and Linux, in tests and
+    // without a tray; OK then leaves the stored choice as it is.
+    void offerDockClickHides();
+    bool dockClickHides() const;
+    void setDockClickHides(bool on);                     // for tests
+    bool offersDockClickHides() const;
 
     void accept() override;                // writes the counts and the Window section
 

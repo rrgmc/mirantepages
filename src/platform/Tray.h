@@ -27,6 +27,8 @@ public:
     // False where there is no tray, for example GNOME without an extension, or
     // at sign-in before the taskbar has started.
     static bool isAvailable();
+    // True where dockClickedInFront() can be sent: macOS only.
+    static bool reportsDockClicks();
 
     // The menu must outlive the tray. The macOS menu bar shows monochromeIcon
     // as a template image: macOS draws its alpha in the menu bar's colour, so
@@ -51,6 +53,12 @@ signals:
     // while hidden in the Dock, shown by Command-Tab. A second process does not
     // start there, so this is its way to bring the window back.
     void reopened();
+    // macOS only: the Dock icon was clicked while the app was already the
+    // active app, as opposed to a click that makes it active. Sent instead of
+    // reopened() for that click. A reopen from the Finder while the app is
+    // active counts too, as macOS sends the same event. See
+    // docs/decisions/0082-a-dock-click-can-hide-the-app.md.
+    void dockClickedInFront();
 
 private:
     struct Private;

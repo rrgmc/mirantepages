@@ -15,6 +15,8 @@ struct Tray::Private
 
 bool Tray::isAvailable() { return QSystemTrayIcon::isSystemTrayAvailable(); }
 
+bool Tray::reportsDockClicks() { return false; }
+
 Tray::Tray(const QIcon &icon, const QIcon &monochromeIcon, const QString &toolTip, QMenu *menu,
            QObject *parent)
     : QObject(parent)
