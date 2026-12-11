@@ -259,8 +259,9 @@ jobs:
         working-directory: build/ci
         run: '"$(dirname "$(command -v cmake)")/cpack"'
 
-      # dpkg-shlibdeps adds libsecret-1-0, which QtKeychain links, to the
-      # .deb's dependencies. See docs/plans/m8-plugins-network.md#qtkeychain.
+      # QtKeychain opens libsecret at run time, so MpInstall_linux.cmake
+      # names libsecret-1-0 among the .deb's dependencies by hand. This checks
+      # that it is there. See docs/plans/m8-plugins-network.md#qtkeychain.
       - name: Check the package's dependencies (Linux)
         if: runner.os == 'Linux'
         working-directory: build/ci

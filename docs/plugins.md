@@ -159,8 +159,8 @@ A page may make at most 50 calls per second, with bursts of up to 100. Calls ove
 ```js
 const res = await app.fetch("https://api.example.com/v1/items?limit=20", {
   method: "GET",                       // GET, HEAD, POST, PUT, PATCH or DELETE
-  headers: { Authorization: `Bearer ${token}` },
-  body: undefined,                     // a string, or an ArrayBuffer
+  headers: { Authorization: `Bearer ${token}` },   // an object, or a Headers
+  body: undefined,                     // a string, an ArrayBuffer, or a typed array or DataView
   responseType: "json",                // "json", "text" or "arrayBuffer"; default "text"
   timeoutMs: 30000,                    // 1 to 30000; default 30000
 });
@@ -186,8 +186,10 @@ await app.secrets.remove("token");
 
 - For tokens and keys the plugin needs on this computer. They are kept in the system's key store: Keychain on macOS, Credential Manager on Windows, Secret Service or KWallet on Linux. They are never written in the workspace and never synced, so each computer asks for them once.
 - **Per workspace and plugin.** Two workspaces can hold two accounts of one service. Two tabs of the plugin in one workspace share them.
-- **Limits.** Names have 1 to 64 letters, digits, `_`, `.` or `-` (else `badRequest`). A value is a string of at most 16,384 bytes in UTF-8, and a plugin keeps at most 32 names per workspace (else `tooLarge`).
+- **Limits.** Names have 1 to 64 letters, digits, `_`, `.` or `-` (else `badRequest`), and are not case-sensitive: `Token` and `token` are one secret, on every system, since Windows' key store compares names without case. A value is a string of at most 16,384 bytes in UTF-8, and a plugin keeps at most 32 names per workspace (else `tooLarge`).
 - **Without a key store**, as on a Linux desktop without Secret Service or KWallet, the calls reject with `unavailable`. Secrets are never kept in plain text instead.
+- **The key store may ask the user**, such as to unlock a Linux keyring, or, on macOS, to let a newly built copy of the app read an item. The calls wait for that answer, and so do the secrets calls of every plugin after them, since they run one at a time. Show the page as waiting, not as failed.
+- **They follow the workspace's id**, which is synced. A workspace copied from another, or shared by someone else, with the same id, reaches the same plugin's secrets on this computer.
 - The user can remove them with **Forget Secrets…** in the Plugins dialog, or when uninstalling. Uninstalling keeps them unless the user asks otherwise, so installing again finds them.
 
 ### Error codes

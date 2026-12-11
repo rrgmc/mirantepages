@@ -72,6 +72,11 @@ macro(_mp_package_system)
     set(CPACK_DEBIAN_FILE_NAME DEB-DEFAULT)
     set(CPACK_DEBIAN_PACKAGE_SECTION web)
     set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
+    # QtKeychain opens libsecret at run time with QLibrary, so the app has no
+    # link to it for dpkg-shlibdeps to find. Without it, secrets of plugins
+    # have no key store on GNOME. CPack adds this to the shlibdeps list. See
+    # docs/plans/m8-plugins-network.md#found-while-building.
+    set(CPACK_DEBIAN_PACKAGE_DEPENDS "libsecret-1-0")
     # dpkg-shlibdeps finds the bundled Qt libraries here, and leaves them out
     # of the dependencies.
     set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS_PRIVATE_DIRS "${CMAKE_BINARY_DIR}/_CPack_Packages/Linux/DEB/${CPACK_PACKAGE_FILE_NAME}/opt/mirantepages/lib")

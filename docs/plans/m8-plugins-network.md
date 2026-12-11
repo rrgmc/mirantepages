@@ -38,7 +38,7 @@ The research document's Part 2 was written before phase 1 was built. Where they 
 | The Uninstall check box | Shown only when the plugin has kept secrets on this computer. | A box that does nothing would confuse. |
 | `PluginSecrets` learns the workspace | `PluginSecrets::setWorkspace(id)`, called by `MainWindow` where it calls `ProfileManager::setWorkspace()`. The bridge reads it once, when the page loads, as it reads `info`. | A page acts for the workspace it was opened in. |
 | QtKeychain "at a pinned tag, built static, with `BUILD_WITH_QT6=ON`" | 0.18.0, by URL and SHA-256. From 0.17.0 Qt 6 is the default and the option is `BUILD_WITH_QT5`. The build also needs `BUILD_TRANSLATIONS=OFF` and the definition `QT6KEYCHAIN_STATIC_DEFINE`. See [QtKeychain](#qtkeychain). | The research document predates 0.17.0. |
-| Add `libsecret-1-0` to the `.deb`'s dependencies | Nothing to add by hand: QtKeychain links `libsecret-1`, so `dpkg-shlibdeps`, already on, adds it. The release workflow checks that it did. | One source of truth. |
+| Add `libsecret-1-0` to the `.deb`'s dependencies | Kept: `CPACK_DEBIAN_PACKAGE_DEPENDS` names it in `cmake/MpInstall_linux.cmake`, and the release workflow checks that the `.deb` has it. | QtKeychain opens libsecret at run time with `QLibrary`, so `dpkg-shlibdeps` cannot find it. This plan first said it would; the milestone's review found it would not. |
 | `PluginBridge(context, running, library)` | `PluginBridge(context, running, services)`, taking the whole `PluginServices`. | The bridge now needs the network and the secrets too. |
 
 ## QtKeychain
@@ -87,7 +87,7 @@ In `cmake/MpDependencies.cmake`, inside `mp_fetch_dependencies()` and before QHo
 |---|---|---|
 | macOS | `.dmg` | Nothing new to carry: QtKeychain is static and links the system's Security and Foundation frameworks. The login keychain asks before it lets a differently signed build read an item. Developer ID builds keep one designated requirement across versions, so a release does not ask again after an update; ad-hoc signed builds from CI or a developer's computer may ask once per build. |
 | Windows | setup | Nothing new: static, linking `crypt32` and `advapi32`, which are system libraries. Secrets show in Credential Manager under Windows Credentials. |
-| Linux | `.deb` | `libsecret-1-0` becomes a dependency through `dpkg-shlibdeps`, with GLib, which Qt already needs. `libQt6DBus.so.6` must be in `opt/mirantepages/lib`: `tools/check-package.py` adds it to its Linux list, so CI fails if Qt's deploy step leaves it out. `release.yml` checks, after `cpack`, that `dpkg-deb -f mirantepages_*_amd64.deb Depends` names `libsecret-1-0`. The AppArmor profile is unconfined, so D-Bus to the Secret Service is not blocked. |
+| Linux | `.deb` | `libsecret-1-0` is named by hand in `CPACK_DEBIAN_PACKAGE_DEPENDS`, since QtKeychain opens it at run time and `dpkg-shlibdeps` cannot see it; GLib comes through `dpkg-shlibdeps`, as Qt already needs it. `libQt6DBus.so.6` must be in `opt/mirantepages/lib`: `tools/check-package.py` adds it to its Linux list, so CI fails if Qt's deploy step leaves it out. `release.yml` checks, after `cpack`, that `dpkg-deb -f mirantepages_*_amd64.deb Depends` names `libsecret-1-0`. The AppArmor profile is unconfined, so D-Bus to the Secret Service is not blocked. |
 
 On a Linux desktop without a Secret Service or KWallet, QtKeychain's jobs fail with `NoBackendAvailable`, and the calls reject with `unavailable`, as decision 0074 says.
 
@@ -518,6 +518,10 @@ Where the code differs from the sections above, the code is right, and these are
 - **Base64 without padding**, such as `YQ`, is accepted: `QByteArray::fromBase64Encoding` with `AbortOnBase64DecodingErrors` allows it.
 - **The 33rd name** is checked when the `set` job starts, not when `set` is called, so several calls made at once cannot all pass before any adds its name.
 - **A store write that answers NotFound** is a failure, answered `unavailable`.
+- **libsecret is opened at run time.** QtKeychain loads `libsecret-1` with `QLibrary` and calls none of it directly, so with `--as-needed` the app has no link to it, and `dpkg-shlibdeps` cannot add it. `cmake/MpInstall_linux.cmake` names it in `CPACK_DEBIAN_PACKAGE_DEPENDS`.
+- **Secret names are not case-sensitive**: Windows Credential Manager compares keys without case, so names are stored and compared in lower case on every system.
+- **A transfer error after the status**, such as a body that fails to decompress, rejects with `network` when the status is below 400, as a connection error does.
+- **Header values** may hold no control character except tab: Qt drops such a header without an error.
 - **A refused local connection** never finishes a `QNetworkAccessManager` request on macOS with Qt 6.10.3; see [bugs in external libraries](../external-bugs.md#qt-network-a-refused-connection-never-finishes-a-qnetworkaccessmanager-request-on-macos). The request's own timer ends it with `timeout`.
 - **`isPlainName()`** used `^…$`, where `$` also matches before a final newline, so an id ending in a newline counted as plain. `workspaceKey()` now uses an anchored pattern, so such an id is hashed. No real workspace id has a newline.
 
