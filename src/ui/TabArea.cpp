@@ -37,7 +37,7 @@ namespace {
 
 bool isTabGroupId(const QString &id)
 {
-    return !id.isEmpty() && id != kInboxId && id != kTrashId && id != kFavoritesId;
+    return !id.isEmpty() && id != kInboxId && id != kTrashId && id != kFavoritesId && id != kRecentId;
 }
 
 } // namespace
@@ -53,7 +53,7 @@ struct TabArea::Private {
     QHBoxLayout *row = nullptr;   // the breadcrumb
     QStackedWidget *pages = nullptr;
     QLabel *emptyLabel = nullptr;
-    QHash<QString, QWidget *> views;   // by id: a TabGroupView, the InboxView, the FavoritesView or the TrashView
+    QHash<QString, QWidget *> views;   // by id: a TabGroupView, the InboxView, the FavoritesView, the RecentView or the TrashView
     QStringList order;                 // the open ids, in the order opened
     QString current;                   // the shown id; empty for none
     // The breadcrumb of a view that is not a tab group, such as the Inbox.

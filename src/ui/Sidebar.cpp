@@ -367,7 +367,7 @@ struct Sidebar::Private {
             return false;
         const SidebarModel::Kind k = kind(rows.first());
         if (k == SidebarModel::Kind::Inbox || k == SidebarModel::Kind::Trash || k == SidebarModel::Kind::Favorites
-            || k == SidebarModel::Kind::Focus)
+            || k == SidebarModel::Kind::Recent || k == SidebarModel::Kind::Focus)
             return false;
         const QModelIndex parent = rows.first().parent();
         for (const QModelIndex &row : std::as_const(rows)) {
@@ -588,6 +588,9 @@ Sidebar::Sidebar(const Model &model, const KindRegistry &kinds, QWidget *parent)
         case SidebarModel::Kind::Favorites:
             emit favoritesOpenRequested();
             break;
+        case SidebarModel::Kind::Recent:
+            emit recentOpenRequested();
+            break;
         case SidebarModel::Kind::TabGroup:
             emit tabGroupOpenRequested(d->id(index), {});
             break;
@@ -665,6 +668,7 @@ Sidebar::Sidebar(const Model &model, const KindRegistry &kinds, QWidget *parent)
         const SidebarModel::Kind kind = d->kind(rows.first());
         if (kind == SidebarModel::Kind::Inbox || kind == SidebarModel::Kind::Trash
             || kind == SidebarModel::Kind::Favorites
+            || kind == SidebarModel::Kind::Recent
             || kind == SidebarModel::Kind::Focus)
             return false;
         if (!act)

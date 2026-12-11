@@ -22,7 +22,7 @@ src/
     markdown/  the Markdown kind
     plugin/    the Plugin kind: PluginKind, PluginView, PluginBridge, PluginPlaceholder, PluginServices
   web/         ProfileManager, ChromeVersion, WebPage, PageIdentity, PageArea, MobileMode, LoginDialog, ViewPool, SingleInstance, IconCache, PageFreezer, PluginScheme, PluginTheme, PluginProfiles, PluginPage, PluginNetwork, PluginSecrets, KeychainStore
-  ui/          AppStyle, SidebarDelegate, MainWindow, MainToolBar, Sidebar, TabArea, Breadcrumb, TabGroupView, TabStrip, InboxView, FavoritesView, dialogs, Switcher, InstallExtensionDialog, OpenedAddresses, ItemIcons, ImageIcons, BrandIcons, LogoPicker, NewItemMenu, PluginsDialog, PluginInstallDialog, PluginNoticeBar
+  ui/          AppStyle, SidebarDelegate, MainWindow, MainToolBar, Sidebar, TabArea, Breadcrumb, TabGroupView, TabStrip, InboxView, FavoritesView, RecentView, dialogs, Switcher, InstallExtensionDialog, OpenedAddresses, ItemIcons, ImageIcons, BrandIcons, LogoPicker, NewItemMenu, PluginsDialog, PluginInstallDialog, PluginNoticeBar
   bridge/      BrowserOpener, ExtensionServer (QLocalServer) and ProtocolHandler
   host/        the native messaging host's code, as a library: framing, HostRelay, StdioChannel
   platform/    code that differs per system: attached dialogs, dialog screens, the window icon, the tray and whether the Dock keeps the app, the global hotkey, starting at sign-in, the guard against a crash in Qt's macOS accessibility
@@ -65,6 +65,7 @@ docs/
 | `ConflictBar` | ui | Lists conflict copies with Keep current, Use other and Compare. |
 | `TrashView` | ui | The trash as a list, shown like the Inbox. |
 | `FavoritesView` | ui | The favorite items as a list, shown like the Inbox, with where each lives; `favorites::entries()` lists them. |
+| `RecentView` | ui | The items changed and opened last, in two tabs, shown like Favorites; `recent::changed()` and `recent::opened()` list them, and `RecentlyOpened` keeps the opened ones in `DeviceSettings`. |
 | `TrashDetailsDialog` | ui | What a project or task in the trash held, as read-only text. |
 | `ItemIcons` | ui | The icon each item shows: its own, its host's, its page's or its kind's line icon. Tells the views when icons change. |
 | `ImageIcons` | ui | The image files chosen as icons, in the workspace's `icons/` folder: copies them in and watches the folder. |

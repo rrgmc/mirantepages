@@ -287,6 +287,9 @@ public:
     // the items' page actions, Edit Item… for one, and Remove from
     // Favorites.
     void fillFavoritesMenu(QMenu *menu, const QStringList &itemIds);
+    // The menu of Recent's lists, after their Open and Show in Sidebar: the
+    // items' page actions, Edit Item… for one, and Add to Favorites.
+    void fillRecentMenu(QMenu *menu, const QStringList &itemIds);
 
     // Items in the sidebar, as the tab's menu does them. Reload and Back to
     // Saved act on the items' page views in open tab groups; Back to Saved
@@ -377,6 +380,7 @@ signals:
     void openInboxRequested();
     // "Open" on the Favorites row.
     void openFavoritesRequested();
+    void openRecentRequested();
     // "Open" on the Trash row.
     void openTrashRequested();
     // "Open" on a focus tab group or one of its items; itemId may be empty.

@@ -39,6 +39,8 @@
 #include "ui/PluginNoticeBar.h"
 #include "ui/PluginsDialog.h"
 #include "ui/ProfilesDialog.h"
+#include "ui/Recent.h"
+#include "ui/RecentView.h"
 #include "ui/SettingsDialog.h"
 #include "ui/Sidebar.h"
 #include "ui/SidebarModel.h"
@@ -157,6 +159,9 @@ struct MainWindow::Private {
     EntityActions *actions = nullptr;
     WebServices web;
     ItemIcons *itemIcons = nullptr;
+    // The items opened on this computer, for Recent.
+    RecentlyOpened *recentlyOpened = nullptr;
+    QString lastOpenedItem;   // the item recorded last, so a repeated signal does not record it again
     // The browser extension's server and the host's registration, for
     // Settings…; either may be null.
     ExtensionServer *extensionServer = nullptr;
@@ -293,6 +298,7 @@ struct MainWindow::Private {
             saveOpenTabs();
             const OpenTabsState shown = openTabsState();
             sidebar->setOpen(shown.current, shown.currentItem);
+            recordOpened(shown.currentItem);
         });
         // The breadcrumb's group, project or task, or Show in Sidebar.
         QObject::connect(area, &TabArea::revealRequested, q, [this](const QString &id) {
@@ -655,8 +661,8 @@ struct MainWindow::Private {
         return model.tabGroup(tabGroupId) && task && !model.taskInTrash(task->id);
     }
 
-    // F5. Outside the sidebar, the Inbox, Favorites, the Trash and a focus
-    // tab group reveal what they show: the first selected favourite's row,
+    // F5. Outside the sidebar, the Inbox, Favorites, Recent, the Trash and a focus
+    // tab group reveal what they show: the first selected row of Favorites or Recent,
     // the focus tab group's current item under it, else their own row.
     // Opening them leaves the sidebar's current row behind, so it is not
     // what they show. Otherwise F5 reveals the sidebar's focused row.
@@ -667,15 +673,17 @@ struct MainWindow::Private {
             showSidebar(true);
         const QString shown = area->currentTab();
         TabGroupView *tabGroupView = area->currentTabGroupView();
-        const bool ownRow = shown == kInboxId || shown == kFavoritesId || shown == kTrashId
+        const bool ownRow = shown == kInboxId || shown == kFavoritesId || shown == kRecentId || shown == kTrashId
             || (tabGroupView && tabGroupView->source() == TabGroupView::Source::Focus);
         if (!inSidebar && ownRow) {
-            if (auto *favorites = qobject_cast<FavoritesView *>(area->view(shown))) {
-                const QStringList ids = favorites->selectedIds();
-                if (!ids.isEmpty() && sidebar->model()->indexOf(ids.constFirst()).isValid()) {
-                    sidebar->reveal(ids.constFirst());
-                    return;
-                }
+            QStringList ids;
+            if (auto *favorites = qobject_cast<FavoritesView *>(area->view(shown)))
+                ids = favorites->selectedIds();
+            else if (auto *recent = qobject_cast<RecentView *>(area->view(shown)))
+                ids = recent->selectedIds();
+            if (!ids.isEmpty() && sidebar->model()->indexOf(ids.constFirst()).isValid()) {
+                sidebar->reveal(ids.constFirst());
+                return;
             }
             if (sidebar->revealOpen())
                 return;
@@ -691,6 +699,16 @@ struct MainWindow::Private {
         if (TabGroupView *view = area->currentTabGroupView())
             state.currentItem = view->currentItemId();
         return state;
+    }
+
+    // The item of the tab shown, for Recent's Opened tab. Only items of tab
+    // groups, and not while the window restores what it showed.
+    void recordOpened(const QString &itemId)
+    {
+        if (holdSaving || itemId.isEmpty() || itemId == lastOpenedItem || !model.item(itemId))
+            return;
+        lastOpenedItem = itemId;
+        recentlyOpened->record(itemId);
     }
 
     void saveOpenTabs()
@@ -713,6 +731,8 @@ struct MainWindow::Private {
             q->openTrash();
         else if (state.current == kFavoritesId)
             q->openFavorites();
+        else if (state.current == kRecentId)
+            q->openRecent();
         else if (canOpen(state.current))
             area->openTabGroup(state.current, state.currentItem);
         else if (model.focusGroup(state.current))
@@ -937,7 +957,7 @@ struct MainWindow::Private {
         goToAction->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_K));
         goToAction->setShortcutContext(Qt::ApplicationShortcut);
         QObject::connect(goToAction, &QAction::triggered, q, [this] { showSwitcher(); });
-        // The Inbox, Favorites and the Trash, as their sidebar rows open them, in
+        // The Inbox, Favorites, Recent and the Trash, as their sidebar rows open them, in
         // their order in the sidebar. Ctrl+1 to 9 show the tabs of a tab group.
         const auto addOpen = [&](const char *name, const QString &text, const QKeySequence &keys,
                                  void (MainWindow::*open)()) {
@@ -950,6 +970,7 @@ struct MainWindow::Private {
                &MainWindow::openInbox);
         addOpen("openFavoritesAction", MainWindow::tr("Go to F&avorites"),
                QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_2), &MainWindow::openFavorites);
+        addOpen("openRecentAction", MainWindow::tr("Go to &Recent"), platform::openRecentKey(), &MainWindow::openRecent);
         addOpen("openTrashAction", MainWindow::tr("Go to &Trash"), platform::openTrashKey(), &MainWindow::openTrash);
 
         view->addSeparator();
@@ -1211,6 +1232,7 @@ MainWindow::MainWindow(Model &model, Store &store, DeviceSettings &settings, con
     setMinimumSize(720, 480);
 
     d->itemIcons = new ItemIcons(model, kinds, web.icons, this);
+    d->recentlyOpened = new RecentlyOpened(settings, this);
     d->itemIcons->setPageIconsShown(settings.pageIcons());
     d->sidebar = new Sidebar(model, kinds);
     d->sidebar->model()->setItemIcons(d->itemIcons);
@@ -1278,6 +1300,7 @@ MainWindow::MainWindow(Model &model, Store &store, DeviceSettings &settings, con
     connect(d->sidebar, &Sidebar::inboxOpenRequested, this, &MainWindow::openInbox);
     connect(d->sidebar, &Sidebar::trashOpenRequested, this, &MainWindow::openTrash);
     connect(d->sidebar, &Sidebar::favoritesOpenRequested, this, &MainWindow::openFavorites);
+    connect(d->sidebar, &Sidebar::recentOpenRequested, this, &MainWindow::openRecent);
     connect(d->sidebar, &Sidebar::hideRequested, this, [this] { d->showSidebar(false); });
     connect(d->sidebar, &Sidebar::pageFocusRequested, this, [this] { d->focusPage(); });
 
@@ -1320,6 +1343,7 @@ MainWindow::MainWindow(Model &model, Store &store, DeviceSettings &settings, con
             [this](const QString &focusGroupId, const QString &itemId) { openFocusGroup(focusGroupId, itemId); });
     connect(actions, &EntityActions::openInboxRequested, this, &MainWindow::openInbox);
     connect(actions, &EntityActions::openFavoritesRequested, this, &MainWindow::openFavorites);
+    connect(actions, &EntityActions::openRecentRequested, this, &MainWindow::openRecent);
     connect(actions, &EntityActions::openTrashRequested, this, &MainWindow::openTrash);
     connect(actions, &EntityActions::collapseOtherTasksRequested, d->sidebar, &Sidebar::collapseOtherTasks);
     connect(actions, &EntityActions::tabGroupsExpansionRequested, d->sidebar, &Sidebar::setTabGroupsExpanded);
@@ -1395,6 +1419,8 @@ bool MainWindow::openWorkspace(const QString &path)
     d->area->closeAll();
     d->workspace = absolute;
     d->actions->setWorkspaceDir(absolute);
+    d->recentlyOpened->setWorkspace(absolute);
+    d->lastOpenedItem.clear();
     d->itemIcons->images().setWorkspace(absolute);
     // A removal in the workspace left cannot be undone here.
     d->undoBar->hide();
@@ -1534,6 +1560,24 @@ void MainWindow::openFavorites()
     });
     connect(favorites, &FavoritesView::revealRequested, d->sidebar, &Sidebar::reveal);
     d->area->addTab(kFavoritesId, favorites, lineIcon(QStringLiteral("star")), tr("Favorites"));
+}
+
+// Recent shows in the page area, like Favorites, at its Changed tab. An item
+// opens in its tab group, and its row is selected in the sidebar.
+void MainWindow::openRecent()
+{
+    if (d->area->view(kRecentId)) {
+        d->area->setCurrentTab(kRecentId);
+        return;
+    }
+    auto *recent = new RecentView(d->model, d->kinds, *d->actions, *d->recentlyOpened);
+    recent->setItemIcons(d->itemIcons);
+    connect(recent, &RecentView::openRequested, this, [this](const QString &tabGroupId, const QString &itemId) {
+        openTabGroup(tabGroupId, itemId);
+        d->sidebar->reveal(itemId);
+    });
+    connect(recent, &RecentView::revealRequested, d->sidebar, &Sidebar::reveal);
+    d->area->addTab(kRecentId, recent, lineIcon(QStringLiteral("recent")), tr("Recent"));
 }
 
 // Closing drops the view. Nothing in the workspace changes.

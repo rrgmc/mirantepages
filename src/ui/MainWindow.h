@@ -72,7 +72,10 @@ public:
     // shows its tab group at that tab and selects its row in the sidebar.
     // See docs/ui.md#favorites.
     void openFavorites();
-    void closeTab(const QString &id);   // tab group id, kInboxId, kFavoritesId or kTrashId
+    // The items changed and opened last, in the page area, in two tabs.
+    // Opening one of its items works as in Favorites. See docs/ui.md#recent.
+    void openRecent();
+    void closeTab(const QString &id);   // tab group id, kInboxId, kFavoritesId, kRecentId or kTrashId
     QStringList openTabs() const;       // the open views, in the order opened
     QString currentTab() const;         // the shown one
     TabArea *tabArea() const;

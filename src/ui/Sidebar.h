@@ -70,7 +70,7 @@ public:
     void setState(const SidebarState &state);
     void reveal(const QString &id);   // expands its parents and selects it
     // What the page area shows: a tab group id, a focus tab group id,
-    // kInboxId, kFavoritesId or kTrashId, empty for none, and the tab group's current item,
+    // kInboxId, kFavoritesId, kRecentId or kTrashId, empty for none, and the tab group's current item,
     // empty for none. Its row gets a soft tint: the item's row, else the tab
     // group's. For a focus tab group, the item's row is its FocusItem row
     // under that focus tab group, not its home row. When a
@@ -101,6 +101,7 @@ signals:
     void inboxOpenRequested();
     void trashOpenRequested();
     void favoritesOpenRequested();
+    void recentOpenRequested();
     void showClosedTasksChanged(bool show);
     void hideRequested();   // the « button in the header
     // Delete, and Backspace on macOS: the selected rows, else the current one.

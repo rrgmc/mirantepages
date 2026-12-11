@@ -90,6 +90,7 @@ Each file records one design decision: what was decided, what else was considere
 | [0080](0080-a-style-kit-for-plugin-pages.md) | The app serves an optional style kit to plugin pages | Accepted |
 | [0081](0081-plugins-are-no-longer-experimental.md) | Plugins are no longer experimental, and stay off by default | Accepted |
 | [0082](0082-a-dock-click-can-hide-the-app.md) | A click on the Dock icon can hide the app | Accepted |
+| [0083](0083-recent-changed-and-opened-items.md) | Recent lists changed and opened items in two tabs | Proposed |
 
 ## Template
 
