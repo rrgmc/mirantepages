@@ -25,6 +25,27 @@ function(mp_fetch_dependencies)
         SOURCE_SUBDIR cpp)
     FetchContent_MakeAvailable(personal_ai_shared)
 
+    # QtKeychain: plugin secrets in the system's key store, built static for
+    # Qt 6. On Linux it needs libsecret-1-dev and pkg-config, and links Qt
+    # DBus for KWallet. See
+    # docs/decisions/0074-plugin-secrets-in-the-system-key-store.md and
+    # docs/plans/m8-plugins-network.md#qtkeychain.
+    set(BUILD_WITH_QT5 OFF)
+    set(BUILD_TRANSLATIONS OFF)
+    set(BUILD_TEST_APPLICATION OFF)
+    set(BUILD_QTQUICK_DEMO OFF)
+    set(LIBSECRET_SUPPORT ON)
+    set(USE_CREDENTIAL_STORE ON)
+    set(USE_COMPAT_NAMING_SCHEME OFF)
+    FetchContent_Declare(qtkeychain
+        URL https://github.com/frankosterfeld/qtkeychain/archive/refs/tags/0.18.0.tar.gz
+        URL_HASH SHA256=837af59f2b950760a73eff81ccae817f7d3051183b447438dc610bb984a41691
+        DOWNLOAD_EXTRACT_TIMESTAMP ON)
+    FetchContent_MakeAvailable(qtkeychain)
+    # Built static, its generated export header still marks the API
+    # dllimport on Windows unless this is defined, for it and for us.
+    target_compile_definitions(qt6keychain PUBLIC QT6KEYCHAIN_STATIC_DEFINE)
+
     # QHotkey: the global hotkey. See
     # docs/decisions/0034-tray-global-hotkey-and-start-at-sign-in.md.
     set(QT_DEFAULT_MAJOR_VERSION 6 CACHE STRING "" FORCE)

@@ -44,10 +44,11 @@ On Linux, Qt also needs a few system packages. On Ubuntu 24.04:
 sudo apt-get install ninja-build libxkbcommon-dev libxkbcommon-x11-0 libgl1-mesa-dev \
   libegl1 libfontconfig1 libfreetype6 libdbus-1-3 libxcb-cursor0 \
   libnss3 libnspr4 libxcomposite1 libxdamage1 libxrandr2 libxtst6 \
-  libxkbfile1 libxshmfence1 libgbm1 libdrm2 libasound2t64
+  libxkbfile1 libxshmfence1 libgbm1 libdrm2 libasound2t64 \
+  libsecret-1-dev pkg-config
 ```
 
-To make the `.deb` package, also install `dpkg-dev`.
+`libsecret-1-dev` and `pkg-config` are for QtKeychain, which keeps plugin secrets in the system's key store. macOS and Windows need nothing for it. To make the `.deb` package, also install `dpkg-dev`.
 
 ## Building and testing
 

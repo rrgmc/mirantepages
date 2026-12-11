@@ -5,6 +5,7 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QSettings>
+#include <QUuid>
 
 #include <algorithm>
 
@@ -52,6 +53,9 @@ const QString updatesLastCheckKey = QStringLiteral("updates/lastCheck");
 const QString updatesSkippedKey = QStringLiteral("updates/skippedVersion");
 const QString pluginsEnabledKey = QStringLiteral("plugins/enabled");
 const QString pluginsDebugFoldersKey = QStringLiteral("plugins/debugFolders");
+const QString pluginsSecretsIdKey = QStringLiteral("plugins/secretsId");
+// plugins/secretNames/<workspace key>/<plugin id>: a list of names.
+const QString pluginsSecretNamesGroup = QStringLiteral("plugins/secretNames/");
 
 const QString currentKey = QStringLiteral("current");
 const QString tabGroupKey = QStringLiteral("tabGroup");
@@ -420,6 +424,69 @@ void DeviceSettings::setDebugPluginFolders(const QStringList &dirs)
         d->settings->remove(pluginsDebugFoldersKey);
     else
         d->settings->setValue(pluginsDebugFoldersKey, dirs);
+}
+
+QString DeviceSettings::pluginSecretsId()
+{
+    QString id = d->settings->value(pluginsSecretsIdKey).toString();
+    if (id.isEmpty()) {
+        id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        d->settings->setValue(pluginsSecretsIdKey, id);
+    }
+    return id;
+}
+
+QStringList DeviceSettings::pluginSecretNames(const QString &wsKey, const QString &pluginId) const
+{
+    return d->settings->value(pluginsSecretNamesGroup + wsKey + QLatin1Char('/') + pluginId).toStringList();
+}
+
+void DeviceSettings::setPluginSecretNames(const QString &wsKey, const QString &pluginId, const QStringList &names)
+{
+    const QString group = pluginsSecretNamesGroup + wsKey;
+    const QString key = group + QLatin1Char('/') + pluginId;
+    if (!names.isEmpty()) {
+        d->settings->setValue(key, names);
+        return;
+    }
+    d->settings->remove(key);
+    d->settings->beginGroup(group);
+    const bool empty = d->settings->childKeys().isEmpty() && d->settings->childGroups().isEmpty();
+    d->settings->endGroup();
+    if (empty)
+        d->settings->remove(group);
+}
+
+QStringList DeviceSettings::pluginSecretWorkspaces(const QString &pluginId) const
+{
+    QStringList result;
+    d->settings->beginGroup(pluginsSecretNamesGroup.chopped(1));
+    const QStringList workspaces = d->settings->childGroups();
+    for (const QString &ws : workspaces) {
+        if (!d->settings->value(ws + QLatin1Char('/') + pluginId).toStringList().isEmpty())
+            result.append(ws);
+    }
+    d->settings->endGroup();
+    return result;
+}
+
+QStringList DeviceSettings::pluginsWithSecretNames() const
+{
+    QStringList result;
+    d->settings->beginGroup(pluginsSecretNamesGroup.chopped(1));
+    const QStringList workspaces = d->settings->childGroups();
+    for (const QString &ws : workspaces) {
+        d->settings->beginGroup(ws);
+        const QStringList plugins = d->settings->childKeys();
+        for (const QString &plugin : plugins) {
+            if (!result.contains(plugin) && !d->settings->value(plugin).toStringList().isEmpty())
+                result.append(plugin);
+        }
+        d->settings->endGroup();
+    }
+    d->settings->endGroup();
+    std::sort(result.begin(), result.end());
+    return result;
 }
 
 } // namespace mirantepages

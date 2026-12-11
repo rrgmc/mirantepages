@@ -92,6 +92,8 @@ def linux() -> tuple[list[str], str]:
         f"{app}/bin/qt.conf",
         f"{app}/lib/libQt6Core.so.6",
         f"{app}/lib/libQt6Network.so.6",
+        # QtKeychain's KWallet backend; see docs/plans/m8-plugins-network.md.
+        f"{app}/lib/libQt6DBus.so.6",
         f"{app}/lib/libQt6WebEngineCore.so.6",
         f"{app}/libexec/QtWebEngineProcess",
         f"{app}/plugins/platforms/libqxcb.so",

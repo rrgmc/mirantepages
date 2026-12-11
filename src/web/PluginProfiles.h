@@ -31,6 +31,8 @@ public:
     // The off-the-record profile of Inspect's developer tools pages, made
     // once. Never a plugin's, whose interceptor would block devtools://.
     QWebEngineProfile *devToolsProfile();
+    // The user agent plugin pages send, which PluginNetwork sends too.
+    QString userAgent() const;
 
     // The content of /_mirante/api.js for every plugin; by default the
     // resource :/plugin-api/api.js when it is compiled in.

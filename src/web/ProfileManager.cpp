@@ -3,8 +3,9 @@
 
 #include "web/WebPage.h"
 
+#include "core/WorkspaceKey.h"
+
 #include <QApplication>
-#include <QCryptographicHash>
 #include <QDir>
 #include <QEventLoop>
 #include <QFileDialog>
@@ -36,13 +37,6 @@ constexpr int kRemoveIntervalMs = 250;
 // How long the destructor waits for cache clears still running.
 constexpr int kClearWaitMs = 5000;
 
-// Whether s can name a folder inside another without reaching outside it.
-bool isPlainName(const QString &s)
-{
-    static const QRegularExpression plain(QStringLiteral("^[A-Za-z0-9_-]+$"));
-    return plain.match(s).hasMatch();
-}
-
 // Whether a profile id has a folder of its own. An id that is not a plain
 // name maps to the default's folder, which is not its own to remove or
 // clear.
@@ -51,15 +45,9 @@ bool ownsFolder(const QString &profileId)
     return isPlainName(profileId);
 }
 
-// The folder name under root for a workspace id.
-QString workspaceFolder(const QString &id)
-{
-    if (id.isEmpty() || isPlainName(id))
-        return id;
-    // An id from synced data that could reach outside root.
-    const QByteArray hash = QCryptographicHash::hash(id.toUtf8(), QCryptographicHash::Sha1).toHex();
-    return QStringLiteral("h-") + QString::fromLatin1(hash.left(16));
-}
+// The folder name under root for a workspace id. An id from synced data
+// that could reach outside root is hashed.
+QString workspaceFolder(const QString &id) { return workspaceKey(id); }
 
 // The folder where a download is offered first.
 QString downloadFolder()
