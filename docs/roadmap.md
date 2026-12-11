@@ -90,3 +90,15 @@ Plugins that show a page and keep their own data, as the [plugin system research
 - [x] Plugin pages served from memory, in an off-the-record profile per plugin, with the sandbox of decision 0071 and its tests.
 - [x] Tests cover the package rules, versions, the library's states, the workspace list, the scheme, the sandbox, the bridge and the dialogs.
 - [ ] Tested by hand with every check in [m7-checks.md](plans/m7-checks.md). The code plan is [m7-plugins.md](plans/m7-plugins.md).
+
+## M8: Plugins, phase 2
+
+Plugins that reach the network through the app and keep secrets on each computer, as the [plugin system research](research/plugin-system.md) and decisions [0072](decisions/0072-one-bridge-method-for-the-plugin-api.md), [0074](decisions/0074-plugin-secrets-in-the-system-key-store.md) and [0076](decisions/0076-miniz-and-qtkeychain.md) describe. Plugins stay experimental and off by default.
+
+- [ ] QtKeychain 0.18.0, fetched and pinned in `cmake/MpDependencies.cmake`, builds static on macOS, Windows and Linux; CI and the release install `libsecret-1-dev`, and the `.deb` depends on `libsecret-1-0`.
+- [ ] `fetch`: HTTPS to the manifest's hosts only, redirects checked, forbidden headers, methods, 10 MB limits, timeouts, and at most 4 requests at a time per plugin, with base64 for binary bodies.
+- [ ] `secrets.get`, `set` and `remove`, kept in the system's key store per workspace and plugin, indexed by name in device settings, and `unavailable` without a key store.
+- [ ] The bridge checks the `fetch` and `secrets` permissions against the manifest, and drops answers for pages already closed.
+- [ ] The Plugins dialog's **Forget Secrets…**, rows for kept secrets of plugins not installed, and the Uninstall check box.
+- [ ] Tests cover the fetch rules, the network against a local server, the secrets over a fake key store, the bridge and the dialogs.
+- [ ] Tested by hand with every check in [m8-checks.md](plans/m8-checks.md). The code plan is [m8-plugins-network.md](plans/m8-plugins-network.md).
