@@ -33,10 +33,11 @@ struct PageServices;
 // tabs are the items of its visible references (Model::focusItems()). See
 // docs/ui.md#focus and decision 0056. A focus view's tabs close: closing
 // one removes the reference. Its pages are never added to the view pool, and
-// its staged loading loads them all. In a tab group, the tab of an item in a
-// focus tab group shows a FocusPlaceholder instead of its view. An item's
-// page moves between the two views through PageServices::owners without a
-// reload (PageOwners.h).
+// its staged loading loads them all. An item in a focus tab group has one
+// page there and another in its home tab group (decision 0083). A page
+// moves without a reload between tab groups through PageServices::owners,
+// and between focus tab groups through PageServices::focusOwners
+// (PageOwners.h).
 class TabGroupView : public QWidget {
     Q_OBJECT
 public:
@@ -87,8 +88,6 @@ signals:
     void currentItemChanged(const QString &itemId);
     void tabGroupChanged();   // name or colour: the window updates the breadcrumb
     void tabGroupRemoved();   // gone from the model: the window closes the view
-    // Show in Focus in the placeholder of an item in a focus tab group.
-    void showInFocusRequested(const QString &focusGroupId, const QString &itemId);
     // Show in Sidebar in a focus tab group's tab menu: the item's home row.
     void revealRequested(const QString &itemId);
 

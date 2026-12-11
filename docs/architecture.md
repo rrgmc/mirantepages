@@ -71,8 +71,7 @@ docs/
 | `ImageIcons` | ui | The image files chosen as icons, in the workspace's `icons/` folder: copies them in and watches the folder. |
 | `BrandIcons`, `LogoPicker` | ui | The Simple Icons brand logos, drawn in their colours, and the dialog that picks one. |
 | `TabGroupView` | ui | One open tab group: its `TabStrip`, the current view's toolbar, and a stack of the item views, including temporary tabs. A focus tab group's view reads its references instead. |
-| `PageOwners` | ui | Hands an item's page from one `TabGroupView` to another, so a page that moves into or out of a focus tab group keeps its history and is not reloaded. |
-| `FocusPlaceholder` | ui | What a tab group shows in the tab of an item that a focus tab group holds: "Open in Focus › Name" and Show in Focus. |
+| `PageOwners` | ui | Hands an item's page from one `TabGroupView` to another of the same kind, so a page that moves to another tab group, or to another focus tab group, keeps its history and is not reloaded. `TabArea` has one for each kind. |
 | `FocusGroupDialog` | ui | The name and colour of a focus tab group. |
 | `ExtensionServer` | bridge | The `QLocalServer` and its connections. Passes requests to `ProtocolHandler`, sends `openTabs` and `workspaceChanged`. |
 | `ProtocolHandler` | bridge | Answers the extension's requests: checks them and calls `Model`. |

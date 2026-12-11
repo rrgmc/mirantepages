@@ -10,7 +10,6 @@
 #include "kinds/KindRegistry.h"
 #include "ui/DisplayNames.h"
 #include "ui/EntityActions.h"
-#include "ui/FocusPlaceholder.h"
 #include "ui/ItemContexts.h"
 #include "ui/ItemPlaceholder.h"
 #include "ui/ItemIcons.h"
@@ -101,10 +100,7 @@ const char *const pageIconProperty = "mirantepagesTabPageIcon";
 struct TabGroupView::Private : TabHost, PageHolder {
     // One tab: an item's or a temporary one's.
     struct Tab {
-        ItemView *view = nullptr;   // null while the item's page is in a focus tab group
-        // In a tab group, for an item in a focus tab group: shown instead of
-        // its view, which the focus tab group holds.
-        FocusPlaceholder *placeholder = nullptr;
+        ItemView *view = nullptr;
         QString kind;          // an item's kind when its view was made
         QString profile;       // the effective profile when the view was made
         QJsonObject config;    // the item's config that the view knows
@@ -215,19 +211,20 @@ struct TabGroupView::Private : TabHost, PageHolder {
         addItemFrom(openerItem(openerId), url, {}, tabs.value(openerId).profile, edits::newId());
     }
 
-    // PageHolder: another view takes the item's page.
+    // PageHolder: another view takes the item's page. Tab groups and focus
+    // tab groups have each their own PageOwners (owners()), so a taker is
+    // always of the same source: an item in a focus tab group has one page
+    // there and another in its home tab group (decision 0083).
     //
-    // A tab group gives it up to the focus tab group that shows the item,
-    // and keeps the tab, with its placeholder. Otherwise it gives it up only
-    // when its tab group no longer holds the item, as after a move the new
-    // home syncs first, and only to that home. So two tab groups that hold
-    // the same id, as after changes on two computers, or the two ends of a
-    // move whose destination file arrives first, each keep their own page,
-    // and never show the placeholder of an item not in focus.
+    // A tab group gives it up only when its tab group no longer holds the
+    // item, as after a move the new home syncs first, and only to that home.
+    // So two tab groups that hold the same id, as after changes on two
+    // computers, or the two ends of a move whose destination file arrives
+    // first, each keep their own page.
     //
-    // A focus tab group gives it up to the view that now shows the item.
-    // In both cases a tab whose item is no longer here goes, as the sync
-    // that follows would drop it.
+    // A focus tab group gives it up to the focus tab group that now shows
+    // the item. In both cases the tab goes, as the sync that follows would
+    // drop it.
     ItemView *releaseView(const QString &itemId, const PageHolder *taker) override
     {
         const auto it = tabs.find(itemId);
@@ -236,12 +233,6 @@ struct TabGroupView::Private : TabHost, PageHolder {
         ItemView *view = it->view;
         if (!focus()) {
             const auto *other = dynamic_cast<const Private *>(taker);
-            if (const FocusGroup *group = model.focusGroupOfItem(itemId)) {
-                if (!other || !other->focus() || other->tabGroupId != group->id)
-                    return nullptr;
-                showPlaceholder(itemId);
-                return view;
-            }
             if (holdsInModel(itemId) || !other || other->focus() || !other->holdsInModel(itemId))
                 return nullptr;
         }
@@ -394,7 +385,7 @@ struct TabGroupView::Private : TabHost, PageHolder {
         tabs.insert(id, tab);
         const int index = strip->addTab(QString());
         strip->setTabData(index, id);
-        // placeItemView() and showPlaceholder() put theirs in the stack already.
+        // placeItemView() puts its view in the stack already.
         if (tab.view && stack->indexOf(tab.view) < 0)
             attachView(tab.view, -1);
         refreshTab(id);
@@ -445,7 +436,7 @@ struct TabGroupView::Private : TabHost, PageHolder {
     }
 
     // Takes a tab's view out, hidden and without a parent, for another view
-    // to take through PageOwners. What the tab knew goes with it.
+    // to take through owners(). What the tab knew goes with it.
     void detachView(const Tab &tab)
     {
         ItemView *view = tab.view;
@@ -458,103 +449,40 @@ struct TabGroupView::Private : TabHost, PageHolder {
         view->setProperty(pageIconProperty, QVariant::fromValue(tab.pageIcon));
     }
 
-    // A tab's view, or its placeholder: what the stack shows for it.
-    static QWidget *widgetOf(const Tab &tab) { return tab.view ? static_cast<QWidget *>(tab.view) : tab.placeholder; }
-
-    // Deletes a tab's view or placeholder, as its tab closes. A view whose
-    // item is still in the workspace may be another view's to take, as when
-    // the item leaves a focus tab group and goes back home: it is released
-    // to PageOwners, which deletes it if no one takes it in this turn of the
+    // Deletes a tab's view, as its tab closes. In a focus tab group, a view
+    // whose item is still in the workspace may be another focus tab group's
+    // to take, as when Add to Focus moves the item there: it is released to
+    // owners(), which deletes it if no one takes it in this turn of the
     // event loop. In a tab group, a tab closes when its item goes elsewhere,
     // and its view is deleted as before.
     void dropTab(const QString &id, const Tab &tab)
     {
-        if (tab.placeholder) {
-            stack->removeWidget(tab.placeholder);
-            tab.placeholder->deleteLater();
-        }
         if (!tab.view)
             return;
-        if (PageOwners *owners = services.owners; owners && focus() && model.anyItem(id)) {
+        PageOwners *pageOwners = owners();
+        if (pageOwners && focus() && model.anyItem(id)) {
             detachView(tab);
-            owners->release(id, this, tab.view);
+            pageOwners->release(id, this, tab.view);
             return;
         }
-        if (services.owners)
-            services.owners->drop(id, this);
+        if (pageOwners)
+            pageOwners->drop(id, this);
         dropView(tab.view, false);
     }
 
-    // The focus tab group whose placeholder an item's tab shows in a tab
-    // group: the one of its visible reference. nullptr in a focus tab group.
-    const FocusGroup *placeholderFocus(const QString &itemId) const
-    {
-        return focus() ? nullptr : model.focusGroupOfItem(itemId);
-    }
-
-    // In a tab group, the item's tab shows its placeholder instead of its
-    // view, at the same place in the stack. Its view, if it had one, is taken
-    // out without being deleted, for the caller to release or delete.
-    void showPlaceholder(const QString &itemId)
-    {
-        Tab &tab = tabs[itemId];
-        const FocusGroup *group = model.focusGroupOfItem(itemId);
-        const QString focusId = group ? group->id : QString();
-        const QString name = group ? group->name : QString();
-        if (tab.placeholder) {
-            tab.placeholder->setFocusGroup(focusId, name);
-            return;
-        }
-        tab.placeholder = new FocusPlaceholder(focusId, name);
-        QObject::connect(tab.placeholder, &FocusPlaceholder::showInFocusRequested, q,
-                         [this, itemId](const QString &focusGroupId) {
-                             emit q->showInFocusRequested(focusGroupId, itemId);
-                         });
-        ItemView *view = tab.view;
-        const int at = view ? stack->indexOf(view) : -1;
-        const bool wasCurrent = view && stack->currentWidget() == view;
-        stack->insertWidget(at < 0 ? stack->count() : at, tab.placeholder);
-        if (view) {
-            detachView(tab);
-            tab.view = nullptr;
-        }
-        if (wasCurrent) {
-            stack->setCurrentWidget(tab.placeholder);
-            showToolbar(nullptr);
-        }
-        refreshTab(itemId);
-    }
-
-    // In a tab group, the item's page comes back to its tab in place of the
-    // placeholder: taken from the focus tab group that had it, else made.
-    void showView(const Item &item)
-    {
-        Tab &tab = tabs[item.id];
-        FocusPlaceholder *placeholder = tab.placeholder;
-        const int at = stack->indexOf(placeholder);
-        const bool wasCurrent = stack->currentWidget() == placeholder;
-        if (!placeItemView(tab, item, at))
-            return;
-        stack->removeWidget(placeholder);
-        placeholder->deleteLater();
-        tab.placeholder = nullptr;
-        if (wasCurrent) {
-            stack->setCurrentWidget(tab.view);
-            showToolbar(tab.view);
-        }
-        refreshTab(item.id);
-        updateItemTab(item);
-    }
+    // The PageOwners of this view's source: tab groups hand pages only to
+    // tab groups, and focus tab groups only to focus tab groups.
+    PageOwners *owners() const { return focus() ? services.focusOwners : services.owners; }
 
     // Gives the tab its item's view at index in the stack (-1: the end): the
-    // one another view released or holds, through PageOwners, else a new
+    // one another view released or holds, through owners(), else a new
     // one. Says whether there is one. A view taken comes with what its tab
     // knew there, so updateItemTab() makes it again if its kind or profile
     // changed on the way.
     bool placeItemView(Tab &tab, const Item &item, int index)
     {
-        PageOwners *owners = services.owners;
-        if (ItemView *taken = owners ? owners->take(item.id, this) : nullptr) {
+        PageOwners *pageOwners = owners();
+        if (ItemView *taken = pageOwners ? pageOwners->take(item.id, this) : nullptr) {
             tab.view = taken;
             tab.kind = taken->property(kindProperty).toString();
             tab.profile = taken->property(profileProperty).toString();
@@ -572,8 +500,8 @@ struct TabGroupView::Private : TabHost, PageHolder {
             tab.config = item.config;
             attachView(tab.view, index);
         }
-        if (owners)
-            owners->hold(item.id, this);
+        if (pageOwners)
+            pageOwners->hold(item.id, this);
         return true;
     }
 
@@ -644,39 +572,18 @@ struct TabGroupView::Private : TabHost, PageHolder {
 
     // Views.
 
-    // A new item tab. In a tab group, an item in a focus tab group gets its
-    // placeholder; any other gets its view, taken from another view or made.
+    // A new item tab, with its view taken from another view or made.
     void makeItemTab(const Item &item)
     {
         Tab tab;
         tab.kind = item.kind;
         tab.profile = profileOfItem(item.id);
         tab.config = item.config;
-        if (placeholderFocus(item.id)) {
-            addTab(item.id, tab);
-            showPlaceholder(item.id);
-            return;
-        }
         if (!placeItemView(tab, item, -1))
             return;
         addTab(item.id, tab);
         // A view taken from another view may need making again.
         updateItemTab(item);
-    }
-
-    // In a tab group, the item went into a focus tab group: its tab shows the
-    // placeholder, and its view goes to PageOwners for the focus tab group's
-    // view to take, or is deleted without one.
-    void movePageToFocus(const QString &itemId)
-    {
-        ItemView *view = tabs.value(itemId).view;
-        showPlaceholder(itemId);
-        if (!view)
-            return;
-        if (services.owners)
-            services.owners->release(itemId, this, view);
-        else
-            view->deleteLater();
     }
 
     // Makes an item's view again at the same place, current if it was, and
@@ -692,8 +599,8 @@ struct TabGroupView::Private : TabHost, PageHolder {
         tab.view = nullptr;
         ItemView *view = createItemView(services, item.id, *this);
         if (!view) {
-            if (services.owners)
-                services.owners->drop(item.id, this);
+            if (PageOwners *pageOwners = owners())
+                pageOwners->drop(item.id, this);
             tabs.remove(item.id);
             strip->removeTab(strip->indexOfItem(item.id));
             return;
@@ -712,22 +619,12 @@ struct TabGroupView::Private : TabHost, PageHolder {
             view->load();
     }
 
-    // Brings an item's tab up to date with the item. In a tab group, the tab
-    // of an item in a focus tab group shows its placeholder, and one that
-    // left it gets its view back.
+    // Brings an item's tab up to date with the item.
     void updateItemTab(const Item &item)
     {
         Tab &tab = tabs[item.id];
-        if (placeholderFocus(item.id)) {
-            movePageToFocus(item.id);
-            tab.kind = item.kind;
-            tab.config = item.config;
+        if (!tab.view)
             return;
-        }
-        if (!tab.view) {
-            showView(item);
-            return;
-        }
         const ItemKind *kind = kinds.find(item.kind);
         if (auto *placeholder = qobject_cast<ItemPlaceholder *>(tab.view); placeholder && !kind) {
             if (item.kind == tab.kind) {
@@ -771,8 +668,8 @@ struct TabGroupView::Private : TabHost, PageHolder {
         tab.profile = profileOfItem(item.id);
         tab.config = item.config;
         adoptTemporaryView(tab.view, item.id);
-        if (services.owners)
-            services.owners->hold(item.id, this);
+        if (PageOwners *pageOwners = owners())
+            pageOwners->hold(item.id, this);
         tabs.insert(item.id, tab);
         strip->setTabData(index, item.id);
         strip->setKeepButton(index, false);
@@ -1000,8 +897,8 @@ struct TabGroupView::Private : TabHost, PageHolder {
     {
         const QString id = strip->itemAt(strip->currentIndex());
         const Tab tab = tabs.value(id);
-        if (QWidget *widget = widgetOf(tab))
-            stack->setCurrentWidget(widget);
+        if (tab.view)
+            stack->setCurrentWidget(tab.view);
         showToolbar(tab.view);
         currentTab = id;
         const QString item = TabStrip::isTemporaryId(id) ? QString() : id;
@@ -1821,9 +1718,12 @@ TabGroupView::TabGroupView(PageServices &services, const QString &id, Source sou
     // The workspace's default profile is the items' too.
     connect(&model, &Model::workspaceChanged, this, [this] { d->sync(); });
     connect(&model, &Model::modelReset, this, [this] { d->sync(); });
-    // Focus tab groups decide which items a tab group shows as placeholders,
-    // and which a focus tab group shows at all.
-    const auto anyFocusGroup = [this] { d->sync(); };
+    // Focus tab groups decide which items a focus tab group shows. A tab
+    // group shows its items whether or not they are in focus.
+    const auto anyFocusGroup = [this] {
+        if (d->focus())
+            d->sync();
+    };
     connect(&model, &Model::focusGroupAdded, this, anyFocusGroup);
     connect(&model, &Model::focusGroupChanged, this, anyFocusGroup);
     connect(&model, &Model::focusGroupRemoved, this, anyFocusGroup);
@@ -1858,7 +1758,7 @@ TabGroupView::~TabGroupView()
     disconnect(&d->model, nullptr, this, nullptr);
     d->loader->stop();
     // Its pages go with it: no other view may take them any more.
-    if (PageOwners *owners = d->services.owners)
+    if (PageOwners *owners = d->owners())
         owners->dropAll(d.get());
     const QList<QString> ids = d->tabs.keys();
     for (const QString &id : ids)

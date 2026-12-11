@@ -41,8 +41,8 @@ void PageOwners::release(const QString &itemId, PageHolder *holder, ItemView *vi
 {
     if (!view)
         return;
-    // Another view took over the item meanwhile, as a focus tab group that
-    // adopted a kept temporary tab: this view is a second page, not needed.
+    // Another view took over the item meanwhile: this view is a second
+    // page, not needed.
     const PageHolder *current = m_holders.value(itemId, holder);
     if (current != holder) {
         view->deleteLater();

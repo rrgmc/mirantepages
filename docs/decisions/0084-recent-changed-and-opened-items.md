@@ -1,4 +1,4 @@
-# 0083. Recent lists changed and opened items in two tabs
+# 0084. Recent lists changed and opened items in two tabs
 
 - Status: Proposed
 - Date: 2026-12-11

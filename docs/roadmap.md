@@ -72,7 +72,7 @@ Focus tab groups, as [decision 0056](decisions/0056-focus-tab-groups-of-item-ref
 - [x] The Focus section in the sidebar: create, edit, delete, reorder, open and expand focus tab groups.
 - [x] "Add to Focus ▸" in the tab and item menus, for several tabs or rows, and drops of tabs and item rows on a focus tab group.
 - [x] A focus tab group shows as a tab group, with "Focus › Name" in the breadcrumb, close buttons that remove the reference, reordering, `+`, temporary tabs and Keep.
-- [x] One page per item: the home tab group shows "Open in Focus › Name" with Show in Focus, and the page moves between them without a reload.
+- [x] One page per item: the home tab group shows "Open in Focus › Name" with Show in Focus, and the page moves between them without a reload. Replaced by two pages, one in each, in [decision 0083](decisions/0083-an-item-in-focus-keeps-its-home-page.md).
 - [x] Focus pages load at start, a few at a time, and the hidden page limit never unloads them.
 - [x] Tests cover the file format, references to missing and trashed items, removal with Undo, adding and closing, and the memory policy.
 - [ ] Tested by hand with every check in [m6-checks.md](plans/m6-checks.md). The code plan is [m6-focus.md](plans/m6-focus.md).

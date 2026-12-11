@@ -3287,28 +3287,38 @@ private slots:
 
         model.setFocusGroup(focusGroup(focus1, QStringLiteral("Today"), 0, {itemA}));
         model.setFocusGroup(focusGroup(focus2, QString(), 1, {}));
+        // One item in focus and one not: both entries.
         QMenu menu;
         actions->addFocusMenu(&menu, {itemA, itemB});
+        QCOMPARE(texts(menu), (QStringList{QStringLiteral("Add to Focus ▸"), QStringLiteral("Remove from Focus")}));
         QMenu *sub = submenuNamed(menu, QStringLiteral("Add to Focus"));
         QVERIFY(sub);
         QCOMPARE(texts(*sub), (QStringList{QStringLiteral("Today"), QStringLiteral("Untitled focus tab group"),
                                            QStringLiteral("-"), QStringLiteral("New Focus Tab Group…")}));
-        // Every item shown there already: nothing to add.
+        // Every item in focus already: only Remove from Focus.
         QMenu shown;
         actions->addFocusMenu(&shown, {itemA});
-        QVERIFY(!actionNamed(*submenuNamed(shown, QStringLiteral("Add to Focus")), QStringLiteral("Today"))->isEnabled());
+        QCOMPARE(texts(shown), QStringList{QStringLiteral("Remove from Focus")});
 
         // At the end; A stays where it is.
         actions->addToFocus(focus1, {itemC});
         actionNamed(*sub, QStringLiteral("Today"))->trigger();
         QCOMPARE(focusIds(model, focus1), (QStringList{itemA, itemC, itemB}));
-        // To another: they move there.
+        // To another, with an item not in focus yet: they move there.
         QMenu again;
-        actions->addFocusMenu(&again, {itemB, itemA});
+        actions->addFocusMenu(&again, {itemB, itemA, itemE});
         actionNamed(*submenuNamed(again, QStringLiteral("Add to Focus")), QStringLiteral("Untitled focus tab group"))
             ->trigger();
         QCOMPARE(focusIds(model, focus1), QStringList{itemC});
-        QCOMPARE(focusIds(model, focus2), (QStringList{itemB, itemA}));
+        QCOMPARE(focusIds(model, focus2), (QStringList{itemB, itemA, itemE}));
+
+        // Remove from Focus takes the items in focus out of theirs.
+        QMenu remove;
+        actions->addFocusMenu(&remove, {itemA, itemC});
+        actionNamed(remove, QStringLiteral("Remove from Focus"))->trigger();
+        QCOMPARE(focusIds(model, focus1), QStringList{});
+        QCOMPARE(focusIds(model, focus2), (QStringList{itemB, itemE}));
+        QVERIFY(model.anyItem(itemA));
 
         // New Focus Tab Group… adds the items to the new one.
         expect<FocusGroupDialog>([](FocusGroupDialog &dialog) {
