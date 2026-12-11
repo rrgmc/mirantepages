@@ -18,6 +18,16 @@ Add a section under [Entries](#entries), newest first, with these parts:
 
 ## Entries
 
+### Qt Widgets: the window blinks when its first web view is added
+
+- **Found.** 2026-12-11, while checking milestone M7 of Mirante Pages 1.5.0 by hand, Qt 6.10.3 and Qt WebEngine 6.10.3, on Windows 11.
+- **Symptom.** The first time a web page or a plugin page opens after the app starts, the whole window blinks, as if it closed and opened again. Later pages do not.
+- **Signature.** None in the log. A `QWebEngineView` is added to a top-level window that is already shown and has no `QQuickWidget`, `QOpenGLWidget` or `QRhiWidget` yet.
+- **Cause.** `QWebEngineView` draws through a `QQuickWidget`, which needs the window's surface to be the graphics API of `QQuickWindow::graphicsApi()`: Direct3D 11 on Windows, Metal on macOS, OpenGL on Linux. In `QWidget::setParent` (`src/widgets/kernel/qwidget.cpp` in qtbase 6.10), when the added widget's RHI configuration does not match the window's `surfaceType()`, Qt calls `destroy()` and `create()` on the native window and restores its state. It applies to every system since Qt 6.4.
+- **Upstream.** [QTBUG-136743](https://bugreports.qt.io/browse/QTBUG-136743), open, called unlikely to be fixed; [QTBUG-119221](https://bugreports.qt.io/browse/QTBUG-119221), closed as by design.
+- **In the app.** None. The known workaround is a hidden `QQuickWidget` child, not native, in each window that shows web views, made before the window is first shown, so the window is created with the right surface. Its cost is that those windows are always drawn through the GPU. `QT_WIDGETS_RHI=1` does it for every window, menus and dialogs included, and QTBUG-140895 reports a crash on exit with it.
+- **Remove when.** After upgrading Qt, opening the first web page in a shown window no longer blinks.
+
 ### Qt Network: a broken compressed body after an HTTP error status is not reported
 
 - **Found.** 2026-12-10, while fixing the plugins' `fetch` of Mirante Pages 1.4.2 (milestone M8), Qt 6.10.3, on macOS 27.2.
