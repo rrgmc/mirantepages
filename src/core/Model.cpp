@@ -87,6 +87,8 @@ struct Model::Private
     std::map<QString, Group> groups;
     std::map<QString, Project> projects;
     std::map<QString, Task> tasks;
+    bool stampChanges = true;            // setStampChanges()
+    std::function<QString()> clock;      // setClock(); empty for edits::nowUtc()
     std::map<QString, InboxEntry> inbox;
     std::map<QString, FocusGroup> focusGroups;
     QHash<QString, QString> taskIdOfTabGroup;   // tab group id to the id of the task that holds it
@@ -209,6 +211,8 @@ Model::~Model() = default;
 void Model::reset(ModelData data)
 {
     auto fresh = std::make_unique<Private>();
+    fresh->stampChanges = d->stampChanges;
+    fresh->clock = d->clock;
     fresh->workspace = std::move(data.workspace);
     fresh->setProfiles();
     // The first entity with an id wins, as in the indexes.
@@ -433,10 +437,44 @@ void Model::setProject(const Project &project)
     emit projectChanged(project.id);
 }
 
-void Model::setTask(const Task &task)
+void Model::setStampChanges(bool on) { d->stampChanges = on; }
+
+bool Model::stampsChanges() const { return d->stampChanges; }
+
+void Model::setClock(std::function<QString()> clock) { d->clock = std::move(clock); }
+
+// Sets changedAt on the items of a task about to be set, by comparing each
+// with the item of the same id that the model holds now.
+Task Model::stamped(Task task) const
 {
-    if (task.id.isEmpty())
+    if (!d->stampChanges)
+        return task;
+    QString now;
+    for (TabGroup &tabGroup : task.tabGroups) {
+        for (Item &item : tabGroup.items) {
+            const Item *before = anyItem(item.id);
+            if (!before)
+                continue;
+            const TabGroup *beforeGroup = tabGroupOfItem(item.id);
+            const bool arrived = !beforeGroup || beforeGroup->id != tabGroup.id;
+            if (!arrived && !edits::changesContent(*before, item)) {
+                // A caller cannot change the time, even with an older copy.
+                item.changedAt = before->changedAt;
+                continue;
+            }
+            if (now.isEmpty())
+                now = d->clock ? d->clock() : edits::nowUtc();
+            item.changedAt = now;
+        }
+    }
+    return task;
+}
+
+void Model::setTask(const Task &given)
+{
+    if (given.id.isEmpty())
         return;
+    const Task task = stamped(given);
     const QString id = task.id;
     const auto it = d->tasks.find(id);
     if (it == d->tasks.end()) {

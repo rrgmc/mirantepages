@@ -8,6 +8,7 @@
 #include <Qt>
 
 #include <memory>
+#include <vector>
 
 namespace mirantepages {
 
@@ -22,6 +23,13 @@ struct SidebarState {
 struct OpenTabsState {
     QString current;       // a tab group id, kInboxId or kTrashId; empty for none
     QString currentItem;   // the current item of that tab group; empty for none
+};
+
+// An item opened on this computer, for Recent's Opened tab. See
+// docs/ui.md#recent.
+struct OpenedItem {
+    QString itemId;
+    QDateTime openedAt;   // UTC
 };
 
 // The settings of this computer, never synced: kept in QSettings.
@@ -53,6 +61,15 @@ public:
     // recent first, at most eight.
     QStringList recentDestinations(const QString &workspaceDir) const;
     void addRecentDestination(const QString &workspaceDir, const QString &tabGroupId);  // moves it first
+
+    // The items opened last, per workspace, for Recent: most recent first,
+    // each id once, at most maxOpenedItems.
+    static constexpr int maxOpenedItems = 50;
+    std::vector<OpenedItem> openedItems(const QString &workspaceDir) const;
+    // Moves the item first, with the time given.
+    void addOpenedItem(const QString &workspaceDir, const QString &itemId, const QDateTime &openedAt);
+    // Takes the items out of the list.
+    void removeOpenedItems(const QString &workspaceDir, const QStringList &itemIds);
 
     // What is shown, per workspace. Saved whenever it changes.
     OpenTabsState openTabs(const QString &workspaceDir) const;

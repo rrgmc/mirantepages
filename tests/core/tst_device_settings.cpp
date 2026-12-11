@@ -12,9 +12,11 @@
 #include <QFileInfo>
 #include <QSettings>
 #include <QTemporaryDir>
+#include <QTimeZone>
 #include <QTest>
 #include <QUuid>
 
+#include <cstddef>
 #include <memory>
 
 using namespace mirantepages;
@@ -203,6 +205,47 @@ private slots:
         // Kept in the file.
         QCOMPARE(DeviceSettings(iniPath()).recentDestinations(workDir),
                  (QStringList{QStringLiteral("tg1"), QStringLiteral("tg3"), QStringLiteral("tg2")}));
+    }
+
+    // Recent's opened items: most recent first, each once, at most 50, per
+    // workspace, kept apart from the open tabs, and removable.
+    void openedItems()
+    {
+        const QString workDir = dir->filePath(QStringLiteral("work"));
+        const QString homeDir = dir->filePath(QStringLiteral("home"));
+        const QDateTime start(QDate(2026, 12, 11), QTime(10, 0), QTimeZone::UTC);
+        {
+            DeviceSettings device(iniPath());
+            QVERIFY(device.openedItems(workDir).empty());
+            device.addOpenedItem(workDir, QStringLiteral("i1"), start);
+            device.addOpenedItem(workDir, QStringLiteral("i2"), start.addSecs(60));
+            device.addOpenedItem(workDir, QStringLiteral("i1"), start.addSecs(120));
+            device.addOpenedItem(homeDir, QStringLiteral("i3"), start);
+            device.addOpenedItem(workDir, QString(), start);
+            device.addOpenedItem(QString(), QStringLiteral("i4"), start);
+            // Saving the open tabs does not clear the list.
+            device.setOpenTabs(workDir, OpenTabsState{QStringLiteral("tg1"), QStringLiteral("i1")});
+        }
+        const DeviceSettings device(iniPath());
+        const std::vector<OpenedItem> work = device.openedItems(workDir);
+        QCOMPARE(work.size(), std::size_t(2));
+        QCOMPARE(work[0].itemId, QStringLiteral("i1"));
+        QCOMPARE(work[0].openedAt, start.addSecs(120));
+        QCOMPARE(work[1].itemId, QStringLiteral("i2"));
+        QCOMPARE(work[1].openedAt, start.addSecs(60));
+        QCOMPARE(device.openedItems(homeDir).size(), std::size_t(1));
+        QVERIFY(device.openedItems(QString()).empty());
+
+        DeviceSettings changed(iniPath());
+        changed.removeOpenedItems(workDir, {QStringLiteral("i1"), QStringLiteral("nope")});
+        QCOMPARE(changed.openedItems(workDir).size(), std::size_t(1));
+        QCOMPARE(changed.openedItems(workDir)[0].itemId, QStringLiteral("i2"));
+
+        for (int i = 0; i < DeviceSettings::maxOpenedItems + 5; ++i)
+            changed.addOpenedItem(workDir, QStringLiteral("n%1").arg(i), start.addSecs(i));
+        const std::vector<OpenedItem> full = changed.openedItems(workDir);
+        QCOMPARE(int(full.size()), DeviceSettings::maxOpenedItems);
+        QCOMPARE(full.front().itemId, QStringLiteral("n%1").arg(DeviceSettings::maxOpenedItems + 4));
     }
 
     void recentDestinationsAtMostEight()

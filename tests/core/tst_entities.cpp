@@ -433,7 +433,8 @@ private slots:
         QVERIFY(item->addedAt.isEmpty());
         QVERIFY(item->source.isEmpty());
         QVERIFY(!item->favorite);
-        // titleFromPage, profile, source and favorite are omitted when not set.
+        QVERIFY(item->changedAt.isEmpty());
+        // titleFromPage, profile, source, favorite and changedAt are omitted when not set.
         QCOMPARE(item->toJson(), parse(
             R"({ "id": "i-1", "kind": "web", "title": "", "config": {}, "addedAt": "" })"));
     }
@@ -466,6 +467,7 @@ private slots:
         QTest::newRow("source") << QStringLiteral("source");
         QTest::newRow("icon") << QStringLiteral("icon");
         QTest::newRow("favorite") << QStringLiteral("favorite");
+        QTest::newRow("changedAt") << QStringLiteral("changedAt");
     }
 
     void itemOptionalFields()
@@ -473,8 +475,9 @@ private slots:
         QFETCH(QString, key);
         const auto item = Item::fromJson(parse(R"({ "id": "i-1", "kind": "web",
             "titleFromPage": true, "profile": "work", "source": "extension", "icon": "logo:jira",
-            "favorite": true })"));
+            "favorite": true, "changedAt": "2026-12-11T10:00:00Z" })"));
         QVERIFY(item);
+        QCOMPARE(item->changedAt, QStringLiteral("2026-12-11T10:00:00Z"));
         QCOMPARE(item->icon, QStringLiteral("logo:jira"));
         QVERIFY(item->favorite);
         QVERIFY(item->toJson().contains(key));
@@ -484,6 +487,7 @@ private slots:
         cleared.source.clear();
         cleared.icon.clear();
         cleared.favorite = false;
+        cleared.changedAt.clear();
         QVERIFY(!cleared.toJson().contains(key));
 
         // A titleFromPage of false that was stored is dropped on writing.

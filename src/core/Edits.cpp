@@ -144,6 +144,21 @@ Item newItem(const QString &kind, const QString &title, const QJsonObject &confi
     return item;
 }
 
+bool changesContent(const Item &before, const Item &after)
+{
+    if (before.kind != after.kind || before.profile != after.profile || before.icon != after.icon)
+        return true;
+    if (before.title != after.title && !after.titleFromPage)
+        return true;
+    QJsonObject a = before.config;
+    QJsonObject b = after.config;
+    a.remove(QStringLiteral("zoom"));
+    b.remove(QStringLiteral("zoom"));
+    return a != b;
+}
+
+QString lastChanged(const Item &item) { return item.changedAt.isEmpty() ? item.addedAt : item.changedAt; }
+
 FocusGroup newFocusGroup(const QString &name, const QString &colour)
 {
     FocusGroup group;

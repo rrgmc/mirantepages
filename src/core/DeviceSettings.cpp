@@ -4,6 +4,7 @@
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFileInfo>
+#include <QSet>
 #include <QSettings>
 #include <QUuid>
 
@@ -75,6 +76,11 @@ QString workspaceKey(const QString &prefix, const QString &workspace)
 
 // The group holding one workspace's sidebar state.
 QString sidebarGroup(const QString &workspace) { return workspaceKey(QStringLiteral("sidebar/"), workspace); }
+
+// The group holding one workspace's opened items.
+QString openedGroup(const QString &workspace) { return workspaceKey(QStringLiteral("opened/"), workspace); }
+
+const QString openedAtKey = QStringLiteral("openedAt");
 
 // The group holding one workspace's open tabs.
 QString tabsGroup(const QString &workspace) { return workspaceKey(QStringLiteral("tabs/"), workspace); }
@@ -270,6 +276,75 @@ void DeviceSettings::setOpenTabs(const QString &workspaceDir, const OpenTabsStat
     }
     settings.endArray();
     settings.endGroup();
+}
+
+std::vector<OpenedItem> DeviceSettings::openedItems(const QString &workspaceDir) const
+{
+    std::vector<OpenedItem> list;
+    if (workspaceDir.isEmpty())
+        return list;
+    QSettings &settings = *d->settings;
+    settings.beginGroup(openedGroup(workspaceDir));
+    // Pairs in an array, since an id read from a file may hold characters
+    // a settings key cannot.
+    const int count = settings.beginReadArray(QStringLiteral("items"));
+    QSet<QString> seen;
+    for (int i = 0; i < count && int(list.size()) < maxOpenedItems; ++i) {
+        settings.setArrayIndex(i);
+        OpenedItem entry;
+        entry.itemId = settings.value(itemKey).toString();
+        entry.openedAt = QDateTime::fromString(settings.value(openedAtKey).toString(), Qt::ISODate).toUTC();
+        if (entry.itemId.isEmpty() || seen.contains(entry.itemId))
+            continue;
+        seen.insert(entry.itemId);
+        list.push_back(std::move(entry));
+    }
+    settings.endArray();
+    settings.endGroup();
+    return list;
+}
+
+namespace {
+
+void writeOpenedItems(QSettings &settings, const QString &group, const QString &workspaceDir,
+                      const std::vector<OpenedItem> &list)
+{
+    settings.beginGroup(group);
+    settings.remove(QString());
+    settings.setValue(QStringLiteral("path"), QDir::cleanPath(QFileInfo(workspaceDir).absoluteFilePath()));
+    settings.beginWriteArray(QStringLiteral("items"), int(list.size()));
+    for (int i = 0; i < int(list.size()); ++i) {
+        settings.setArrayIndex(i);
+        settings.setValue(itemKey, list[i].itemId);
+        settings.setValue(openedAtKey, list[i].openedAt.toUTC().toString(Qt::ISODate));
+    }
+    settings.endArray();
+    settings.endGroup();
+}
+
+} // namespace
+
+void DeviceSettings::addOpenedItem(const QString &workspaceDir, const QString &itemId, const QDateTime &openedAt)
+{
+    if (workspaceDir.isEmpty() || itemId.isEmpty())
+        return;
+    std::vector<OpenedItem> list = openedItems(workspaceDir);
+    std::erase_if(list, [&itemId](const OpenedItem &entry) { return entry.itemId == itemId; });
+    list.insert(list.begin(), OpenedItem{itemId, openedAt.toUTC()});
+    if (int(list.size()) > maxOpenedItems)
+        list.resize(maxOpenedItems);
+    writeOpenedItems(*d->settings, openedGroup(workspaceDir), workspaceDir, list);
+}
+
+void DeviceSettings::removeOpenedItems(const QString &workspaceDir, const QStringList &itemIds)
+{
+    if (workspaceDir.isEmpty() || itemIds.isEmpty())
+        return;
+    std::vector<OpenedItem> list = openedItems(workspaceDir);
+    const auto before = list.size();
+    std::erase_if(list, [&itemIds](const OpenedItem &entry) { return itemIds.contains(entry.itemId); });
+    if (list.size() != before)
+        writeOpenedItems(*d->settings, openedGroup(workspaceDir), workspaceDir, list);
 }
 
 int DeviceSettings::loadAtOnce() const

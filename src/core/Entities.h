@@ -98,6 +98,7 @@ struct Item {
     QJsonObject config;         // the kind's fields; kept as is for unknown kinds
     QString profile;            // written only when set
     QString addedAt;            // ISO 8601 UTC
+    QString changedAt;          // ISO 8601 UTC, last edit by hand; written only when set
     QString source;             // "extension" or empty; written only when set
     QString icon;               // "logo:<slug>" or "image:<file>"; written only when set
     bool favorite = false;      // listed in Favorites; written only when true

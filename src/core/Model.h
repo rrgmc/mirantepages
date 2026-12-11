@@ -6,6 +6,7 @@
 #include <QObject>
 #include <QString>
 
+#include <functional>
 #include <memory>
 #include <vector>
 
@@ -32,6 +33,20 @@ public:
     ~Model() override;
 
     void reset(ModelData data);   // replaces everything, then emits modelReset() once
+
+    // Recent's changed times (docs/data-model.md#item). While on, which it
+    // is by default, setTask() and the setters built on it set changedAt to
+    // now on every item of the task that changesContent() compared with
+    // the item of the same id held before, in a task or an Inbox entry, or
+    // that arrived in another tab group, from the Inbox or another tab
+    // group. Every other item that the model holds already keeps the
+    // changedAt held, whatever the caller gave. New items, and items that
+    // come back with Undo, keep theirs. Store turns it off while it applies
+    // files read from disk, which carry their own times.
+    void setStampChanges(bool on);
+    bool stampsChanges() const;
+    // The clock for changedAt; edits::nowUtc() by default. For tests.
+    void setClock(std::function<QString()> clock);
 
     const WorkspaceInfo &workspace() const;
     const std::vector<Profile> &profiles() const;   // never empty: a "Default" profile if none
@@ -129,6 +144,8 @@ signals:
     void focusGroupRemoved(const QString &id);
 
 private:
+    Task stamped(Task task) const;
+
     struct Private;
     std::unique_ptr<Private> d;
 };
