@@ -306,6 +306,38 @@ private slots:
         QVERIFY(count.isValid());
         QVERIFY(markedPixels(paintRow(delegate, model.index(0, 0)), count.left(), count.right() + 1) > 0);
     }
+
+    // An item in a focus tab group shows a dot in that group's colour at the
+    // right of its row, where a count would be; the text is kept clear of it.
+    void focusMarkerAtTheRight()
+    {
+        QStandardItemModel model;
+        const QString longName(60, QLatin1Char('W'));
+        model.appendRow(row(SidebarModel::Kind::Item, longName));
+        QStandardItem *focused = row(SidebarModel::Kind::Item, longName);
+        const QColor colour(0x80, 0x00, 0xff);
+        focused->setData(colour, SidebarModel::FocusMarkerRole);
+        model.appendRow(focused);
+        const QModelIndex withMarker = model.index(1, 0);
+
+        Delegate delegate;
+        const QStyleOptionViewItem option = rowOption();
+        QVERIFY(!SidebarDelegate::focusMarkerRect(option, model.index(0, 0)).isValid());
+        const QRect marker = SidebarDelegate::focusMarkerRect(option, withMarker);
+        QVERIFY(marker.isValid());
+        QVERIFY(marker.right() < rowRect.right() - SidebarTree::selectionInset);
+        QCOMPARE(marker.width(), option.decorationSize.width());
+
+        QStyleOptionViewItem narrowed = rowOption();
+        delegate.initStyleOption(&narrowed, withMarker);
+        QVERIFY(narrowed.rect.right() < marker.left());
+
+        const QImage image = paintRow(delegate, withMarker);
+        QVERIFY(near(image.pixelColor(marker.center()), colour));
+        QCOMPARE(markedPixels(image, narrowed.rect.right() + 1, marker.left()), 0);
+
+        QVERIFY(delegate.sizeHint(option, withMarker).width() > delegate.sizeHint(option, model.index(0, 0)).width());
+    }
 };
 
 QTEST_MAIN(TestSidebarDelegate)

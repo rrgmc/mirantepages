@@ -537,6 +537,8 @@ SidebarModel::SidebarModel(const Model &model, const KindRegistry &kinds, QObjec
         const QModelIndex index = indexOf(id);
         if (index.isValid())
             emitChanged(this, index);
+        // The item rows in their homes show the group's colour and name.
+        itemRowsChanged({FocusMarkerRole, Qt::ToolTipRole});
     };
     for (const auto signal : {&Model::focusGroupAdded, &Model::focusGroupChanged, &Model::focusGroupRemoved})
         connect(&model, signal, this, focusChanged);
@@ -556,7 +558,9 @@ void SidebarModel::setItemIcons(ItemIcons *icons)
 
 // Repaints the item rows, which are the children of the tab group and focus
 // tab group rows.
-void SidebarModel::itemIconsChanged()
+void SidebarModel::itemIconsChanged() { itemRowsChanged({Qt::DecorationRole}); }
+
+void SidebarModel::itemRowsChanged(const QList<int> &roles)
 {
     for (const Node &node : d->tree.nodes) {
         if ((node.kind != Kind::TabGroup && node.kind != Kind::FocusGroup) || node.children.empty())
@@ -564,7 +568,7 @@ void SidebarModel::itemIconsChanged()
         const int first = node.children.front();
         const int last = node.children.back();
         emit dataChanged(createIndex(d->tree.nodes[std::size_t(first)].row, 0, quintptr(first)),
-                         createIndex(d->tree.nodes[std::size_t(last)].row, 0, quintptr(last)), {Qt::DecorationRole});
+                         createIndex(d->tree.nodes[std::size_t(last)].row, 0, quintptr(last)), roles);
     }
 }
 
@@ -800,16 +804,31 @@ QVariant SidebarModel::data(const QModelIndex &index, int role) const
                 return d->itemIcons->icon(*item);
             return kind ? lineIcon(kind->iconName()) : lineIcon(QStringLiteral("unknown"));
         }
+        // An item row in its home names the focus tab group that shows its
+        // page, with that group's colour; SidebarDelegate draws its dot at the
+        // right. A FocusItem row sits under that group already.
+        const FocusGroup *focusGroup =
+            node->kind == Kind::Item && (role == FocusMarkerRole || role == Qt::ToolTipRole)
+                ? d->model.focusGroupOfItem(item->id)
+                : nullptr;
+        if (role == FocusMarkerRole)
+            return focusGroup ? QVariant(tints::tabGroupColour(focusGroup->colour, QApplication::palette()))
+                              : QVariant();
         // The whole title, which the narrow sidebar may cut short. An item of
-        // an unknown kind also says so.
+        // an unknown kind also says so, and an item in a focus tab group
+        // names it.
         // Plain text, since a page or a plugin sets the title, and a tooltip
         // would otherwise guess rich text.
         if (role == Qt::ToolTipRole) {
-            const QString title = displaynames::itemTitle(*item, kind);
-            if (kind)
-                return Qt::convertFromPlainText(title);
-            return Qt::convertFromPlainText(title + QLatin1Char('\n')
-                                            + tr("A kind of item this version does not know: %1").arg(item->kind));
+            QString text = displaynames::itemTitle(*item, kind);
+            if (!kind)
+                text += QLatin1Char('\n') + tr("A kind of item this version does not know: %1").arg(item->kind);
+            if (focusGroup) {
+                const QString name =
+                    focusGroup->name.isEmpty() ? tr("Untitled focus tab group") : focusGroup->name;
+                text += QLatin1Char('\n') + tr("In Focus › %1").arg(name);
+            }
+            return Qt::convertFromPlainText(text);
         }
         return {};
     }

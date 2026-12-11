@@ -52,6 +52,7 @@ public:
         ClosedRole,                   // true for a done or archived task and every row under it
         TabGroupColourRole,           // tab groups: QColor, the colour of their dot
         FocusGroupIdRole,             // focus tab groups and their FocusItem rows
+        FocusMarkerRole,              // items in a focus tab group: QColor, that focus tab group's colour
     };
     SidebarModel(const Model &model, const KindRegistry &kinds, QObject *parent = nullptr);
     ~SidebarModel() override;
@@ -93,6 +94,8 @@ signals:
 
 private:
     void itemIconsChanged();
+    // Emits dataChanged() for roles on every item and FocusItem row.
+    void itemRowsChanged(const QList<int> &roles);
     struct Private;
     std::unique_ptr<Private> d;
 };
