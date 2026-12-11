@@ -40,8 +40,10 @@ void stopWaitingForActivation()
 }
 
 // Removes MoveToActiveSpace from the window after the delay, unless
-// bringToActiveSpace was called again since.
-void stopMovingLater(const QPointer<QWidget> &guard, NSWindow *window, quint64 call, double seconds)
+// bringToActiveSpace was called again since. guard is taken by value: a block
+// captures a C++ reference as a reference, so the delayed block would read the
+// caller's variable after it is gone.
+void stopMovingLater(QPointer<QWidget> guard, NSWindow *window, quint64 call, double seconds)
 {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, static_cast<int64_t>(seconds * NSEC_PER_SEC)),
                    dispatch_get_main_queue(), ^{
