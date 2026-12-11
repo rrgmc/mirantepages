@@ -1,0 +1,1 @@
+- Experimental plugins can make HTTPS requests to the hosts they name, and keep secrets in the system's key store. The Plugins dialog can forget a plugin's secrets, also when uninstalling it.

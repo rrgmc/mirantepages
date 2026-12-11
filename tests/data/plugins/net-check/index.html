@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Net Check</title>
+<link rel="stylesheet" href="style.css">
+<!-- No inline script: the content security policy forbids it. -->
+<script src="/_mirante/api.js"></script>
+<script src="app.js" defer></script>
+</head>
+<body>
+<h1>Net Check</h1>
+<p>The checks of docs/plans/m8-checks.md, against the public GitHub API. Each button shows its result or the error's code.</p>
+
+<section>
+<h2>fetch</h2>
+<p>
+<button id="zen" type="button">Zen</button>
+<button id="rate-limit" type="button">Rate limit</button>
+<button id="avatar" type="button">Avatar</button>
+<button id="markdown" type="button">Markdown</button>
+<button id="not-found" type="button">Not found</button>
+</p>
+<p>
+<button id="not-listed" type="button">Not listed</button>
+<button id="redirect-elsewhere" type="button">Redirect elsewhere</button>
+<button id="plain-http" type="button">Plain HTTP</button>
+<button id="forbidden-header" type="button">Forbidden header</button>
+<button id="timeout" type="button">Timeout</button>
+<button id="six" type="button">Six at once</button>
+</p>
+<pre id="fetch-result">No request yet.</pre>
+<img id="avatar-image" alt="" width="64" height="64" hidden>
+</section>
+
+<section>
+<h2>Secrets</h2>
+<p>Token: <span id="token-state">checking…</span></p>
+<input id="token" type="password" placeholder="A GitHub token" autocomplete="off">
+<button id="save-token" type="button">Save</button>
+<button id="remove-token" type="button">Remove</button>
+<p><button id="large-secret" type="button">Large secret</button></p>
+<pre id="secret-result">No call yet.</pre>
+</section>
+
+<p id="status"></p>
+</body>
+</html>

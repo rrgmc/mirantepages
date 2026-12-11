@@ -1,6 +1,6 @@
 # Plugin system
 
-- Status: Phase 1 is built, as the code plan [m7-plugins.md](../plans/m7-plugins.md) describes; its guide for plugin authors is [plugins.md](../plugins.md). Phase 2 is planned in [m8-plugins-network.md](../plans/m8-plugins-network.md). Phase 3 is research. Its decisions are recorded, as Proposed, in decisions 0067 to 0076 and 0078, listed in [decisions](#decisions).
+- Status: Phase 1 is built, as the code plan [m7-plugins.md](../plans/m7-plugins.md) describes; its guide for plugin authors is [plugins.md](../plugins.md). Phase 2 is built, as the code plan [m8-plugins-network.md](../plans/m8-plugins-network.md) describes. Phase 3 is research. Its decisions are recorded, as Proposed, in decisions 0067 to 0076 and 0078, listed in [decisions](#decisions).
 - Date: 2026-12-10
 
 This document describes a plugin system for Mirante Pages in enough detail to implement it. Part 1 is the design: what a plugin is and how it is kept safe. Part 2 is the implementation: classes, files, protocols, settings, build changes, tests, and the checks that end the first phase.

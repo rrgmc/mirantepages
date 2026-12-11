@@ -3,13 +3,17 @@
 // Plugin… through the install dialog; Uninstall, asked first; Add Debugging
 // Folder… refusing a folder inside a workspace, and Remove Debugging
 // Folder; Pack…; Get New Version; the section "Used by this workspace", whose
-// entries' addresses go through openUntrustedUrl; and closing when plugins
-// are turned off. File choosers and questions are answered by the test.
+// entries' addresses go through openUntrustedUrl; closing when plugins are
+// turned off; and, with PluginSecrets over FakeSecretStore, Forget Secrets…,
+// rows for kept secrets of plugins not installed, and Uninstall's check box.
+// File choosers and questions are answered by the test.
 #include "core/DeviceSettings.h"
 #include "plugins/PluginLibrary.h"
 #include "plugins/PluginPacker.h"
 #include "ui/PluginInstallDialog.h"
 #include "ui/PluginsDialog.h"
+#include "web/PluginSecrets.h"
+#include "../support/FakeSecretStore.h"
 
 #include <QDir>
 #include <QFile>
@@ -74,11 +78,15 @@ class TestPluginsDialog : public QObject {
     std::unique_ptr<QTemporaryDir> dir;
     std::unique_ptr<DeviceSettings> settings;
     std::unique_ptr<PluginLibrary> library;
+    std::unique_ptr<FakeSecretStore> store;
+    std::unique_ptr<PluginSecrets> secrets;
     std::unique_ptr<PluginsDialog> dialog;
     QString helloFile;   // hello, packed
     QString minimalDir;  // the minimal plugin's debugging folder, as stored
     QStringList questions;
     bool answer = true;
+    QStringList checkQuestions;   // "question | check box"
+    std::optional<bool> checkAnswer;
     QStringList informs;
     QList<QUrl> opened;
     QList<QUrl> untrusted;
@@ -88,13 +96,33 @@ class TestPluginsDialog : public QObject {
     QTreeWidget *pluginRows() const { return dialog->findChild<QTreeWidget *>(QStringLiteral("plugins")); }
     QTreeWidget *useRows() const { return dialog->findChild<QTreeWidget *>(QStringLiteral("workspacePlugins")); }
 
-    void makeDialog(EntityActions *actions = nullptr)
+    QPushButton *forgetButton() const { return dialog->findChild<QPushButton *>(QStringLiteral("forgetSecrets")); }
+
+    // Keeps a secret for pluginId, as a page would, and waits for it.
+    void keepSecret(const QString &pluginId, const QString &workspaceId = QStringLiteral("ws-1"))
     {
-        dialog = std::make_unique<PluginsDialog>(*library, actions,
+        bool done = false;
+        QString code;
+        secrets->set(workspaceId, pluginId, QStringLiteral("token"), QStringLiteral("abc"), nullptr,
+                     [&](const SecretAnswer &result) {
+                         code = result.code;
+                         done = true;
+                     });
+        QTRY_VERIFY(done);
+        QCOMPARE(code, QString());
+    }
+
+    void makeDialog(EntityActions *actions = nullptr, bool withSecrets = true)
+    {
+        dialog = std::make_unique<PluginsDialog>(*library, withSecrets ? secrets.get() : nullptr, actions,
                                                  [this](const QUrl &url) { untrusted << url; });
         dialog->setConfirm([this](const QString &question) {
             questions << question;
             return answer;
+        });
+        dialog->setConfirmWithCheck([this](const QString &question, const QString &check) {
+            checkQuestions << question + QStringLiteral(" | ") + check;
+            return checkAnswer;
         });
         dialog->setInform([this](const QString &text) { informs << text; });
         dialog->setUrlOpener([this](const QUrl &url) { opened << url; });
@@ -119,12 +147,16 @@ private slots:
         library = std::make_unique<PluginLibrary>(dir->filePath(QStringLiteral("plugins.d")), *settings, appVersion());
         library->setEnabled(true);
         QTRY_VERIFY(!library->isReading());
+        store = std::make_unique<FakeSecretStore>();
+        secrets = std::make_unique<PluginSecrets>(*store, *settings);
         helloFile = dir->filePath(QStringLiteral("hello.mpplugin"));
         QCOMPARE(plugins::pack(dataDir + QStringLiteral("/hello"), helloFile, appVersion()), QString());
         QCOMPARE(library->addDebugFolder(dataDir + QStringLiteral("/minimal")), QString());
         minimalDir = library->debugFolders().value(0);
         questions.clear();
         answer = true;
+        checkQuestions.clear();
+        checkAnswer.reset();
         informs.clear();
         opened.clear();
         untrusted.clear();
@@ -136,6 +168,8 @@ private slots:
     void cleanup()
     {
         dialog.reset();
+        secrets.reset();
+        store.reset();
         library.reset();
         settings.reset();
         dir.reset();
@@ -300,6 +334,124 @@ private slots:
         auto *reason = dialog->findChild<QLabel *>(QStringLiteral("pluginReason"));
         QVERIFY(reason);
         QCOMPARE(reason->textFormat(), Qt::PlainText);
+    }
+
+    void forgetSecretsHiddenWithoutService()
+    {
+        makeDialog(nullptr, false);
+        QVERIFY(forgetButton());
+        QVERIFY(forgetButton()->isHidden());
+        QCOMPARE(pluginRows()->topLevelItemCount(), 1);
+
+        // Uninstall never offers the box.
+        QCOMPARE(library->install(library->check(helloFile)), QString());
+        dialog->uninstall(QStringLiteral("hello"));
+        QCOMPARE(questions.size(), 1);
+        QVERIFY(checkQuestions.isEmpty());
+        QVERIFY(!library->find(QStringLiteral("hello")));
+    }
+
+    void forgetSecretsFollowsKeptSecrets()
+    {
+        QCOMPARE(library->install(library->check(helloFile)), QString());
+        QTRY_COMPARE(pluginRows()->topLevelItemCount(), 2);
+        QVERIFY(!forgetButton()->isHidden());
+        pluginRows()->setCurrentItem(pluginRows()->topLevelItem(0));   // Hello
+        QVERIFY(!forgetButton()->isEnabled());
+
+        // Without kept secrets: nothing asked, nothing done.
+        dialog->forgetSecrets(QStringLiteral("hello"));
+        QVERIFY(questions.isEmpty());
+
+        keepSecret(QStringLiteral("hello"));
+        keepSecret(QStringLiteral("hello"), QStringLiteral("ws-2"));
+        QTRY_VERIFY(forgetButton()->isEnabled());
+
+        // Cancelled: kept.
+        answer = false;
+        dialog->forgetSecrets(QStringLiteral("hello"));
+        QCOMPARE(questions,
+                 QStringList{QStringLiteral("Forget the secrets that Hello keeps on this computer, for every "
+                                            "workspace? It will ask for them again.")});
+        QVERIFY(secrets->hasSecrets(QStringLiteral("hello")));
+
+        answer = true;
+        dialog->forgetSecrets(QStringLiteral("hello"));
+        QTRY_VERIFY(!secrets->hasSecrets(QStringLiteral("hello")));
+        QVERIFY(store->values.isEmpty());
+        QTRY_VERIFY(!forgetButton()->isEnabled());
+        QVERIFY(informs.isEmpty());
+        QVERIFY(library->find(QStringLiteral("hello")));
+    }
+
+    void rowForKeptSecretsOfAPluginNotInstalled()
+    {
+        keepSecret(QStringLiteral("gone"));
+        QTRY_COMPARE(rows(pluginRows()),
+                     (QStringList{QStringLiteral("Minimal | minimal | 1.0.0 | Debugging: %1 | Runs")
+                                      .arg(QDir::toNativeSeparators(minimalDir)),
+                                  QStringLiteral("gone | gone |  |  | Not installed; secrets kept")}));
+        pluginRows()->setCurrentItem(pluginRows()->topLevelItem(1));
+        QVERIFY(forgetButton()->isEnabled());
+        for (const QString &name : {QStringLiteral("getNewVersion"), QStringLiteral("uninstall"),
+                                    QStringLiteral("showInFolder"), QStringLiteral("pack"),
+                                    QStringLiteral("removeDebugFolder")})
+            QVERIFY2(!dialog->findChild<QPushButton *>(name)->isEnabled(), qPrintable(name));
+        auto *reason = dialog->findChild<QLabel *>(QStringLiteral("pluginReason"));
+        QVERIFY(reason->isHidden());
+
+        // Its button acts on it, named by its id; the row goes once forgotten.
+        forgetButton()->click();
+        QCOMPARE(questions.size(), 1);
+        QVERIFY(questions.first().startsWith(QStringLiteral("Forget the secrets that gone keeps")));
+        QTRY_COMPARE(pluginRows()->topLevelItemCount(), 1);
+        QVERIFY(secrets->pluginsWithSecrets().isEmpty());
+    }
+
+    void uninstallWithKeptSecrets()
+    {
+        const QString question =
+            QStringLiteral("Uninstall Hello? Items that use it keep their data, and show that it is not installed.");
+        QCOMPARE(library->install(library->check(helloFile)), QString());
+        keepSecret(QStringLiteral("hello"));
+
+        // Cancelled: nothing changes.
+        checkAnswer.reset();
+        dialog->uninstall(QStringLiteral("hello"));
+        QCOMPARE(checkQuestions,
+                 QStringList{question + QStringLiteral(" | Also forget its secrets on this computer")});
+        QVERIFY(questions.isEmpty());
+        QVERIFY(library->find(QStringLiteral("hello")));
+
+        // The box off: uninstalled, secrets kept, and its row stays.
+        checkAnswer = false;
+        dialog->uninstall(QStringLiteral("hello"));
+        QVERIFY(!library->find(QStringLiteral("hello")));
+        QVERIFY(secrets->hasSecrets(QStringLiteral("hello")));
+        QTRY_VERIFY(rows(pluginRows()).contains(QStringLiteral("hello | hello |  |  | Not installed; secrets kept")));
+
+        // The box on: forgotten after the uninstall.
+        QCOMPARE(library->install(library->check(helloFile)), QString());
+        checkAnswer = true;
+        dialog->uninstall(QStringLiteral("hello"));
+        QCOMPARE(checkQuestions.size(), 3);
+        QVERIFY(!library->find(QStringLiteral("hello")));
+        QTRY_VERIFY(!secrets->hasSecrets(QStringLiteral("hello")));
+        QVERIFY(store->values.isEmpty());
+        QTRY_COMPARE(pluginRows()->topLevelItemCount(), 1);
+        QVERIFY(informs.isEmpty());
+        QVERIFY(questions.isEmpty());
+    }
+
+    void forgetErrorIsShown()
+    {
+        keepSecret(QStringLiteral("gone"));
+        store->unavailable = true;
+        dialog->forgetSecrets(QStringLiteral("gone"));
+        QTRY_COMPARE(informs.size(), 1);
+        QCOMPARE(informs.first(),
+                 QStringLiteral("The system's key store cannot be used now. Nothing more was forgotten."));
+        QVERIFY(secrets->hasSecrets(QStringLiteral("gone")));
     }
 
     void closesWhenPluginsAreTurnedOff()

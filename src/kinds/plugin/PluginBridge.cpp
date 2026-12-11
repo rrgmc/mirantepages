@@ -1,12 +1,18 @@
 #include "kinds/plugin/PluginBridge.h"
 
 #include "kinds/ItemContext.h"
+#include "kinds/plugin/PluginServices.h"
+#include "plugins/PluginFetchRules.h"
 #include "plugins/PluginLibrary.h"
+#include "web/PluginNetwork.h"
+#include "web/PluginSecrets.h"
 
 #include <QCoreApplication>
+#include <QHash>
 #include <QJsonDocument>
 #include <QJsonValue>
 #include <QSet>
+#include <QStringDecoder>
 #include <QUrl>
 
 #include <algorithm>
@@ -26,14 +32,33 @@ constexpr double kBurst = 100;
 constexpr qsizetype kMaxDataBytes = 256 * 1024;
 constexpr qsizetype kMaxTitleLength = 200;
 
-// The calls of phase 1. fetch, secrets.* and addItems belong to later
-// phases, so they are unknown here, as any other name.
+const QString kFetch = QStringLiteral("fetch");
+const QString kSecretsGet = QStringLiteral("secrets.get");
+const QString kSecretsSet = QStringLiteral("secrets.set");
+const QString kSecretsRemove = QStringLiteral("secrets.remove");
+
+// The calls of phases 1 and 2. addItems belongs to a later phase, so it is
+// unknown here, as any other name.
 const QSet<QString> &knownMethods()
 {
-    static const QSet<QString> methods{QStringLiteral("data.get"), QStringLiteral("data.set"),
-                                       QStringLiteral("setTitle"), QStringLiteral("openInBrowser"),
-                                       QStringLiteral("openHere")};
+    static const QSet<QString> methods{
+        QStringLiteral("data.get"), QStringLiteral("data.set"), QStringLiteral("setTitle"),
+        QStringLiteral("openInBrowser"), QStringLiteral("openHere"), kFetch, kSecretsGet, kSecretsSet,
+        kSecretsRemove};
     return methods;
+}
+
+// The permission each call needs in the running manifest. One table, so a
+// later call cannot skip the check; calls not in it need none.
+const QHash<QString, QString> &neededPermissions()
+{
+    static const QHash<QString, QString> permissions{
+        {kFetch, QStringLiteral("fetch")},
+        {kSecretsGet, QStringLiteral("secrets")},
+        {kSecretsSet, QStringLiteral("secrets")},
+        {kSecretsRemove, QStringLiteral("secrets")},
+    };
+    return permissions;
 }
 
 QJsonObject success(const QJsonValue &value = QJsonValue::Null)
@@ -49,10 +74,43 @@ QJsonObject failure(const QString &code, const QString &message)
 // The item's data, {} when it is missing or not an object.
 QJsonObject dataOf(const QJsonObject &config) { return config.value(kData).toObject(); }
 
+// A fetch answer as the page gets it: {status, headers, url} and body, as
+// text, or bodyBase64 for arrayBuffer.
+QJsonObject fetchValue(const FetchAnswer &answer, bool binary)
+{
+    QJsonObject headers;
+    // Header values are bytes; the browser's Headers maps each byte to one
+    // character, as Latin-1 does.
+    for (const auto &[name, value] : answer.headers)
+        headers.insert(QString::fromLatin1(name), QString::fromLatin1(value));
+    QJsonObject result{
+        {QStringLiteral("status"), answer.status},
+        {QStringLiteral("headers"), headers},
+        {QStringLiteral("url"), answer.url.toString(QUrl::FullyEncoded)},
+    };
+    if (binary) {
+        result.insert(QStringLiteral("bodyBase64"), QString::fromLatin1(answer.body.toBase64()));
+    } else {
+        // As the browser's text(): bad bytes become replacement characters,
+        // and a byte order mark at the start is skipped, so JSON.parse in
+        // api.js reads what the server meant.
+        QStringDecoder decode(QStringDecoder::Utf8);
+        result.insert(QStringLiteral("body"), QString(decode(answer.body)));
+    }
+    return result;
+}
+
 } // namespace
 
-PluginBridge::PluginBridge(ItemContext &context, PluginSnapshotPtr running, PluginLibrary *library, QObject *parent)
-    : QObject(parent), m_context(context), m_running(std::move(running)), m_library(library), m_tokens(kBurst)
+PluginBridge::PluginBridge(ItemContext &context, PluginSnapshotPtr running, const PluginServices &services,
+                           QObject *parent)
+    : QObject(parent),
+      m_context(context),
+      m_running(std::move(running)),
+      m_library(services.library),
+      m_network(services.network),
+      m_secrets(services.secrets),
+      m_tokens(kBurst)
 {
     const QJsonObject config = m_context.config();
     const QJsonValue saved = config.value(kPluginVersion);
@@ -67,10 +125,25 @@ PluginBridge::PluginBridge(ItemContext &context, PluginSnapshotPtr running, Plug
         {QStringLiteral("apiVersion"), 1},
     };
     m_pageData = dataOf(config);
+    // A page acts for the workspace it was opened in, even when another
+    // opens later.
+    if (m_secrets)
+        m_workspace = m_secrets->workspace();
     m_clock.start();
 }
 
-PluginBridge::~PluginBridge() = default;
+PluginBridge::~PluginBridge()
+{
+    if (m_network)
+        m_network->cancel(this);
+}
+
+void PluginBridge::close()
+{
+    m_closed = true;
+    if (m_network)
+        m_network->cancel(this);
+}
 
 QJsonObject PluginBridge::info() const { return m_info; }
 
@@ -96,8 +169,24 @@ void PluginBridge::call(int id, const QString &method, const QJsonObject &args)
         return;
     }
 
-    // Phase 1's calls need no permission, so the manifest is not asked. Phase
-    // 2 checks fetch and secrets against it here.
+    // The permission, before the arguments, so a plugin that did not ask
+    // learns that first.
+    if (const QString permission = neededPermissions().value(method); !permission.isEmpty()) {
+        if (!m_running || !m_running->manifest.permissions.contains(permission)) {
+            emit reply(id, failure(QStringLiteral("notPermitted"),
+                                   tr("This plugin did not ask for the %1 permission.").arg(permission)));
+            return;
+        }
+    }
+
+    if (method == kFetch) {
+        callFetch(id, args);
+        return;
+    }
+    if (method == kSecretsGet || method == kSecretsSet || method == kSecretsRemove) {
+        callSecrets(id, method, args);
+        return;
+    }
 
     const auto badRequest = [&](const QString &message) {
         emit reply(id, failure(QStringLiteral("badRequest"), message));
@@ -174,6 +263,75 @@ void PluginBridge::call(int id, const QString &method, const QJsonObject &args)
         m_context.openTemporaryTab(url);
     }
     emit reply(id, success());
+}
+
+void PluginBridge::callFetch(int id, const QJsonObject &args)
+{
+    if (!m_network) {
+        emit reply(id, failure(QStringLiteral("unavailable"), tr("This view cannot make requests.")));
+        return;
+    }
+    // The permission check passed, so m_running is set.
+    const QStringList &hosts = m_running->manifest.hosts;
+    plugins::FetchCheck check = plugins::checkFetch(args, hosts, m_network->policy());
+    if (!check.request) {
+        emit reply(id, failure(check.code, check.message));
+        return;
+    }
+    const bool binary = check.request->binaryAnswer;
+    // The network drops the answer once this bridge cancels or is
+    // destroyed; the guard also covers an answer already on its way.
+    QPointer<PluginBridge> self(this);
+    m_network->fetch(m_running->manifest.id, hosts, std::move(*check.request), this,
+                     [self, id, binary](const FetchAnswer &answer) {
+                         if (!self || self->m_closed)
+                             return;
+                         if (!answer.code.isEmpty())
+                             emit self->reply(id, failure(answer.code, answer.message));
+                         else
+                             emit self->reply(id, success(fetchValue(answer, binary)));
+                     });
+}
+
+void PluginBridge::callSecrets(int id, const QString &method, const QJsonObject &args)
+{
+    if (!m_secrets) {
+        emit reply(id, failure(QStringLiteral("unavailable"), tr("This view cannot keep secrets.")));
+        return;
+    }
+    const QJsonValue name = args.value(QStringLiteral("name"));
+    if (!name.isString()) {
+        emit reply(id, failure(QStringLiteral("badRequest"), tr("%1 needs a name.").arg(method)));
+        return;
+    }
+    const QJsonValue value = args.value(QStringLiteral("value"));
+    if (method == kSecretsSet && !value.isString()) {
+        emit reply(id, failure(QStringLiteral("badRequest"), tr("A secret's value must be a text.")));
+        return;
+    }
+
+    // PluginSecrets drops the answer once this bridge is destroyed; the
+    // guard covers a closed page.
+    QPointer<PluginBridge> self(this);
+    const bool isGet = method == kSecretsGet;
+    auto done = [self, id, isGet](const SecretAnswer &answer) {
+        if (!self || self->m_closed)
+            return;
+        if (!answer.code.isEmpty())
+            emit self->reply(id, failure(answer.code, answer.message));
+        else if (isGet && answer.value)
+            emit self->reply(id, success(*answer.value));
+        else
+            emit self->reply(id, success());
+    };
+    // The permission check passed, so m_running is set.
+    const QString &pluginId = m_running->manifest.id;
+    if (isGet)
+        m_secrets->get(m_workspace, pluginId, name.toString(), this, std::move(done));
+    else if (method == kSecretsSet)
+        m_secrets->set(m_workspace, pluginId, name.toString(), value.toString(), this, std::move(done));
+    else
+        m_secrets->remove(m_workspace, pluginId, name.toString(), this, std::move(done));
 }
 
 void PluginBridge::configChanged()

@@ -19,6 +19,7 @@
 #include "platform/Tray.h"
 #include "web/PageFreezer.h"
 #include "web/PageUnloader.h"
+#include "web/PluginSecrets.h"
 #include "web/ProfileManager.h"
 #include "web/ViewPool.h"
 #include "bridge/BrowserOpener.h"
@@ -169,6 +170,7 @@ struct MainWindow::Private {
     UpdateBar *updateBar = nullptr;
     // The plugins of this computer, from main(); null in most tests.
     PluginLibrary *plugins = nullptr;
+    PluginSecrets *pluginSecrets = nullptr;
     PluginNoticeBar *pluginNoticeBar = nullptr;
     QPointer<PluginsDialog> pluginsDialog;
     // The notice of the workspace's plugins waits for the library to finish
@@ -1402,6 +1404,10 @@ bool MainWindow::openWorkspace(const QString &path)
     // for a profile.
     if (d->web.profiles)
         d->web.profiles->setWorkspace(d->model.workspace().id);
+    // Plugin secrets are kept per workspace; a page reads the id when it
+    // loads.
+    if (d->pluginSecrets)
+        d->pluginSecrets->setWorkspace(d->model.workspace().id);
     // The plugins learn the workspace's list and folders before any plugin
     // tab loads.
     d->updateKnownWorkspaces();
@@ -1573,10 +1579,13 @@ void MainWindow::setExtension(ExtensionServer *server, platform::HostRegistratio
     });
 }
 
-void MainWindow::setPlugins(PluginLibrary *library)
+void MainWindow::setPlugins(PluginLibrary *library, PluginSecrets *secrets)
 {
     Q_ASSERT(!d->plugins);
     d->plugins = library;
+    d->pluginSecrets = secrets;
+    if (secrets && !d->workspace.isEmpty())
+        secrets->setWorkspace(d->model.workspace().id);
     d->actions->setPluginLibrary(library);
     d->itemIcons->setPluginLibrary(library);
     if (!library)
@@ -1605,7 +1614,7 @@ void MainWindow::showPlugins()
     if (!d->plugins || !d->plugins->isEnabled())
         return;
     if (!d->pluginsDialog) {
-        d->pluginsDialog = new PluginsDialog(*d->plugins, d->actions,
+        d->pluginsDialog = new PluginsDialog(*d->plugins, d->pluginSecrets, d->actions,
                                              [this](const QUrl &url) { openUntrustedUrl(url); }, this);
         d->pluginsDialog->setAttribute(Qt::WA_DeleteOnClose);
     }

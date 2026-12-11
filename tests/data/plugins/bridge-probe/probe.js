@@ -47,6 +47,33 @@ window.run = function (key, method, ...args) {
   return true;
 };
 
+// Runs app.fetch(url, options) and keeps its outcome under key, as run()
+// does, with bytes as arrays of numbers so the test can compare them: an
+// options.bodyBytes array is sent as an ArrayBuffer body, and an
+// ArrayBuffer answer is kept as bodyBytes. The secrets calls need nothing
+// more than run().
+window.fetchProbe = function (key, url, options) {
+  delete probe.results[key];
+  const o = Object.assign({}, options);
+  if (Array.isArray(o.bodyBytes)) {
+    o.body = new Uint8Array(o.bodyBytes).buffer;
+    delete o.bodyBytes;
+  }
+  app.fetch(url, o).then(
+    (res) => {
+      const value = Object.assign({}, res);
+      if (res.body instanceof ArrayBuffer) {
+        value.bodyBytes = Array.from(new Uint8Array(res.body));
+        delete value.body;
+      }
+      probe.results[key] = JSON.stringify({ ok: true, value });
+    },
+    (error) => {
+      probe.results[key] = JSON.stringify({ ok: false, code: error.code, isError: error instanceof Error });
+    });
+  return true;
+};
+
 // Makes count data.get calls at once, and keeps under key how many
 // succeeded and how many were refused with rateLimited, once all settled.
 window.burst = function (key, count) {

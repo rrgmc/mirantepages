@@ -9,7 +9,8 @@
 // Then the browser extension's section of the settings dialog: the host's
 // state, Register and Unregister, and the extension's state. Then the plugin
 // install dialog's actions, its downgrade question, the hosts and
-// permissions an update changes, and a check with an error; and the
+// permissions an update changes, the meanings of permissions, the line for
+// fetch without hosts, and a check with an error; and the
 // settings dialog's Plugins section.
 #include "../support/TestRegistry.h"
 #include "Version.h"
@@ -278,6 +279,8 @@ private slots:
     void pluginInstallActions();
     void pluginInstallDowngradeAsks();
     void pluginInstallMarksChanges();
+    void pluginInstallPermissionMeanings();
+    void pluginInstallFetchWithoutHosts();
     void pluginInstallError();
     void settingsPlugins();
 
@@ -1563,7 +1566,38 @@ void TestDialogs::pluginInstallMarksChanges()
              (QStringList{QStringLiteral("api.example.com"), QStringLiteral("cdn.example.com (new)"),
                           QStringLiteral("old.example.com (removed)")}));
     QCOMPARE(dialog.permissionLines(),
-             (QStringList{QStringLiteral("fetch (new)"), QStringLiteral("secrets (removed)")}));
+             (QStringList{QStringLiteral("fetch (new): requests to the hosts above, made by the app"),
+                          QStringLiteral("secrets (removed): values kept in this computer's key store")}));
+}
+
+void TestDialogs::pluginInstallPermissionMeanings()
+{
+    PluginInstallDialog dialog(pluginCheck(QStringLiteral("1.0.0"), InstallCheck::Action::Install, {},
+                                           {QStringLiteral("api.example.com")},
+                                           {QStringLiteral("fetch"), QStringLiteral("secrets")}));
+    QCOMPARE(dialog.permissionLines(),
+             (QStringList{QStringLiteral("fetch: requests to the hosts above, made by the app"),
+                          QStringLiteral("secrets: values kept in this computer's key store")}));
+    PluginInstallDialog none(pluginCheck(QStringLiteral("1.0.0"), InstallCheck::Action::Install));
+    QCOMPARE(none.permissionLines(), QStringList{QStringLiteral("None")});
+}
+
+void TestDialogs::pluginInstallFetchWithoutHosts()
+{
+    PluginInstallDialog noHosts(
+        pluginCheck(QStringLiteral("1.0.0"), InstallCheck::Action::Install, {}, {}, {QStringLiteral("fetch")}));
+    auto *line = noHosts.findChild<QLabel *>(QStringLiteral("pluginNoHosts"));
+    QVERIFY(line);
+    QCOMPARE(line->textFormat(), Qt::PlainText);
+    QCOMPARE(line->text(), QStringLiteral("It asks for fetch but names no host, so it cannot reach any."));
+
+    // With a host, or without fetch: no line.
+    PluginInstallDialog withHost(pluginCheck(QStringLiteral("1.0.0"), InstallCheck::Action::Install, {},
+                                             {QStringLiteral("api.example.com")}, {QStringLiteral("fetch")}));
+    QVERIFY(!withHost.findChild<QLabel *>(QStringLiteral("pluginNoHosts")));
+    PluginInstallDialog secretsOnly(
+        pluginCheck(QStringLiteral("1.0.0"), InstallCheck::Action::Install, {}, {}, {QStringLiteral("secrets")}));
+    QVERIFY(!secretsOnly.findChild<QLabel *>(QStringLiteral("pluginNoHosts")));
 }
 
 void TestDialogs::pluginInstallError()

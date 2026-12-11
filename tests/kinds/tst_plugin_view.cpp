@@ -8,7 +8,11 @@
 // from outside reaches the page and its own write does not; app.info; the
 // version bar; the placeholders for turned off, still reading, not
 // installed and a refused plugin; setTitle, openInBrowser and openHere;
-// refusals with their codes; the rate limit; and Inspect.
+// refusals with their codes; the rate limit; and Inspect. Phase 2: fetch
+// with each responseType against a local HTTP server, under a test
+// FetchPolicy for plain http; secrets over FakeSecretStore; the permission
+// check; unavailable without the services; and requests dropped with the
+// page.
 //
 // Plugins are debugging folders or files packed in a temporary folder, from
 // a copy of tests/data/plugins/bridge-probe.
@@ -20,9 +24,12 @@
 #include "kinds/plugin/PluginView.h"
 #include "plugins/PluginLibrary.h"
 #include "plugins/PluginPacker.h"
+#include "web/PluginNetwork.h"
 #include "web/PluginPage.h"
 #include "web/PluginProfiles.h"
+#include "web/PluginSecrets.h"
 
+#include "../support/FakeSecretStore.h"
 #include "../support/PluginTestMain.h"
 #include "FakeItemContext.h"
 
@@ -33,18 +40,23 @@
 #include <QEventLoop>
 #include <QFile>
 #include <QFileInfo>
+#include <QHostAddress>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLabel>
 #include <QMenu>
+#include <QPointer>
 #include <QPushButton>
 #include <QSignalSpy>
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTimer>
 #include <QToolButton>
 
+#include <functional>
 #include <memory>
 
 using namespace mirantepages;
@@ -179,6 +191,155 @@ QJsonObject probeConfig(const QJsonObject &more = {})
     return config;
 }
 
+// Removes a key from a plugin folder's manifest.
+bool removeFromManifest(const QString &dir, const QString &key)
+{
+    QFile file(dir + QStringLiteral("/manifest.json"));
+    if (!file.open(QIODevice::ReadOnly))
+        return false;
+    QJsonObject manifest = QJsonDocument::fromJson(file.readAll()).object();
+    file.close();
+    if (!manifest.contains(key))
+        return false;
+    manifest.remove(key);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate))
+        return false;
+    file.write(QJsonDocument(manifest).toJson());
+    return true;
+}
+
+// bridge-probe's snapshot, with the hosts and permissions its manifest
+// asks for, since mpPluginTestSnapshot() reads no manifest.
+PluginSnapshotPtr probeSnapshot(const QStringList &permissions)
+{
+    const PluginSnapshotPtr read = mpPluginTestSnapshot(QStringLiteral(MP_TEST_DATA_DIR "/plugins/bridge-probe"), kId);
+    auto snapshot = std::make_shared<PluginSnapshot>(*read);
+    snapshot->manifest.hosts = {QStringLiteral("127.0.0.1")};
+    snapshot->manifest.permissions = permissions;
+    return snapshot;
+}
+
+QJsonArray allBytes()
+{
+    QJsonArray bytes;
+    for (int i = 0; i < 256; ++i)
+        bytes.append(i);
+    return bytes;
+}
+
+QByteArray allBytesRaw()
+{
+    QByteArray bytes;
+    for (int i = 0; i < 256; ++i)
+        bytes.append(char(i));
+    return bytes;
+}
+
+// Adapted from tests/web/tst_plugin_network.cpp: a small HTTP/1.1 server
+// on 127.0.0.1 alone, the probe's only host. It reads each request, records
+// it, and hands it to handler, which answers now, later, or never. Without a
+// handler it answers 200 "ok".
+using Headers = QList<std::pair<QByteArray, QByteArray>>;
+
+struct Received {
+    QByteArray method;
+    QByteArray path;
+    Headers headers;
+    QByteArray body;
+    QPointer<QTcpSocket> socket;   // null once the connection closed
+
+    QByteArray header(const QByteArray &name) const
+    {
+        for (const auto &[key, value] : headers) {
+            if (key.compare(name, Qt::CaseInsensitive) == 0)
+                return value;
+        }
+        return {};
+    }
+};
+
+// Writes an answer and closes the connection.
+void respond(QTcpSocket *socket, int status, const Headers &headers = {}, const QByteArray &body = {})
+{
+    if (!socket)
+        return;
+    QByteArray out = "HTTP/1.1 " + QByteArray::number(status) + " Status\r\n";
+    for (const auto &[name, value] : headers)
+        out += name + ": " + value + "\r\n";
+    out += "Content-Length: " + QByteArray::number(body.size()) + "\r\n";
+    out += "Connection: close\r\n\r\n";
+    out += body;
+    socket->write(out);
+    socket->disconnectFromHost();
+}
+
+class HttpServer : public QObject {
+public:
+    HttpServer()
+    {
+        connect(&server, &QTcpServer::newConnection, this, [this] {
+            while (QTcpSocket *socket = server.nextPendingConnection()) {
+                connect(socket, &QTcpSocket::readyRead, this, [this, socket] { read(socket); });
+                connect(socket, &QTcpSocket::disconnected, socket, &QObject::deleteLater);
+            }
+        });
+        // Only the loopback address: listening on every interface could
+        // bring up the system firewall's question.
+        if (!server.listen(QHostAddress::LocalHost, 0))
+            qFatal("cannot listen: %s", qPrintable(server.errorString()));
+    }
+
+    int port() const { return server.serverPort(); }
+    QString url(const QString &path) const { return QStringLiteral("http://127.0.0.1:%1%2").arg(port()).arg(path); }
+
+    std::function<void(const Received &)> handler;
+    QList<Received> received;
+
+private:
+    void read(QTcpSocket *socket)
+    {
+        QByteArray &buffer = buffers[socket];
+        buffer += socket->readAll();
+        for (;;) {
+            const qsizetype end = buffer.indexOf("\r\n\r\n");
+            if (end < 0)
+                return;
+            const QList<QByteArray> lines = buffer.left(end).split('\n');
+            Received request;
+            const QList<QByteArray> first = lines.first().trimmed().split(' ');
+            if (first.size() < 2)
+                qFatal("bad request line");
+            request.method = first[0];
+            request.path = first[1];
+            qint64 length = 0;
+            for (qsizetype i = 1; i < lines.size(); ++i) {
+                const QByteArray line = lines[i].trimmed();
+                const qsizetype colon = line.indexOf(':');
+                if (colon <= 0)
+                    continue;
+                const QByteArray name = line.left(colon);
+                const QByteArray value = line.mid(colon + 1).trimmed();
+                request.headers.append({name, value});
+                if (name.compare("Content-Length", Qt::CaseInsensitive) == 0)
+                    length = value.toLongLong();
+            }
+            if (buffer.size() < end + 4 + length)
+                return;
+            request.body = buffer.mid(end + 4, length);
+            buffer.remove(0, end + 4 + length);
+            request.socket = socket;
+            received.append(request);
+            if (handler)
+                handler(request);
+            else
+                respond(socket, 200, {}, "ok");
+        }
+    }
+
+    QTcpServer server;
+    QHash<QTcpSocket *, QByteArray> buffers;
+};
+
 } // namespace
 
 class TestPluginView : public QObject {
@@ -194,11 +355,26 @@ class TestPluginView : public QObject {
         int pluginsShown = 0;
         int settingsShown = 0;
         QList<QUrl> untrusted;
+        // fetch reaches the local server alone; secrets stay in memory.
+        HttpServer server;
+        PluginNetwork network{QStringLiteral("MirantePagesTest/1.0"),
+                              plugins::FetchPolicy{QStringLiteral("http"), server.port()}};
+        FakeSecretStore store;
+        PluginSecrets secrets{store, settings};
 
+        // Without the network and the secrets, as in phase 1.
         PluginServices services()
         {
             return PluginServices{&library, &profiles, [this] { ++pluginsShown; }, [this] { ++settingsShown; },
                                   [this](const QUrl &url) { untrusted << url; }};
+        }
+
+        PluginServices fullServices()
+        {
+            PluginServices all = services();
+            all.network = &network;
+            all.secrets = &secrets;
+            return all;
         }
 
         // A copy of bridge-probe under the temporary folder.
@@ -240,8 +416,32 @@ class TestPluginView : public QObject {
         return f->library.debugFolders().value(0);
     }
 
+    // Loads view; its page, once the probe connected.
+    PluginPage *loadPage(PluginView &view)
+    {
+        view.load();
+        PluginPage *page = view.findChild<PluginPage *>();
+        return page && waitReady(page) ? page : nullptr;
+    }
+
+    QString fetchCall(const QString &key, const QString &path, const QString &options = QStringLiteral("{}"))
+    {
+        return QStringLiteral("fetchProbe('%1', '%2', %3)").arg(key, f->server.url(path), options);
+    }
+
+    // The outcome of the probe's fetch of path on the local server, kept
+    // under path.
+    QJsonObject fetchOutcome(PluginPage *page, const QString &path, const QString &options = QStringLiteral("{}"))
+    {
+        return run(page, path, fetchCall(path, path, options));
+    }
+
 private slots:
-    void init() { f = std::make_unique<Fixture>(); }
+    void init()
+    {
+        f = std::make_unique<Fixture>();
+        f->secrets.setWorkspace(QStringLiteral("ws-1"));
+    }
 
     void cleanup()
     {
@@ -730,7 +930,7 @@ private slots:
         QCOMPARE(context.temporaryTabs.size(), 1);
     }
 
-    void laterCallsAreUnknown()
+    void nullServicesAreUnavailableAndAddItemsUnknown()
     {
         QVERIFY(!addProbe().isEmpty());
         FakeItemContext context(probeConfig());
@@ -745,17 +945,339 @@ private slots:
             QStringLiteral("run('k', 'secrets.get', 'token')"),
             QStringLiteral("run('k', 'secrets.set', 'token', 'x')"),
             QStringLiteral("run('k', 'secrets.remove', 'token')"),
-            QStringLiteral("run('k', 'addItems', 'inbox', [])"),
         };
         for (const QString &call : calls)
-            QCOMPARE(run(page, QStringLiteral("k"), call), failed(QStringLiteral("unknownMethod")));
+            QCOMPARE(run(page, QStringLiteral("k"), call), failed(QStringLiteral("unavailable")));
+        QCOMPARE(run(page, QStringLiteral("k"), QStringLiteral("run('k', 'addItems', 'inbox', [])")),
+                 failed(QStringLiteral("unknownMethod")));
+    }
+
+    void fetchAnswersWithEachResponseType()
+    {
+        QVERIFY(!addProbe().isEmpty());
+        f->server.handler = [](const Received &request) {
+            const QByteArray path = request.path;
+            if (path == "/text")
+                respond(request.socket, 200, {{"Content-Type", "text/plain"}, {"X-Twice", "a"}, {"x-twice", "b"}},
+                        "h\xc3\xa9llo \xff");
+            else if (path == "/json")
+                respond(request.socket, 200, {{"Content-Type", "application/json"}}, R"({"n":[1,2]})");
+            else if (path == "/number")
+                respond(request.socket, 200, {}, "42");
+            else if (path == "/bom")
+                respond(request.socket, 200, {}, "\xef\xbb\xbf\"x\"");
+            else if (path == "/empty")
+                respond(request.socket, 204);
+            else if (path == "/not-json")
+                respond(request.socket, 200, {}, "{not json");
+            else if (path == "/bytes")
+                respond(request.socket, 200, {}, allBytesRaw());
+            else if (path == "/echo")
+                respond(request.socket, 200, {}, request.body);
+            else
+                respond(request.socket, 404, {}, "missing");
+        };
+        FakeItemContext context(probeConfig());
+        PluginView view(context, f->fullServices());
+        PluginPage *page = loadPage(view);
+        QVERIFY(page);
+
+        const auto valueOf = [](const QJsonObject &outcome) {
+            return outcome.value(QStringLiteral("value")).toObject();
+        };
+        const QString json = QStringLiteral("{responseType: 'json'}");
+        const QString arrayBuffer = QStringLiteral("{responseType: 'arrayBuffer'}");
+
+        // text, the default: UTF-8 with a replacement character for a bad
+        // byte; headers in lower case, a repeated one joined.
+        const QJsonObject text = fetchOutcome(page, QStringLiteral("/text"));
+        QVERIFY2(text.value(QStringLiteral("ok")).toBool(), QJsonDocument(text).toJson().constData());
+        QJsonObject value = valueOf(text);
+        QCOMPARE(value.value(QStringLiteral("status")).toInt(), 200);
+        QCOMPARE(value.value(QStringLiteral("url")).toString(), f->server.url(QStringLiteral("/text")));
+        QCOMPARE(value.value(QStringLiteral("body")).toString(), QString::fromUtf8("h\xc3\xa9llo \xef\xbf\xbd"));
+        const QJsonObject headers = value.value(QStringLiteral("headers")).toObject();
+        QCOMPARE(headers.value(QStringLiteral("content-type")).toString(), QStringLiteral("text/plain"));
+        QCOMPARE(headers.value(QStringLiteral("x-twice")).toString(), QStringLiteral("a, b"));
+        QCOMPARE(f->server.received.last().method, QByteArray("GET"));
+
+        // An HTTP error resolves.
+        value = valueOf(fetchOutcome(page, QStringLiteral("/nothing")));
+        QCOMPARE(value.value(QStringLiteral("status")).toInt(), 404);
+        QCOMPARE(value.value(QStringLiteral("body")).toString(), QStringLiteral("missing"));
+
+        // json, parsed in the page, also at the top level; a byte order
+        // mark is skipped; an empty body is null; text that is not JSON
+        // rejects with network.
+        const auto jsonBody = [&](const QString &path) {
+            return valueOf(fetchOutcome(page, path, json)).value(QStringLiteral("body"));
+        };
+        QCOMPARE(jsonBody(QStringLiteral("/json")), QJsonValue(QJsonObject{{QStringLiteral("n"), QJsonArray{1, 2}}}));
+        QCOMPARE(jsonBody(QStringLiteral("/number")), QJsonValue(42));
+        QCOMPARE(jsonBody(QStringLiteral("/bom")), QJsonValue(QStringLiteral("x")));
+        value = valueOf(fetchOutcome(page, QStringLiteral("/empty"), json));
+        QCOMPARE(value.value(QStringLiteral("status")).toInt(), 204);
+        QVERIFY(value.value(QStringLiteral("body")).isNull());
+        QCOMPARE(fetchOutcome(page, QStringLiteral("/not-json"), json), failed(QStringLiteral("network")));
+
+        // arrayBuffer: bytes 0 to 255 both ways, through base64.
+        value = valueOf(fetchOutcome(page, QStringLiteral("/bytes"), arrayBuffer));
+        QCOMPARE(value.value(QStringLiteral("bodyBytes")).toArray(), allBytes());
+        QVERIFY(!value.contains(QStringLiteral("body")));
+        const QString options = QStringLiteral("{method: 'post', bodyBytes: %1, responseType: 'arrayBuffer'}")
+                                    .arg(QString::fromUtf8(QJsonDocument(allBytes()).toJson(QJsonDocument::Compact)));
+        value = valueOf(fetchOutcome(page, QStringLiteral("/echo"), options));
+        QCOMPARE(value.value(QStringLiteral("bodyBytes")).toArray(), allBytes());
+        QCOMPARE(f->server.received.last().method, QByteArray("POST"));
+        QCOMPARE(f->server.received.last().body, allBytesRaw());
+        QCOMPARE(f->server.received.last().header("Content-Type"), QByteArray("application/octet-stream"));
+
+        // A text body is sent as UTF-8, with the given headers.
+        value = valueOf(fetchOutcome(page, QStringLiteral("/echo"),
+                                     QStringLiteral("{method: 'PUT', body: '\\u00e9', headers: {'X-Key': 'k1'}}")));
+        QCOMPARE(value.value(QStringLiteral("body")).toString(), QString::fromUtf8("\xc3\xa9"));
+        QCOMPARE(f->server.received.last().body, QByteArray("\xc3\xa9"));
+        QCOMPARE(f->server.received.last().header("X-Key"), QByteArray("k1"));
+
+        // A Headers object sends its entries, and a typed array sends only
+        // the bytes it views.
+        value = valueOf(fetchOutcome(
+            page, QStringLiteral("/echo"),
+            QStringLiteral("{method: 'POST', headers: new Headers({'X-Key': 'k2'}),"
+                           " body: new Uint8Array([9, 1, 2, 3, 9]).subarray(1, 4)}")));
+        QCOMPARE(value.value(QStringLiteral("status")).toInt(), 200);
+        QCOMPARE(f->server.received.last().header("X-Key"), QByteArray("k2"));
+        QCOMPARE(f->server.received.last().body, QByteArray("\x01\x02\x03"));
+        QCOMPARE(f->server.received.last().header("Content-Type"), QByteArray("application/octet-stream"));
+
+        // So does a DataView.
+        value = valueOf(fetchOutcome(page, QStringLiteral("/echo"),
+                                     QStringLiteral("{method: 'POST', body: new DataView("
+                                                    "new Uint8Array([7, 4, 5, 7]).buffer, 1, 2)}")));
+        QCOMPARE(value.value(QStringLiteral("status")).toInt(), 200);
+        QCOMPARE(f->server.received.last().body, QByteArray("\x04\x05"));
+    }
+
+    void refusedFetchesNeverReachTheServer()
+    {
+        QVERIFY(!addProbe().isEmpty());
+        FakeItemContext context(probeConfig());
+        PluginView view(context, f->fullServices());
+        PluginPage *page = loadPage(view);
+        QVERIFY(page);
+        const QString port = QString::number(f->server.port());
+        const QString root = f->server.url(QStringLiteral("/"));
+
+        const QList<std::pair<QString, QString>> refused{
+            // Not the policy's scheme, then not a listed host or port.
+            {QStringLiteral("fetchProbe('k', 'https://127.0.0.1:%1/')").arg(port), QStringLiteral("badRequest")},
+            {QStringLiteral("fetchProbe('k', 'http://example.com:%1/')").arg(port), QStringLiteral("hostNotAllowed")},
+            {QStringLiteral("fetchProbe('k', 'http://127.0.0.1:1/')"), QStringLiteral("hostNotAllowed")},
+            {QStringLiteral("fetchProbe('k', '%1', {headers: {Cookie: '1'}})").arg(root), QStringLiteral("badRequest")},
+            {QStringLiteral("fetchProbe('k', '%1', {body: 'x'})").arg(root), QStringLiteral("badRequest")},
+            {QStringLiteral("fetchProbe('k', '%1', {timeoutMs: 0})").arg(root), QStringLiteral("badRequest")},
+            {QStringLiteral("fetchProbe('k', '%1', {responseType: 'blob'})").arg(root), QStringLiteral("badRequest")},
+        };
+        for (const auto &[call, code] : refused)
+            QCOMPARE(run(page, QStringLiteral("k"), call), failed(code));
+        QTest::qWait(100);
+        QVERIFY(f->server.received.isEmpty());
+    }
+
+    void secretsRoundTrip()
+    {
+        QVERIFY(!addProbe().isEmpty());
+        FakeItemContext context(probeConfig());
+        PluginView view(context, f->fullServices());
+        PluginPage *page = loadPage(view);
+        QVERIFY(page);
+
+        QCOMPARE(run(page, QStringLiteral("none"), QStringLiteral("run('none', 'secrets.get', 'token')")), succeeded());
+        QCOMPARE(run(page, QStringLiteral("set"), QStringLiteral("run('set', 'secrets.set', 'token', 'abc')")),
+                 succeeded());
+        QCOMPARE(run(page, QStringLiteral("get"), QStringLiteral("run('get', 'secrets.get', 'token')")),
+                 succeeded(QStringLiteral("abc")));
+        // Kept for the workspace the page opened in.
+        QCOMPARE(f->store.values.size(), 1);
+        QVERIFY2(f->store.values.keys().first().endsWith(QStringLiteral("/ws-1/bridge-probe/token")),
+                 qPrintable(f->store.values.keys().first()));
+
+        // A workspace opened later does not change the page's.
+        f->secrets.setWorkspace(QStringLiteral("ws-2"));
+        QCOMPARE(run(page, QStringLiteral("get2"), QStringLiteral("run('get2', 'secrets.get', 'token')")),
+                 succeeded(QStringLiteral("abc")));
+
+        QCOMPARE(run(page, QStringLiteral("remove"), QStringLiteral("run('remove', 'secrets.remove', 'token')")),
+                 succeeded());
+        QVERIFY(f->store.values.isEmpty());
+        QCOMPARE(run(page, QStringLiteral("gone"), QStringLiteral("run('gone', 'secrets.get', 'token')")), succeeded());
+
+        // Bad names and values.
+        QCOMPARE(run(page, QStringLiteral("slash"), QStringLiteral("run('slash', 'secrets.set', 'a/b', 'x')")),
+                 failed(QStringLiteral("badRequest")));
+        QCOMPARE(run(page, QStringLiteral("number"), QStringLiteral("run('number', 'secrets.set', 'token', 5)")),
+                 failed(QStringLiteral("badRequest")));
+        QCOMPARE(run(page, QStringLiteral("noname"), QStringLiteral("run('noname', 'secrets.get')")),
+                 failed(QStringLiteral("badRequest")));
+
+        // A store that cannot be used.
+        f->store.unavailable = true;
+        QCOMPARE(run(page, QStringLiteral("down"), QStringLiteral("run('down', 'secrets.get', 'token')")),
+                 failed(QStringLiteral("unavailable")));
+    }
+
+    void callsWithoutTheirPermissionAreNotPermitted()
+    {
+        const QString folder = f->probeCopy();
+        QVERIFY(removeFromManifest(folder, QStringLiteral("permissions")));
+        QVERIFY(f->enable());
+        QCOMPARE(f->library.addDebugFolder(folder), QString());
+        FakeItemContext context(probeConfig());
+        PluginView view(context, f->fullServices());
+        PluginPage *page = loadPage(view);
+        QVERIFY(page);
+
+        const QStringList calls{
+            fetchCall(QStringLiteral("k"), QStringLiteral("/")),
+            QStringLiteral("run('k', 'secrets.get', 'token')"),
+            QStringLiteral("run('k', 'secrets.set', 'token', 'x')"),
+            QStringLiteral("run('k', 'secrets.remove', 'token')"),
+        };
+        for (const QString &call : calls)
+            QCOMPARE(run(page, QStringLiteral("k"), call), failed(QStringLiteral("notPermitted")));
+        QTest::qWait(100);
+        QVERIFY(f->server.received.isEmpty());
+        QCOMPARE(f->store.calls, 0);
+    }
+
+    void unloadingDropsARequestHeldOpen()
+    {
+        QVERIFY(!addProbe().isEmpty());
+        f->server.handler = [](const Received &) {};   // never answers
+        FakeItemContext context(probeConfig());
+        PluginView view(context, f->fullServices());
+        PluginPage *page = loadPage(view);
+        QVERIFY(page);
+        auto *bridge = view.findChild<PluginBridge *>();
+        QVERIFY(bridge);
+        QSignalSpy replies(bridge, &PluginBridge::reply);
+
+        evaluate(page, fetchCall(QStringLiteral("held"), QStringLiteral("/held")));
+        QTRY_COMPARE_WITH_TIMEOUT(f->server.received.size(), 1, kTimeout);
+        QCOMPARE(f->network.runningCount(kId), 1);
+
+        view.unload();
+        QCOMPARE(f->network.runningCount(kId), 0);
+        QTRY_VERIFY_WITH_TIMEOUT(f->server.received.first().socket.isNull(), kTimeout);
+        QTRY_VERIFY_WITH_TIMEOUT(!view.findChild<PluginPage *>(), kTimeout);
+        QCOMPARE(replies.count(), 0);
+    }
+
+    void bridgeDropsAnswersOnceClosedOrDestroyed()
+    {
+        f->server.handler = [](const Received &) {};   // never answers
+        FakeItemContext context(probeConfig());
+        const PluginSnapshotPtr snapshot = probeSnapshot({QStringLiteral("fetch"), QStringLiteral("secrets")});
+        const QJsonObject held{{QStringLiteral("url"), f->server.url(QStringLiteral("/held"))}};
+
+        // Closed: the request is cancelled, and the secret's answer, still
+        // on its way, is dropped.
+        PluginBridge closed(context, snapshot, f->fullServices());
+        QSignalSpy closedReplies(&closed, &PluginBridge::reply);
+        closed.call(1, QStringLiteral("fetch"), held);
+        QCOMPARE(f->network.runningCount(kId), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(f->server.received.size(), 1, kTimeout);
+        // The store answers on a later turn of the event loop, after close().
+        closed.call(2, QStringLiteral("secrets.get"), {{QStringLiteral("name"), QStringLiteral("token")}});
+        closed.close();
+        QCOMPARE(f->network.runningCount(kId), 0);
+        QTRY_VERIFY_WITH_TIMEOUT(f->server.received.at(0).socket.isNull(), kTimeout);
+        QTRY_COMPARE_WITH_TIMEOUT(f->store.calls, 1, kTimeout);
+        QTest::qWait(100);
+        QCOMPARE(closedReplies.count(), 0);
+        // Calls after close() are ignored.
+        closed.call(3, QStringLiteral("secrets.get"), {{QStringLiteral("name"), QStringLiteral("token")}});
+        QTest::qWait(100);
+        QCOMPARE(closedReplies.count(), 0);
+        QCOMPARE(f->store.calls, 1);
+
+        // Destroyed: the request is cancelled.
+        auto destroyed = std::make_unique<PluginBridge>(context, snapshot, f->fullServices());
+        destroyed->call(1, QStringLiteral("fetch"), held);
+        QTRY_COMPARE_WITH_TIMEOUT(f->server.received.size(), 2, kTimeout);
+        destroyed.reset();
+        QCOMPARE(f->network.runningCount(kId), 0);
+        QTRY_VERIFY_WITH_TIMEOUT(f->server.received.at(1).socket.isNull(), kTimeout);
+    }
+
+    void bridgeChecksThePermissionBeforeServicesAndArguments()
+    {
+        FakeItemContext context(probeConfig());
+        const auto codeOf = [](PluginBridge &bridge, const QString &method, const QJsonObject &args) {
+            QSignalSpy replies(&bridge, &PluginBridge::reply);
+            bridge.call(1, method, args);
+            if (replies.count() != 1)
+                return QStringLiteral("none");
+            return replies.at(0).at(1).toJsonObject().value(QStringLiteral("code")).toString();
+        };
+        const QStringList methods{QStringLiteral("fetch"), QStringLiteral("secrets.get"),
+                                  QStringLiteral("secrets.set"), QStringLiteral("secrets.remove")};
+
+        // No permissions: notPermitted, whatever the arguments or services.
+        PluginBridge none(context, probeSnapshot({}), PluginServices{});
+        for (const QString &method : methods)
+            QCOMPARE(codeOf(none, method, {}), QStringLiteral("notPermitted"));
+        QSignalSpy replies(&none, &PluginBridge::reply);
+        none.call(1, QStringLiteral("fetch"), {});
+        QCOMPARE(replies.at(0).at(1).toJsonObject().value(QStringLiteral("message")).toString(),
+                 QStringLiteral("This plugin did not ask for the fetch permission."));
+        none.call(2, QStringLiteral("secrets.get"), {});
+        QCOMPARE(replies.at(1).at(1).toJsonObject().value(QStringLiteral("message")).toString(),
+                 QStringLiteral("This plugin did not ask for the secrets permission."));
+
+        // One permission covers only its calls.
+        PluginBridge fetchOnly(context, probeSnapshot({QStringLiteral("fetch")}), f->fullServices());
+        QCOMPARE(codeOf(fetchOnly, QStringLiteral("fetch"), {}), QStringLiteral("badRequest"));
+        QCOMPARE(codeOf(fetchOnly, QStringLiteral("secrets.get"), {{QStringLiteral("name"), QStringLiteral("a")}}),
+                 QStringLiteral("notPermitted"));
+        PluginBridge secretsOnly(context, probeSnapshot({QStringLiteral("secrets")}), f->fullServices());
+        QCOMPARE(codeOf(secretsOnly, QStringLiteral("fetch"), {}), QStringLiteral("notPermitted"));
+        QCOMPARE(codeOf(secretsOnly, QStringLiteral("secrets.get"), {}), QStringLiteral("badRequest"));
+
+        // Permitted, without the services: unavailable, before the arguments.
+        PluginBridge noServices(context, probeSnapshot({QStringLiteral("fetch"), QStringLiteral("secrets")}),
+                                PluginServices{});
+        for (const QString &method : methods)
+            QCOMPARE(codeOf(noServices, method, {}), QStringLiteral("unavailable"));
+    }
+
+    void bridgeRateLimitCountsFetch()
+    {
+        FakeItemContext context(probeConfig());
+        PluginBridge bridge(context, probeSnapshot({QStringLiteral("fetch")}), f->fullServices());
+        QSignalSpy replies(&bridge, &PluginBridge::reply);
+        // Refused at once, as hostNotAllowed, so only the rate is counted.
+        const QJsonObject args{{QStringLiteral("url"), QStringLiteral("http://example.com:%1/").arg(f->server.port())}};
+        for (int i = 0; i < 150; ++i)
+            bridge.call(i, QStringLiteral("fetch"), args);
+        int refused = 0, limited = 0;
+        for (const QList<QVariant> &reply : std::as_const(replies)) {
+            const QString code = reply.at(1).toJsonObject().value(QStringLiteral("code")).toString();
+            if (code == QLatin1String("hostNotAllowed"))
+                ++refused;
+            else if (code == QLatin1String("rateLimited"))
+                ++limited;
+        }
+        QVERIFY2(refused >= 100 && refused < 120, qPrintable(QString::number(refused)));
+        QCOMPARE(refused + limited, 150);
+        QVERIFY(f->server.received.isEmpty());
     }
 
     void bridgeRefusesUnknownMethodsAndBadArguments()
     {
         FakeItemContext context(probeConfig());
         PluginBridge bridge(context, mpPluginTestSnapshot(QStringLiteral(MP_TEST_DATA_DIR "/plugins/bridge-probe"), kId),
-                            nullptr);
+                            PluginServices{});
         QSignalSpy replies(&bridge, &PluginBridge::reply);
         const auto code = [&](int id) {
             for (const QList<QVariant> &reply : std::as_const(replies)) {
@@ -774,7 +1296,8 @@ private slots:
         bridge.call(7, QStringLiteral("data.get"), {});
         QCOMPARE(replies.count(), 7);
         QCOMPARE(code(1), QStringLiteral("unknownMethod"));
-        QCOMPARE(code(2), QStringLiteral("unknownMethod"));
+        // The test snapshot asks for no permission.
+        QCOMPARE(code(2), QStringLiteral("notPermitted"));
         QCOMPARE(code(3), QStringLiteral("badRequest"));
         QCOMPARE(code(4), QStringLiteral("badRequest"));
         QCOMPARE(code(5), QStringLiteral("badRequest"));
@@ -788,7 +1311,7 @@ private slots:
     {
         FakeItemContext context(probeConfig());
         PluginBridge bridge(context, mpPluginTestSnapshot(QStringLiteral(MP_TEST_DATA_DIR "/plugins/bridge-probe"), kId),
-                            nullptr);
+                            PluginServices{});
         QSignalSpy replies(&bridge, &PluginBridge::reply);
         for (int i = 0; i < 150; ++i)
             bridge.call(i, QStringLiteral("data.get"), {});

@@ -4,7 +4,7 @@ This guide is for people who write plugins for Mirante Pages. A plugin is a web 
 
 Plugins are experimental. They are off by default on each computer: turn them on in Settings, in the Plugins group. The API and the rules on this page may change in a later version.
 
-This version is phase 1. A plugin can show a page and keep its own data, but it reaches nothing outside: no network, no secrets.
+This version is phase 2. A plugin can show a page, keep its own data, make HTTPS requests through the app to the hosts its manifest lists, and keep secrets, such as tokens, in the system's key store. Its page itself still reaches nothing outside.
 
 ## The example
 
@@ -53,8 +53,8 @@ A plugin is one zip archive with the extension `.mpplugin`. Its plugin id comes 
 | `updateUrl` | no | Where to get a new version: an `https` address of at most 2,048 characters. The app never fetches it. It only opens it in the browser, from **Get New Version**. |
 | `entry` | yes | The name of a file of the plugin that ends in `.html`. The page loads it first. |
 | `icon` | no | The name of a file of the plugin that ends in `.svg` or `.png`, at most 256 KB. The app shows it in the `+` menu, the sidebar and the tabs. |
-| `hosts` | no | At most 32 host names, in lower case, with at least one dot, such as `api.example.com`. No ports, schemes, paths or wildcards. For `fetch`, in a later version. |
-| `permissions` | no | Values from `fetch` and `secrets`. An unknown value refuses the plugin. Both are accepted in this version, but their calls reject with `unknownMethod`. |
+| `hosts` | no | At most 32 host names, in lower case, with at least one dot, such as `api.example.com`. No ports, schemes, paths or wildcards. The hosts [`fetch`](#fetch) may reach. |
+| `permissions` | no | Values from `fetch` and `secrets`. An unknown value refuses the plugin. `fetch` allows [`app.fetch`](#fetch), and `secrets` allows [`app.secrets`](#secrets); without them, those calls reject with `notPermitted`. |
 
 Unknown fields are ignored and kept, so a manifest with newer fields still loads in an older app while its `manifestVersion` is the same.
 
@@ -147,15 +147,50 @@ await app.setTitle("Open items (4)");
 | `app.openInBrowser(url)` | Opens an `http` or `https` address in the browser, as Open in Browser does. Other schemes: `badRequest`. |
 | `app.openHere(url)` | Opens an `http` or `https` address in a temporary tab next to this one, in its tab group's login profile. Where there is no tab group: `unavailable`. |
 
-These calls are defined, but reject with `unknownMethod` in this version:
+| `app.fetch(url, options)` | An HTTPS request to a host the manifest lists, made by the app. Needs the `fetch` permission. See [fetch](#fetch). |
+| `app.secrets.get(name)`, `.set(name, value)`, `.remove(name)` | Values kept in the system's key store on this computer, for this plugin and workspace. Needs the `secrets` permission. See [secrets](#secrets). |
 
-| Call | Planned for |
-|---|---|
-| `app.fetch(url, options)` | Phase 2: HTTPS requests to the hosts the manifest lists, made by the app. Needs the `fetch` permission. |
-| `app.secrets.get(name)`, `.set(name, value)`, `.remove(name)` | Phase 2: values kept in the system's key store on this computer. Needs the `secrets` permission. |
-| `app.addItems(target, items)` | Later, if a plugin needs it. |
+`app.addItems(target, items)` is defined, but rejects with `unknownMethod` in this version; it may come later, if a plugin needs it.
 
 A page may make at most 50 calls per second, with bursts of up to 100. Calls over the rate reject with `rateLimited`.
+
+### fetch
+
+```js
+const res = await app.fetch("https://api.example.com/v1/items?limit=20", {
+  method: "GET",                       // GET, HEAD, POST, PUT, PATCH or DELETE
+  headers: { Authorization: `Bearer ${token}` },   // an object, or a Headers
+  body: undefined,                     // a string, an ArrayBuffer, or a typed array or DataView
+  responseType: "json",                // "json", "text" or "arrayBuffer"; default "text"
+  timeoutMs: 30000,                    // 1 to 30000; default 30000
+});
+// res: { status: 200, headers: { "content-type": "…" }, body: …, url: "https://…" }
+```
+
+- **The app makes the request**, not the page, so CORS does not apply. It sends no cookies and keeps none, uses no cache, and sends the plugin pages' user agent unless `User-Agent` is set.
+- **Where.** `https` only (else `badRequest`), to a host the manifest lists, compared exactly, on the default port (else `hostNotAllowed`). No user name or password in the address.
+- **Redirects** are followed as the browser does, at most 5, each to a listed host over `https`; anywhere else rejects with `hostNotAllowed`. A 303, and a 301 or 302 after `POST`, become a `GET` without a body. `Authorization` is dropped when a redirect leads to another host, even a listed one. `res.url` is the final address.
+- **Headers** the page cannot set: `Accept-Encoding`, `Connection`, `Content-Length`, `Cookie`, `Expect`, `Host`, `Keep-Alive`, `Origin`, `Referer`, `TE`, `Trailer`, `Transfer-Encoding`, `Upgrade`, and every `Proxy-*` and `Sec-*`: `badRequest`. At most 64 headers, each value at most 8,192 bytes, without line breaks.
+- **Bodies.** At most 10 MB sent. A string body without a `Content-Type` gets `text/plain;charset=UTF-8`, and an `ArrayBuffer` gets `application/octet-stream`. `GET` and `HEAD` take no body.
+- **Answers.** At most 10 MB, else `tooLarge`. `headers` has names in lower case, and a header given twice is joined with `, `. With `responseType: "json"`, `body` is parsed in the page: an empty body gives `null`, and an answer that is not JSON rejects with `network`. With `"arrayBuffer"`, `body` is an `ArrayBuffer`.
+- **An HTTP error is not a rejection**: a 404 resolves with `status: 404`. A failed connection or a certificate error rejects with `network`, and a request that takes longer than `timeoutMs` with `timeout`.
+- **At most 4 requests at a time** per plugin, across its tabs; more wait in order, and the 101st waiting rejects with `rateLimited`. The time limit starts when a request stops waiting.
+
+### secrets
+
+```js
+await app.secrets.set("token", token);
+const token = await app.secrets.get("token");   // the string, or null
+await app.secrets.remove("token");
+```
+
+- For tokens and keys the plugin needs on this computer. They are kept in the system's key store: Keychain on macOS, Credential Manager on Windows, Secret Service or KWallet on Linux. They are never written in the workspace and never synced, so each computer asks for them once.
+- **Per workspace and plugin.** Two workspaces can hold two accounts of one service. Two tabs of the plugin in one workspace share them.
+- **Limits.** Names have 1 to 64 letters, digits, `_`, `.` or `-` (else `badRequest`), and are not case-sensitive: `Token` and `token` are one secret, on every system, since Windows' key store compares names without case. A value is a string of at most 16,384 bytes in UTF-8, and a plugin keeps at most 32 names per workspace (else `tooLarge`).
+- **Without a key store**, as on a Linux desktop without Secret Service or KWallet, the calls reject with `unavailable`. Secrets are never kept in plain text instead.
+- **The key store may ask the user**, such as to unlock a Linux keyring, or, on macOS, to let a newly built copy of the app read an item. The calls wait for that answer, and so do the secrets calls of every plugin after them, since they run one at a time. Show the page as waiting, not as failed.
+- **They follow the workspace's id**, which is synced. A workspace copied from another, or shared by someone else, with the same id, reaches the same plugin's secrets on this computer.
+- The user can remove them with **Forget Secrets…** in the Plugins dialog, or when uninstalling. Uninstalling keeps them unless the user asks otherwise, so installing again finds them.
 
 ### Error codes
 
@@ -164,11 +199,11 @@ A page may make at most 50 calls per second, with bursts of up to 100. Calls ove
 | `badRequest` | A missing or wrongly typed argument, or a bad address or scheme |
 | `unknownMethod` | A call this app does not implement |
 | `notPermitted` | The manifest does not ask for the call's permission |
-| `hostNotAllowed` | `fetch` to a host the manifest does not list (phase 2) |
-| `tooLarge` | `data` or another value over its limit |
-| `rateLimited` | More than 50 calls per second from one page |
-| `network`, `timeout` | `fetch` failed, or took too long (phase 2) |
-| `unavailable` | The call cannot work here now, such as `data.set` while the workspace cannot be changed, or `openHere` without a tab group |
+| `hostNotAllowed` | `fetch` to a host the manifest does not list, to another port, or a redirect to any of them |
+| `tooLarge` | `data`, a secret, a request body or an answer over its limit, or a 33rd secret |
+| `rateLimited` | More than 50 calls per second from one page, or more than 100 requests waiting |
+| `network`, `timeout` | `fetch` failed, or took longer than its `timeoutMs`; also a `json` answer that is not JSON |
+| `unavailable` | The call cannot work here now, such as `data.set` while the workspace cannot be changed, `openHere` without a tab group, or secrets without a key store |
 
 ### `data` is untrusted input
 
@@ -202,6 +237,7 @@ The tab's menu of a plugin from a debugging folder has **Inspect**. It opens the
 - **Install Plugin…** in the Plugins dialog asks for a `.mpplugin` file, reads and checks it, and shows the install dialog: the plugin's name, id, version, the action, its `updateUrl`, and the hosts and permissions it asks for. A file that breaks a rule shows the reason and cannot be installed.
 - Installing is the only approval. It grants everything the manifest asks for. Install only plugins you trust: the sandbox protects you from a plugin's mistakes, not from a plugin written to do harm.
 - Plugins are installed on each computer. Sync carries no code: only the workspace's list of the plugins it uses, and each item's `data`. To use a new version on several computers, install it on each.
-- **Uninstall** removes the installed file. Items that use the plugin keep their `data`, and show "not installed" until it is installed again.
+- **Uninstall** removes the installed file. Items that use the plugin keep their `data`, and show "not installed" until it is installed again. When the plugin keeps secrets on this computer, a check box, off by default, also forgets them.
+- **Forget Secrets…** removes a plugin's secrets on this computer, in every workspace. A plugin that is not installed but still has secrets keeps a row in the dialog for it.
 
 What the user sees is in [the user interface](ui.md#plugins).

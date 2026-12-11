@@ -120,6 +120,22 @@ public:
     QStringList debugPluginFolders() const;
     void setDebugPluginFolders(const QStringList &dirs);
 
+    // Plugin secrets. See docs/plans/m8-plugins-network.md#pluginsecrets.
+    // The values are in the system's key store; these keep only names. A
+    // workspace is named by workspaceKey() of its id.
+    // The id that starts every key this settings file puts in the key
+    // store: a UUID without braces, made and saved on the first call.
+    QString pluginSecretsId();
+    // The names kept for a plugin in a workspace, in the order first set.
+    QStringList pluginSecretNames(const QString &workspaceKey, const QString &pluginId) const;
+    // An empty list removes the key, and the workspace's group when it is
+    // empty.
+    void setPluginSecretNames(const QString &workspaceKey, const QString &pluginId, const QStringList &names);
+    // The workspace keys that have names for a plugin.
+    QStringList pluginSecretWorkspaces(const QString &pluginId) const;
+    // The plugin ids that have names in any workspace, sorted.
+    QStringList pluginsWithSecretNames() const;
+
 private:
     struct Private;
     std::unique_ptr<Private> d;

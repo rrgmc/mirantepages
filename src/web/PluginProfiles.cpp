@@ -63,6 +63,12 @@ PluginProfiles::~PluginProfiles()
     delete m_devTools;
 }
 
+QString PluginProfiles::userAgent() const
+{
+    // An off-the-record profile starts with the default profile's agent.
+    return cleanUserAgent(QWebEngineProfile::defaultProfile()->httpUserAgent());
+}
+
 QWebEngineProfile *PluginProfiles::profile(const QString &pluginId)
 {
     QWebEngineProfile *&profile = m_profiles[pluginId];
