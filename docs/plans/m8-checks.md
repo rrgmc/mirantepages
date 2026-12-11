@@ -55,5 +55,11 @@ The boxes are ticked once every system passes.
   - In the second workspace, a newly added Net Check tab stayed blank until another tab was chosen and then it again. The tab group was empty: the first view put in an empty tab group showed before the tab group listened to it, so it never loaded. Fixed in `TabGroupView`, with a test; not checked again by hand yet.
   - The key store entries were read with `security dump-keychain`, without their values; after **Forget Secrets…** and **Uninstall…** with the box ticked, none was left, and the settings file held no secret names.
   - The checks for a Linux session without a key store, and the `.deb` on a fresh Ubuntu, need Linux. The release workflow of `v1.5.0` checked that the `.deb` depends on `libsecret-1-0`.
-- **Windows**: not checked yet.
+- **Windows 11, 2026-12-11**, with the release build of master at 1c86de9, started from `build\release\bin`, and two instances (`--workspace`, `--settings`, `--web-data`) on a copy of the sample workspace, with a new workspace for instance A's second. Every check of Installing, fetch, secrets and the Plugins dialog passes, with these notes:
+  - **Large secret** stores 16,384 characters and reads them back, past Credential Manager's 2,560 bytes for one entry, and refuses 16,385 with `tooLarge`. No entry is left after it.
+  - The key store entries were read with `cmdkey /list`, without their values: the target is the key, then `@Mirante Pages plugins`. After **Forget Secrets…** and **Uninstall…** with the box ticked, none was left, and the settings file held no secret names.
+  - The log, written with `QT_FORCE_STDERR_LOGGING=1`, showed no warning about a reply after unloading the tab during **Six at once**.
+  - A second copy of the sample workspace is the same workspace, with the same id, and shares its secrets: the second workspace must be a new one.
+  - The second instance warns that the global hotkey could not be registered each time its Settings is accepted, as the first instance holds it.
+  - No file appeared in `build\release\bin` while the app ran. The installed app from the setup is not checked yet.
 - **Linux**: not checked yet.
