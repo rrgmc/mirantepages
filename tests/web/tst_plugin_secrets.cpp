@@ -208,6 +208,38 @@ private slots:
         QVERIFY(!get(kWs, kPlugin, QStringLiteral("token")).value);
     }
 
+    // Names that differ only in case are one name, as Windows' Credential
+    // Manager would make them: the index and the key hold the lower case.
+    void namesIgnoreCase()
+    {
+        QVERIFY(set(kWs, kPlugin, QStringLiteral("Token"), QStringLiteral("abc")).code.isEmpty());
+        QCOMPARE(names(), QStringList{QStringLiteral("token")});
+        QCOMPARE(store->values.keys(), QStringList{key(kWs, kPlugin, QStringLiteral("token"))});
+        QCOMPARE(get(kWs, kPlugin, QStringLiteral("token")).value, std::optional<QString>(QStringLiteral("abc")));
+        QCOMPARE(get(kWs, kPlugin, QStringLiteral("TOKEN")).value, std::optional<QString>(QStringLiteral("abc")));
+
+        // Another spelling replaces the value and adds no second name.
+        QVERIFY(set(kWs, kPlugin, QStringLiteral("tOKen"), QStringLiteral("def")).code.isEmpty());
+        QCOMPARE(names(), QStringList{QStringLiteral("token")});
+        QCOMPARE(store->values.size(), 1);
+        QCOMPARE(get(kWs, kPlugin, QStringLiteral("Token")).value, std::optional<QString>(QStringLiteral("def")));
+
+        QVERIFY(remove(kWs, kPlugin, QStringLiteral("TOKEN")).code.isEmpty());
+        QVERIFY(names().isEmpty());
+        QVERIFY(store->values.isEmpty());
+    }
+
+    // Spellings of one name count once toward the 32.
+    void countIgnoresCase()
+    {
+        for (int i = 0; i < PluginSecrets::kMaxNames; ++i)
+            QVERIFY(set(kWs, kPlugin, QStringLiteral("n%1").arg(i), QStringLiteral("v")).code.isEmpty());
+        QVERIFY(set(kWs, kPlugin, QStringLiteral("N5"), QStringLiteral("new")).code.isEmpty());
+        QCOMPARE(names().size(), 32);
+        QCOMPARE(set(kWs, kPlugin, QStringLiteral("N32"), QStringLiteral("v")).code, QStringLiteral("tooLarge"));
+        QCOMPARE(names().size(), 32);
+    }
+
     // The key is "<secrets id>/<workspace key>/<plugin id>/<name>".
     void keyShape()
     {

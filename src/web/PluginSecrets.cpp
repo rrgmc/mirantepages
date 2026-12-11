@@ -28,6 +28,12 @@ bool isValidName(const QString &name)
     return valid.match(name).hasMatch();
 }
 
+// Names are not case-sensitive on any system, because Windows' Credential
+// Manager compares target names without case while the index and the other
+// key stores do not. A checked name is ASCII, so toLower is exact; the index
+// and the store key hold only this form.
+QString normalName(const QString &name) { return name.toLower(); }
+
 SecretAnswer error(const QString &code, const QString &message)
 {
     SecretAnswer answer;
@@ -195,7 +201,7 @@ void PluginSecrets::get(const QString &workspaceId, const QString &pluginId, con
         return;
     }
     const QString wsKey = workspaceKey(workspaceId);
-    d->enqueue([this, wsKey, pluginId, name, reply](Private::Finish finish) {
+    d->enqueue([this, wsKey, pluginId, name = normalName(name), reply](Private::Finish finish) {
         const std::weak_ptr<int> weak = d->alive;
         d->store.read(d->key(wsKey, pluginId, name), [weak, reply, finish](const SecretStore::Result &result) {
             if (weak.expired())
@@ -231,7 +237,7 @@ void PluginSecrets::set(const QString &workspaceId, const QString &pluginId, con
         return;
     }
     const QString wsKey = workspaceKey(workspaceId);
-    d->enqueue([this, wsKey, pluginId, name, value, reply](Private::Finish finish) {
+    d->enqueue([this, wsKey, pluginId, name = normalName(name), value, reply](Private::Finish finish) {
         // The count is checked when the job runs, after the jobs before it
         // have added their names.
         QStringList names = d->settings.pluginSecretNames(wsKey, pluginId);
@@ -275,7 +281,7 @@ void PluginSecrets::remove(const QString &workspaceId, const QString &pluginId, 
         return;
     }
     const QString wsKey = workspaceKey(workspaceId);
-    d->enqueue([this, wsKey, pluginId, name, reply](Private::Finish finish) {
+    d->enqueue([this, wsKey, pluginId, name = normalName(name), reply](Private::Finish finish) {
         const std::weak_ptr<int> weak = d->alive;
         // The value leaves the store before its name leaves the index; a
         // value that was not there counts as removed.

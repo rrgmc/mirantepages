@@ -21,6 +21,7 @@ struct SecretAnswer {
 
 // The secrets of plugin pages: checked, indexed by name in device settings,
 // kept in a SecretStore under "<secrets id>/<workspace key>/<plugin id>/<name>".
+// Names are not case-sensitive: the index and the key keep the lower case.
 // One store job at a time, in the order asked. See
 // docs/plans/m8-plugins-network.md#pluginsecrets and decision 0074.
 class PluginSecrets : public QObject {
