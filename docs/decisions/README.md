@@ -93,6 +93,7 @@ Each file records one design decision: what was decided, what else was considere
 | [0083](0083-an-item-in-focus-keeps-its-home-page.md) | An item in focus keeps its page in its home tab group | Proposed |
 | [0084](0084-recent-changed-and-opened-items.md) | Recent lists changed and opened items in two tabs | Proposed |
 | [0085](0085-a-group-filter-in-the-toolbar.md) | A group filter in the toolbar | Proposed |
+| [0086](0086-advanced-settings-on-their-own-tab.md) | Advanced settings of the item dialog on their own tab | Accepted |
 
 ## Template
 

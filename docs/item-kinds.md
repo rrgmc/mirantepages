@@ -23,7 +23,7 @@ Each kind implements `ItemKind` (in `src/kinds/ItemKind.h`):
 | `createView(ItemContext&)` | Makes the tab's widget, an `ItemView` |
 | `viewKeys()` | Config keys the view saves itself. A change to only these keys does not make the view again, as in Mirante's [decision 0081](https://github.com/rrgmc/mirante-core/blob/master/docs/decisions/0081-views-that-keep-their-own-keys.md). |
 
-A kind with fields of its own for the item dialog, as Mirante's `createEditor()` gives, is left for a later kind; the item dialog knows the address field, the check boxes of the mobile version and the newer Chrome version, and the Reload row.
+A kind with fields of its own for the item dialog, as Mirante's `createEditor()` gives, is left for a later kind; the item dialog knows the address field and, on its Advanced tab, the check boxes of the mobile version and the newer Chrome version, and the Reload row.
 
 An `ItemView` (in `src/kinds/ItemView.h`) is the tab's widget. It may give a toolbar, which the tab group view shows under the tab strip on the tab group's tint. It hears `configChanged()` when its view keys change. `fillTabMenu(menu)` adds the view's own actions to its tab's context menu; the default adds none, and a plugin from a debugging folder adds Inspect. A view that holds a web page is heavy: it starts unloaded, and has `load()` and `unload()` for [staged loading](ui.md#open-tab-groups) and the [memory policy](web-views.md#memory-policy).
 
@@ -61,7 +61,7 @@ An item without a saved address, as a new tab made with `+` is, takes the first 
 
 A web page item can reload its page on its own, for pages that show a status, such as a pipeline or a dashboard.
 
-- The item dialog's **Reload** row has a check box, **Every**, a number and a unit, seconds or minutes. Checked, it sets `refresh` in seconds; unchecked, it removes the key. It starts at 5 minutes. Seconds that make whole minutes show in minutes.
+- The item dialog's **Reload** row, on its Advanced tab, has a check box, **Every**, a number and a unit, seconds or minutes. Checked, it sets `refresh` in seconds; unchecked, it removes the key. It starts at 5 minutes. Seconds that make whole minutes show in minutes.
 - Only a loaded page reloads. A page that is not loaded, as one the [memory policy](web-views.md#memory-policy) unloaded, is not loaded for it; the wait starts again when the page loads.
 - The wait counts from the end of the page's last load, any load, so following a link or reloading by hand starts it again. It stops while the page loads.
 - A frozen page, as in a minimised window or a hidden app, does not reload: it waits another turn, so the reload does not wake it.
