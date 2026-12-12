@@ -19,6 +19,7 @@
 #include <QMenu>
 #include <QSignalBlocker>
 #include <QSpinBox>
+#include <QTabWidget>
 #include <QToolButton>
 #include <QUrl>
 #include <QVBoxLayout>
@@ -58,7 +59,8 @@ struct ItemDialog::Private
     QSpinBox *refreshCount = nullptr;
     QComboBox *refreshUnit = nullptr;   // data: seconds per unit
     QLabel *message = nullptr;      // why OK was refused
-    QFormLayout *form = nullptr;
+    QFormLayout *form = nullptr;    // the General rows
+    QTabWidget *tabs = nullptr;     // General and Advanced, only when there are advanced rows
     int iconRow = 0;                // where the Icon row goes
 
     // The Icon row, after setItemIcons().
@@ -231,11 +233,15 @@ ItemDialog::ItemDialog(const Item &item, const KindRegistry &kinds, bool isNew, 
         form->addRow(tr("Profile:"), d->profile);
     }
 
+    // Settings that few pages need go on the Advanced tab, so the General
+    // tab keeps what most items change. See docs/ui.md#item-dialog.
+    auto *advanced = new QFormLayout;
+
     if (d->kind && d->kind->hasMobileVersion()) {
         d->mobile = new QCheckBox(tr("Show the site's mobile version"), this);
         d->mobile->setObjectName(QStringLiteral("mobileVersion"));
         d->mobile->setChecked(showsMobileVersion(item.config));
-        form->addRow(QString(), d->mobile);
+        advanced->addRow(QString(), d->mobile);
     }
 
     if (d->kind && d->kind->hasNewerChrome()) {
@@ -246,7 +252,7 @@ ItemDialog::ItemDialog(const Item &item, const KindRegistry &kinds, bool isNew, 
                                       "features that the engine lacks, so turn it on only where it is needed.")
                                        .arg(engineChromeMajor()));
         d->newerChrome->setChecked(reportsNewerChrome(item.config));
-        form->addRow(QString(), d->newerChrome);
+        advanced->addRow(QString(), d->newerChrome);
     }
 
     if (d->kind && d->kind->hasAutoRefresh()) {
@@ -274,7 +280,7 @@ ItemDialog::ItemDialog(const Item &item, const KindRegistry &kinds, bool isNew, 
         const QString tip = tr("Reloads the page on its own while it is loaded. A page that is not loaded "
                                "does not load for it.");
         d->refresh->setToolTip(tip);
-        form->addRow(tr("Reload:"), row);
+        advanced->addRow(tr("Reload:"), row);
     }
 
     d->message = new QLabel(this);
@@ -287,8 +293,26 @@ ItemDialog::ItemDialog(const Item &item, const KindRegistry &kinds, bool isNew, 
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
 
     auto *layout = new QVBoxLayout(this);
-    layout->addLayout(form);
-    layout->addStretch(1);
+    if (advanced->rowCount() > 0) {
+        auto *general = new QWidget;
+        auto *generalLayout = new QVBoxLayout(general);
+        generalLayout->addLayout(form);
+        generalLayout->addStretch(1);
+        auto *advancedPage = new QWidget;
+        advancedPage->setObjectName(QStringLiteral("advancedPage"));
+        auto *advancedLayout = new QVBoxLayout(advancedPage);
+        advancedLayout->addLayout(advanced);
+        advancedLayout->addStretch(1);
+        d->tabs = new QTabWidget(this);
+        d->tabs->setObjectName(QStringLiteral("tabs"));
+        d->tabs->addTab(general, tr("General"));
+        d->tabs->addTab(advancedPage, tr("Advanced"));
+        layout->addWidget(d->tabs);
+    } else {
+        delete advanced;
+        layout->addLayout(form);
+        layout->addStretch(1);
+    }
     layout->addWidget(d->message);
     layout->addWidget(buttons);
 

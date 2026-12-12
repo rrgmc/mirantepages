@@ -1,0 +1,1 @@
+- The item dialog of a web page has an Advanced tab for the mobile version, the newer Chrome version and the Reload row; the title, address, icon and profile stay on General.

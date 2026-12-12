@@ -296,6 +296,14 @@ Focus tab groups gather items from anywhere in the workspace, to work on them to
 - The switcher finds focus tab groups by name. Its item rows open the item in its home tab group.
 - The browser extension does not list focus tab groups yet.
 
+## Item dialog
+
+Edit Item… and the dialog of a new item edit an item's title, its address, its [icon](#item-icons) and its profile. A kind with advanced settings splits the dialog into two tabs, so the first tab keeps what most items change. See [decision 0088](decisions/0088-advanced-settings-on-their-own-tab.md).
+
+- **General** holds the title, the address, the Icon row and the profile.
+- **Advanced** holds the settings that few pages need: the [mobile version](web-views.md#mobile-version), the [newer Chrome version](web-views.md#reported-chrome-version) and the [Reload](item-kinds.md#automatic-reload) row. A new setting of this kind goes here too.
+- The dialog opens on General. A kind without advanced settings, such as a Markdown note, has no tabs.
+
 ## Item icons
 
 Each item shows one icon, in the sidebar, on its tab, in the switcher and in the Inbox list: its own icon, else its host's, else its page's icon (favicon), else its kind's line icon. A Markdown note's line icon is a note; a web page's is a page. See [icons](data-model.md#icons) and [decision 0049](decisions/0049-custom-item-icons.md).

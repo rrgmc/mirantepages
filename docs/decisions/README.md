@@ -95,6 +95,7 @@ Each file records one design decision: what was decided, what else was considere
 | [0085](0085-a-group-filter-in-the-toolbar.md) | A group filter in the toolbar | Proposed |
 | [0086](0086-no-other-browser-identity-for-google-sign-in.md) | No other browser's identity for Google sign-in | Proposed |
 | [0087](0087-open-in-browser-and-open-in-chrome.md) | Open in Browser uses the default browser, and Open in Chrome the extension | Accepted |
+| [0088](0088-advanced-settings-on-their-own-tab.md) | Advanced settings of the item dialog on their own tab | Accepted |
 
 ## Template
 
