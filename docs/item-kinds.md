@@ -55,7 +55,7 @@ Id: `web`. Uses a profile.
 
 The item keeps its address as a bookmark does. Following links in the tab, or typing a new address, does not change it. Reopening the tab group starts at the saved address. See [decision 0007](decisions/0007-saved-address-changes-only-on-request.md).
 
-When the current address differs from the saved one, the [page toolbar](ui.md#the-page-toolbar) shows **Save this page** and **Back to saved**. Addresses that differ only in the fragment (`#…`) count as the same.
+When the current address differs from the saved one, the [page toolbar](ui.md#the-page-toolbar) shows **Save this page** and **Back to saved**. Save this page asks for confirmation before it replaces the saved address. Addresses that differ only in the fragment (`#…`) count as the same.
 
 An item without a saved address, as a new tab made with `+` is, takes the first address loaded in its tab as its saved address. See [decision 0026](decisions/0026-a-new-tab-is-a-page-without-an-address.md).
 

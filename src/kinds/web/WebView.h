@@ -23,7 +23,8 @@ class PageArea;
 //
 // The toolbar holds Back, Forward, Reload, the address field, Save this page
 // and Back to saved (shown only for an item whose current address differs
-// from its saved one, fragments ignored), and Open in Browser. Typing an
+// from its saved one, fragments ignored), and Open in Browser. Save this page
+// asks before it replaces the saved address. Typing an
 // address and pressing Enter loads it without saving it. Ctrl+F opens a find
 // bar above the page; Ctrl++, Ctrl+- and Ctrl+0 zoom, and the zoom is saved
 // in config.zoom, written only when not 1. Ctrl+Shift+O opens the current
@@ -59,6 +60,10 @@ public:
     bool isAwayFromSaved() const override;
     void backToSaved() override;
     void reload() override;
+
+    // Asks the user to confirm that address becomes the saved address. The
+    // default shows a message box; tests replace it.
+    void setSaveConfirm(std::function<bool(const QUrl &address)> confirm);
 
     // For tests.
     PageArea *pageArea() const;   // nullptr while unloaded

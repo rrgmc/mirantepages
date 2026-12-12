@@ -531,9 +531,23 @@ private slots:
         QVERIFY(view.backToSavedButton()->isHidden());
         QVERIFY(context.updates.isEmpty());
 
-        // Save this page replaces the url and keeps the other keys.
+        // Save this page asks first; declining changes nothing.
         QVERIFY(navigate(view, b));
+        QList<QUrl> asked;
+        bool accept = false;
+        view.setSaveConfirm([&](const QUrl &address) {
+            asked.append(address);
+            return accept;
+        });
         view.savePageButton()->click();
+        QCOMPARE(asked, QList<QUrl>{b});
+        QVERIFY(context.updates.isEmpty());
+        QVERIFY(!view.savePageButton()->isHidden());
+
+        // Accepting replaces the url and keeps the other keys.
+        accept = true;
+        view.savePageButton()->click();
+        QCOMPARE(asked.size(), 2);
         QCOMPARE(context.updates.size(), 1);
         QCOMPARE(context.stored,
                  (QJsonObject{{QStringLiteral("url"), b.toString()}, {QStringLiteral("zoom"), 1.25}}));
