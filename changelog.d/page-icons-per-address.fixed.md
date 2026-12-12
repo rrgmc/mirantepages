@@ -1,1 +1,0 @@
-- One page's icon no longer shows on every page of its site: a GitHub repository whose CI failed no longer gives all GitHub items its red icon. Each page keeps its own icon, so tabs show the generic icon once until their pages load again.
