@@ -53,7 +53,7 @@ docs/
 | `ChromeVersion` | web | Chrome versions: the engine's, the estimate of the stable channel's, and a user agent with another version. |
 | `PageIdentity` | web | What one page tells sites when it differs from its profile: the mobile version and a newer Chrome version, through a request interceptor and a script. |
 | `SingleInstance` | web | One process per web data folder; a later start hands over to it. |
-| `IconCache` | web | Pages' icons by host, in the app's local data folder. |
+| `IconCache` | web | Pages' icons by page, and one per host for pages not loaded yet, in the app's local data folder. |
 | `WebView`, `MarkdownView` | kinds | The views of the two kinds, made through `ItemKind::createView()`. |
 | `BrowserOnlyView` | kinds | The view of a web page item that opens only in the browser: Open in Browser instead of a page. |
 | `MainWindow` | ui | Sidebar, a `TabArea`, and the warning, conflict, Undo and update bars. Saves and restores what each workspace shows. |

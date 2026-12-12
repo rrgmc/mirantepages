@@ -1,5 +1,6 @@
 #include "web/IconCache.h"
 
+#include <QCryptographicHash>
 #include <QDir>
 #include <QFileInfo>
 #include <QPixmap>
@@ -15,6 +16,9 @@ namespace {
 constexpr int kIconSize = 64;
 // How long a new icon waits before it is written.
 constexpr int kWriteDelayMs = 1000;
+// The folders of the hosts' icons and of the pages' icons.
+const QString kHosts = QStringLiteral("hosts/");
+const QString kPages = QStringLiteral("pages/");
 
 // Names that Windows keeps for devices, with any extension.
 bool isReservedOnWindows(const QString &name)
@@ -57,45 +61,71 @@ IconCache::IconCache(const QString &folder, QObject *parent)
 
 IconCache::~IconCache() { flush(); }
 
-QIcon IconCache::icon(const QString &host) const
+QIcon IconCache::icon(const QUrl &page) const
+{
+    if (page.host().isEmpty())
+        return {};
+    const QIcon own = cached(kPages + pageFileName(page));
+    return own.isNull() ? hostIcon(page.host()) : own;
+}
+
+QIcon IconCache::hostIcon(const QString &host) const
 {
     if (host.isEmpty())
         return {};
-    const QString name = fileName(host);
-    const auto it = m_icons.constFind(name);
+    return cached(kHosts + fileName(host));
+}
+
+QIcon IconCache::cached(const QString &path) const
+{
+    const auto it = m_icons.constFind(path);
     if (it != m_icons.constEnd())
         return it.value();
-    // A miss is kept too, as a null icon, so a host without an icon is not
+    // A miss is kept too, as a null icon, so a page without an icon is not
     // looked for on disk at every paint. store() replaces it.
     QIcon icon;
-    const QString path = QDir(m_folder).filePath(name);
+    const QString file = QDir(m_folder).filePath(path);
     QPixmap pixmap;
-    if (QFileInfo::exists(path) && pixmap.load(path, "PNG"))
+    if (QFileInfo::exists(file) && pixmap.load(file, "PNG"))
         icon = QIcon(pixmap);
-    m_icons.insert(name, icon);
+    m_icons.insert(path, icon);
     return icon;
 }
 
-void IconCache::store(const QString &host, const QIcon &icon)
+void IconCache::store(const QUrl &page, const QIcon &icon)
 {
+    const QString host = page.host();
     if (host.isEmpty() || icon.isNull())
         return;
-    const QString name = fileName(host);
-    const QIcon previous = this->icon(host);
-    m_icons.insert(name, icon);
     const QImage image = imageOf(icon);
     if (image.isNull())
         return;
-    if (previous.isNull() || imageOf(previous) != image)
+    // The host's icon is read before the page's is kept, which a host
+    // without one would otherwise show.
+    const bool hostHasIcon = !hostIcon(host).isNull();
+    const QString path = page.path();
+    const bool home = path.isEmpty() || path == QStringLiteral("/");
+    bool changed = keep(kPages + pageFileName(page), icon, image);
+    if (!hostHasIcon || home)
+        changed = keep(kHosts + fileName(host), icon, image) || changed;
+    if (changed)
         emit iconChanged(host.toLower());
-    const auto written = m_written.constFind(name);
+}
+
+bool IconCache::keep(const QString &path, const QIcon &icon, const QImage &image)
+{
+    const QIcon previous = cached(path);
+    m_icons.insert(path, icon);
+    const bool changed = previous.isNull() || imageOf(previous) != image;
+    const auto written = m_written.constFind(path);
     if (written != m_written.constEnd() && written.value() == image) {
-        m_waiting.remove(name);
-        return;
+        m_waiting.remove(path);
+        return changed;
     }
-    m_waiting.insert(name, image);
+    m_waiting.insert(path, image);
     if (!m_timer.isActive())
         m_timer.start();
+    return changed;
 }
 
 void IconCache::flush()
@@ -103,10 +133,12 @@ void IconCache::flush()
     m_timer.stop();
     if (m_waiting.isEmpty())
         return;
-    QDir().mkpath(m_folder);
+    const QDir folder(m_folder);
+    folder.mkpath(kHosts);
+    folder.mkpath(kPages);
     // A failed write only means the icon is not there at the next start.
     for (auto it = m_waiting.constBegin(); it != m_waiting.constEnd(); ++it) {
-        QSaveFile file(QDir(m_folder).filePath(it.key()));
+        QSaveFile file(folder.filePath(it.key()));
         if (file.open(QIODevice::WriteOnly) && it.value().save(&file, "PNG") && file.commit())
             m_written.insert(it.key(), it.value());
         else
@@ -125,6 +157,14 @@ QString IconCache::fileName(const QString &host)
     if (isReservedOnWindows(name.section(QLatin1Char('.'), 0, 0)))
         name.prepend(QLatin1Char('_'));
     return name + QStringLiteral(".png");
+}
+
+QString IconCache::pageFileName(const QUrl &page)
+{
+    const QByteArray address = page.toEncoded(QUrl::RemoveScheme | QUrl::RemoveFragment | QUrl::RemoveUserInfo
+                                              | QUrl::StripTrailingSlash);
+    const QByteArray hash = QCryptographicHash::hash(address, QCryptographicHash::Sha1);
+    return QString::fromLatin1(hash.toHex()) + QStringLiteral(".png");
 }
 
 } // namespace mirantepages

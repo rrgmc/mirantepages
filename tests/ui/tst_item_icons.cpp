@@ -231,10 +231,10 @@ private slots:
 
         // A cached page icon comes before the line icon, and a loaded one
         // before the cached one; the host icon still comes first.
-        cache.store(QStringLiteral("other.example.com"), filled(Qt::red));
+        cache.store(QUrl(QStringLiteral("https://other.example.com/")), filled(Qt::red));
         QCOMPARE(image(icons.icon(plain)), image(filled(Qt::red)));
         QCOMPARE(image(icons.icon(plain, {}, filled(Qt::green))), image(filled(Qt::green)));
-        cache.store(jiraHost, filled(Qt::red));
+        cache.store(QUrl(QStringLiteral("https://jira.example.com/")), filled(Qt::red));
         QCOMPARE(image(icons.icon(hosted, {}, filled(Qt::green))), jira);
 
         // The address now, not the saved one, picks the host.
@@ -289,14 +289,14 @@ private slots:
         model.setWorkspace(workspace);
         QTRY_COMPARE(spy.size(), 2);
 
-        cache.store(jiraHost, filled(Qt::red));
-        cache.store(QStringLiteral("other.example.com"), filled(Qt::red));
+        cache.store(QUrl(QStringLiteral("https://jira.example.com/")), filled(Qt::red));
+        cache.store(QUrl(QStringLiteral("https://other.example.com/")), filled(Qt::red));
         QTRY_COMPARE(spy.size(), 3);
         QTest::qWait(20);
         QCOMPARE(spy.size(), 3);
         icons.setPageIconsShown(false);
         QTRY_COMPARE(spy.size(), 4);
-        cache.store(jiraHost, filled(Qt::blue));
+        cache.store(QUrl(QStringLiteral("https://jira.example.com/")), filled(Qt::blue));
         QTest::qWait(20);
         QCOMPARE(spy.size(), 4);
 

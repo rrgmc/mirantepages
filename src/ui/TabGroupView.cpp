@@ -334,7 +334,7 @@ struct TabGroupView::Private : TabHost, PageHolder {
     // Tabs.
 
     // The item's icon (ItemIcons), or without ItemIcons the page's icon when
-    // known, else the cached icon of its host, else the kind's line icon. A
+    // known, else the cached icon of its page or host, else the kind's line icon. A
     // tab whose page is unloaded looks as a loaded one does.
     QIcon iconOf(const QString &id) const
     {
@@ -346,11 +346,8 @@ struct TabGroupView::Private : TabHost, PageHolder {
                         : services.itemIcons->pageIcon(webKind, addressOf(id), tab.pageIcon);
         } else {
             icon = tab.pageIcon;
-            if (icon.isNull() && services.web.icons) {
-                const QString host = addressOf(id).host();
-                if (!host.isEmpty())
-                    icon = services.web.icons->icon(host);
-            }
+            if (icon.isNull() && services.web.icons)
+                icon = services.web.icons->icon(addressOf(id));
             if (icon.isNull()) {
                 const ItemKind *kind = kinds.find(item ? item->kind : webKind);
                 icon = lineIcon(kind ? kind->iconName() : QStringLiteral("unknown"));
