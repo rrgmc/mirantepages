@@ -4,6 +4,7 @@
 #include "core/DeviceSettings.h"
 #include "core/Edits.h"
 #include "core/GroupColours.h"
+#include "core/GroupFilter.h"
 #include "core/Model.h"
 #include "core/Sorting.h"
 #include "core/Store.h"
@@ -119,6 +120,7 @@ struct ProtocolHandler::Private {
     Model &model;
     DeviceSettings &settings;
     const Store *store = nullptr;
+    const GroupFilter *filter = nullptr;
     QString workspaceDir;
 
     // One request being answered.
@@ -211,6 +213,8 @@ struct ProtocolHandler::Private {
         QSet<QString> tabGroupIds;
         QJsonArray groups;
         for (const Group *group : sorting::sortedGroups(model.groups())) {
+            if (!groupfilter::showsGroup(filter, group->id))
+                continue;
             QJsonArray projects;
             for (const Project *project : sorting::sortedProjects(model.projectsOfGroup(group->id))) {
                 QJsonArray tasks;
@@ -340,6 +344,7 @@ struct ProtocolHandler::Private {
                 entry.id = edits::newId();
                 entry.item = std::move(item);
                 entry.suggestedName = cut(suggestedName.trimmed());
+                entry.group = groupfilter::groupOfNew(filter);
                 if (!canChange(store::inboxPath(entry.id)))
                     return readOnly(request.id);
                 inbox.push_back(std::move(entry));
@@ -421,6 +426,8 @@ struct ProtocolHandler::Private {
 
         if (!places.isEmpty()) {
             for (const Group *group : sorting::sortedGroups(model.groups())) {
+                if (!groupfilter::showsGroup(filter, group->id))
+                    continue;
                 for (const Project *project : sorting::sortedProjects(model.projectsOfGroup(group->id))) {
                     for (const Task *task : sorting::sortedTasks(model.tasksOfProject(project->id), true)) {
                         const QJsonArray path{group->name, project->name, task->title};
@@ -433,8 +440,10 @@ struct ProtocolHandler::Private {
                     }
                 }
             }
-            for (const InboxEntry *entry : model.inboxEntries())
-                addPlace(keyOf(entry->item), QJsonObject{{kInbox, true}});
+            for (const InboxEntry *entry : model.inboxEntries()) {
+                if (groupfilter::showsInboxEntry(filter, *entry))
+                    addPlace(keyOf(entry->item), QJsonObject{{kInbox, true}});
+            }
         }
 
         QJsonArray found;
@@ -467,6 +476,8 @@ ProtocolHandler::~ProtocolHandler() = default;
 void ProtocolHandler::setStore(const Store *store) { d->store = store; }
 
 void ProtocolHandler::setWorkspaceDir(const QString &dir) { d->workspaceDir = dir; }
+
+void ProtocolHandler::setGroupFilter(const GroupFilter *filter) { d->filter = filter; }
 
 QJsonObject ProtocolHandler::handle(const QJsonObject &message, ConnectionInfo &connection)
 {

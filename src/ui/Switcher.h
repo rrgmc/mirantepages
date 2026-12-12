@@ -11,6 +11,7 @@ namespace mirantepages {
 
 class ItemIcons;
 class KindRegistry;
+class GroupFilter;
 class Model;
 
 // One entry the switcher can find: a task, a tab group, an item of a tab
@@ -40,6 +41,8 @@ public:
 
     // The icons of items; without it, the kind's line icon.
     void setItemIcons(const ItemIcons *icons);
+    // Offers only what the filter shows. See docs/ui.md#group-filter.
+    void setGroupFilter(const GroupFilter *filter);
 
     // Moves the switcher into window, if it is not there yet, clears the
     // query, lists every candidate and takes the focus.
@@ -49,7 +52,8 @@ public:
     // group and item of the workspace, except those whose task or project is
     // in the trash. Done and archived tasks, and their tab groups and items,
     // are included, closed. A task comes before its tab groups.
-    static std::vector<SwitcherEntry> candidates(const Model &model, const KindRegistry &kinds);
+    static std::vector<SwitcherEntry> candidates(const Model &model, const KindRegistry &kinds,
+                                                 const GroupFilter *filter = nullptr);
 
     // The entries that match the query, best first. An item matches by its
     // label or its address, whichever scores higher; a match on the address

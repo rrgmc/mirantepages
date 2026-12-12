@@ -26,6 +26,7 @@ class DeviceSettings;
 class ItemIcons;
 class ItemView;
 class KindRegistry;
+class GroupFilter;
 class Model;
 class PluginLibrary;
 class Store;
@@ -86,6 +87,11 @@ public:
     // The plugins of this computer, for the workspace's plugin list. Null,
     // the default, writes no list. It must outlive this object.
     void setPluginLibrary(PluginLibrary *library);
+    // The toolbar's group filter: the destination picker, Add to Focus and
+    // the trash show only what it shows, and new Inbox entries and focus tab
+    // groups take its group. Without one, everything. See
+    // docs/ui.md#group-filter.
+    void setGroupFilter(const GroupFilter *filter);
 
     // Creating. Each returns the new id, or empty if cancelled or the parent
     // is unknown. The new entity comes last among its siblings, and

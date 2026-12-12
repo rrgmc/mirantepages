@@ -6,6 +6,7 @@
 
 namespace mirantepages {
 
+class GroupFilter;
 class KindRegistry;
 class Model;
 
@@ -24,10 +25,11 @@ struct Entry {
 
 // Every favorite item in the sidebar's order, by group, project, task, tab
 // group and item, except those whose task or project is in the trash. Items
-// of done and archived tasks are included, closed.
-std::vector<Entry> entries(const Model &model, const KindRegistry &kinds);
+// of done and archived tasks are included, closed. With a filter, only the
+// items of the groups it shows.
+std::vector<Entry> entries(const Model &model, const KindRegistry &kinds, const GroupFilter *filter = nullptr);
 // The number of entries().
-int count(const Model &model);
+int count(const Model &model, const GroupFilter *filter = nullptr);
 
 } // namespace favorites
 

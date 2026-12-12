@@ -18,7 +18,7 @@
 └───────────────┴──────────────────────────────────────────────────────────┘
 ```
 
-- **Toolbar**, across the top: Sidebar, New, Inbox, a search field for [Go To…](#switcher) and Settings. See [the toolbar](#toolbar).
+- **Toolbar**, across the top: Sidebar, New, Inbox, the [group filter](#group-filter), a search field for [Go To…](#switcher) and Settings. See [the toolbar](#toolbar).
 - **Sidebar**, on the left: a row of buttons, the Inbox, [Favorites](#favorites), [Recent](#recent), the [Trash](#trash) while it holds something, the [Focus](#focus) section, then groups, projects, tasks and tab groups as a tree. A tab group shows its colour dot and its number of items. The workspace's name is in the window title.
 - **Breadcrumb**: where the shown tab group lives, its group, project and task, then its name with a dot in its colour. See [the breadcrumb](#breadcrumb). It shows "Inbox", "Favorites", "Recent" or "Trash" while one of them is shown, and "Focus › Name" for a [focus tab group](#focus).
 - **Item tab strip**: the items of the shown tab group, as tabs, in their order. See [tabs](#tabs).
@@ -44,6 +44,7 @@ The toolbar runs across the top of the window, above the sidebar and the page ar
 - **Sidebar** shows or hides the sidebar, as View > Sidebar (`F4`) does. It is checked while the sidebar shows.
 - **New ▾** opens a menu: New Web Page, New Markdown Note, and, while [plugins](#plugins) are on, one entry per plugin that runs on this computer, with its name and icon. They add to the shown tab group, and are disabled when none shows; while a focus tab group shows, only New Web Page and New Markdown Note are listed. Then New Group…, New Project…, New Task… and New Tab Group…, as in the sidebar's `+` menu. They are placed by the shown tab group, else by the sidebar's current row.
 - **Inbox** opens the Inbox, as View > Go to Inbox (`Ctrl+Shift+1`) does. While it holds entries, their number follows its name, such as "Inbox 3". Its tooltip shows the shortcut.
+- **The group box** chooses the [group filter](#group-filter): All Groups, the default, or one group, with a dot in its colour.
 - **The search field**, in the middle, opens the [switcher](#switcher) when clicked, as `Ctrl+K` does. Typing happens in the switcher. The field takes no keyboard focus.
 - **Settings** opens [Settings](#settings).
 
@@ -232,6 +233,19 @@ Favorites are items the user marked, to go to them from one list. See [decision 
 - **Opening.** A double-click or `Enter` on a row shows the item's tab group at its tab, and selects the item's row in the sidebar, with its parents expanded, as the [switcher](#switcher) does.
 - **The right-click menu** holds Open and Show in Sidebar for one row, then Reload, Back to Saved and Rename to Page Title while the item's page is open, Copy Address, Open in Browser, Edit Item… for one row, and Remove from Favorites. Several rows can be selected; the menu acts on all of them.
 - `Delete`, and `Backspace` on macOS, takes the selected rows out of Favorites, without a question. The items stay where they are.
+
+## Group filter
+
+The group box in the toolbar shows one group at a time, to work in it without the others in the way. See [decision 0085](decisions/0085-a-group-filter-in-the-toolbar.md).
+
+- **The choices** are All Groups, first and the default, then each group in the sidebar's order, with a dot in its colour. Each workspace keeps its choice on this computer; it is not synced.
+- **What belongs to a group.** A project, task, tab group or item belongs to the group of its project. An Inbox entry and a focus tab group belong to the group that was chosen when they were made, kept in their `group` field. Those made with All Groups belong to no group, and show only with All Groups. See [data model](data-model.md#inbox).
+- **With one group chosen**, everything shows only what belongs to it: the sidebar's tree and its Focus section, the Inbox and its numbers in the sidebar and the toolbar, [Favorites](#favorites), [Recent](#recent), the [Trash](#trash) and its number, the [switcher](#switcher), the [destination picker](#destination-picker), and Add to Focus. Empty Trash… deletes only the projects and tasks of the group.
+- **New entries.** Pages added to the Inbox, by `+` in a focus tab group, by [links from other apps](#links-from-other-apps) or by the [browser extension](browser-extension.md#protocol), and new focus tab groups, belong to the chosen group; an Inbox entry made by `+` in a focus tab group belongs to that focus tab group's group. A group made while one group is chosen becomes the chosen one, so its row shows.
+- **The browser extension** lists only the chosen group's tab groups, and says only where the group's tab groups and Inbox entries hold a page.
+- **Changing the choice** hides a tab group or focus tab group of another group that shows: the empty state shows, and its pages stay loaded out of sight. Opening one of another group, as from the extension's Open in App, chooses All Groups first.
+- **What still lists every group**: Move to Group, and the group choice of the project and task dialogs, so a project or task can move out of the chosen group.
+- When the chosen group is deleted, or is not in the workspace, All Groups is chosen.
 
 ## Recent
 

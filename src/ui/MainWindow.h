@@ -23,6 +23,7 @@ class Breadcrumb;
 class DeviceSettings;
 class EntityActions;
 class ExtensionServer;
+class GroupFilter;
 class KindRegistry;
 class Model;
 class PluginLibrary;
@@ -83,6 +84,12 @@ public:
     Sidebar *sidebar() const;
     Breadcrumb *breadcrumb() const;
     EntityActions *entityActions() const;   // tests replace its dialogs and confirmations
+    // The toolbar's group filter, which every view follows. Each workspace
+    // keeps its choice on this computer. See docs/ui.md#group-filter.
+    GroupFilter *groupFilter() const;
+    // As a choice in the toolbar's group box: a group id, or empty for all
+    // groups. The choice is saved for the workspace.
+    void chooseGroupFilter(const QString &groupId);
     // nullptr if not open.
     TabGroupView *tabGroupView(const QString &tabGroupId) const;
     QString warningText() const;        // empty when the warning bar is hidden

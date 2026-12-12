@@ -3,9 +3,11 @@
 
 #include "Version.h"
 #include "bridge/ExtensionServer.h"
+#include "bridge/Protocol.h"
 #include "core/DeviceSettings.h"
 #include "core/Edits.h"
 #include "core/GroupColours.h"
+#include "core/GroupFilter.h"
 #include "core/Model.h"
 #include "core/Store.h"
 #include "kinds/ItemView.h"
@@ -157,6 +159,8 @@ struct MainWindow::Private {
     std::function<void(const QString &)> openFolder;
 
     EntityActions *actions = nullptr;
+    // The toolbar's group filter, made before the views that follow it.
+    GroupFilter *groupFilter = nullptr;
     WebServices web;
     ItemIcons *itemIcons = nullptr;
     // The items opened on this computer, for Recent.
@@ -312,13 +316,14 @@ struct MainWindow::Private {
     // See docs/ui.md#toolbar.
     void buildToolBar()
     {
-        toolBar = new MainToolBar(model, q);
+        toolBar = new MainToolBar(model, *groupFilter, q);
         q->addToolBar(Qt::TopToolBarArea, toolBar);
         toolBar->setSidebarShown(sidebar->isVisibleTo(q));
         QObject::connect(toolBar, &MainToolBar::sidebarToggled, q, [this](bool on) { showSidebar(on); });
         QObject::connect(toolBar, &MainToolBar::goToRequested, q, [this] { showSwitcher(); });
         QObject::connect(toolBar, &MainToolBar::inboxRequested, q, &MainWindow::openInbox);
         QObject::connect(toolBar, &MainToolBar::settingsRequested, q, [this] { showSettings(); });
+        QObject::connect(toolBar, &MainToolBar::groupFilterChosen, q, &MainWindow::chooseGroupFilter);
         toolBar->setNewMenuFiller([this](QMenu *menu) { fillNewMenu(menu); });
     }
 
@@ -554,6 +559,7 @@ struct MainWindow::Private {
         if (!switcher) {
             switcher = new Switcher(model, kinds, q);
             switcher->setItemIcons(itemIcons);
+            switcher->setGroupFilter(groupFilter);
             switcher->setObjectName(QStringLiteral("switcher"));
             // The window comes to the front with the chosen tab group, as
             // for the extension's openInApp.
@@ -655,6 +661,34 @@ struct MainWindow::Private {
 
     // Whether the id names a tab group that can open: it exists, and its
     // task is not in the trash.
+    // A tab group or focus tab group that the group filter hides does not
+    // stay shown: the empty state shows, and its view stays open out of
+    // sight. See docs/ui.md#group-filter.
+    void hideFiltered()
+    {
+        const QString shown = area->currentTab();
+        if (shown.isEmpty())
+            return;
+        if (model.tabGroup(shown) && !groupFilter->showsTabGroup(shown))
+            area->hideCurrent();
+        else if (const FocusGroup *focusGroup = model.focusGroup(shown);
+                 focusGroup && !groupFilter->showsFocusGroup(*focusGroup))
+            area->hideCurrent();
+    }
+
+    // Opening a tab group or focus tab group that the filter hides, as from
+    // the extension or a link, shows all groups first, so its row can show.
+    void widenFilterFor(const QString &id)
+    {
+        if (groupFilter->isAll())
+            return;
+        const FocusGroup *focusGroup = model.focusGroup(id);
+        const bool hidden = focusGroup ? !groupFilter->showsFocusGroup(*focusGroup)
+                                       : (model.tabGroup(id) && !groupFilter->showsTabGroup(id));
+        if (hidden)
+            q->chooseGroupFilter(QString());
+    }
+
     bool canOpen(const QString &tabGroupId) const
     {
         const Task *task = model.taskOfTabGroup(tabGroupId);
@@ -1238,8 +1272,10 @@ MainWindow::MainWindow(Model &model, Store &store, DeviceSettings &settings, con
     d->itemIcons = new ItemIcons(model, kinds, web.icons, this);
     d->recentlyOpened = new RecentlyOpened(settings, this);
     d->itemIcons->setPageIconsShown(settings.pageIcons());
+    d->groupFilter = new GroupFilter(model, this);
     d->sidebar = new Sidebar(model, kinds);
     d->sidebar->model()->setItemIcons(d->itemIcons);
+    d->sidebar->model()->setGroupFilter(d->groupFilter);
     d->splitter = new QSplitter(Qt::Horizontal, this);
     d->splitter->setChildrenCollapsible(false);
     d->splitter->addWidget(d->sidebar);
@@ -1256,6 +1292,7 @@ MainWindow::MainWindow(Model &model, Store &store, DeviceSettings &settings, con
     d->actions->setStore(&store);
     d->actions->setBrowserOpener(web.opener);
     d->actions->setItemIcons(d->itemIcons);
+    d->actions->setGroupFilter(d->groupFilter);
     // An item's page view, in its focus tab group or its open tab group,
     // for Reload and Back to Saved in the sidebar.
     d->actions->setItemViews([this](const QString &itemId) { return d->area->itemView(itemId); });
@@ -1339,8 +1376,15 @@ MainWindow::MainWindow(Model &model, Store &store, DeviceSettings &settings, con
     connect(actions, &EntityActions::revealRequested, d->sidebar, &Sidebar::reveal);
 
     // What the EntityActions ask of the window.
-    connect(actions, &EntityActions::created, this,
-            [this](SidebarModel::Kind, const QString &id) { d->sidebar->reveal(id); });
+    // A group made while one group is shown is shown instead, so its row
+    // can be seen.
+    connect(actions, &EntityActions::created, this, [this](SidebarModel::Kind kind, const QString &id) {
+        if (kind == SidebarModel::Kind::Group && !d->groupFilter->isAll())
+            chooseGroupFilter(id);
+        d->sidebar->reveal(id);
+    });
+    // What the filter hides does not stay shown.
+    connect(d->groupFilter, &GroupFilter::changed, this, [this] { d->hideFiltered(); });
     connect(actions, &EntityActions::openTabGroupRequested, this,
             [this](const QString &tabGroupId, const QString &itemId) { openTabGroup(tabGroupId, itemId); });
     connect(actions, &EntityActions::openFocusGroupRequested, this,
@@ -1383,7 +1427,13 @@ MainWindow::MainWindow(Model &model, Store &store, DeviceSettings &settings, con
     connect(&model, &Model::modelReset, this, [this] { d->updateWorkspacePlugins(); });
 }
 
-MainWindow::~MainWindow() { d->deleteViews(); }
+MainWindow::~MainWindow()
+{
+    // The server outlives the window, and with it the filter.
+    if (d->extensionServer)
+        d->extensionServer->handler().setGroupFilter(nullptr);
+    d->deleteViews();
+}
 
 bool MainWindow::openWorkspace(const QString &path)
 {
@@ -1460,7 +1510,10 @@ bool MainWindow::openWorkspace(const QString &path)
     // The focus tab groups load their pages, hidden, once the profiles are
     // the workspace's (decision 0056).
     d->area->openAllFocusGroups();
+    // The workspace's group filter, before what was shown, which it may hide.
+    d->groupFilter->setGroupId(d->settings.groupFilter(absolute));
     d->restoreOpenTabs();
+    d->hideFiltered();
     return true;
 }
 
@@ -1492,12 +1545,15 @@ QString MainWindow::workspace() const { return d->workspace; }
 void MainWindow::openTabGroup(const QString &tabGroupId, const QString &itemId)
 {
     // A tab group of a task in the trash does not open.
-    if (d->canOpen(tabGroupId))
-        d->area->openTabGroup(tabGroupId, itemId);
+    if (!d->canOpen(tabGroupId))
+        return;
+    d->widenFilterFor(tabGroupId);
+    d->area->openTabGroup(tabGroupId, itemId);
 }
 
 void MainWindow::openFocusGroup(const QString &focusGroupId, const QString &itemId)
 {
+    d->widenFilterFor(focusGroupId);
     d->area->openFocusGroup(focusGroupId, itemId);
 }
 
@@ -1530,6 +1586,7 @@ void MainWindow::openInbox()
     }
     auto *inbox = new InboxView(d->model, d->kinds);
     inbox->setPageServices(d->services.get());
+    inbox->setGroupFilter(d->groupFilter);
     connect(inbox, &InboxView::moveRequested, d->actions, &EntityActions::fileEntriesTo);
     connect(inbox, &InboxView::newTabGroupRequested, d->actions,
             [this](const QStringList &entryIds) { d->actions->newTabGroupFromEntries(entryIds); });
@@ -1544,7 +1601,9 @@ void MainWindow::openTrash()
         d->area->setCurrentTab(kTrashId);
         return;
     }
-    d->area->addTab(kTrashId, new TrashView(d->model, *d->actions), lineIcon(QStringLiteral("trash")), tr("Trash"));
+    auto *trash = new TrashView(d->model, *d->actions);
+    trash->setGroupFilter(d->groupFilter);
+    d->area->addTab(kTrashId, trash, lineIcon(QStringLiteral("trash")), tr("Trash"));
 }
 
 // Favorites show in the page area, like the Trash. An item opens in its tab
@@ -1558,6 +1617,7 @@ void MainWindow::openFavorites()
     }
     auto *favorites = new FavoritesView(d->model, d->kinds, *d->actions);
     favorites->setItemIcons(d->itemIcons);
+    favorites->setGroupFilter(d->groupFilter);
     connect(favorites, &FavoritesView::openRequested, this, [this](const QString &tabGroupId, const QString &itemId) {
         openTabGroup(tabGroupId, itemId);
         d->sidebar->reveal(itemId);
@@ -1576,6 +1636,7 @@ void MainWindow::openRecent()
     }
     auto *recent = new RecentView(d->model, d->kinds, *d->actions, *d->recentlyOpened);
     recent->setItemIcons(d->itemIcons);
+    recent->setGroupFilter(d->groupFilter);
     connect(recent, &RecentView::openRequested, this, [this](const QString &tabGroupId, const QString &itemId) {
         openTabGroup(tabGroupId, itemId);
         d->sidebar->reveal(itemId);
@@ -1596,6 +1657,14 @@ Sidebar *MainWindow::sidebar() const { return d->sidebar; }
 Breadcrumb *MainWindow::breadcrumb() const { return d->area->breadcrumb(); }
 
 EntityActions *MainWindow::entityActions() const { return d->actions; }
+
+GroupFilter *MainWindow::groupFilter() const { return d->groupFilter; }
+
+void MainWindow::chooseGroupFilter(const QString &groupId)
+{
+    d->groupFilter->setGroupId(groupId);
+    d->settings.setGroupFilter(d->workspace, d->groupFilter->groupId());
+}
 
 TabArea *MainWindow::tabArea() const { return d->area; }
 
@@ -1625,12 +1694,16 @@ void MainWindow::setFolderOpener(std::function<void(const QString &folder)> open
 
 void MainWindow::setExtension(ExtensionServer *server, platform::HostRegistration *registration)
 {
-    if (d->extensionServer)
+    if (d->extensionServer) {
         disconnect(d->extensionServer, nullptr, this, nullptr);
+        d->extensionServer->handler().setGroupFilter(nullptr);
+    }
     d->extensionServer = server;
     d->hostRegistration = registration;
     if (!server)
         return;
+    // The extension lists, and adds to, only what the filter shows.
+    server->handler().setGroupFilter(d->groupFilter);
     // openInApp from the extension: the tab group shows, and the window
     // comes to the front.
     connect(server, &ExtensionServer::openInAppRequested, this, [this](const QString &tabGroupId) {

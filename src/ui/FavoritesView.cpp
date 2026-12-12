@@ -1,5 +1,6 @@
 #include "ui/FavoritesView.h"
 
+#include "core/GroupFilter.h"
 #include "core/Model.h"
 #include "kinds/KindRegistry.h"
 #include "platform/Shortcuts.h"
@@ -40,6 +41,7 @@ struct FavoritesView::Private {
     const KindRegistry &kinds;
     EntityActions &actions;
     const ItemIcons *icons = nullptr;
+    const GroupFilter *filter = nullptr;
     QTreeWidget *list = nullptr;
 
     QIcon iconOf(const QString &itemId) const
@@ -64,7 +66,7 @@ struct FavoritesView::Private {
         {
             const QSignalBlocker blocker(list);
             list->clear();
-            for (const favorites::Entry &entry : favorites::entries(model, kinds)) {
+            for (const favorites::Entry &entry : favorites::entries(model, kinds, filter)) {
                 auto *row = new QTreeWidgetItem(list);
                 row->setData(TitleColumn, ItemIdRole, entry.itemId);
                 row->setData(TitleColumn, TabGroupIdRole, entry.tabGroupId);
@@ -185,6 +187,16 @@ void FavoritesView::setItemIcons(const ItemIcons *icons)
     d->icons = icons;
     if (icons)
         connect(icons, &ItemIcons::changed, this, [this] { d->fill(); });
+    d->fill();
+}
+
+void FavoritesView::setGroupFilter(const GroupFilter *filter)
+{
+    if (d->filter)
+        disconnect(d->filter, nullptr, this, nullptr);
+    d->filter = filter;
+    if (filter)
+        connect(filter, &GroupFilter::changed, this, [this] { d->fill(); });
     d->fill();
 }
 

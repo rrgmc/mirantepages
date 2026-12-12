@@ -8,6 +8,7 @@
 
 namespace mirantepages {
 
+class GroupFilter;
 class Model;
 
 // The dialog that "Move to…" opens, to choose a tab group, or a task in Task
@@ -40,6 +41,9 @@ public:
     // Offers the Inbox before the other rows, in TabGroup mode, and makes it
     // the current row. Links from other apps use it. See decision 0065.
     void setOffersInbox(bool offers);
+    // Lists only the groups the filter shows, and recent tab groups in them.
+    // See docs/ui.md#group-filter.
+    void setGroupFilter(const GroupFilter *filter);
     // For tests.
     void setFilter(const QString &text);
     void choose(const QString &id, bool newTabGroup = false);   // makes the row current, as a click does

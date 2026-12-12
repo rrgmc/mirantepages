@@ -1,5 +1,6 @@
 #include "ui/Favorites.h"
 
+#include "core/GroupFilter.h"
 #include "core/Model.h"
 #include "core/Sorting.h"
 #include "kinds/KindRegistry.h"
@@ -15,9 +16,11 @@ namespace {
 // Calls visit(group, project, task, tabGroup, item) for every favorite item,
 // in the sidebar's order, skipping what is in the trash.
 template <typename Visit>
-void forEachFavorite(const Model &model, Visit visit)
+void forEachFavorite(const Model &model, const GroupFilter *filter, Visit visit)
 {
     for (const Group *group : sorting::sortedGroups(model.groups())) {
+        if (!groupfilter::showsGroup(filter, group->id))
+            continue;
         for (const Project *project : sorting::sortedProjects(model.projectsOfGroup(group->id))) {
             for (const Task *task : sorting::sortedTasks(model.tasksOfProject(project->id), true)) {
                 for (const TabGroup &tabGroup : task->tabGroups) {
@@ -33,11 +36,11 @@ void forEachFavorite(const Model &model, Visit visit)
 
 } // namespace
 
-std::vector<Entry> entries(const Model &model, const KindRegistry &kinds)
+std::vector<Entry> entries(const Model &model, const KindRegistry &kinds, const GroupFilter *filter)
 {
     const QString separator = QCoreApplication::translate("Favorites", " › ");
     std::vector<Entry> list;
-    forEachFavorite(model, [&](const Group &group, const Project &project, const Task &task,
+    forEachFavorite(model, filter, [&](const Group &group, const Project &project, const Task &task,
                                const TabGroup &tabGroup, const Item &item) {
         const ItemKind *kind = kinds.find(item.kind);
         Entry entry;
@@ -53,10 +56,10 @@ std::vector<Entry> entries(const Model &model, const KindRegistry &kinds)
     return list;
 }
 
-int count(const Model &model)
+int count(const Model &model, const GroupFilter *filter)
 {
     int n = 0;
-    forEachFavorite(model, [&n](const Group &, const Project &, const Task &, const TabGroup &, const Item &) { ++n; });
+    forEachFavorite(model, filter, [&n](const Group &, const Project &, const Task &, const TabGroup &, const Item &) { ++n; });
     return n;
 }
 

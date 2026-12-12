@@ -11,6 +11,7 @@
 
 namespace mirantepages {
 
+class GroupFilter;
 class KindRegistry;
 class Model;
 
@@ -34,11 +35,13 @@ struct Entry {
 // The items of tab groups changed last, most recent first by
 // edits::lastChanged(), then by id, at most maxChanged. Items whose task or
 // project is in the trash are left out; items of done and archived tasks are
-// included, closed.
-std::vector<Entry> changed(const Model &model, const KindRegistry &kinds);
+// included, closed. With a filter, only the items of the groups it shows.
+std::vector<Entry> changed(const Model &model, const KindRegistry &kinds, const GroupFilter *filter = nullptr);
 // The opened items in the list's order, leaving out those that are no longer
-// in a tab group, or whose task or project is in the trash.
-std::vector<Entry> opened(const Model &model, const KindRegistry &kinds, const std::vector<OpenedItem> &list);
+// in a tab group, or whose task or project is in the trash, and those the
+// filter hides.
+std::vector<Entry> opened(const Model &model, const KindRegistry &kinds, const std::vector<OpenedItem> &list,
+                          const GroupFilter *filter = nullptr);
 
 } // namespace recent
 

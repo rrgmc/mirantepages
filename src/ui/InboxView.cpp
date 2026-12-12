@@ -1,5 +1,6 @@
 #include "ui/InboxView.h"
 
+#include "core/GroupFilter.h"
 #include "core/Model.h"
 #include "core/Profiles.h"
 #include "kinds/ItemView.h"
@@ -105,6 +106,7 @@ struct InboxView::Private : TabHost {
     const Model &model;
     const KindRegistry &kinds;
     PageServices *services = nullptr;
+    const GroupFilter *filter = nullptr;
     QTabBar *tabs = nullptr;            // "Entries", then the previews
     QStackedWidget *stack = nullptr;    // the list's page, then the previews' pages
     QWidget *entriesPage = nullptr;
@@ -152,6 +154,8 @@ struct InboxView::Private : TabHost {
             const QSignalBlocker blocker(list);
             list->clear();
             for (const InboxEntry *entry : model.inboxEntries()) {
+                if (!groupfilter::showsInboxEntry(filter, *entry))
+                    continue;
                 const Item &item = entry->item;
                 const ItemKind *kind = kinds.find(item.kind);
                 auto *row = new QTreeWidgetItem(list);
@@ -505,6 +509,16 @@ void InboxView::setSelectedIds(const QStringList &ids)
 {
     d->select(ids);
     d->updateActions();
+}
+
+void InboxView::setGroupFilter(const GroupFilter *filter)
+{
+    if (d->filter)
+        disconnect(d->filter, nullptr, this, nullptr);
+    d->filter = filter;
+    if (filter)
+        connect(filter, &GroupFilter::changed, this, [this] { d->fill(); });
+    d->fill();
 }
 
 void InboxView::setPageServices(PageServices *services)

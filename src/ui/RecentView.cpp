@@ -1,5 +1,6 @@
 #include "ui/RecentView.h"
 
+#include "core/GroupFilter.h"
 #include "core/Model.h"
 #include "kinds/KindRegistry.h"
 #include "platform/Shortcuts.h"
@@ -60,6 +61,7 @@ struct RecentView::Private {
     EntityActions &actions;
     RecentlyOpened &opened;
     const ItemIcons *icons = nullptr;
+    const GroupFilter *filter = nullptr;
     QTabWidget *tabs = nullptr;
     QTreeWidget *changedList = nullptr;
     QTreeWidget *openedList = nullptr;
@@ -158,11 +160,11 @@ struct RecentView::Private {
     {
         if (changedStale) {
             changedStale = false;
-            fill(changedList, recent::changed(model, kinds));
+            fill(changedList, recent::changed(model, kinds, filter));
         }
         if (openedStale) {
             openedStale = false;
-            fill(openedList, recent::opened(model, kinds, opened.items()));
+            fill(openedList, recent::opened(model, kinds, opened.items(), filter));
         }
     }
 
@@ -268,6 +270,16 @@ void RecentView::setItemIcons(const ItemIcons *icons)
     d->icons = icons;
     if (icons)
         connect(icons, &ItemIcons::changed, this, [this] { d->markStale(true, true); });
+    d->markStale(true, true);
+}
+
+void RecentView::setGroupFilter(const GroupFilter *filter)
+{
+    if (d->filter)
+        disconnect(d->filter, nullptr, this, nullptr);
+    d->filter = filter;
+    if (filter)
+        connect(filter, &GroupFilter::changed, this, [this] { d->markStale(true, true); });
     d->markStale(true, true);
 }
 

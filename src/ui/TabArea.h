@@ -68,6 +68,9 @@ public:
     // tab group only hides it instead.
     void closeTab(const QString &id);
     void closeAll();
+    // Shows the empty state; the shown view stays open, with its pages, out
+    // of sight. For the group filter (docs/ui.md#group-filter).
+    void hideCurrent();
     // Calls TabGroupView::savePending() on every open tab group.
     void savePending();
 

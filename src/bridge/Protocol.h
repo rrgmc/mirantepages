@@ -10,6 +10,7 @@
 namespace mirantepages {
 
 class DeviceSettings;
+class GroupFilter;
 class Model;
 class Store;
 
@@ -60,6 +61,11 @@ public:
     // object.
     void setStore(const Store *store);
     void setWorkspaceDir(const QString &dir);   // only without a store
+    // The toolbar's group filter: listDestinations and findPages name only
+    // what it shows, and new Inbox entries take its group. Null, the
+    // default, shows everything. It must outlive this object. See
+    // docs/ui.md#group-filter.
+    void setGroupFilter(const GroupFilter *filter);
 
     // The answer to one message from the extension: an answer with the
     // request's type and "replyTo", or an error. An empty object when the
