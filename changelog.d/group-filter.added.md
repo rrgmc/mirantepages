@@ -1,1 +1,0 @@
-- A group box in the toolbar shows one group at a time. The sidebar, the Inbox, Favorites, Recent, the Trash, Go To…, the destination picker and the browser extension then show only that group, and new Inbox entries and focus tab groups belong to it.

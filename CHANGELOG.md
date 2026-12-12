@@ -2,6 +2,13 @@
 
 All notable changes to Mirante Pages are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.7.0] - 2026-12-12
+
+### Added
+
+- View > Choose Group… (`Ctrl+Shift+G`) opens the toolbar's group box from the keyboard, and View > Show All Groups (`Ctrl+Shift+0`) shows every group again.
+- A group box in the toolbar shows one group at a time. The sidebar, the Inbox, Favorites, Recent, the Trash, Go To…, the destination picker and the browser extension then show only that group, and new Inbox entries and focus tab groups belong to it.
+
 ## [1.6.1] - 2026-12-11
 
 ### Fixed
