@@ -1,0 +1,2 @@
+- In a focus tab group, Report Newer Chrome Version now works for the pages of Inbox entries.
+- Changing a setting that makes a tab's view again, such as its profile, no longer loads the page of the tab next to it.

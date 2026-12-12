@@ -178,4 +178,5 @@ A web page item can open only in the browser, for a site that does not work in t
 - **Open in Browser** opens the saved address the usual way: through the extension, else in the default browser.
 - **No page.** The view is light, like a note's: staged loading and the pool of hidden pages skip it, and the tab's menu has no Reload or Back to Saved. Copy Address, Open in Browser on a tab group, and the other commands use the saved address.
 - **Switching** makes the tab's view again. Turned off, the page loads at its saved address once its tab shows.
-- Temporary tabs always show their page.
+- **Switching** in a [focus tab group](ui.md#focus), which keeps all its pages loaded, loads the page at once.
+- Temporary tabs and Inbox previews always show their page.

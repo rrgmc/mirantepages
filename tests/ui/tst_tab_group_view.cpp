@@ -2009,6 +2009,49 @@ private slots:
         QVERIFY(heavy(view.viewOf(webId))->loaded);
     }
 
+    // Making the current tab's view again does not load the page that the
+    // stack shows meanwhile, and the new page loads once shown.
+    void remakingTheCurrentViewLoadsNoOtherPage()
+    {
+        model.reset(modelData(pagesTabGroup(2)));
+        TabGroupView view(*services, tabGroupId);
+        view.show();
+        view.setCurrentItem(pageId(1));
+        HeavyView *second = heavy(view.viewOf(pageId(2)));
+        second->unload();
+
+        Item item = *model.item(pageId(1));
+        item.config = withBrowserOnly(item.config, true);
+        model.setItem(tabGroupId, item);
+        QVERIFY(!view.viewOf(pageId(1))->isHeavy());
+        QCOMPARE(view.currentView(), view.viewOf(pageId(1)));
+        QVERIFY(!second->loaded);
+
+        item.config = withBrowserOnly(item.config, false);
+        model.setItem(tabGroupId, item);
+        QVERIFY(heavy(view.viewOf(pageId(1)))->loaded);
+        QVERIFY(!second->loaded);
+    }
+
+    // A focus tab group keeps all its pages loaded: a page that opened only
+    // in the browser loads as soon as the setting is off, shown or not.
+    void focusLoadsAPageThatNoLongerOpensInTheBrowser()
+    {
+        model.reset(modelData(pagesTabGroup(2)));
+        Item item = *model.item(pageId(2));
+        item.config = withBrowserOnly(item.config, true);
+        model.setItem(tabGroupId, item);
+        model.setFocusGroup(focusGroup(focusId, {pageId(1), pageId(2)}));
+        TabGroupView view(*services, focusId, TabGroupView::Source::Focus);
+        view.startLoading();
+        QVERIFY(heavy(view.viewOf(pageId(1)))->loaded);
+        QVERIFY(!view.viewOf(pageId(2))->isHeavy());
+
+        item.config = withBrowserOnly(item.config, false);
+        model.setItem(tabGroupId, item);
+        QVERIFY(heavy(view.viewOf(pageId(2)))->loaded);
+    }
+
     // Report Newer Chrome Version is for web page items, not for notes or
     // temporary tabs. It is checked when every selected web page item
     // reports it, and choosing it sets all of them to the opposite.

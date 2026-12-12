@@ -15,7 +15,7 @@ A web page item has an **Open Only in Browser** setting, off by default, switche
 
 An item with the setting gets a light view, `BrowserOnlyView`, instead of a page. Its body shows the site's host, a line that says the page opens only in the browser, an Open in Browser button and how to show the page here again. Its toolbar shows the saved address, read only, and Open in Browser. Selecting the item, in the sidebar or the tab strip, shows that body. Nothing opens in the browser until the user asks.
 
-`browserOnly` is not one of the web kind's view keys, so a change makes the tab's view again: a page, or the light view. Temporary tabs always show their page.
+`browserOnly` is not one of the web kind's view keys, so a change makes the tab's view again: a page, or the light view. Temporary tabs and Inbox previews always show their page.
 
 ## Alternatives
 
