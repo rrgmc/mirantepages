@@ -28,6 +28,15 @@ A web page item can report a newer Chrome version than the engine's, for sites t
 
 Some identity providers, Google in particular, refuse to sign in inside an embedded browser. Workarounds: sign in with email and password or an email code, or use [Open in Browser](#opening-pages-in-the-browser) for that site. The pages are set up as Mirante's, so the sites whose sign-in works in Mirante work here too. M3 checks this by hand before more is built.
 
+**Google.** Google has blocked sign-in from embedded browser frameworks on purpose since January 2021. Its page says "Couldn't sign you in. This browser or app may not be secure." What was seen and tried:
+
+- The account decides, not the site. With Qt 6.10.3 (Chromium 134), on 2026-12-12, a personal Google account was refused both on the Google Cloud console and in claude.ai's "Continue with Google" popup. A work account in another profile signed in to other Google sites and to claude.ai. Work accounts often sign in through their company's own sign-in service, which skips Google's password page.
+- Mirante's successful Google sign-ins, with Qt 6.8.3 on 2026-10-29, also used a work account.
+- The user agent has no `QtWebEngine/<version>`, and [Report Newer Chrome Version](#reported-chrome-version) did not help. The version is not what Google checks.
+- Google refuses right after the email is entered. Its page offers only "Try again", with no other way to sign in.
+
+The workaround is Open in Browser for that page. The app does not pose as another browser on Google's pages, which Google's rules forbid ([decision 0086](decisions/0086-no-other-browser-identity-for-google-sign-in.md)).
+
 ### Known site problems
 
 A site can break in this engine where Chrome works, because of a bug of the site that the engine's timing or version brings out. The app does not work around one site's bugs ([decision 0062](decisions/0062-no-workarounds-for-one-site.md)). This section lists the ones found, so they are not taken for the app's.
