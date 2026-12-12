@@ -1,1 +1,0 @@
-- A middle click (or Ctrl+click) on a link now shows the new tab at once; Shift+middle click opens it behind the current tab.

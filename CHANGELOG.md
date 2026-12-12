@@ -2,6 +2,16 @@
 
 All notable changes to Mirante Pages are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.8.1] - 2026-12-12
+
+### Changed
+
+- A middle click (or Ctrl+click) on a link now shows the new tab at once; Shift+middle click opens it behind the current tab.
+
+### Fixed
+
+- One page's icon no longer shows on every page of its site: a GitHub repository whose CI failed no longer gives all GitHub items its red icon. Each page keeps its own icon, so tabs show the generic icon once until their pages load again.
+
 ## [1.8.0] - 2026-12-12
 
 ### Added
