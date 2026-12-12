@@ -19,6 +19,7 @@ public:
     bool usesProfile() const override;
     bool hasMobileVersion() const override;
     bool hasNewerChrome() const override;
+    bool hasBrowserOnly() const override;
     bool hasZoom() const override;
     bool hasAutoRefresh() const override;
     QStringList viewKeys() const override;

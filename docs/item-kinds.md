@@ -13,6 +13,7 @@ Each kind implements `ItemKind` (in `src/kinds/ItemKind.h`):
 | `usesProfile()` | Whether the item dialog offers a profile choice |
 | `hasMobileVersion()` | Whether the item can show a site's [mobile version](web-views.md#mobile-version), from the item dialog and the tab's menu |
 | `hasNewerChrome()` | Whether the item can [report a newer Chrome version](web-views.md#reported-chrome-version), from the item dialog and the tab's menu |
+| `hasBrowserOnly()` | Whether the item can [open only in the browser](web-views.md#pages-that-open-only-in-the-browser), from the item dialog and the tab's menu |
 | `hasZoom()` | Whether the item keeps a zoom in `config.zoom`, which the tab's menu can reset |
 | `hasAutoRefresh()` | Whether the item can [reload on its own](#automatic-reload), from the item dialog |
 | `defaultTitle(config)` | A title for a new item, such as the host name of an address |
@@ -23,7 +24,7 @@ Each kind implements `ItemKind` (in `src/kinds/ItemKind.h`):
 | `createView(ItemContext&)` | Makes the tab's widget, an `ItemView` |
 | `viewKeys()` | Config keys the view saves itself. A change to only these keys does not make the view again, as in Mirante's [decision 0081](https://github.com/rrgmc/mirante-core/blob/master/docs/decisions/0081-views-that-keep-their-own-keys.md). |
 
-A kind with fields of its own for the item dialog, as Mirante's `createEditor()` gives, is left for a later kind; the item dialog knows the address field and, on its Advanced tab, the check boxes of the mobile version and the newer Chrome version, and the Reload row.
+A kind with fields of its own for the item dialog, as Mirante's `createEditor()` gives, is left for a later kind; the item dialog knows the address field and, on its Advanced tab, the check boxes of the mobile version, the newer Chrome version and Open only in the browser, and the Reload row.
 
 An `ItemView` (in `src/kinds/ItemView.h`) is the tab's widget. It may give a toolbar, which the tab group view shows under the tab strip on the tab group's tint. It hears `configChanged()` when its view keys change. `fillTabMenu(menu)` adds the view's own actions to its tab's context menu; the default adds none, and a plugin from a debugging folder adds Inspect. A view that holds a web page is heavy: it starts unloaded, and has `load()` and `unload()` for [staged loading](ui.md#open-tab-groups) and the [memory policy](web-views.md#memory-policy).
 
@@ -47,6 +48,7 @@ Id: `web`. Uses a profile.
 | `zoom` | number | Optional. The page's zoom factor, written only when not 1. |
 | `mobile` | boolean | Optional. Shows the site's [mobile version](web-views.md#mobile-version), written only when true. |
 | `newerChrome` | boolean | Optional. Reports a [newer Chrome version](web-views.md#reported-chrome-version) to the site, written only when true. |
+| `browserOnly` | boolean | Optional. The item [opens only in the browser](web-views.md#pages-that-open-only-in-the-browser): its tab shows Open in Browser and loads no page. Written only when true. A change makes the view again. |
 | `refresh` | number | Optional. [Reloads the page on its own](#automatic-reload) every so many seconds, from 1 to 86400 (a day). Written only when set. |
 
 ### Saved address

@@ -7,6 +7,7 @@
 #include "kinds/KindRegistry.h"
 #include "kinds/markdown/MarkdownView.h"
 #include "kinds/plugin/PluginServices.h"
+#include "kinds/web/BrowserOnlyView.h"
 #include "kinds/web/WebView.h"
 
 #include "../support/WebTestMain.h"
@@ -237,6 +238,9 @@ private slots:
         QVERIFY(registry.find(QStringLiteral("web"))->hasNewerChrome());
         QVERIFY(!registry.find(QStringLiteral("markdown"))->hasNewerChrome());
         QVERIFY(!FakeKind().hasNewerChrome());
+        QVERIFY(registry.find(QStringLiteral("web"))->hasBrowserOnly());
+        QVERIFY(!registry.find(QStringLiteral("markdown"))->hasBrowserOnly());
+        QVERIFY(!FakeKind().hasBrowserOnly());
         QVERIFY(registry.find(QStringLiteral("web"))->hasAutoRefresh());
         QVERIFY(!registry.find(QStringLiteral("markdown"))->hasAutoRefresh());
         QVERIFY(!FakeKind().hasAutoRefresh());
@@ -265,6 +269,20 @@ private slots:
         QVERIFY(!web->isLoaded());
         QVERIFY(web->toolbar());
         QCOMPARE(web->currentUrl(), QUrl(QStringLiteral("https://example.com/")));
+
+        // An item that opens only in the browser gets a light view without a
+        // page; a temporary tab with the key still shows its page.
+        const QJsonObject browserOnly{{QStringLiteral("url"), QStringLiteral("https://example.com/")},
+                                      {QStringLiteral("browserOnly"), true}};
+        FakeItemContext browserContext(browserOnly);
+        std::unique_ptr<ItemView> inBrowser(registry.find(QStringLiteral("web"))->createView(browserContext));
+        QVERIFY(qobject_cast<BrowserOnlyView *>(inBrowser.get()));
+        QVERIFY(!inBrowser->isHeavy());
+        QVERIFY(inBrowser->toolbar());
+        QCOMPARE(inBrowser->currentUrl(), QUrl(QStringLiteral("https://example.com/")));
+        FakeItemContext temporaryContext(browserOnly, QString());
+        std::unique_ptr<ItemView> temporary(registry.find(QStringLiteral("web"))->createView(temporaryContext));
+        QVERIFY(qobject_cast<WebView *>(temporary.get()));
 
         FakeItemContext noteContext(QJsonObject{{QStringLiteral("text"), QStringLiteral("# Note")}});
         std::unique_ptr<ItemView> note(registry.find(QStringLiteral("markdown"))->createView(noteContext));

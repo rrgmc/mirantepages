@@ -55,6 +55,7 @@ docs/
 | `SingleInstance` | web | One process per web data folder; a later start hands over to it. |
 | `IconCache` | web | Pages' icons by host, in the app's local data folder. |
 | `WebView`, `MarkdownView` | kinds | The views of the two kinds, made through `ItemKind::createView()`. |
+| `BrowserOnlyView` | kinds | The view of a web page item that opens only in the browser: Open in Browser instead of a page. |
 | `MainWindow` | ui | Sidebar, a `TabArea`, and the warning, conflict, Undo and update bars. Saves and restores what each workspace shows. |
 | `MainToolBar` | ui | The toolbar across the top: Sidebar, New, Inbox, the group filter's box, the search field that opens the switcher, and Settings. |
 | `TabArea` | ui | The breadcrumb and the shown tab group, Inbox or Trash, with the open ones kept out of sight, and the tab shortcuts. |

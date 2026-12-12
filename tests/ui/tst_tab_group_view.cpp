@@ -175,12 +175,20 @@ public:
     bool usesProfile() const override { return true; }
     bool hasMobileVersion() const override { return true; }
     bool hasNewerChrome() const override { return true; }
+    bool hasBrowserOnly() const override { return true; }
     bool hasZoom() const override { return true; }
     QStringList viewKeys() const override
     {
         return {QStringLiteral("url"), QStringLiteral("zoom"), QStringLiteral("mobile"), QStringLiteral("newerChrome")};
     }
-    ItemView *createView(ItemContext &context) const override { return new HeavyView(context); }
+    // As the web kind: an item that opens only in the browser gets a light
+    // view.
+    ItemView *createView(ItemContext &context) const override
+    {
+        if (!context.isTemporary() && opensOnlyInBrowser(context.config()))
+            return new LightView(context);
+        return new HeavyView(context);
+    }
 };
 
 class FakeNoteKind : public ItemKind {
@@ -1833,7 +1841,8 @@ private slots:
                  (QStringList{QStringLiteral("Duplicate"), QStringLiteral("Rename…"), QStringLiteral("-"),
                               QStringLiteral("Reload"), QStringLiteral("(Back to Saved)"),
                               QStringLiteral("(Rename to Page Title)"), QStringLiteral("(Reset Zoom)"), QStringLiteral("Mobile Version"),
-                              QStringLiteral("Report Newer Chrome Version"), QStringLiteral("-"),
+                              QStringLiteral("Report Newer Chrome Version"),
+                              QStringLiteral("Open Only in Browser"), QStringLiteral("-"),
                               QStringLiteral("Copy Address"), QStringLiteral("(Open in Browser)"),
                               QStringLiteral("Move to…"), QStringLiteral("Add to Focus"), QStringLiteral("Add to Favorites")}));
         // A note has no address.
@@ -1886,7 +1895,8 @@ private slots:
                  (QStringList{QStringLiteral("Reload"), QStringLiteral("(Back to Saved)"),
                               QStringLiteral("(Rename to Page Titles)"), QStringLiteral("(Reset Zoom)"),
                               QStringLiteral("Mobile Version"), QStringLiteral("Report Newer Chrome Version"),
-                              QStringLiteral("-"), QStringLiteral("Copy Addresses"), QStringLiteral("(Open in Browser)"),
+                              QStringLiteral("Open Only in Browser"), QStringLiteral("-"), QStringLiteral("Copy Addresses"),
+                              QStringLiteral("(Open in Browser)"),
                               QStringLiteral("Move to…"), QStringLiteral("Add to Focus"), QStringLiteral("Add to Favorites")}));
         QCOMPARE(menuTexts(view, 1).first(), QStringLiteral("Duplicate"));
 
@@ -1965,6 +1975,81 @@ private slots:
 
         // The views follow the config without being made again.
         QCOMPARE(view.viewOf(webId), webView);
+    }
+
+    // Open Only in Browser is for web page items, not for notes or temporary
+    // tabs. Turning it on makes the view again without a page; turning it
+    // off makes a page again, which loads while it is the shown tab.
+    void browserOnlyFromTheMenu()
+    {
+        const QString entry = QStringLiteral("Open Only in Browser");
+        TabGroupView view(*services, tabGroupId);
+        view.show();
+        view.setCurrentItem(webId);
+        TabStrip *strip = view.strip();
+        const int webIndex = strip->indexOfItem(webId);
+        QVERIFY(!menuTexts(view, strip->indexOfItem(noteId)).contains(entry));
+        view.openTemporaryTab(QUrl(QStringLiteral("https://example.com/a")));
+        QVERIFY(!menuTexts(view, strip->count() - 1).contains(entry));
+        view.setCurrentItem(webId);
+        QVERIFY(heavy(view.viewOf(webId))->loaded);
+
+        menuTexts(view, webIndex, entry);
+        QCOMPARE(model.item(webId)->config.value(QStringLiteral("browserOnly")), QJsonValue(true));
+        QVERIFY(!view.viewOf(webId)->isHeavy());
+        QCOMPARE(view.currentView(), view.viewOf(webId));
+        QVERIFY(menuTexts(view, webIndex).contains(entry + QStringLiteral(" ✓")));
+        // A view without a page has no Reload.
+        QVERIFY(!menuTexts(view, webIndex).contains(QStringLiteral("Reload")));
+
+        menuTexts(view, webIndex, entry);
+        QVERIFY(!model.item(webId)->config.contains(QStringLiteral("browserOnly")));
+        QVERIFY(view.viewOf(webId)->isHeavy());
+        QCOMPARE(view.currentView(), view.viewOf(webId));
+        QVERIFY(heavy(view.viewOf(webId))->loaded);
+    }
+
+    // Making the current tab's view again does not load the page that the
+    // stack shows meanwhile, and the new page loads once shown.
+    void remakingTheCurrentViewLoadsNoOtherPage()
+    {
+        model.reset(modelData(pagesTabGroup(2)));
+        TabGroupView view(*services, tabGroupId);
+        view.show();
+        view.setCurrentItem(pageId(1));
+        HeavyView *second = heavy(view.viewOf(pageId(2)));
+        second->unload();
+
+        Item item = *model.item(pageId(1));
+        item.config = withBrowserOnly(item.config, true);
+        model.setItem(tabGroupId, item);
+        QVERIFY(!view.viewOf(pageId(1))->isHeavy());
+        QCOMPARE(view.currentView(), view.viewOf(pageId(1)));
+        QVERIFY(!second->loaded);
+
+        item.config = withBrowserOnly(item.config, false);
+        model.setItem(tabGroupId, item);
+        QVERIFY(heavy(view.viewOf(pageId(1)))->loaded);
+        QVERIFY(!second->loaded);
+    }
+
+    // A focus tab group keeps all its pages loaded: a page that opened only
+    // in the browser loads as soon as the setting is off, shown or not.
+    void focusLoadsAPageThatNoLongerOpensInTheBrowser()
+    {
+        model.reset(modelData(pagesTabGroup(2)));
+        Item item = *model.item(pageId(2));
+        item.config = withBrowserOnly(item.config, true);
+        model.setItem(tabGroupId, item);
+        model.setFocusGroup(focusGroup(focusId, {pageId(1), pageId(2)}));
+        TabGroupView view(*services, focusId, TabGroupView::Source::Focus);
+        view.startLoading();
+        QVERIFY(heavy(view.viewOf(pageId(1)))->loaded);
+        QVERIFY(!view.viewOf(pageId(2))->isHeavy());
+
+        item.config = withBrowserOnly(item.config, false);
+        model.setItem(tabGroupId, item);
+        QVERIFY(heavy(view.viewOf(pageId(2)))->loaded);
     }
 
     // Report Newer Chrome Version is for web page items, not for notes or
@@ -2668,7 +2753,8 @@ private slots:
                  (QStringList{QStringLiteral("Show in Sidebar"), QStringLiteral("Rename…"), QStringLiteral("-"),
                               QStringLiteral("Reload"), QStringLiteral("(Back to Saved)"), QStringLiteral("(Rename to Page Title)"),
                               QStringLiteral("(Reset Zoom)"), QStringLiteral("Mobile Version"),
-                              QStringLiteral("Report Newer Chrome Version"), QStringLiteral("-"),
+                              QStringLiteral("Report Newer Chrome Version"),
+                              QStringLiteral("Open Only in Browser"), QStringLiteral("-"),
                               QStringLiteral("Copy Address"), QStringLiteral("(Open in Browser)"),
                               QStringLiteral("Move to…"), QStringLiteral("Add to Favorites"), QStringLiteral("-"),
                               QStringLiteral("Close Tab")}));

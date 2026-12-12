@@ -145,6 +145,9 @@ struct TabGroupView::Private : TabHost, PageHolder {
     bool syncing = false;
     bool syncAgain = false;
     bool started = false;       // shown once, or startLoading(): staged loading has begun
+    // remakeView() is taking a current view out of the stack: the stack shows
+    // another view meanwhile, which must not load for it.
+    bool remaking = false;
     bool constructed = false;   // the constructor has returned: the owner can hear signals
 
     QWidget *header = nullptr;
@@ -596,10 +599,12 @@ struct TabGroupView::Private : TabHost, PageHolder {
         const int at = stack->indexOf(old);
         const bool wasCurrent = stack->currentWidget() == old;
         const bool wasLoaded = old && old->isHeavy() && old->isLoaded();
+        remaking = true;
         dropView(old, true);
         tab.view = nullptr;
         ItemView *view = createItemView(services, item.id, *this);
         if (!view) {
+            remaking = false;
             if (PageOwners *pageOwners = owners())
                 pageOwners->drop(item.id, this);
             tabs.remove(item.id);
@@ -612,11 +617,16 @@ struct TabGroupView::Private : TabHost, PageHolder {
         tab.config = item.config;
         tab.pageIcon = QIcon();
         attachView(view, at);
+        remaking = false;
         if (wasCurrent) {
             stack->setCurrentWidget(view);
             showToolbar(view);
         }
-        if (wasLoaded && !view->isLoaded())
+        // A focus tab group keeps all its pages loaded, as a page that was
+        // a light view, such as one that opened only in the browser.
+        const bool focusLoads = focus() && started && view->isHeavy()
+            && !(services.web.unloader && services.web.unloader->hasUnloaded());
+        if ((wasLoaded || focusLoads) && !view->isLoaded())
             view->load();
     }
 
@@ -913,7 +923,7 @@ struct TabGroupView::Private : TabHost, PageHolder {
 
     void visibilityChanged(ItemView *view, bool visible)
     {
-        if (!view->isHeavy())
+        if (remaking || !view->isHeavy())
             return;
         if (visible && !view->isLoaded()) {
             view->load();
@@ -1478,18 +1488,31 @@ struct TabGroupView::Private : TabHost, PageHolder {
     void setNewerChrome(const QStringList &items, bool on)
     {
         for (const QString &id : items) {
-            const Item *item = model.item(id);
+            const Item *item = model.anyItem(id);
             if (!item)
                 continue;
             services.actions.setItemConfig(id, withNewerChrome(item->config, on));
         }
     }
 
+    // Opens every item only in the browser, or none of them. Their views
+    // are made again, since browserOnly is not one of the view's keys.
+    void setBrowserOnly(const QStringList &items, bool on)
+    {
+        for (const QString &id : items) {
+            const Item *item = model.anyItem(id);
+            if (!item)
+                continue;
+            services.actions.setItemConfig(id, withBrowserOnly(item->config, on));
+        }
+    }
+
     // Reload, Back to Saved while a page is away from its saved address, and
     // Rename to Page Title while an item's page shows another title, for
     // pages; Reset Zoom, enabled while an item keeps a zoom; and
-    // Mobile Version and Report Newer Chrome for the items that have them,
-    // each checked when all of them have it on (decisions 0041 and 0058).
+    // Mobile Version, Report Newer Chrome and Open Only in Browser for the
+    // items that have them, each checked when all of them have it on
+    // (decisions 0041, 0058 and 0089).
     void addPageActions(QMenu *menu, const QStringList &ids)
     {
         const QList<ItemView *> views = viewsOf(ids);
@@ -1499,7 +1522,9 @@ struct TabGroupView::Private : TabHost, PageHolder {
         const QStringList zoomItems = itemsWhoseKind(ids, &ItemKind::hasZoom);
         const QStringList mobileItems = itemsWhoseKind(ids, &ItemKind::hasMobileVersion);
         const QStringList chromeItems = itemsWhoseKind(ids, &ItemKind::hasNewerChrome);
-        if (!heavy && zoomItems.isEmpty() && mobileItems.isEmpty() && chromeItems.isEmpty())
+        const QStringList browserOnlyItems = itemsWhoseKind(ids, &ItemKind::hasBrowserOnly);
+        if (!heavy && zoomItems.isEmpty() && mobileItems.isEmpty() && chromeItems.isEmpty()
+            && browserOnlyItems.isEmpty())
             return;
         if (heavy) {
             menu->addAction(TabGroupView::tr("Reload"), q, [this, ids] { reload(ids); });
@@ -1538,7 +1563,7 @@ struct TabGroupView::Private : TabHost, PageHolder {
         }
         if (!chromeItems.isEmpty()) {
             const bool allNewer = std::all_of(chromeItems.begin(), chromeItems.end(), [this](const QString &id) {
-                const Item *item = model.item(id);
+                const Item *item = model.anyItem(id);
                 return item && reportsNewerChrome(item->config);
             });
             QAction *newer = menu->addAction(TabGroupView::tr("Report Newer Chrome Version"), q,
@@ -1546,6 +1571,20 @@ struct TabGroupView::Private : TabHost, PageHolder {
             newer->setObjectName(QStringLiteral("newerChromeAction"));
             newer->setCheckable(true);
             newer->setChecked(allNewer);
+        }
+        if (!browserOnlyItems.isEmpty()) {
+            const bool allBrowser =
+                std::all_of(browserOnlyItems.begin(), browserOnlyItems.end(), [this](const QString &id) {
+                    const Item *item = model.anyItem(id);
+                    return item && opensOnlyInBrowser(item->config);
+                });
+            QAction *browserOnly =
+                menu->addAction(TabGroupView::tr("Open Only in Browser"), q, [this, browserOnlyItems, allBrowser] {
+                    setBrowserOnly(browserOnlyItems, !allBrowser);
+                });
+            browserOnly->setObjectName(QStringLiteral("browserOnlyAction"));
+            browserOnly->setCheckable(true);
+            browserOnly->setChecked(allBrowser);
         }
         menu->addSeparator();
     }

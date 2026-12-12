@@ -54,6 +54,12 @@ public:
 
     // Opens the addresses in the browser. See BrowserOpener.
     virtual void openInBrowser(const QList<QUrl> &urls) = 0;
+    // Whether openInChrome() can open pages now: the extension is connected.
+    // The default, for contexts without it, is false.
+    virtual bool canOpenInChrome() const { return false; }
+    // Opens the addresses in Chrome through the extension, as Open in Chrome
+    // does. The default does nothing.
+    virtual void openInChrome(const QList<QUrl> &urls) { (void)urls; }
 
     // Opens a temporary tab, opened from this tab, and loads url in it, as
     // for a link in a Markdown preview.

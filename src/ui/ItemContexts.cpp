@@ -114,6 +114,14 @@ public:
             services.web.opener->open(urls);
     }
 
+    bool canOpenInChrome() const override { return services.web.opener && services.web.opener->chromeAvailable(); }
+
+    void openInChrome(const QList<QUrl> &urls) override
+    {
+        if (services.web.opener)
+            services.web.opener->open(urls, {}, {}, BrowserOpener::Target::Chrome);
+    }
+
     void openTemporaryTab(const QUrl &address) override
     {
         if (view)

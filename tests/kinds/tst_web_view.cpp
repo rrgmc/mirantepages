@@ -11,6 +11,7 @@
 // Saved addresses are http or https only, so the tests of saving use a tiny
 // HTTP server on 127.0.0.1 that the test runs; nothing leaves the computer.
 #include "kinds/web/AddressField.h"
+#include "kinds/web/BrowserOnlyView.h"
 #include "kinds/web/BusyIndicators.h"
 #include "kinds/web/WebView.h"
 #include "web/ChromeVersion.h"
@@ -973,6 +974,64 @@ private slots:
         button->click();
         QCOMPARE(context.browserOpens.size(), 2);
         QCOMPARE(context.browserOpens.last(), QList<QUrl>{b});
+    }
+
+    // An item that opens only in the browser shows its host, a button that
+    // opens the saved address, and the address in a read-only toolbar. It
+    // holds no page and is light.
+    void browserOnlyView()
+    {
+        const QUrl saved(QStringLiteral("https://www.console.example.com/home?project=a"));
+        FakeItemContext context(QJsonObject{{QStringLiteral("url"), saved.toString()},
+                                            {QStringLiteral("browserOnly"), true}});
+        BrowserOnlyView view(context);
+        QVERIFY(!view.isHeavy());
+        QVERIFY(view.isLoaded());
+        QVERIFY(!view.findChild<PageArea *>());
+        QCOMPARE(view.currentUrl(), saved);
+        QCOMPARE(view.hostLabel()->text(), QStringLiteral("console.example.com"));
+        QVERIFY(view.addressField()->isReadOnly());
+        QCOMPARE(view.addressField()->text(), saved.toDisplayString());
+
+        view.openButton()->click();
+        QCOMPARE(context.browserOpens, (QList<QList<QUrl>>{{saved}}));
+        auto *button = view.toolbar()->findChild<QAbstractButton *>(QStringLiteral("browserButton"));
+        QVERIFY(button);
+        button->click();
+        QAction *open = action(view, "openInBrowserAction");
+        QVERIFY(open);
+        QCOMPARE(open->shortcut(), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_O));
+        open->trigger();
+        QCOMPARE(context.browserOpens.size(), 3);
+        QCOMPARE(context.browserOpens.last(), QList<QUrl>{saved});
+
+        // Open in Chrome shows only while the extension is connected, checked
+        // each time the view shows.
+        view.show();
+        QVERIFY(!view.chromeButton()->isVisible());
+        view.hide();
+        context.chromeAvailable = true;
+        view.show();
+        QVERIFY(view.chromeButton()->isVisible());
+        view.chromeButton()->click();
+        QCOMPARE(context.chromeOpens, (QList<QList<QUrl>>{{saved}}));
+        QCOMPARE(context.browserOpens.size(), 3);
+        view.hide();
+
+        // A new saved address shows at once.
+        const QUrl other(QStringLiteral("https://other.example/"));
+        context.stored.insert(QStringLiteral("url"), other.toString());
+        view.configChanged();
+        QCOMPARE(view.hostLabel()->text(), QStringLiteral("other.example"));
+        QCOMPARE(view.currentUrl(), other);
+
+        // Without an address there is nothing to open.
+        context.stored.remove(QStringLiteral("url"));
+        view.configChanged();
+        QVERIFY(!view.openButton()->isEnabled());
+        QVERIFY(!button->isEnabled());
+        open->trigger();
+        QCOMPARE(context.browserOpens.size(), 3);
     }
 
     void findBar()
