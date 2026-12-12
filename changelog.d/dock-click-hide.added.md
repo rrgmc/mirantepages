@@ -1,1 +1,0 @@
-- On macOS, a setting can make a click on the Dock icon hide Mirante Pages when it is in front.

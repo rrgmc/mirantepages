@@ -2,6 +2,31 @@
 
 All notable changes to Mirante Pages are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.6.1] - 2026-12-11
+
+### Fixed
+
+- On Windows, "Run Mirante Pages" at the end of the setup starts the app. Before, the app ended at once when it was started there, or from anything else that started it in the Windows system folder.
+
+## [1.6.0] - 2026-12-11
+
+### Added
+
+- On macOS, a setting can make a click on the Dock icon hide Mirante Pages when it is in front.
+- An item in a focus tab group shows a dot in that focus tab group's colour at the right of its row in the sidebar, and its tooltip names the focus tab group.
+- Plugin pages can use a style kit that the app serves, so they look like the app and follow its light or dark appearance. The Hello example uses it.
+- A Recent view, after Favorites in the sidebar, lists the items changed last and, in a second tab, the items opened last on this computer. Go to Recent is in the View menu, with `Ctrl+Shift+4` (`Control+Shift+4` on macOS).
+
+### Changed
+
+- An item added to a focus tab group stays shown in its own tab group, with a page of its own, instead of "Open in Focus".
+- The menu of a tab or an item row already in a focus tab group has Remove from Focus instead of Add to Focus.
+- Plugins are no longer marked experimental. They stay off by default: turn them on in Settings.
+
+### Fixed
+
+- Fixed a crash on macOS when a page was opened from the browser extension, or the app was brought to the front from outside it.
+
 ## [1.5.1] - 2026-12-11
 
 ### Changed
