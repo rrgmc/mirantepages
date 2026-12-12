@@ -80,4 +80,16 @@ PermissionHandling permissionHandling(QWebEnginePermission::PermissionType type)
 enum class NewWindow { LoginPopup, Browser, TemporaryTab };
 NewWindow classifyNewWindow(QWebEngineNewWindowRequest::DestinationType destination);
 
+// Whether a temporary tab that a page opened becomes the current tab.
+// Chromium asks for a background tab (InNewBackgroundTab) on a middle click
+// or Ctrl+click on a link, and for a new tab (InNewTab) when Shift is added,
+// as for a link with target="_blank". The app turns Shift around: a middle
+// click shows the new tab, and Shift+middle click leaves it behind. A new
+// tab without Shift, such as target="_blank", shows. Pure, for tests. See
+// decision 0090.
+bool showsNewTab(QWebEngineNewWindowRequest::DestinationType destination, Qt::KeyboardModifiers modifiers);
+
+// showsNewTab() for a request, with the keys held now.
+bool showsNewTab(const QWebEngineNewWindowRequest &request);
+
 } // namespace mirantepages

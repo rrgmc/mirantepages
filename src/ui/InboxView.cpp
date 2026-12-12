@@ -14,6 +14,7 @@
 #include "ui/PageServices.h"
 #include "web/PageUnloader.h"
 #include "web/ProfileManager.h"
+#include "web/WebPage.h"
 
 #include <QAction>
 #include <QDateTime>
@@ -234,7 +235,7 @@ struct InboxView::Private : TabHost {
             return;
         if (!view->openRequest(request))
             view->load();
-        if (request.destination() != QWebEngineNewWindowRequest::InNewBackgroundTab)
+        if (showsNewTab(request))
             select(view);
     }
 

@@ -16,7 +16,7 @@ namespace mirantepages {
 //
 // Each page keeps its own icon, by its address, because a site may show a
 // page's state in its icon, as GitHub does with a repository's CI result
-// (decision 0090). Each host keeps one more, for its pages that never loaded
+// (decision 0091). Each host keeps one more, for its pages that never loaded
 // on this computer: the icon of its first page, replaced only by its home
 // page's.
 class IconCache : public QObject {

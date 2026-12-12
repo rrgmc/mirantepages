@@ -240,7 +240,7 @@ int main(int argc, char *argv[])
     mirantepages::PageUnloader unloader;
     const QDir localData(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation));
     // Up to 1.8 the icons were kept by host alone in icons/, where one page
-    // could give all its host's pages its own icon (decision 0090).
+    // could give all its host's pages its own icon (decision 0091).
     if (localData.exists(QStringLiteral("icons")))
         QDir(localData.filePath(QStringLiteral("icons"))).removeRecursively();
     mirantepages::IconCache icons(localData.filePath(QStringLiteral("page-icons")));

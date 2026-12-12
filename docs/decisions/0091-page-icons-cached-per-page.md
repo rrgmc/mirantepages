@@ -1,4 +1,4 @@
-# 0090. Page icons cached per page, with the host's as a fallback
+# 0091. Page icons cached per page, with the host's as a fallback
 
 - Status: Proposed
 - Date: 2026-12-12

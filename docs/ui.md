@@ -166,6 +166,7 @@ Each item of the open tab group is one tab, in the tab group's order.
 A page can open a new tab, for example with a link that has `target="_blank"`, or when the user middle-clicks a link.
 
 - The new page opens as a **temporary tab**, at the end of the tab strip. Its title is in italics.
+- A middle click on a link, or `Ctrl+click`, opens the temporary tab and shows it. With Shift added, the tab opens behind the current one. This is the other way round from Chrome. See [decision 0090](decisions/0090-a-middle-click-shows-the-new-tab.md).
 - Temporary tabs always come after the items' tabs, behind a thin vertical separator. They can be dragged among themselves; one let go among the items goes back after them. See [decision 0048](decisions/0048-temporary-tabs-after-the-items-with-a-separator.md).
 - A temporary tab is not an item, and is not saved. Closing it, or closing its tab group, drops it. Closing the current one selects the next temporary tab, else the one before it, else the item whose page opened it.
 - **Keep** (the pin button on the tab, or `Ctrl+S`) makes it an item right of the item whose page opened it, directly or through other temporary tabs. If that item was removed, it goes right of the item that was left of it, or at the end.
