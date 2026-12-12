@@ -52,6 +52,7 @@ struct ItemDialog::Private
     ProfileChooser *profile = nullptr;   // only for a kind that uses a profile, when profiles are given
     QCheckBox *mobile = nullptr;    // only for a kind with a mobile version
     QCheckBox *newerChrome = nullptr;   // only for a kind that can report a newer Chrome version
+    QCheckBox *browserOnly = nullptr;   // only for a kind that can open only in the browser
     // The Reload row, only for a kind with hasAutoRefresh(): "Every", a
     // number, and seconds or minutes.
     QCheckBox *refresh = nullptr;
@@ -89,8 +90,8 @@ struct ItemDialog::Private
     }
 
     // The configuration with the typed address, if it changed and is
-    // accepted, and the mobile version and the newer Chrome version as
-    // checked.
+    // accepted, and the mobile version, the newer Chrome version and Open
+    // only in the browser as checked.
     QJsonObject config() const
     {
         QJsonObject config = item.config;
@@ -98,6 +99,8 @@ struct ItemDialog::Private
             config = withMobileVersion(config, mobile->isChecked());
         if (newerChrome && newerChrome->isChecked() != reportsNewerChrome(config))
             config = withNewerChrome(config, newerChrome->isChecked());
+        if (browserOnly && browserOnly->isChecked() != opensOnlyInBrowser(config))
+            config = withBrowserOnly(config, browserOnly->isChecked());
         if (refresh && refreshSeconds() != autoRefreshSeconds(config))
             config = withAutoRefresh(config, refreshSeconds());
         if (addressChanged() && addressAccepted()) {
@@ -247,6 +250,15 @@ ItemDialog::ItemDialog(const Item &item, const KindRegistry &kinds, bool isNew, 
                                        .arg(engineChromeMajor()));
         d->newerChrome->setChecked(reportsNewerChrome(item.config));
         form->addRow(QString(), d->newerChrome);
+    }
+
+    if (d->kind && d->kind->hasBrowserOnly()) {
+        d->browserOnly = new QCheckBox(tr("Open only in the browser"), this);
+        d->browserOnly->setObjectName(QStringLiteral("browserOnly"));
+        d->browserOnly->setToolTip(tr("For sites that do not work in this app, such as a Google sign-in. "
+                                      "The tab then shows a button that opens the page in the browser."));
+        d->browserOnly->setChecked(opensOnlyInBrowser(item.config));
+        form->addRow(QString(), d->browserOnly);
     }
 
     if (d->kind && d->kind->hasAutoRefresh()) {

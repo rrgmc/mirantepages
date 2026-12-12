@@ -1,0 +1,1 @@
+- A web page item can open only in the browser: turn on Open Only in Browser in the tab's menu or the item dialog, and its tab shows an Open in Browser button instead of the page. For sites that do not work in the app, such as Google pages with a personal Google account.

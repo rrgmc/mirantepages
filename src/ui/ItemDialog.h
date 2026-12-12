@@ -26,7 +26,8 @@ class KindRegistry;
 // has a profile choice whose first entry is inheritedText, such as "Same as
 // tab group (Work)". For a kind with hasMobileVersion(), a check box sets
 // config.mobile (decision 0041), and for a kind with hasNewerChrome(), one
-// sets config.newerChrome (decision 0058). For a kind with hasAutoRefresh(),
+// sets config.newerChrome (decision 0058), and for a kind with
+// hasBrowserOnly(), one sets config.browserOnly (decision 0087). For a kind with hasAutoRefresh(),
 // a Reload row sets config.refresh: "Every", a number, and seconds or
 // minutes; off removes the key.
 //

@@ -82,6 +82,7 @@ public:
     bool usesProfile() const override { return true; }
     bool hasMobileVersion() const override { return true; }
     bool hasNewerChrome() const override { return true; }
+    bool hasBrowserOnly() const override { return true; }
     bool hasAutoRefresh() const override { return true; }
     QString address(const QJsonObject &config) const override { return config.value(QStringLiteral("url")).toString(); }
     bool acceptsUrl(const QUrl &url) const override
@@ -267,6 +268,7 @@ private slots:
     void itemProfile();
     void itemMobileVersion();
     void itemNewerChrome();
+    void itemBrowserOnly();
     void itemAutoRefresh();
     void settingsWithoutExtension();
     void settingsHostStates();
@@ -1098,6 +1100,47 @@ void TestDialogs::itemNewerChrome()
     ItemDialog noteDialog(note, kinds, false);
     QVERIFY(!noteDialog.hasNewerChrome());
     QVERIFY(!noteDialog.findChild<QAbstractButton *>(QStringLiteral("newerChrome")));
+}
+
+// The check box sets or removes config.browserOnly, for kinds that can open
+// only in the browser, and keeps the other keys.
+void TestDialogs::itemBrowserOnly()
+{
+    Item page;
+    page.id = QStringLiteral("i-1");
+    page.kind = QStringLiteral("page");
+    page.title = QStringLiteral("Console");
+    page.config = QJsonObject{{QStringLiteral("url"), QStringLiteral("https://console.example/")},
+                              {QStringLiteral("mobile"), true}};
+
+    ItemDialog dialog(page, kinds, false);
+    auto *box = dialog.findChild<QAbstractButton *>(QStringLiteral("browserOnly"));
+    QVERIFY(box);
+    QVERIFY(!box->isChecked());
+    QCOMPARE(dialog.value(), page);
+    box->setChecked(true);
+    QCOMPARE(dialog.value().config,
+             (QJsonObject{{QStringLiteral("url"), QStringLiteral("https://console.example/")},
+                          {QStringLiteral("mobile"), true},
+                          {QStringLiteral("browserOnly"), true}}));
+
+    // An item that has it starts checked; unchecking removes the key.
+    Item inBrowser = page;
+    inBrowser.config.insert(QStringLiteral("browserOnly"), true);
+    ItemDialog edit(inBrowser, kinds, false);
+    auto *editBox = edit.findChild<QAbstractButton *>(QStringLiteral("browserOnly"));
+    QVERIFY(editBox->isChecked());
+    QCOMPARE(edit.value(), inBrowser);
+    editBox->setChecked(false);
+    QCOMPARE(edit.value().config, page.config);
+
+    // Kinds that cannot open only in the browser have no box.
+    Item note;
+    note.id = QStringLiteral("i-2");
+    note.kind = QStringLiteral("note");
+    note.title = QStringLiteral("Notes");
+    ItemDialog noteDialog(note, kinds, false);
+    QVERIFY(!noteDialog.findChild<QAbstractButton *>(QStringLiteral("browserOnly")));
 }
 
 // The Reload row sets config.refresh in seconds, shows whole minutes in

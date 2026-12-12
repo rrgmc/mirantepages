@@ -94,6 +94,7 @@ Each file records one design decision: what was decided, what else was considere
 | [0084](0084-recent-changed-and-opened-items.md) | Recent lists changed and opened items in two tabs | Proposed |
 | [0085](0085-a-group-filter-in-the-toolbar.md) | A group filter in the toolbar | Proposed |
 | [0086](0086-no-other-browser-identity-for-google-sign-in.md) | No other browser's identity for Google sign-in | Proposed |
+| [0087](0087-pages-that-open-only-in-the-browser.md) | Pages that open only in the browser | Proposed |
 
 ## Template
 

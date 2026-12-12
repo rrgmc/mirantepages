@@ -1,6 +1,8 @@
 // The address checks are adapted from mirante-modules web/WebUrls.cpp.
 #include "kinds/web/WebKind.h"
 
+#include "kinds/ItemContext.h"
+#include "kinds/web/BrowserOnlyView.h"
 #include "kinds/web/WebView.h"
 
 #include <QCoreApplication>
@@ -61,13 +63,15 @@ bool WebKind::hasMobileVersion() const { return true; }
 
 bool WebKind::hasNewerChrome() const { return true; }
 
+bool WebKind::hasBrowserOnly() const { return true; }
+
 bool WebKind::hasZoom() const { return true; }
 
 bool WebKind::hasAutoRefresh() const { return true; }
 
 // The view saves the address on request and the zoom, and follows them, the
 // mobile version, the reported Chrome version and the automatic reload
-// without being made again.
+// without being made again. A change of config.browserOnly makes it again.
 // See docs/item-kinds.md#web-page.
 QStringList WebKind::viewKeys() const
 {
@@ -75,6 +79,13 @@ QStringList WebKind::viewKeys() const
             QStringLiteral("refresh")};
 }
 
-ItemView *WebKind::createView(ItemContext &context) const { return new WebView(context); }
+// An item that opens only in the browser gets a light view without a page.
+// A temporary tab always shows its page.
+ItemView *WebKind::createView(ItemContext &context) const
+{
+    if (!context.isTemporary() && opensOnlyInBrowser(context.config()))
+        return new BrowserOnlyView(context);
+    return new WebView(context);
+}
 
 } // namespace mirantepages

@@ -35,7 +35,7 @@ Some identity providers, Google in particular, refuse to sign in inside an embed
 - The user agent has no `QtWebEngine/<version>`, and [Report Newer Chrome Version](#reported-chrome-version) did not help. The version is not what Google checks.
 - Google refuses right after the email is entered. Its page offers only "Try again", with no other way to sign in.
 
-The workaround is Open in Browser for that page. The app does not pose as another browser on Google's pages, which Google's rules forbid ([decision 0086](decisions/0086-no-other-browser-identity-for-google-sign-in.md)).
+The workaround is Open in Browser for that page, or [Open Only in Browser](#pages-that-open-only-in-the-browser) for its item. The app does not pose as another browser on Google's pages, which Google's rules forbid ([decision 0086](decisions/0086-no-other-browser-identity-for-google-sign-in.md)).
 
 ### Known site problems
 
@@ -168,3 +168,14 @@ The user can open the current page, or all web pages of a tab group, in the brow
 When the default browser is not Chrome, the two paths open pages in different browsers. The menu entry says which: "Open in Browser" when the extension is connected shows "(Chrome)" after it.
 
 Only `http` and `https` addresses are sent. The page opens without its state: the browser has its own logins, so a page that needs a login asks for it there.
+
+### Pages that open only in the browser
+
+A web page item can open only in the browser, for a site that does not work in the app, such as a Google page for a personal Google account (see [the known risk](#known-risk-sign-in-in-an-embedded-browser)). It is **Open Only in Browser** in the tab's context menu, or the check box "Open only in the browser" in the item dialog, kept in the item as `browserOnly`, so it is synced. See [decision 0087](decisions/0087-pages-that-open-only-in-the-browser.md).
+
+- **The tab** loads no page. Its body shows the site's host, the line "This page opens only in the browser.", an **Open in Browser** button and how to show the page in the app again. Selecting the item in the sidebar shows this body, as for any item.
+- **The toolbar** holds the saved address, read only, and Open in Browser. `Ctrl+Shift+O` opens the saved address, as in a page's toolbar.
+- **Open in Browser** opens the saved address the usual way: through the extension, else in the default browser.
+- **No page.** The view is light, like a note's: staged loading and the pool of hidden pages skip it, and the tab's menu has no Reload or Back to Saved. Copy Address, Open in Browser on a tab group, and the other commands use the saved address.
+- **Switching** makes the tab's view again. Turned off, the page loads at its saved address once its tab shows.
+- Temporary tabs always show their page.

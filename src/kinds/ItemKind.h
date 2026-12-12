@@ -67,6 +67,10 @@ public:
     // config.newerChrome (decision 0058). Web: true; Markdown keeps the
     // default.
     virtual bool hasNewerChrome() const { return false; }
+    // Whether the item can open only in the browser, as config.browserOnly
+    // (decision 0087): its tab then shows a panel with Open in Browser, and
+    // loads no page. Web: true; Markdown keeps the default.
+    virtual bool hasBrowserOnly() const { return false; }
     // Whether the item keeps a zoom factor in config.zoom, which the tab's
     // menu can reset. Web: true; Markdown keeps the default.
     virtual bool hasZoom() const { return false; }
@@ -99,6 +103,13 @@ inline bool showsMobileVersion(const QJsonObject &config)
 inline bool reportsNewerChrome(const QJsonObject &config)
 {
     return config.value(QStringLiteral("newerChrome")).toBool();
+}
+
+// Whether an item's config asks to open only in the browser, for a kind
+// whose hasBrowserOnly() is true (decision 0087).
+inline bool opensOnlyInBrowser(const QJsonObject &config)
+{
+    return config.value(QStringLiteral("browserOnly")).toBool();
 }
 
 // Whether an item's config keeps a zoom other than 1, for a kind whose
@@ -152,6 +163,16 @@ inline QJsonObject withNewerChrome(QJsonObject config, bool on)
         config.insert(QStringLiteral("newerChrome"), true);
     else
         config.remove(QStringLiteral("newerChrome"));
+    return config;
+}
+
+// The config that opens only in the browser, or without the key when off.
+inline QJsonObject withBrowserOnly(QJsonObject config, bool on)
+{
+    if (on)
+        config.insert(QStringLiteral("browserOnly"), true);
+    else
+        config.remove(QStringLiteral("browserOnly"));
     return config;
 }
 
