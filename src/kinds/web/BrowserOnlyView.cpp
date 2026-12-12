@@ -53,6 +53,7 @@ struct BrowserOnlyView::Private {
     QLabel *host = nullptr;
     QLabel *reason = nullptr;
     QPushButton *open = nullptr;
+    QPushButton *chrome = nullptr;   // shown while the extension is connected
     QLabel *hint = nullptr;
 
     QUrl savedUrl() const
@@ -78,9 +79,13 @@ struct BrowserOnlyView::Private {
         open = new QPushButton(tr("Open in Browser"), q);
         open->setObjectName(QStringLiteral("browserOnlyOpen"));
         open->setAutoDefault(false);
+        chrome = new QPushButton(tr("Open in Chrome"), q);
+        chrome->setObjectName(QStringLiteral("browserOnlyChrome"));
+        chrome->setAutoDefault(false);
         auto *row = new QHBoxLayout;
         row->addStretch(1);
         row->addWidget(open);
+        row->addWidget(chrome);
         row->addStretch(1);
         layout->addSpacing(8);
         layout->addLayout(row);
@@ -92,6 +97,7 @@ struct BrowserOnlyView::Private {
         layout->addStretch(1);
 
         QObject::connect(open, &QPushButton::clicked, q, [this] { openInBrowser(); });
+        QObject::connect(chrome, &QPushButton::clicked, q, [this] { openInChrome(); });
         buildToolbar();
     }
 
@@ -142,7 +148,20 @@ struct BrowserOnlyView::Private {
         host->setVisible(!host->text().isEmpty());
         address->setText(url.toDisplayString());
         open->setEnabled(!url.isEmpty());
+        chrome->setEnabled(!url.isEmpty());
         browser->setEnabled(!url.isEmpty());
+        updateChrome();
+    }
+
+    // The extension connects and disconnects at any time: the button follows
+    // it each time the view shows.
+    void updateChrome() { chrome->setVisible(context.canOpenInChrome()); }
+
+    void openInChrome()
+    {
+        const QUrl url = savedUrl();
+        if (!url.isEmpty() && context.canOpenInChrome())
+            context.openInChrome({url});
     }
 
     void openInBrowser()
@@ -165,6 +184,12 @@ BrowserOnlyView::~BrowserOnlyView() { delete d->toolbar.data(); }
 
 QWidget *BrowserOnlyView::toolbar() const { return d->toolbar; }
 
+void BrowserOnlyView::showEvent(QShowEvent *event)
+{
+    d->updateChrome();
+    ItemView::showEvent(event);
+}
+
 void BrowserOnlyView::configChanged() { d->update(); }
 
 QUrl BrowserOnlyView::currentUrl() const { return d->savedUrl(); }
@@ -174,6 +199,8 @@ void BrowserOnlyView::focusBody() { d->open->setFocus(Qt::ShortcutFocusReason); 
 QLabel *BrowserOnlyView::hostLabel() const { return d->host; }
 
 QAbstractButton *BrowserOnlyView::openButton() const { return d->open; }
+
+QAbstractButton *BrowserOnlyView::chromeButton() const { return d->chrome; }
 
 QLineEdit *BrowserOnlyView::addressField() const { return d->address; }
 

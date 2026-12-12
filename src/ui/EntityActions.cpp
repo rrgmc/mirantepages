@@ -2,6 +2,7 @@
 #include "ui/EntityActions.h"
 
 #include "bridge/BrowserOpener.h"
+#include "ui/BrowserActions.h"
 #include "core/DeviceSettings.h"
 #include "core/Edits.h"
 #include "core/GroupFilter.h"
@@ -2047,8 +2048,8 @@ void EntityActions::fillMenu(QMenu *menu, SidebarModel::Kind kind, const QString
         if (!model.focusGroup(id))
             return;
         menu->addAction(tr("Open"), this, [this, id] { emit openFocusGroupRequested(id, QString()); });
-        if (d->opener)
-            menu->addAction(d->opener->actionText(), this, [this, id] { openFocusGroupInBrowser(id); });
+        addOpenInBrowserActions(menu, d->opener, this,
+                                [this, id](BrowserOpener::Target target) { openFocusGroupInBrowser(id, target); });
         menu->addAction(tr("Copy All Addresses"), this, [this, id] { copyFocusGroupAddresses(id); });
         menu->addSeparator();
         menu->addAction(tr("Edit Focus Tab Group…"), this, [this, id] { editFocusGroup(id); });
@@ -2125,8 +2126,8 @@ void EntityActions::fillMenu(QMenu *menu, SidebarModel::Kind kind, const QString
         if (!model.tabGroup(id))
             return;
         menu->addAction(tr("Open"), this, [this, id] { emit openTabGroupRequested(id, QString()); });
-        if (d->opener)
-            menu->addAction(d->opener->actionText(), this, [this, id] { openInBrowser(id); });
+        addOpenInBrowserActions(menu, d->opener, this,
+                                [this, id](BrowserOpener::Target target) { openInBrowser(id, target); });
         menu->addAction(tr("Copy All Addresses"), this, [this, id] { copyAllAddresses(id); });
         menu->addSeparator();
         menu->addAction(tr("New Web Page…"), this, [this, id] { newItem(id, webKind); });
@@ -2179,9 +2180,9 @@ void EntityActions::addItemPageActions(QMenu *menu, const QStringList &ids)
     menu->addAction(ids.size() == 1 ? tr("Copy Address") : tr("Copy Addresses"), this,
                     [this, ids] { copyItemAddresses(ids); })
         ->setEnabled(hasAddress);
-    if (d->opener)
-        menu->addAction(d->opener->actionText(), this, [this, ids] { openItemsInBrowser(ids); })
-            ->setEnabled(hasAddress);
+    for (QAction *action : addOpenInBrowserActions(
+             menu, d->opener, this, [this, ids](BrowserOpener::Target target) { openItemsInBrowser(ids, target); }))
+        action->setEnabled(hasAddress);
 }
 
 void EntityActions::fillRowsMenu(QMenu *menu, SidebarModel::Kind kind, const QStringList &ids,
@@ -2244,12 +2245,10 @@ void EntityActions::fillRowsMenu(QMenu *menu, SidebarModel::Kind kind, const QSt
                         [this, ids] { removeRows(SidebarModel::Kind::Task, ids); });
         break;
     case SidebarModel::Kind::TabGroup:
-        if (d->opener) {
-            menu->addAction(d->opener->actionText(), this, [this, ids] {
-                for (const QString &id : ids)
-                    openInBrowser(id);
-            });
-        }
+        addOpenInBrowserActions(menu, d->opener, this, [this, ids](BrowserOpener::Target target) {
+            for (const QString &id : ids)
+                openInBrowser(id, target);
+        });
         menu->addAction(tr("Copy All Addresses"), this, [this, ids] { copyAllAddressesOf(ids); });
         menu->addSeparator();
         menu->addAction(tr("Move to Task…"), this, [this, ids] { moveTabGroupsTo(ids); });
@@ -2580,12 +2579,12 @@ QHash<QString, QString> EntityActions::pageTitles(const QStringList &ids) const
     return titles;
 }
 
-void EntityActions::openInBrowser(const QString &tabGroupId)
+void EntityActions::openInBrowser(const QString &tabGroupId, BrowserOpener::Target target)
 {
     const TabGroup *tabGroup = d->model.tabGroup(tabGroupId);
     if (!d->opener || !tabGroup)
         return;
-    d->opener->open(d->addresses(*tabGroup), displaynames::tabGroupName(*tabGroup), tabGroup->colour);
+    d->opener->open(d->addresses(*tabGroup), displaynames::tabGroupName(*tabGroup), tabGroup->colour, target);
 }
 
 void EntityActions::copyAllAddresses(const QString &tabGroupId) { copyAllAddressesOf({tabGroupId}); }
@@ -2624,11 +2623,11 @@ void EntityActions::copyItemAddresses(const QStringList &ids)
         QGuiApplication::clipboard()->setText(lines.join(QLatin1Char('\n')));
 }
 
-void EntityActions::openItemsInBrowser(const QStringList &ids)
+void EntityActions::openItemsInBrowser(const QStringList &ids, BrowserOpener::Target target)
 {
     const QList<QUrl> urls = d->itemAddresses(ids);
     if (d->opener && !urls.isEmpty())
-        d->opener->open(urls);
+        d->opener->open(urls, {}, {}, target);
 }
 
 // Focus tab groups. See docs/ui.md#focus and decision 0056.
@@ -2801,12 +2800,12 @@ bool EntityActions::canChangeFocusGroup(const QString &focusGroupId) const
     return group && d->canChangeFocus({*group});
 }
 
-void EntityActions::openFocusGroupInBrowser(const QString &focusGroupId)
+void EntityActions::openFocusGroupInBrowser(const QString &focusGroupId, BrowserOpener::Target target)
 {
     const FocusGroup *group = d->model.focusGroup(focusGroupId);
     if (!d->opener || !group)
         return;
-    d->opener->open(d->addresses(d->model.focusItems(focusGroupId)), focusGroupName(*group), group->colour);
+    d->opener->open(d->addresses(d->model.focusItems(focusGroupId)), focusGroupName(*group), group->colour, target);
 }
 
 void EntityActions::copyFocusGroupAddresses(const QString &focusGroupId)

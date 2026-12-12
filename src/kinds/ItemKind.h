@@ -68,7 +68,7 @@ public:
     // default.
     virtual bool hasNewerChrome() const { return false; }
     // Whether the item can open only in the browser, as config.browserOnly
-    // (decision 0087): its tab then shows a panel with Open in Browser, and
+    // (decision 0089): its tab then shows a panel with Open in Browser, and
     // loads no page. Web: true; Markdown keeps the default.
     virtual bool hasBrowserOnly() const { return false; }
     // Whether the item keeps a zoom factor in config.zoom, which the tab's
@@ -106,7 +106,7 @@ inline bool reportsNewerChrome(const QJsonObject &config)
 }
 
 // Whether an item's config asks to open only in the browser, for a kind
-// whose hasBrowserOnly() is true (decision 0087).
+// whose hasBrowserOnly() is true (decision 0089).
 inline bool opensOnlyInBrowser(const QJsonObject &config)
 {
     return config.value(QStringLiteral("browserOnly")).toBool();

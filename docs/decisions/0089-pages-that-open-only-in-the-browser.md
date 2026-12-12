@@ -1,4 +1,4 @@
-# 0087. Pages that open only in the browser
+# 0089. Pages that open only in the browser
 
 - Status: Proposed
 - Date: 2026-12-12
@@ -7,13 +7,13 @@
 
 Some sites do not work inside the app. Google refuses to sign in a personal Google account in an embedded browser, on Google's own sites and through other sites' "Sign in with Google", with a password or a passkey ([decision 0086](0086-no-other-browser-identity-for-google-sign-in.md)). The user still wants such pages in their tab groups, beside the pages that work, and asked for a setting, set by hand on the item, after which selecting the item shows a way to open it in the browser instead of a page that cannot sign in.
 
-Open in Browser already opens a page in Chrome through the extension, or else in the default browser ([decision 0014](0014-open-in-browser-through-the-extension.md)).
+Open in Browser opens a page in the default browser, and Open in Chrome opens it in Chrome through the extension while it is connected ([decision 0087](0087-open-in-browser-and-open-in-chrome.md)).
 
 ## Decision
 
-A web page item has an **Open Only in Browser** setting, off by default, switched from the tab's context menu or the item dialog, and kept in the item's configuration as `browserOnly`, so it is synced, as `newerChrome` is ([decision 0058](0058-each-page-can-report-a-newer-chrome-version.md)).
+A web page item has an **Open Only in Browser** setting, off by default, switched from the tab's context menu or the item dialog's Advanced tab, and kept in the item's configuration as `browserOnly`, so it is synced, as `newerChrome` is ([decision 0058](0058-each-page-can-report-a-newer-chrome-version.md)).
 
-An item with the setting gets a light view, `BrowserOnlyView`, instead of a page. Its body shows the site's host, a line that says the page opens only in the browser, an Open in Browser button and how to show the page here again. Its toolbar shows the saved address, read only, and Open in Browser. Selecting the item, in the sidebar or the tab strip, shows that body. Nothing opens in the browser until the user asks.
+An item with the setting gets a light view, `BrowserOnlyView`, instead of a page. Its body shows the site's host, a line that says the page opens only in the browser, an Open in Browser button, an Open in Chrome button while the extension is connected, and how to show the page here again. Its toolbar shows the saved address, read only, and Open in Browser. Selecting the item, in the sidebar or the tab strip, shows that body. Nothing opens in the browser until the user asks.
 
 `browserOnly` is not one of the web kind's view keys, so a change makes the tab's view again: a page, or the light view. Temporary tabs and Inbox previews always show their page.
 

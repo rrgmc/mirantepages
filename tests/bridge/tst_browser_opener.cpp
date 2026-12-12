@@ -1,7 +1,9 @@
 // Tests BrowserOpener: only http and https addresses open, in order, through
-// the handler, and open() counts those the handler opened. Through a fake
-// extension link while it is connected, with the tab group's name and colour,
-// and through the handler when it is not; actionText() follows the link.
+// the handler, and open() counts those the handler opened. The default
+// browser always goes through the handler, even while the extension is
+// connected. Chrome goes through a fake extension link while it is connected,
+// with the tab group's name and colour, and opens nothing when it is not;
+// chromeAvailable() follows the link.
 #include "bridge/BrowserOpener.h"
 
 #include "bridge/ExtensionLink.h"
@@ -114,21 +116,24 @@ private slots:
         QCOMPARE(calls, 0);
     }
 
-    void actionTextFollowsTheExtension()
+    void chromeAvailableFollowsTheExtension()
     {
         BrowserOpener opener;
+        QVERIFY(!opener.chromeAvailable());
         FakeLink link;
         opener.setExtension(&link);
-        QCOMPARE(opener.actionText(), QStringLiteral("Open in Browser"));
+        QVERIFY(!opener.chromeAvailable());
         link.connected = true;
-        QCOMPARE(opener.actionText(), QStringLiteral("Open in Browser (Chrome)"));
-        opener.setExtension(nullptr);
+        QVERIFY(opener.chromeAvailable());
         QCOMPARE(opener.actionText(), QStringLiteral("Open in Browser"));
+        QCOMPARE(opener.chromeActionText(), QStringLiteral("Open in Chrome"));
+        opener.setExtension(nullptr);
+        QVERIFY(!opener.chromeAvailable());
     }
 
-    // While connected, the openable addresses go to the extension at once,
-    // as one tab group, and the handler is not called.
-    void openGoesThroughTheExtensionWhenConnected()
+    // For Chrome, while connected, the openable addresses go to the
+    // extension at once, as one tab group, and the handler is not called.
+    void openInChromeGoesThroughTheExtension()
     {
         BrowserOpener opener;
         FakeLink link;
@@ -144,8 +149,8 @@ private slots:
             QUrl(QStringLiteral("about:blank")),
             QUrl(QStringLiteral("http://two.example/")),
         };
-        QCOMPARE(opener.open(urls, QStringLiteral("Work"), QStringLiteral("blue")), 2);
-        QCOMPARE(opener.open({QUrl(QStringLiteral("https://single.example/"))}), 1);
+        QCOMPARE(opener.open(urls, QStringLiteral("Work"), QStringLiteral("blue"), BrowserOpener::Target::Chrome), 2);
+        QCOMPARE(opener.open({QUrl(QStringLiteral("https://single.example/"))}, {}, {}, BrowserOpener::Target::Chrome), 1);
         QCOMPARE(handled, 0);
         QCOMPARE(link.calls.size(), qsizetype(2));
         QCOMPARE(link.calls.at(0).urls, (QList<QUrl>{QUrl(QStringLiteral("https://one.example/")),
@@ -157,11 +162,13 @@ private slots:
         QVERIFY(link.calls.at(1).colour.isEmpty());
 
         // Nothing openable sends nothing.
-        QCOMPARE(opener.open({QUrl(QStringLiteral("file:///etc/hosts"))}, QStringLiteral("Work")), 0);
+        QCOMPARE(opener.open({QUrl(QStringLiteral("file:///etc/hosts"))}, QStringLiteral("Work"), {}, BrowserOpener::Target::Chrome), 0);
         QCOMPARE(link.calls.size(), qsizetype(2));
     }
 
-    void openUsesTheHandlerWhenNotConnected()
+    // The default browser goes through the handler whether or not the
+    // extension is connected; Chrome opens nothing while it is not.
+    void defaultBrowserIgnoresTheExtension()
     {
         BrowserOpener opener;
         FakeLink link;
@@ -174,12 +181,15 @@ private slots:
         const QList<QUrl> urls{QUrl(QStringLiteral("https://one.example/")), QUrl(QStringLiteral("https://two.example/"))};
         QCOMPARE(opener.open(urls, QStringLiteral("Work"), QStringLiteral("blue")), 2);
         QCOMPARE(opened, urls);
+        QCOMPARE(opener.open(urls, QStringLiteral("Work"), QStringLiteral("blue"), BrowserOpener::Target::Chrome), 0);
         QVERIFY(link.calls.isEmpty());
 
-        // When it connects, the next open goes through it.
         link.connected = true;
         QCOMPARE(opener.open(urls, QStringLiteral("Work"), QStringLiteral("blue")), 2);
-        QCOMPARE(opened.size(), qsizetype(2));
+        QCOMPARE(opened, urls + urls);
+        QVERIFY(link.calls.isEmpty());
+        QCOMPARE(opener.open(urls, QStringLiteral("Work"), QStringLiteral("blue"), BrowserOpener::Target::Chrome), 2);
+        QCOMPARE(opened.size(), qsizetype(4));
         QCOMPARE(link.calls.size(), qsizetype(1));
     }
 };

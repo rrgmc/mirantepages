@@ -1005,6 +1005,19 @@ private slots:
         QCOMPARE(context.browserOpens.size(), 3);
         QCOMPARE(context.browserOpens.last(), QList<QUrl>{saved});
 
+        // Open in Chrome shows only while the extension is connected, checked
+        // each time the view shows.
+        view.show();
+        QVERIFY(!view.chromeButton()->isVisible());
+        view.hide();
+        context.chromeAvailable = true;
+        view.show();
+        QVERIFY(view.chromeButton()->isVisible());
+        view.chromeButton()->click();
+        QCOMPARE(context.chromeOpens, (QList<QList<QUrl>>{{saved}}));
+        QCOMPARE(context.browserOpens.size(), 3);
+        view.hide();
+
         // A new saved address shows at once.
         const QUrl other(QStringLiteral("https://other.example/"));
         context.stored.insert(QStringLiteral("url"), other.toString());

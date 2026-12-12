@@ -29,6 +29,8 @@ public:
     QStringList titles;
     QList<QIcon> icons;
     QList<QList<QUrl>> browserOpens;
+    QList<QList<QUrl>> chromeOpens;
+    bool chromeAvailable = false;
     QList<QUrl> temporaryTabs;
     int newWindows = 0;
     bool addsLinks = true;
@@ -54,6 +56,8 @@ public:
     QWebEngineProfile *profile() const override { return webProfile; }
     QIcon lineIcon(const QString &) const override { return {}; }
     void openInBrowser(const QList<QUrl> &urls) override { browserOpens << urls; }
+    bool canOpenInChrome() const override { return chromeAvailable; }
+    void openInChrome(const QList<QUrl> &urls) override { chromeOpens << urls; }
     void openTemporaryTab(const QUrl &url) override { temporaryTabs << url; }
 
     void openNewWindow(QWebEngineNewWindowRequest &request) override

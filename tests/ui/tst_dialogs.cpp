@@ -52,6 +52,7 @@
 #include <QSignalSpy>
 #include <QSpinBox>
 #include <QStandardItemModel>
+#include <QTabWidget>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QToolButton>
@@ -269,6 +270,7 @@ private slots:
     void itemMobileVersion();
     void itemNewerChrome();
     void itemBrowserOnly();
+    void itemAdvancedTab();
     void itemAutoRefresh();
     void settingsWithoutExtension();
     void settingsHostStates();
@@ -1055,6 +1057,45 @@ void TestDialogs::itemMobileVersion()
     video.kind = QStringLiteral("video");
     ItemDialog videoDialog(video, kinds, false);
     QVERIFY(!videoDialog.hasMobileVersion());
+}
+
+// The mobile version, the newer Chrome version and the Reload row are on
+// the Advanced tab; the title and the address are on General. A kind with
+// no advanced setting has no tabs.
+void TestDialogs::itemAdvancedTab()
+{
+    Item page;
+    page.id = QStringLiteral("i-1");
+    page.kind = QStringLiteral("page");
+    page.title = QStringLiteral("News");
+    page.config = QJsonObject{{QStringLiteral("url"), QStringLiteral("https://news.example/")}};
+
+    ItemDialog dialog(page, kinds, false);
+    auto *tabs = dialog.findChild<QTabWidget *>(QStringLiteral("tabs"));
+    QVERIFY(tabs);
+    QCOMPARE(tabs->count(), 2);
+    QCOMPARE(tabs->tabText(0), QStringLiteral("General"));
+    QCOMPARE(tabs->tabText(1), QStringLiteral("Advanced"));
+    QCOMPARE(tabs->currentIndex(), 0);
+    QWidget *advanced = tabs->widget(1);
+    QWidget *general = tabs->widget(0);
+    for (const char *name : {"mobileVersion", "newerChrome", "browserOnly", "autoRefresh"}) {
+        auto *widget = dialog.findChild<QWidget *>(QLatin1String(name));
+        QVERIFY2(widget, name);
+        QVERIFY2(advanced->isAncestorOf(widget), name);
+    }
+    for (const char *name : {"title", "address"}) {
+        auto *widget = dialog.findChild<QWidget *>(QLatin1String(name));
+        QVERIFY2(widget, name);
+        QVERIFY2(general->isAncestorOf(widget), name);
+    }
+
+    Item note;
+    note.id = QStringLiteral("i-2");
+    note.kind = QStringLiteral("note");
+    note.title = QStringLiteral("Notes");
+    ItemDialog noteDialog(note, kinds, false);
+    QVERIFY(!noteDialog.findChild<QTabWidget *>(QStringLiteral("tabs")));
 }
 
 // The check box sets or removes config.newerChrome, for kinds that can

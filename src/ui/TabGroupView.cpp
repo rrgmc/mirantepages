@@ -8,6 +8,7 @@
 #include "core/Profiles.h"
 #include "kinds/ItemView.h"
 #include "kinds/KindRegistry.h"
+#include "ui/BrowserActions.h"
 #include "ui/DisplayNames.h"
 #include "ui/EntityActions.h"
 #include "ui/ItemContexts.h"
@@ -1291,11 +1292,9 @@ struct TabGroupView::Private : TabHost, PageHolder {
             QGuiApplication::clipboard()->setText(url.toString());
     }
 
-    void openInBrowser(const QString &id) { openInBrowser(QStringList{id}); }
-
     // The tabs' addresses, in their order, in one call, so the extension
     // opens them together.
-    void openInBrowser(const QStringList &ids)
+    void openInBrowser(const QStringList &ids, BrowserOpener::Target target)
     {
         QList<QUrl> urls;
         for (const QString &id : ids) {
@@ -1303,7 +1302,7 @@ struct TabGroupView::Private : TabHost, PageHolder {
                 urls << url;
         }
         if (services.web.opener && !urls.isEmpty())
-            services.web.opener->open(urls);
+            services.web.opener->open(urls, {}, {}, target);
     }
 
     void copyAddresses(const QStringList &ids)
@@ -1376,9 +1375,19 @@ struct TabGroupView::Private : TabHost, PageHolder {
             focus() ? QStringList{webKind, markdownKind} : QStringList());
     }
 
-    QString openInBrowserText() const
+    // Open in Browser, and Open in Chrome while the extension is connected,
+    // enabled when a tab has an address. Without an opener, a disabled Open
+    // in Browser.
+    void addOpenInBrowserActions(QMenu *menu, const QStringList &ids, bool hasAddress)
     {
-        return services.web.opener ? services.web.opener->actionText() : TabGroupView::tr("Open in Browser");
+        if (!services.web.opener) {
+            menu->addAction(TabGroupView::tr("Open in Browser"))->setEnabled(false);
+            return;
+        }
+        for (QAction *action : mirantepages::addOpenInBrowserActions(
+                 menu, services.web.opener, q,
+                 [this, ids](BrowserOpener::Target target) { openInBrowser(ids, target); }))
+            action->setEnabled(hasAddress);
     }
 
     // The tab's context menu, or the empty strip's for index -1. Commands
@@ -1422,8 +1431,7 @@ struct TabGroupView::Private : TabHost, PageHolder {
         if (ItemView *view = q->viewOf(id))
             view->fillTabMenu(menu);
         menu->addAction(TabGroupView::tr("Copy Address"), q, [this, id] { copyAddress(id); })->setEnabled(hasAddress);
-        menu->addAction(openInBrowserText(), q, [this, id] { openInBrowser(id); })
-            ->setEnabled(hasAddress && services.web.opener);
+        addOpenInBrowserActions(menu, {id}, hasAddress);
         if (!TabStrip::isTemporaryId(id)) {
             // Moves the item's home, or files its Inbox entry, keeping its
             // id; in a focus tab group its tab stays.
@@ -1504,7 +1512,7 @@ struct TabGroupView::Private : TabHost, PageHolder {
     // pages; Reset Zoom, enabled while an item keeps a zoom; and
     // Mobile Version, Report Newer Chrome and Open Only in Browser for the
     // items that have them, each checked when all of them have it on
-    // (decisions 0041, 0058 and 0087).
+    // (decisions 0041, 0058 and 0089).
     void addPageActions(QMenu *menu, const QStringList &ids)
     {
         const QList<ItemView *> views = viewsOf(ids);
@@ -1598,8 +1606,7 @@ struct TabGroupView::Private : TabHost, PageHolder {
         addPageActions(menu, ids);
         menu->addAction(TabGroupView::tr("Copy Addresses"), q, [this, ids] { copyAddresses(ids); })
             ->setEnabled(hasAddress);
-        menu->addAction(openInBrowserText(), q, [this, ids] { openInBrowser(ids); })
-            ->setEnabled(hasAddress && services.web.opener);
+        addOpenInBrowserActions(menu, ids, hasAddress);
         if (!items.isEmpty())
             menu->addAction(TabGroupView::tr("Move to…"), q, [this, items] { services.actions.moveItemsTo(items); });
         // In a focus tab group every selected tab closes, the items' tabs by
