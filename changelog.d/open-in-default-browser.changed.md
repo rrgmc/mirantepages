@@ -1,0 +1,1 @@
+- **Open in Browser** now always opens pages in the default browser. While the Chrome extension is connected, **Open in Chrome** opens them in Chrome, a whole tab group as a Chrome tab group.

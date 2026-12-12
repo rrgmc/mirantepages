@@ -35,7 +35,7 @@ Some identity providers, Google in particular, refuse to sign in inside an embed
 - The user agent has no `QtWebEngine/<version>`, and [Report Newer Chrome Version](#reported-chrome-version) did not help. The version is not what Google checks.
 - Google refuses right after the email is entered. Its page offers only "Try again", with no other way to sign in.
 
-The workaround is Open in Browser for that page. The app does not pose as another browser on Google's pages, which Google's rules forbid ([decision 0086](decisions/0086-no-other-browser-identity-for-google-sign-in.md)).
+The workaround is Open in Browser for that page. The app does not pose as another browser on Google's pages, which Google's rules forbid ([decision 0087](decisions/0086-no-other-browser-identity-for-google-sign-in.md)).
 
 ### Known site problems
 
@@ -160,11 +160,9 @@ The API's `fetch` and `secrets` calls are served by two objects that `main.cpp` 
 
 ## Opening pages in the browser
 
-The user can open the current page, or all web pages of a tab group, in the browser. See [decision 0014](decisions/0014-open-in-browser-through-the-extension.md).
+The user can open the current page, or all web pages of a tab group, in the browser. See [decision 0087](decisions/0087-open-in-browser-and-open-in-chrome.md).
 
-1. **Through the extension**, when it is connected. The app sends `openTabs` to the extension (see [the protocol](browser-extension.md#protocol)). Chrome opens the pages in its last focused window and brings it to the front. A whole tab group opens as a new Chrome tab group with the same name and colour.
-2. **In the system's default browser**, when the extension is not connected. The app calls `QDesktopServices::openUrl()` once per address. The browser opens each as a tab, without a tab group. The app needs no code to find a browser.
-
-When the default browser is not Chrome, the two paths open pages in different browsers. The menu entry says which: "Open in Browser" when the extension is connected shows "(Chrome)" after it.
+1. **Open in Browser** opens the pages in the system's default browser. The app calls `QDesktopServices::openUrl()` once per address. The browser opens each as a tab, without a tab group. The app needs no code to find a browser.
+2. **Open in Chrome** is offered while the extension is connected. The app sends `openTabs` to the extension (see [the protocol](browser-extension.md#protocol)). Chrome opens the pages in its last focused window and brings it to the front. A whole tab group opens as a new Chrome tab group with the same name and colour.
 
 Only `http` and `https` addresses are sent. The page opens without its state: the browser has its own logins, so a page that needs a login asks for it there.
