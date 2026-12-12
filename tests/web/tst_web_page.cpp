@@ -101,6 +101,18 @@ private slots:
         QCOMPARE(classifyNewWindow(QWebEngineNewWindowRequest::InNewBackgroundTab), NewWindow::TemporaryTab);
     }
 
+    void newTabsShow()
+    {
+        // A middle click asks for a background tab, and shows it.
+        QVERIFY(showsNewTab(QWebEngineNewWindowRequest::InNewBackgroundTab, Qt::NoModifier));
+        QVERIFY(showsNewTab(QWebEngineNewWindowRequest::InNewBackgroundTab, Qt::ControlModifier));
+        // Shift+middle click asks for a new tab, and leaves it behind.
+        QVERIFY(!showsNewTab(QWebEngineNewWindowRequest::InNewTab, Qt::ShiftModifier));
+        QVERIFY(!showsNewTab(QWebEngineNewWindowRequest::InNewTab, Qt::ShiftModifier | Qt::ControlModifier));
+        // target="_blank" shows.
+        QVERIFY(showsNewTab(QWebEngineNewWindowRequest::InNewTab, Qt::NoModifier));
+    }
+
     void loginDialogSizes()
     {
         const QSize screen(1920, 1080);

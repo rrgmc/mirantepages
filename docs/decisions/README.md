@@ -97,6 +97,7 @@ Each file records one design decision: what was decided, what else was considere
 | [0087](0087-open-in-browser-and-open-in-chrome.md) | Open in Browser uses the default browser, and Open in Chrome the extension | Accepted |
 | [0088](0088-advanced-settings-on-their-own-tab.md) | Advanced settings of the item dialog on their own tab | Accepted |
 | [0089](0089-pages-that-open-only-in-the-browser.md) | Pages that open only in the browser | Proposed |
+| [0090](0090-a-middle-click-shows-the-new-tab.md) | A middle click on a link shows the new tab, and Shift leaves it behind | Accepted |
 
 ## Template
 
