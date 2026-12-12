@@ -5,7 +5,7 @@
 
 ## Context
 
-Google refuses to sign in a personal Google account inside the app. After the email, `accounts.google.com` shows "Couldn't sign you in. This browser or app may not be secure." This happened on the Google Cloud console, with Qt 6.10.3, whose engine is Chromium 134. A work account in another profile signed in to other Google sites.
+Google refuses to sign in a personal Google account inside the app. Right after the email, `accounts.google.com` shows "Couldn't sign you in. This browser or app may not be secure.", with only a "Try again" button. This happened on the Google Cloud console, with Qt 6.10.3, whose engine is Chromium 134. A work account in another profile signed in to other Google sites.
 
 The app already removes `QtWebEngine/<version>` from its user agent ([web views](../web-views.md#profiles)). Reporting a newer Chrome version on the page ([decision 0058](0058-each-page-can-report-a-newer-chrome-version.md)) did not help.
 
@@ -13,7 +13,7 @@ Since January 2021 Google has blocked sign-in from embedded browser frameworks o
 
 ## Decision
 
-The app does not pose as another browser, such as Firefox, on Google's sign-in pages. The [known risk](../web-views.md#known-risk-sign-in-in-an-embedded-browser) in the web views document lists what to try instead: a passkey, Open in Browser, or another sign-in method on the site.
+The app does not pose as another browser, such as Firefox, on Google's sign-in pages. The [known risk](../web-views.md#known-risk-sign-in-in-an-embedded-browser) in the web views document lists what to do instead: Open in Browser for that page.
 
 ## Alternatives
 

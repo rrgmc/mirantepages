@@ -32,9 +32,10 @@ Some identity providers, Google in particular, refuse to sign in inside an embed
 
 - A personal Google account was refused on the Google Cloud console, with Qt 6.10.3 (Chromium 134), on 2026-12-12. A work account in another profile signed in to other Google sites; such accounts often sign in through their company's own sign-in service, which skips Google's password page.
 - The user agent has no `QtWebEngine/<version>`, and [Report Newer Chrome Version](#reported-chrome-version) did not help. The version is not what Google checks.
-- In Mirante, Google sign-in with a passkey on a phone worked, with Qt 6.8.3, on 2026-10-29.
+- Google refuses right after the email is entered. Its page offers only "Try again", with no other way to sign in.
+- In Mirante, "Continue with Google" on claude.ai, with a passkey on a phone, worked with Qt 6.8.3 on 2026-10-29. That was another site's sign-in, in a popup; why it passed is not known.
 
-To try, in order: "Try another way" on Google's page, then a passkey or the phone; otherwise Open in Browser for that page. The app does not pose as another browser on Google's pages, which Google's rules forbid ([decision 0086](decisions/0086-no-other-browser-identity-for-google-sign-in.md)).
+The workaround is Open in Browser for that page. The app does not pose as another browser on Google's pages, which Google's rules forbid ([decision 0086](decisions/0086-no-other-browser-identity-for-google-sign-in.md)).
 
 ### Known site problems
 
