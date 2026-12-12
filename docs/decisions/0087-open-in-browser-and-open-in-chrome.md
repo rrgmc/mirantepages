@@ -1,4 +1,4 @@
-# 0086. Open in Browser uses the default browser, and Open in Chrome the extension
+# 0087. Open in Browser uses the default browser, and Open in Chrome the extension
 
 - Status: Accepted
 - Date: 2026-12-12

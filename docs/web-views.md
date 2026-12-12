@@ -28,6 +28,15 @@ A web page item can report a newer Chrome version than the engine's, for sites t
 
 Some identity providers, Google in particular, refuse to sign in inside an embedded browser. Workarounds: sign in with email and password or an email code, or use [Open in Browser](#opening-pages-in-the-browser) for that site. The pages are set up as Mirante's, so the sites whose sign-in works in Mirante work here too. M3 checks this by hand before more is built.
 
+**Google.** Google has blocked sign-in from embedded browser frameworks on purpose since January 2021. Its page says "Couldn't sign you in. This browser or app may not be secure." What was seen and tried:
+
+- The account decides, not the site. With Qt 6.10.3 (Chromium 134), on 2026-12-12, a personal Google account was refused both on the Google Cloud console and in claude.ai's "Continue with Google" popup. A work account in another profile signed in to other Google sites and to claude.ai. Work accounts often sign in through their company's own sign-in service, which skips Google's password page.
+- Mirante's successful Google sign-ins, with Qt 6.8.3 on 2026-10-29, also used a work account.
+- The user agent has no `QtWebEngine/<version>`, and [Report Newer Chrome Version](#reported-chrome-version) did not help. The version is not what Google checks.
+- Google refuses right after the email is entered. Its page offers only "Try again", with no other way to sign in.
+
+The workaround is Open in Browser for that page. The app does not pose as another browser on Google's pages, which Google's rules forbid ([decision 0087](decisions/0086-no-other-browser-identity-for-google-sign-in.md)).
+
 ### Known site problems
 
 A site can break in this engine where Chrome works, because of a bug of the site that the engine's timing or version brings out. The app does not work around one site's bugs ([decision 0062](decisions/0062-no-workarounds-for-one-site.md)). This section lists the ones found, so they are not taken for the app's.
@@ -151,7 +160,7 @@ The API's `fetch` and `secrets` calls are served by two objects that `main.cpp` 
 
 ## Opening pages in the browser
 
-The user can open the current page, or all web pages of a tab group, in the browser. See [decision 0086](decisions/0086-open-in-browser-and-open-in-chrome.md).
+The user can open the current page, or all web pages of a tab group, in the browser. See [decision 0087](decisions/0087-open-in-browser-and-open-in-chrome.md).
 
 1. **Open in Browser** opens the pages in the system's default browser. The app calls `QDesktopServices::openUrl()` once per address. The browser opens each as a tab, without a tab group. The app needs no code to find a browser.
 2. **Open in Chrome** is offered while the extension is connected. The app sends `openTabs` to the extension (see [the protocol](browser-extension.md#protocol)). Chrome opens the pages in its last focused window and brings it to the front. A whole tab group opens as a new Chrome tab group with the same name and colour.

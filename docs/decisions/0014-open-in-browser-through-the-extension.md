@@ -1,6 +1,6 @@
 # 0014. Open in the browser through the extension, else the default browser
 
-- Status: Superseded by 0086
+- Status: Superseded by 0087
 - Date: 2026-12-07
 
 ## Context
