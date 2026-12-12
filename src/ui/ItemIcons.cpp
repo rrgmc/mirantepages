@@ -141,7 +141,7 @@ QIcon ItemIcons::pageIcon(const QString &kindId, const QUrl &address, const QIco
         if (!loaded.isNull())
             return loaded;
         if (m_pageIcons) {
-            const QIcon cached = m_pageIcons->icon(address.host());
+            const QIcon cached = m_pageIcons->icon(address);
             if (!cached.isNull())
                 return cached;
         }

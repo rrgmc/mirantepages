@@ -92,7 +92,7 @@ An item shows the first of these that it has. See [decision 0049](decisions/0049
 
 1. Its own `icon`.
 2. Its host's icon: `hostIcons` in `workspace.mirantepages` is an object from a host name, in lower case, such as `"jira.mycompany.com"`, to an icon. Only web pages have a host. The host must match exactly, ignoring case. A tab uses the address its page shows now; the sidebar, the switcher and the Inbox use the saved address.
-3. Its page's icon, when "Show the pages' own icons" is on in [Settings](ui.md#settings): the icon of its loaded page, else the one [cached for its host](item-kinds.md#title-and-icon).
+3. Its page's icon, when "Show the pages' own icons" is on in [Settings](ui.md#settings): the icon of its loaded page, else the one [cached for its page, or for its host](item-kinds.md#title-and-icon).
 4. Its kind's line icon.
 
 An icon is a string:

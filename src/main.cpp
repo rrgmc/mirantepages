@@ -238,8 +238,12 @@ int main(int argc, char *argv[])
     mirantepages::ViewPool pool;
     pool.setLimit(settings.hiddenPageLimit());
     mirantepages::PageUnloader unloader;
-    mirantepages::IconCache icons(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)
-                                  + QStringLiteral("/icons"));
+    const QDir localData(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation));
+    // Up to 1.8 the icons were kept by host alone in icons/, where one page
+    // could give all its host's pages its own icon (decision 0091).
+    if (localData.exists(QStringLiteral("icons")))
+        QDir(localData.filePath(QStringLiteral("icons"))).removeRecursively();
+    mirantepages::IconCache icons(localData.filePath(QStringLiteral("page-icons")));
     mirantepages::BrowserOpener opener;
     mirantepages::WebServices web;
     web.profiles = &profiles;

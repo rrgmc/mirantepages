@@ -91,7 +91,7 @@ public:
         if (!view)
             return;
         if (services.web.icons)
-            services.web.icons->store(view->currentUrl().host(), icon);
+            services.web.icons->store(view->currentUrl(), icon);
         host->setTabIcon(view, icon);
     }
 

@@ -1,7 +1,7 @@
 // Tests IconCache in a temporary folder: storing an icon and reading it back,
-// writes that wait a moment and skip equal icons, the iconChanged signal, the
-// file names, ignored input, and a second cache that reads the files of the
-// first.
+// pages that keep their own icons apart from their host's, writes that wait
+// a moment and skip equal icons, the iconChanged signal, the file names,
+// ignored input, and a second cache that reads the files of the first.
 #include "web/IconCache.h"
 
 #include <QColor>
@@ -12,6 +12,7 @@
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QUrl>
 
 using namespace mirantepages;
 
@@ -50,39 +51,87 @@ private slots:
         QCOMPARE(IconCache::fileName(QStringLiteral("www.con")), QStringLiteral("www.con.png"));
     }
 
+    void pageFileNames()
+    {
+        const QString page = IconCache::pageFileName(QUrl(QStringLiteral("https://example.com/a/b?q=1")));
+        QVERIFY(page.endsWith(QStringLiteral(".png")));
+        QCOMPARE(page.size(), 40 + 4);
+        // The scheme, user, fragment, trailing "/" and the host's case do
+        // not count.
+        for (const char *same : {"http://example.com/a/b?q=1", "https://user@EXAMPLE.com/a/b?q=1#top",
+                                 "https://example.com/a/b/?q=1"})
+            QCOMPARE(IconCache::pageFileName(QUrl(QString::fromLatin1(same))), page);
+        // The path, query and port do.
+        for (const char *other : {"https://example.com/a/c?q=1", "https://example.com/a/b?q=2",
+                                  "https://example.com:8443/a/b?q=1", "https://other.example/a/b?q=1"})
+            QVERIFY(IconCache::pageFileName(QUrl(QString::fromLatin1(other))) != page);
+    }
+
     void storeAndReadBack()
     {
         QTemporaryDir dir;
         const QString folder = dir.filePath(QStringLiteral("icons"));
         IconCache cache(folder);
-        QVERIFY(cache.icon(QStringLiteral("example.com")).isNull());
+        const QUrl home(QStringLiteral("https://Example.com/"));
+        QVERIFY(cache.icon(home).isNull());
         // The folder is made only when the first icon is stored.
         QVERIFY(!QDir(folder).exists());
 
-        cache.store(QStringLiteral("Example.com"), filled(Qt::red));
-        const QIcon icon = cache.icon(QStringLiteral("example.com"));
+        cache.store(home, filled(Qt::red));
+        const QIcon icon = cache.icon(QUrl(QStringLiteral("https://example.com/")));
         QVERIFY(!icon.isNull());
         QCOMPARE(centre(icon), QColor(Qt::red));
+        QCOMPARE(centre(cache.hostIcon(QStringLiteral("example.com"))), QColor(Qt::red));
 
-        // The file is written a moment later, or by flush().
-        const QString path = QDir(folder).filePath(QStringLiteral("example.com.png"));
-        QVERIFY(!QFile::exists(path));
+        // The files are written a moment later, or by flush().
+        const QString hostPath = QDir(folder).filePath(QStringLiteral("hosts/example.com.png"));
+        const QString pagePath = QDir(folder).filePath(QStringLiteral("pages/") + IconCache::pageFileName(home));
+        QVERIFY(!QFile::exists(hostPath));
         cache.flush();
-        QVERIFY(QFile::exists(path));
+        QVERIFY(QFile::exists(hostPath));
+        QVERIFY(QFile::exists(pagePath));
         // Big enough for a 2x screen.
-        QImage image(path);
-        QCOMPARE(image.size(), QSize(64, 64));
+        QCOMPARE(QImage(pagePath).size(), QSize(64, 64));
 
         // Storing again replaces the icon.
-        cache.store(QStringLiteral("example.com"), filled(Qt::blue));
-        QCOMPARE(centre(cache.icon(QStringLiteral("example.com"))), QColor(Qt::blue));
+        cache.store(home, filled(Qt::blue));
+        QCOMPARE(centre(cache.icon(home)), QColor(Qt::blue));
         cache.flush();
-        QCOMPARE(QImage(path).pixelColor(16, 16), QColor(Qt::blue));
+        QCOMPARE(QImage(pagePath).pixelColor(16, 16), QColor(Qt::blue));
 
         // A small icon is kept at its own size.
-        cache.store(QStringLiteral("small.example"), filled(Qt::red, 16));
+        const QUrl small(QStringLiteral("https://small.example/"));
+        cache.store(small, filled(Qt::red, 16));
         cache.flush();
-        QCOMPARE(QImage(QDir(folder).filePath(QStringLiteral("small.example.png"))).size(), QSize(16, 16));
+        QCOMPARE(QImage(QDir(folder).filePath(QStringLiteral("pages/") + IconCache::pageFileName(small))).size(),
+                 QSize(16, 16));
+    }
+
+    // A page that shows its state in its icon, as a GitHub repository with
+    // a failed CI run, keeps that icon to itself: the host's icon, which
+    // pages that never loaded show, is its first page's, and only its home
+    // page replaces it.
+    void pagesKeepTheirOwnIcons()
+    {
+        QTemporaryDir dir;
+        IconCache cache(dir.path());
+        const QUrl first(QStringLiteral("https://github.com/one/passing"));
+        const QUrl failing(QStringLiteral("https://github.com/two/failing"));
+        const QUrl never(QStringLiteral("https://github.com/three/never-loaded"));
+        cache.store(first, filled(Qt::green));
+        cache.store(failing, filled(Qt::red));
+        QCOMPARE(centre(cache.icon(first)), QColor(Qt::green));
+        QCOMPARE(centre(cache.icon(failing)), QColor(Qt::red));
+        QCOMPARE(centre(cache.icon(never)), QColor(Qt::green));
+
+        // The home page replaces the host's icon, but no page's own.
+        cache.store(QUrl(QStringLiteral("https://github.com")), filled(Qt::blue));
+        QCOMPARE(centre(cache.icon(never)), QColor(Qt::blue));
+        QCOMPARE(centre(cache.icon(first)), QColor(Qt::green));
+        QCOMPARE(centre(cache.icon(failing)), QColor(Qt::red));
+
+        // Another host is apart.
+        QVERIFY(cache.icon(QUrl(QStringLiteral("https://gitlab.com/x"))).isNull());
     }
 
     // Changes close together are written once, after a moment; an icon
@@ -91,41 +140,47 @@ private slots:
     {
         QTemporaryDir dir;
         IconCache cache(dir.path());
-        const QString path = QDir(dir.path()).filePath(QStringLiteral("example.com.png"));
-        cache.store(QStringLiteral("example.com"), filled(Qt::red));
-        cache.store(QStringLiteral("example.com"), filled(Qt::green));
+        const QUrl page(QStringLiteral("https://example.com/a"));
+        const QString path = QDir(dir.path()).filePath(QStringLiteral("pages/") + IconCache::pageFileName(page));
+        cache.store(page, filled(Qt::red));
+        cache.store(page, filled(Qt::green));
         QVERIFY(!QFile::exists(path));
         QTRY_VERIFY_WITH_TIMEOUT(QFile::exists(path), 5000);
         QCOMPARE(QImage(path).pixelColor(16, 16), QColor(Qt::green));
 
         QVERIFY(QFile::remove(path));
-        cache.store(QStringLiteral("example.com"), filled(Qt::green));
+        cache.store(page, filled(Qt::green));
         cache.flush();
         QVERIFY(!QFile::exists(path));
 
         // A change after that is written again, also by the destructor.
         {
             IconCache other(dir.path());
-            other.store(QStringLiteral("example.com"), filled(Qt::blue));
+            other.store(page, filled(Qt::blue));
         }
         QCOMPARE(QImage(path).pixelColor(16, 16), QColor(Qt::blue));
     }
 
-    // iconChanged tells a new host, and a host whose image changed, once.
+    // iconChanged tells the host of a new icon, and of an image that
+    // changed, once.
     void reportsChangedIcons()
     {
         QTemporaryDir dir;
         IconCache cache(dir.filePath(QStringLiteral("icons")));
         QSignalSpy spy(&cache, &IconCache::iconChanged);
-        cache.store(QStringLiteral("Example.com"), filled(Qt::red));
+        const QUrl page(QStringLiteral("https://Example.com/a"));
+        cache.store(page, filled(Qt::red));
         QCOMPARE(spy.size(), 1);
         QCOMPARE(spy.at(0).at(0).toString(), QStringLiteral("example.com"));
-        cache.store(QStringLiteral("example.com"), filled(Qt::red));
+        cache.store(page, filled(Qt::red));
         QCOMPARE(spy.size(), 1);
-        cache.store(QStringLiteral("example.com"), filled(Qt::blue));
+        cache.store(page, filled(Qt::blue));
         QCOMPARE(spy.size(), 2);
-        cache.store(QStringLiteral("example.com"), QIcon());
+        cache.store(page, QIcon());
         QCOMPARE(spy.size(), 2);
+        // Another page of the host, with an icon of its own.
+        cache.store(QUrl(QStringLiteral("https://example.com/b")), filled(Qt::blue));
+        QCOMPARE(spy.size(), 3);
     }
 
     void ignoresEmptyInput()
@@ -133,32 +188,36 @@ private slots:
         QTemporaryDir dir;
         const QString folder = dir.filePath(QStringLiteral("icons"));
         IconCache cache(folder);
-        cache.store(QString(), filled(Qt::red));
-        cache.store(QStringLiteral("example.com"), QIcon());
-        QVERIFY(cache.icon(QString()).isNull());
-        QVERIFY(cache.icon(QStringLiteral("example.com")).isNull());
+        cache.store(QUrl(), filled(Qt::red));
+        cache.store(QUrl(QStringLiteral("about:blank")), filled(Qt::red));
+        cache.store(QUrl(QStringLiteral("https://example.com/")), QIcon());
+        QVERIFY(cache.icon(QUrl()).isNull());
+        QVERIFY(cache.hostIcon(QString()).isNull());
+        QVERIFY(cache.icon(QUrl(QStringLiteral("https://example.com/"))).isNull());
         QVERIFY(!QDir(folder).exists());
     }
 
     void secondCacheReadsTheFiles()
     {
         QTemporaryDir dir;
+        const QUrl one(QStringLiteral("https://one.example/page"));
         {
             IconCache first(dir.path());
-            first.store(QStringLiteral("one.example"), filled(Qt::green));
+            first.store(one, filled(Qt::green));
         }
         IconCache second(dir.path());
-        const QIcon icon = second.icon(QStringLiteral("one.example"));
+        const QIcon icon = second.icon(one);
         QVERIFY(!icon.isNull());
         QCOMPARE(centre(icon), QColor(Qt::green));
-        QVERIFY(second.icon(QStringLiteral("two.example")).isNull());
+        QCOMPARE(centre(second.icon(QUrl(QStringLiteral("https://one.example/other")))), QColor(Qt::green));
+        QVERIFY(second.icon(QUrl(QStringLiteral("https://two.example/"))).isNull());
 
         // A file that is not an image gives no icon.
-        QFile broken(QDir(dir.path()).filePath(QStringLiteral("broken.example.png")));
+        QFile broken(QDir(dir.path()).filePath(QStringLiteral("hosts/broken.example.png")));
         QVERIFY(broken.open(QIODevice::WriteOnly));
         broken.write("not a png");
         broken.close();
-        QVERIFY(second.icon(QStringLiteral("broken.example")).isNull());
+        QVERIFY(second.icon(QUrl(QStringLiteral("https://broken.example/"))).isNull());
     }
 };
 

@@ -98,6 +98,7 @@ Each file records one design decision: what was decided, what else was considere
 | [0088](0088-advanced-settings-on-their-own-tab.md) | Advanced settings of the item dialog on their own tab | Accepted |
 | [0089](0089-pages-that-open-only-in-the-browser.md) | Pages that open only in the browser | Proposed |
 | [0090](0090-a-middle-click-shows-the-new-tab.md) | A middle click on a link shows the new tab, and Shift leaves it behind | Accepted |
+| [0091](0091-page-icons-cached-per-page.md) | Page icons cached per page, with the host's as a fallback | Proposed |
 
 ## Template
 
