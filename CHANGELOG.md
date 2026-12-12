@@ -2,6 +2,23 @@
 
 All notable changes to Mirante Pages are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.8.0] - 2026-12-12
+
+### Added
+
+- A web page item can open only in the browser: turn on Open Only in Browser in the tab's menu or on the item dialog's Advanced tab, and its tab shows Open in Browser, and Open in Chrome while the extension is connected, instead of the page. For sites that do not work in the app, such as Google pages with a personal Google account.
+
+### Changed
+
+- Save this page asks for confirmation before it replaces the saved address.
+- **Open in Browser** now always opens pages in the default browser. While the Chrome extension is connected, **Open in Chrome** opens them in Chrome, a whole tab group as a Chrome tab group.
+- The item dialog of a web page has an Advanced tab for the mobile version, the newer Chrome version and the Reload row; the title, address, icon and profile stay on General.
+
+### Fixed
+
+- In a focus tab group, Report Newer Chrome Version now works for the pages of Inbox entries.
+- Changing a setting that makes a tab's view again, such as its profile, no longer loads the page of the tab next to it.
+
 ## [1.7.0] - 2026-12-12
 
 ### Added
