@@ -1,0 +1,1 @@
+- View > Choose Group… (`Ctrl+Shift+G`) opens the toolbar's group box from the keyboard, and View > Show All Groups (`Ctrl+Shift+0`) shows every group again.

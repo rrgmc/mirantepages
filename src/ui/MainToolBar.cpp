@@ -133,7 +133,7 @@ MainToolBar::MainToolBar(const Model &model, const GroupFilter &filter, QWidget 
     // the box follows the filter.
     d->groups = new QComboBox(this);
     d->groups->setObjectName(QStringLiteral("toolbarGroups"));
-    d->groups->setToolTip(tr("Show only one group"));
+    d->groups->setToolTip(withShortcut(tr("Show only one group"), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_G)));
     d->groups->setSizeAdjustPolicy(QComboBox::AdjustToContents);
     d->groups->setFocusPolicy(Qt::TabFocus);
     connect(d->groups, &QComboBox::activated, this,
