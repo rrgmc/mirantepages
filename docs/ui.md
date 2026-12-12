@@ -44,7 +44,7 @@ The toolbar runs across the top of the window, above the sidebar and the page ar
 - **Sidebar** shows or hides the sidebar, as View > Sidebar (`F4`) does. It is checked while the sidebar shows.
 - **New ▾** opens a menu: New Web Page, New Markdown Note, and, while [plugins](#plugins) are on, one entry per plugin that runs on this computer, with its name and icon. They add to the shown tab group, and are disabled when none shows; while a focus tab group shows, only New Web Page and New Markdown Note are listed. Then New Group…, New Project…, New Task… and New Tab Group…, as in the sidebar's `+` menu. They are placed by the shown tab group, else by the sidebar's current row.
 - **Inbox** opens the Inbox, as View > Go to Inbox (`Ctrl+Shift+1`) does. While it holds entries, their number follows its name, such as "Inbox 3". Its tooltip shows the shortcut.
-- **The group box** chooses the [group filter](#group-filter): All Groups, the default, or one group, with a dot in its colour.
+- **The group box** chooses the [group filter](#group-filter): All Groups, the default, or one group, with a dot in its colour. Its tooltip shows the shortcut of View > Choose Group….
 - **The search field**, in the middle, opens the [switcher](#switcher) when clicked, as `Ctrl+K` does. Typing happens in the switcher. The field takes no keyboard focus.
 - **Settings** opens [Settings](#settings).
 
@@ -56,7 +56,7 @@ The View menu's commands work from anywhere in the main window, also while a pag
 
 | Group | Commands |
 |---|---|
-| What shows | Sidebar (`F4`), Show Done and Archived Tasks (`Ctrl+Shift+H`) |
+| What shows | Sidebar (`F4`), Show Done and Archived Tasks (`Ctrl+Shift+H`), Choose Group… (`Ctrl+Shift+G`), Show All Groups (`Ctrl+Shift+0`) |
 | Where to go | Go To… (`Ctrl+K`), Go to Inbox (`Ctrl+Shift+1`), Go to Favorites (`Ctrl+Shift+2`), Go to Recent (`Ctrl+Shift+4`), Go to Trash (`Ctrl+Shift+3`) |
 | Where the focus goes | Show Selected in Sidebar (`F5`), Focus Sidebar (`Ctrl+Shift+E`), Focus Page (`Ctrl+Shift+B`) |
 | The whole tree | Expand All (`F7`), Collapse All (`F8`), Collapse All but Selected (`F6`) |
@@ -239,6 +239,7 @@ Favorites are items the user marked, to go to them from one list. See [decision 
 The group box in the toolbar shows one group at a time, to work in it without the others in the way. See [decision 0085](decisions/0085-a-group-filter-in-the-toolbar.md).
 
 - **The choices** are All Groups, first and the default, then each group in the sidebar's order, with a dot in its colour. Each workspace keeps its choice on this computer; it is not synced.
+- **From the keyboard.** View > Choose Group… (`Ctrl+Shift+G`) opens the group box's list, where Up, Down and `Return` choose. View > Show All Groups (`Ctrl+Shift+0`) chooses All Groups. Both work also while a page has the focus.
 - **What belongs to a group.** A project, task, tab group or item belongs to the group of its project. An Inbox entry and a focus tab group belong to the group that was chosen when they were made, kept in their `group` field. Those made with All Groups belong to no group, and show only with All Groups. See [data model](data-model.md#inbox).
 - **With one group chosen**, everything shows only what belongs to it: the sidebar's tree and its Focus section, the Inbox and its numbers in the sidebar and the toolbar, [Favorites](#favorites), [Recent](#recent), the [Trash](#trash) and its number, the [switcher](#switcher), the [destination picker](#destination-picker), and Add to Focus. Empty Trash… deletes only the projects and tasks of the group.
 - **New entries.** Pages added to the Inbox, by `+` in a focus tab group, by [links from other apps](#links-from-other-apps) or by the [browser extension](browser-extension.md#protocol), and new focus tab groups, belong to the chosen group; an Inbox entry made by `+` in a focus tab group belongs to that focus tab group's group. A group made while one group is chosen becomes the chosen one, so its row shows.

@@ -59,6 +59,7 @@
 #include <QAction>
 #include <QApplication>
 #include <QCloseEvent>
+#include <QComboBox>
 #include <QDataStream>
 #include <QDesktopServices>
 #include <QDir>
@@ -987,6 +988,21 @@ struct MainWindow::Private {
             const QSignalBlocker blocker(showClosedAction);
             showClosedAction->setChecked(on);
         });
+        // The group filter: Choose Group… opens the toolbar's group box, so
+        // the arrow keys and Return pick a group; Show All Groups clears the
+        // filter. See docs/ui.md#group-filter.
+        QAction *chooseGroup = view->addAction(MainWindow::tr("Choose &Group…"));
+        chooseGroup->setObjectName(QStringLiteral("chooseGroupAction"));
+        chooseGroup->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_G));
+        QObject::connect(chooseGroup, &QAction::triggered, q, [this] {
+            QComboBox *box = toolBar->groupBox();
+            box->setFocus(Qt::ShortcutFocusReason);
+            box->showPopup();
+        });
+        QAction *allGroups = view->addAction(MainWindow::tr("Show &All Groups"));
+        allGroups->setObjectName(QStringLiteral("allGroupsAction"));
+        allGroups->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_0));
+        QObject::connect(allGroups, &QAction::triggered, q, [this] { q->chooseGroupFilter(QString()); });
 
         view->addSeparator();
         // In every window, also while a page has the focus.

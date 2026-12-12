@@ -2013,6 +2013,34 @@ private slots:
         QCOMPARE(window->currentTab(), QString());
     }
 
+    // View > Choose Group… opens the group box's list; View > Show All
+    // Groups clears the filter. See docs/ui.md#group-filter.
+    void viewMenuChoosesGroups()
+    {
+        const QString personalGroupId = QStringLiteral("a0000000-0000-4000-8000-000000000002");
+        openSample();
+        window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(window.get()));
+        auto *choose = window->findChild<QAction *>(QStringLiteral("chooseGroupAction"));
+        auto *all = window->findChild<QAction *>(QStringLiteral("allGroupsAction"));
+        QVERIFY(choose);
+        QVERIFY(all);
+        QCOMPARE(choose->shortcut(), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_G));
+        QCOMPARE(all->shortcut(), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_0));
+
+        QComboBox *box = window->findChild<MainToolBar *>(QStringLiteral("mainToolBar"))->groupBox();
+        choose->trigger();
+        QVERIFY(box->view()->isVisible());
+        box->hidePopup();
+
+        window->chooseGroupFilter(personalGroupId);
+        QCOMPARE(window->groupFilter()->groupId(), personalGroupId);
+        all->trigger();
+        QVERIFY(window->groupFilter()->isAll());
+        QCOMPARE(box->currentIndex(), 0);
+        QVERIFY(settings->groupFilter(sampleDir).isEmpty());
+    }
+
     void toolbarNewMenuFollowsTheShownTabGroup()
     {
         openSample();
@@ -2115,6 +2143,7 @@ private slots:
         for (QAction *action : menu->actions())
             names << (action->isSeparator() ? QStringLiteral("-") : action->objectName());
         QCOMPARE(names, (QStringList{QStringLiteral("showSidebar"), QStringLiteral("showClosedTasks"),
+                                     QStringLiteral("chooseGroupAction"), QStringLiteral("allGroupsAction"),
                                      QStringLiteral("-"), QStringLiteral("goToAction"),
                                      QStringLiteral("openInboxAction"), QStringLiteral("openFavoritesAction"),
                                      QStringLiteral("openRecentAction"), QStringLiteral("openTrashAction"),
