@@ -20,10 +20,12 @@ BrowserOpener::BrowserOpener(QObject *parent)
 
 BrowserOpener::~BrowserOpener() = default;
 
-int BrowserOpener::open(const QList<QUrl> &urls, const QString &tabGroupName, const QString &colour)
+int BrowserOpener::open(const QList<QUrl> &urls, const QString &tabGroupName, const QString &colour, Target target)
 {
     const QList<QUrl> addresses = openable(urls);
-    if (m_extension && m_extension->extensionConnected()) {
+    if (target == Target::Chrome) {
+        if (!chromeAvailable())
+            return 0;
         if (!addresses.isEmpty())
             m_extension->openTabs(addresses, tabGroupName, colour);
         return int(addresses.size());
@@ -36,12 +38,11 @@ int BrowserOpener::open(const QList<QUrl> &urls, const QString &tabGroupName, co
     return opened;
 }
 
-QString BrowserOpener::actionText() const
-{
-    if (m_extension && m_extension->extensionConnected())
-        return tr("Open in Browser (Chrome)");
-    return tr("Open in Browser");
-}
+bool BrowserOpener::chromeAvailable() const { return m_extension && m_extension->extensionConnected(); }
+
+QString BrowserOpener::actionText() const { return tr("Open in Browser"); }
+
+QString BrowserOpener::chromeActionText() const { return tr("Open in Chrome"); }
 
 void BrowserOpener::setExtension(ExtensionLink *link) { m_extension = link; }
 

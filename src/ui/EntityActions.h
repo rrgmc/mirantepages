@@ -1,6 +1,8 @@
 // Adapted from mirante-core src/ui/EntityActions.h.
 #pragma once
 
+#include "bridge/BrowserOpener.h"
+
 #include "core/Entities.h"
 #include "plugins/PluginSnapshot.h"
 #include "ui/SidebarModel.h"
@@ -21,7 +23,6 @@ class QWidget;
 
 namespace mirantepages {
 
-class BrowserOpener;
 class DeviceSettings;
 class ItemIcons;
 class ItemView;
@@ -251,9 +252,9 @@ public:
     // The items among ids whose page view, in an open tab group, shows a
     // title other than the item's, with that title.
     QHash<QString, QString> pageTitles(const QStringList &ids) const;
-    // The tab group's web pages, by their saved addresses, in the browser,
-    // with the tab group's name and colour.
-    void openInBrowser(const QString &tabGroupId);
+    // The tab group's web pages, by their saved addresses, in the default
+    // browser, or in Chrome with the tab group's name and colour.
+    void openInBrowser(const QString &tabGroupId, BrowserOpener::Target target = BrowserOpener::Target::DefaultBrowser);
     // The saved addresses of the tab group's items, one per line, to the
     // clipboard.
     void copyAllAddresses(const QString &tabGroupId);
@@ -303,7 +304,8 @@ public:
     void reloadItems(const QStringList &ids);
     void backToSavedItems(const QStringList &ids);
     void copyItemAddresses(const QStringList &ids);   // one per line
-    void openItemsInBrowser(const QStringList &ids);  // in one call, so they open together
+    // In one call, so they open together.
+    void openItemsInBrowser(const QStringList &ids, BrowserOpener::Target target = BrowserOpener::Target::DefaultBrowser);
 
     // Undoes the last removal still offered: puts the tab group, the items or
     // the Inbox entries back where they were, if their task or tab group is
@@ -354,7 +356,7 @@ public:
     // tab group changes the home task, asks this before it.
     bool canChangeFocusGroup(const QString &focusGroupId) const;
     // Open in Browser and Copy All Addresses of a focus tab group's visible items.
-    void openFocusGroupInBrowser(const QString &focusGroupId);
+    void openFocusGroupInBrowser(const QString &focusGroupId, BrowserOpener::Target target = BrowserOpener::Target::DefaultBrowser);
     void copyFocusGroupAddresses(const QString &focusGroupId);
     // Adds "Add to Focus ▸" when an item is in no focus tab group: the
     // focus tab groups, a separator and "New Focus Tab Group…", which adds

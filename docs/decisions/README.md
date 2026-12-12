@@ -21,7 +21,7 @@ Each file records one design decision: what was decided, what else was considere
 | [0011](0011-english-only-first.md) | English only in the first version | Accepted |
 | [0012](0012-extension-sends-tabs-selections-and-chrome-groups.md) | The extension sends the current tab, the selected tabs or a Chrome tab group | Accepted |
 | [0013](0013-destination-picker-and-inbox.md) | A destination picker, and an Inbox | Accepted |
-| [0014](0014-open-in-browser-through-the-extension.md) | Open in the browser through the extension, else the default browser | Accepted |
+| [0014](0014-open-in-browser-through-the-extension.md) | Open in the browser through the extension, else the default browser | Superseded by 0086 |
 | [0015](0015-name-mirante-pages.md) | Name the app Mirante Pages | Accepted |
 | [0016](0016-closing-a-tab-removes-the-item-after-confirmation.md) | Closing a tab removes the item, after confirmation | Superseded by 0039 |
 | [0017](0017-extension-for-chrome-only.md) | The extension is for Chrome only | Accepted |
@@ -93,6 +93,7 @@ Each file records one design decision: what was decided, what else was considere
 | [0083](0083-an-item-in-focus-keeps-its-home-page.md) | An item in focus keeps its page in its home tab group | Proposed |
 | [0084](0084-recent-changed-and-opened-items.md) | Recent lists changed and opened items in two tabs | Proposed |
 | [0085](0085-a-group-filter-in-the-toolbar.md) | A group filter in the toolbar | Proposed |
+| [0086](0086-open-in-browser-and-open-in-chrome.md) | Open in Browser uses the default browser, and Open in Chrome the extension | Accepted |
 
 ## Template
 
