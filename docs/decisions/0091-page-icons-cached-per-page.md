@@ -1,6 +1,6 @@
 # 0091. Page icons cached per page, with the host's as a fallback
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-12
 
 ## Context
