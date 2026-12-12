@@ -25,6 +25,7 @@
 #include "web/PageUnloader.h"
 #include "web/ProfileManager.h"
 #include "web/ViewPool.h"
+#include "web/WebPage.h"
 
 #include <QAction>
 #include <QApplication>
@@ -199,7 +200,7 @@ struct TabGroupView::Private : TabHost, PageHolder {
         ItemView *view = tabs[id].view;
         if (!view->openRequest(request))
             view->load();
-        if (request.destination() != QWebEngineNewWindowRequest::InNewBackgroundTab)
+        if (showsNewTab(request))
             select(id);
     }
 

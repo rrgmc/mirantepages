@@ -4,6 +4,7 @@
 #include "web/ChromeVersion.h"
 #include "web/LoginDialog.h"
 
+#include <QGuiApplication>
 #include <QPointer>
 #include <QWebEngineProfile>
 #include <QWebEngineScript>
@@ -201,6 +202,18 @@ NewWindow classifyNewWindow(QWebEngineNewWindowRequest::DestinationType destinat
         break;
     }
     return NewWindow::TemporaryTab;
+}
+
+bool showsNewTab(QWebEngineNewWindowRequest::DestinationType destination, Qt::KeyboardModifiers modifiers)
+{
+    if (destination == QWebEngineNewWindowRequest::InNewBackgroundTab)
+        return true;
+    return !modifiers.testFlag(Qt::ShiftModifier);
+}
+
+bool showsNewTab(const QWebEngineNewWindowRequest &request)
+{
+    return showsNewTab(request.destination(), QGuiApplication::queryKeyboardModifiers());
 }
 
 } // namespace mirantepages
