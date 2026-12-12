@@ -1,4 +1,4 @@
-# 0086. Advanced settings on their own tab
+# 0088. Advanced settings on their own tab
 
 - Status: Accepted
 - Date: 2026-12-12

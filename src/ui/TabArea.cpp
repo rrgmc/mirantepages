@@ -5,6 +5,7 @@
 #include "core/Model.h"
 #include "platform/Shortcuts.h"
 #include "ui/Breadcrumb.h"
+#include "ui/BrowserActions.h"
 #include "core/GroupColours.h"
 #include "ui/ColourDot.h"
 #include "ui/DisplayNames.h"
@@ -215,9 +216,9 @@ struct TabArea::Private {
             QObject::connect(menu->addAction(TabArea::tr("Show in Sidebar")), &QAction::triggered, q,
                              [this, id] { emit q->revealRequested(id); });
             menu->addSeparator();
-            if (BrowserOpener *opener = services.web.opener)
-                QObject::connect(menu->addAction(opener->actionText()), &QAction::triggered, q,
-                                 [this, id] { services.actions.openFocusGroupInBrowser(id); });
+            addOpenInBrowserActions(menu, services.web.opener, q, [this, id](BrowserOpener::Target target) {
+                services.actions.openFocusGroupInBrowser(id, target);
+            });
             QObject::connect(menu->addAction(TabArea::tr("Copy All Addresses")), &QAction::triggered, q,
                              [this, id] { services.actions.copyFocusGroupAddresses(id); });
             menu->addSeparator();
@@ -233,9 +234,9 @@ struct TabArea::Private {
             QObject::connect(menu->addAction(TabArea::tr("Show in Sidebar")), &QAction::triggered, q,
                              [this, id] { emit q->revealRequested(id); });
             menu->addSeparator();
-            if (BrowserOpener *opener = services.web.opener)
-                QObject::connect(menu->addAction(opener->actionText()), &QAction::triggered, q,
-                                 [this, id] { services.actions.openInBrowser(id); });
+            addOpenInBrowserActions(menu, services.web.opener, q, [this, id](BrowserOpener::Target target) {
+                services.actions.openInBrowser(id, target);
+            });
             QObject::connect(menu->addAction(TabArea::tr("Copy All Addresses")), &QAction::triggered, q,
                              [this, id] { services.actions.copyAllAddresses(id); });
             menu->addSeparator();

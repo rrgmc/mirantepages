@@ -11,26 +11,35 @@ namespace mirantepages {
 
 class ExtensionLink;
 
-// Opens addresses in the browser: through the extension while it is
-// connected, which opens a whole tab group as a Chrome tab group, else with
-// QDesktopServices::openUrl() once per address, so the system's default
-// browser opens each as a tab. See
+// Opens addresses in the system's default browser, with
+// QDesktopServices::openUrl() once per address, so the browser opens each as
+// a tab; or in Chrome through the extension while it is connected, which
+// opens a whole tab group as a Chrome tab group. See
 // docs/web-views.md#opening-pages-in-the-browser.
 class BrowserOpener : public QObject {
     Q_OBJECT
 public:
+    // Where open() sends the addresses.
+    enum class Target { DefaultBrowser, Chrome };
+
     explicit BrowserOpener(QObject *parent = nullptr);
     ~BrowserOpener() override;
 
     // Opens the http and https addresses of urls, in order, and ignores the
     // others. tabGroupName and colour describe a whole tab group; they are
-    // empty for single pages. Through the extension, returns how many were
-    // sent; else how many the handler opened.
-    int open(const QList<QUrl> &urls, const QString &tabGroupName = {}, const QString &colour = {});
+    // empty for single pages, and only Chrome uses them. For the default
+    // browser, returns how many the handler opened; for Chrome, how many were
+    // sent to the extension, or 0 while it is not connected.
+    int open(const QList<QUrl> &urls, const QString &tabGroupName = {}, const QString &colour = {},
+             Target target = Target::DefaultBrowser);
 
-    // The menu text: "Open in Browser", and "Open in Browser (Chrome)" while
-    // the extension is connected.
+    // Whether Target::Chrome can open pages: the extension is connected.
+    bool chromeAvailable() const;
+
+    // The menu texts: "Open in Browser" for the default browser, and "Open in
+    // Chrome" for Chrome.
     QString actionText() const;
+    QString chromeActionText() const;
 
     // The extension's side. Null, the default, always uses the handler. It
     // must outlive this object.

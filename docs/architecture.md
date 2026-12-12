@@ -78,7 +78,7 @@ docs/
 | `ProtocolHandler` | bridge | Answers the extension's requests: checks them and calls `Model`. |
 | `HostRelay` | host | The host's work: relays messages between Chrome and the app, reconnects, answers `startApp`. |
 | `HostRegistration` | platform | Writes and removes the host's manifest for Chrome, and on Windows its registry key. |
-| `BrowserOpener` | bridge | Opens addresses in the browser: through `ExtensionServer` when the extension is connected, else with `QDesktopServices::openUrl()`. |
+| `BrowserOpener` | bridge | Opens addresses in the default browser with `QDesktopServices::openUrl()`, or in Chrome through `ExtensionServer` when the extension is connected. `addOpenInBrowserActions()` in ui adds its menu entries. |
 | `PageFreezer` | web | Freezes the pages of minimised windows, and of every window while the app is hidden. |
 | `Switcher` | ui | The `Ctrl+K` switcher over tasks, tab groups, focus tab groups and items. |
 | `UpdateChecks` | ui | Asks whether a newer version is out, through `shared::update_check`, at start, every hour and from Help > Check for Updates…, and keeps its state in the device settings. |

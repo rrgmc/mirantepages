@@ -22,6 +22,7 @@
 // store, for the read-only sample and when the workspace file cannot be
 // changed.
 #include "bridge/BrowserOpener.h"
+#include "bridge/ExtensionLink.h"
 #include "core/DeviceSettings.h"
 #include "core/Model.h"
 #include "core/Store.h"
@@ -2489,6 +2490,51 @@ private slots:
         actions->fillMenu(&menu, SidebarModel::Kind::TabGroup, specId);
         actionNamed(menu, opener.actionText())->trigger();
         QCOMPARE(opened.last(), QUrl(QStringLiteral("https://example.com/E")));
+        actions->setBrowserOpener(nullptr);
+    }
+
+    // Open in Browser keeps to the default browser while the extension is
+    // connected, and Open in Chrome, shown only then, sends the tab group
+    // to the extension with its name.
+    void openInChrome()
+    {
+        struct Link : ExtensionLink {
+            bool extensionConnected() const override { return connected; }
+            void openTabs(const QList<QUrl> &urls, const QString &groupName, const QString &) override
+            {
+                sent << urls;
+                names << groupName;
+            }
+            bool connected = false;
+            QList<QUrl> sent;
+            QStringList names;
+        } link;
+        BrowserOpener opener;
+        opener.setExtension(&link);
+        QList<QUrl> opened;
+        opener.setUrlHandler([&opened](const QUrl &url) {
+            opened << url;
+            return true;
+        });
+        actions->setBrowserOpener(&opener);
+
+        QMenu disconnected;
+        actions->fillMenu(&disconnected, SidebarModel::Kind::TabGroup, specId);
+        QVERIFY(!actionNamed(disconnected, opener.chromeActionText()));
+
+        link.connected = true;
+        QMenu menu;
+        actions->fillMenu(&menu, SidebarModel::Kind::TabGroup, specId);
+        actionNamed(menu, opener.actionText())->trigger();
+        QCOMPARE(opened, QList<QUrl>{QUrl(QStringLiteral("https://example.com/E"))});
+        QVERIFY(link.sent.isEmpty());
+        QAction *chrome = actionNamed(menu, opener.chromeActionText());
+        QVERIFY(chrome);
+        chrome->trigger();
+        QCOMPARE(link.sent, QList<QUrl>{QUrl(QStringLiteral("https://example.com/E"))});
+        QCOMPARE(link.names.size(), qsizetype(1));
+        QVERIFY(!link.names.first().isEmpty());
+        QCOMPARE(opened.size(), qsizetype(1));
         actions->setBrowserOpener(nullptr);
     }
 
