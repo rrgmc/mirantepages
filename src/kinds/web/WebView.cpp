@@ -17,6 +17,7 @@
 #include <QJsonObject>
 #include <QKeySequence>
 #include <QMenu>
+#include <QMessageBox>
 #include <QPointer>
 #include <QRegularExpression>
 #include <QStackedLayout>
@@ -116,6 +117,7 @@ struct WebView::Private {
     SpinningIcon *reloadSpinner = nullptr;   // turns the Reload icon while loading
     AddressField *address = nullptr;
     QToolButton *savePage = nullptr;
+    std::function<bool(const QUrl &)> confirmSave;
     QToolButton *backToSaved = nullptr;
     QToolButton *browser = nullptr;
 
@@ -380,6 +382,8 @@ struct WebView::Private {
         const QUrl current = currentUrl();
         if (!isPageAddress(current))
             return;
+        if (confirmSave && !confirmSave(current))
+            return;
         QJsonObject config = context.config();
         config.insert(kUrl, current.toString());
         context.updateConfig(config);
@@ -574,6 +578,13 @@ WebView::WebView(ItemContext &context, QWidget *parent)
     d->mobile = showsMobileVersion(context.config());
     d->newerChrome = mirantepages::reportsNewerChrome(context.config());
     d->refreshSeconds = autoRefreshSeconds(context.config());
+    d->confirmSave = [this](const QUrl &address) {
+        QMessageBox box(QMessageBox::Question, tr("Save This Page"),
+                        tr("Make this page the saved address?"), QMessageBox::Save | QMessageBox::Cancel, window());
+        box.setInformativeText(address.toDisplayString());
+        box.setDefaultButton(QMessageBox::Save);
+        return box.exec() == QMessageBox::Save;
+    };
     d->refreshTimer = new QTimer(this);
     d->refreshTimer->setSingleShot(true);
     connect(d->refreshTimer, &QTimer::timeout, this, [this] { d->refreshDue(); });
@@ -714,6 +725,8 @@ PageArea *WebView::pageArea() const { return d->area; }
 QLineEdit *WebView::addressField() const { return d->address; }
 
 QAbstractButton *WebView::savePageButton() const { return d->savePage; }
+
+void WebView::setSaveConfirm(std::function<bool(const QUrl &)> confirm) { d->confirmSave = std::move(confirm); }
 
 QAbstractButton *WebView::backToSavedButton() const { return d->backToSaved; }
 
