@@ -7,6 +7,7 @@
 
 namespace mirantepages {
 
+class GroupFilter;
 class KindRegistry;
 class Model;
 struct PageServices;
@@ -32,6 +33,9 @@ public:
     // again when shown, as every preview does after the app stayed hidden;
     // when a profile is deleted, its previews close. See docs/ui.md#inbox.
     void setPageServices(PageServices *services);
+    // Lists only the entries the filter shows; without one, every entry.
+    // See docs/ui.md#group-filter.
+    void setGroupFilter(const GroupFilter *filter);
     void preview(const QString &entryId);
     int previewCount() const;
 signals:

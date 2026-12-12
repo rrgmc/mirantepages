@@ -164,9 +164,9 @@ Every message is a JSON object with a `type`. A request has an `id`, chosen by t
 | Type | Request fields | Answer fields |
 |---|---|---|
 | `hello` | `protocol` (1), `extensionVersion` | `protocol`, `appVersion`, `workspace` (`id`, `name`) |
-| `listDestinations` | | `groups`: the tree of groups, projects, active tasks and tab groups, each with `id`, `name` and, for groups and tab groups, `colour`, a Chrome colour name or `"#rrggbb"`; `recent`: tab group ids |
+| `listDestinations` | | `groups`: the tree of groups, projects, active tasks and tab groups, each with `id`, `name` and, for groups and tab groups, `colour`, a Chrome colour name or `"#rrggbb"`; `recent`: tab group ids. While the app's [group filter](ui.md#group-filter) shows one group, only that group |
 | `addItems` | `target`, `items` | `tabGroupId` (or `inbox: true`), `added`, `skipped` |
-| `findPages` | `urls`: at most 500 addresses | `found`: one list per address, in order, of the places that hold it: `{"tabGroupId", "name", "path"}`, where `path` is the names of its group, project and task, or `{"inbox": true}`. An address that is not saved, or not `http` or `https`, gets an empty list |
+| `findPages` | `urls`: at most 500 addresses | `found`: one list per address, in order, of the places that hold it: `{"tabGroupId", "name", "path"}`, where `path` is the names of its group, project and task, or `{"inbox": true}`. An address that is not saved, or not `http` or `https`, gets an empty list. While the app's [group filter](ui.md#group-filter) shows one group, only its places count |
 | `openInApp` | `tabGroupId` | none |
 | `startApp` | | `running` |
 

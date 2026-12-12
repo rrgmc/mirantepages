@@ -30,6 +30,7 @@
 #include "bridge/ExtensionServer.h"
 #include "core/DeviceSettings.h"
 #include "core/GroupColours.h"
+#include "core/GroupFilter.h"
 #include "core/Model.h"
 #include "core/Store.h"
 #include "kinds/ItemContext.h"
@@ -73,6 +74,7 @@
 #include <QAbstractItemView>
 #include <QAction>
 #include <QApplication>
+#include <QComboBox>
 #include <QDateTime>
 #include <QDir>
 #include <QDirIterator>
@@ -1940,6 +1942,75 @@ private slots:
         QCOMPARE(toolBar->inboxButton()->text(), QStringLiteral("Inbox 1"));
         model->removeInboxEntry(groceriesEntryId);
         QCOMPARE(toolBar->inboxButton()->text(), QStringLiteral("Inbox"));
+    }
+
+    // The toolbar's group box chooses the group filter: the sidebar, the
+    // Inbox's count and new Inbox entries follow it, a tab group of another
+    // group stops showing, and the choice is kept for the workspace. See
+    // docs/ui.md#group-filter.
+    void toolbarGroupFilterShowsOneGroup()
+    {
+        const QString personalGroupId = QStringLiteral("a0000000-0000-4000-8000-000000000002");
+        openSample();
+        auto *toolBar = window->findChild<MainToolBar *>(QStringLiteral("mainToolBar"));
+        QVERIFY(toolBar);
+        QComboBox *box = toolBar->groupBox();
+        QCOMPARE(box->count(), 3);
+        QCOMPARE(box->itemText(0), QStringLiteral("All Groups"));
+        QCOMPARE(box->currentIndex(), 0);
+        QVERIFY(window->groupFilter()->isAll());
+
+        window->openTabGroup(reviewId);
+        QCOMPARE(window->currentTab(), reviewId);
+        QCOMPARE(toolBar->inboxButton()->text(), QStringLiteral("Inbox 2"));
+
+        // A choice in the box, as a click on Personal makes it.
+        QSignalSpy chosen(toolBar, &MainToolBar::groupFilterChosen);
+        const int personal = box->findData(personalGroupId);
+        QVERIFY(personal > 0);
+        box->setCurrentIndex(personal);
+        emit box->activated(personal);
+        QCOMPARE(chosen.count(), 1);
+        QCOMPARE(window->groupFilter()->groupId(), personalGroupId);
+        QCOMPARE(settings->groupFilter(sampleDir), personalGroupId);
+
+        SidebarModel *sidebarModel = window->sidebar()->model();
+        QVERIFY(!sidebarModel->indexOf(workGroupId).isValid());
+        QVERIFY(sidebarModel->indexOf(personalGroupId).isValid());
+        QVERIFY(!sidebarModel->indexOf(reviewId).isValid());
+        // The Work tab group no longer shows; its view stays open.
+        QCOMPARE(window->currentTab(), QString());
+        QVERIFY(window->openTabs().contains(reviewId));
+        // The sample's Inbox entries belong to no group.
+        QCOMPARE(toolBar->inboxButton()->text(), QStringLiteral("Inbox"));
+        QCOMPARE(sidebarModel->data(sidebarModel->indexOf(kInboxId), SidebarModel::CountRole).toInt(), 0);
+
+        // A page added to the Inbox belongs to the chosen group.
+        const QString itemId = window->entityActions()->addPageToInbox(QUrl(QStringLiteral("https://example.com/")));
+        QVERIFY(!itemId.isEmpty());
+        const InboxEntry *added = nullptr;
+        for (const InboxEntry *entry : model->inboxEntries()) {
+            if (entry->item.id == itemId)
+                added = entry;
+        }
+        QVERIFY(added);
+        QCOMPARE(added->group, personalGroupId);
+        QCOMPARE(toolBar->inboxButton()->text(), QStringLiteral("Inbox 1"));
+
+        // Opening a Work tab group, as from the extension, shows all groups.
+        window->openTabGroup(reviewId);
+        QVERIFY(window->groupFilter()->isAll());
+        QCOMPARE(box->currentIndex(), 0);
+        QCOMPARE(window->currentTab(), reviewId);
+        QCOMPARE(toolBar->inboxButton()->text(), QStringLiteral("Inbox 3"));
+        QVERIFY(settings->groupFilter(sampleDir).isEmpty());
+
+        // The workspace keeps its choice.
+        window->chooseGroupFilter(personalGroupId);
+        openSample();
+        QCOMPARE(window->groupFilter()->groupId(), personalGroupId);
+        QCOMPARE(box->currentIndex(), personal);
+        QCOMPARE(window->currentTab(), QString());
     }
 
     void toolbarNewMenuFollowsTheShownTabGroup()

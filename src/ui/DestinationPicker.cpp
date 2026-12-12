@@ -1,5 +1,6 @@
 #include "ui/DestinationPicker.h"
 
+#include "core/GroupFilter.h"
 #include "core/Model.h"
 #include "core/Sorting.h"
 #include "ui/ColourDot.h"
@@ -91,6 +92,7 @@ struct DestinationPicker::Private
     QStringList recent;
     QString excluded;
     bool offersInbox = false;
+    const GroupFilter *filter = nullptr;
 
     QLineEdit *search = nullptr;
     QTreeWidget *tree = nullptr;
@@ -131,7 +133,7 @@ struct DestinationPicker::Private
             seen.insert(id);
             const TabGroup *tabGroup = model->tabGroup(id);
             const Task *task = model->taskOfTabGroup(id);
-            if (!tabGroup || !isActiveTask(task))
+            if (!tabGroup || !isActiveTask(task) || !groupfilter::showsTabGroup(filter, id))
                 continue;
             if (!section) {
                 section = row(nullptr, DestinationPicker::tr("Recent"), Heading, QString(), QString());
@@ -155,6 +157,8 @@ struct DestinationPicker::Private
     void addTree()
     {
         for (const Group *group : sorting::sortedGroups(model->groups())) {
+            if (!groupfilter::showsGroup(filter, group->id))
+                continue;
             QTreeWidgetItem *groupRow = row(nullptr, group->name, Heading, group->id, group->name);
             QFont font = groupRow->font(0);
             font.setBold(true);
@@ -407,6 +411,12 @@ void DestinationPicker::setOffersInbox(bool offers)
     d->rebuild();
     if (offers)
         d->choose(kInboxId, false);
+}
+
+void DestinationPicker::setGroupFilter(const GroupFilter *filter)
+{
+    d->filter = filter;
+    d->rebuild();
 }
 
 void DestinationPicker::setFilter(const QString &text) { d->search->setText(text); }

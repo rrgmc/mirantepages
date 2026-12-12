@@ -91,6 +91,12 @@ QString destinationsKey(const QString &workspace)
     return workspaceKey(QStringLiteral("destinations/"), workspace);
 }
 
+// The key holding one workspace's group filter.
+QString groupFilterKey(const QString &workspace)
+{
+    return workspaceKey(QStringLiteral("groupFilter/"), workspace);
+}
+
 // A count read from the settings, or the default, kept within its limits.
 int readCount(const QSettings &settings, const QString &key, int fallback, int min, int max)
 {
@@ -232,6 +238,23 @@ void DeviceSettings::addRecentDestination(const QString &workspaceDir, const QSt
     while (list.size() > maxRecentDestinations)
         list.removeLast();
     d->settings->setValue(destinationsKey(workspaceDir), list);
+}
+
+QString DeviceSettings::groupFilter(const QString &workspaceDir) const
+{
+    if (workspaceDir.isEmpty())
+        return {};
+    return d->settings->value(groupFilterKey(workspaceDir)).toString();
+}
+
+void DeviceSettings::setGroupFilter(const QString &workspaceDir, const QString &groupId)
+{
+    if (workspaceDir.isEmpty())
+        return;
+    if (groupId.isEmpty())
+        d->settings->remove(groupFilterKey(workspaceDir));
+    else
+        d->settings->setValue(groupFilterKey(workspaceDir), groupId);
 }
 
 OpenTabsState DeviceSettings::openTabs(const QString &workspaceDir) const

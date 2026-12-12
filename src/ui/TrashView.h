@@ -8,6 +8,7 @@
 namespace mirantepages {
 
 class EntityActions;
+class GroupFilter;
 class Model;
 
 // The trash, shown in the page area like the Inbox: trashed projects with their
@@ -24,6 +25,9 @@ public:
     ~TrashView() override;
     QStringList shownIds() const;   // for tests: every row, depth first, in order
     void select(const QString &id); // for tests
+    // Lists only the projects and tasks of the groups the filter shows. See
+    // docs/ui.md#group-filter.
+    void setGroupFilter(const GroupFilter *filter);
     // Opens the details dialog of the row (TrashDetailsDialog), as a
     // double-click, Enter or Details… in the menu do.
     void showDetails(const QString &id);

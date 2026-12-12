@@ -1,5 +1,6 @@
 #include "ui/TrashView.h"
 
+#include "core/GroupFilter.h"
 #include "core/Model.h"
 #include "core/Sorting.h"
 #include "ui/EntityActions.h"
@@ -61,6 +62,7 @@ struct TrashView::Private {
 
     const Model &model;
     EntityActions &actions;
+    const GroupFilter *filter = nullptr;
     QTreeWidget *list = nullptr;
     QPushButton *restore = nullptr;
     QPushButton *remove = nullptr;
@@ -87,7 +89,11 @@ struct TrashView::Private {
         const QString currentId = current ? idOf(current) : QString();
 
         list->clear();
-        const std::vector<const Group *> groups = sorting::sortedGroups(model.groups());
+        std::vector<const Group *> groups;
+        for (const Group *group : sorting::sortedGroups(model.groups())) {
+            if (groupfilter::showsGroup(filter, group->id))
+                groups.push_back(group);
+        }
         for (const Group *group : groups) {
             for (const Project *project : sorted(model.projectsOfGroup(group->id), sorting::projectBefore)) {
                 if (!project->isTrashed())
@@ -270,6 +276,16 @@ QStringList TrashView::shownIds() const
 void TrashView::showDetails(const QString &id)
 {
     d->showDetails(this, d->find(id));
+}
+
+void TrashView::setGroupFilter(const GroupFilter *filter)
+{
+    if (d->filter)
+        disconnect(d->filter, nullptr, this, nullptr);
+    d->filter = filter;
+    if (filter)
+        connect(filter, &GroupFilter::changed, this, [this] { d->fill(); });
+    d->fill();
 }
 
 void TrashView::select(const QString &id)

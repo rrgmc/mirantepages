@@ -71,6 +71,11 @@ public:
     // Takes the items out of the list.
     void removeOpenedItems(const QString &workspaceDir, const QStringList &itemIds);
 
+    // The toolbar's group filter, per workspace: a group id, or empty for
+    // all groups, the default. See docs/ui.md#group-filter.
+    QString groupFilter(const QString &workspaceDir) const;
+    void setGroupFilter(const QString &workspaceDir, const QString &groupId);
+
     // What is shown, per workspace. Saved whenever it changes.
     OpenTabsState openTabs(const QString &workspaceDir) const;
     void setOpenTabs(const QString &workspaceDir, const OpenTabsState &state);

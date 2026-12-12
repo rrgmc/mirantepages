@@ -4,6 +4,7 @@
 #include "bridge/BrowserOpener.h"
 #include "core/DeviceSettings.h"
 #include "core/Edits.h"
+#include "core/GroupFilter.h"
 #include "core/Model.h"
 #include "core/Profiles.h"
 #include "core/Sorting.h"
@@ -223,6 +224,7 @@ struct EntityActions::Private
     const Store *store = nullptr;
     BrowserOpener *opener = nullptr;
     ItemIcons *itemIcons = nullptr;
+    const GroupFilter *filter = nullptr;
     PluginLibrary *plugins = nullptr;
     std::function<ItemView *(const QString &)> itemView;
     Removal removal;
@@ -717,6 +719,7 @@ struct EntityActions::Private
     // Runs the destination picker and says whether a destination was chosen.
     bool pick(DestinationPicker &picker, QString *chosenId, bool *newTabGroup)
     {
+        picker.setGroupFilter(filter);
         if (!exec(picker))
             return false;
         *chosenId = picker.chosenId();
@@ -769,6 +772,8 @@ void EntityActions::setSavePending(std::function<void()> savePending) { d->saveP
 void EntityActions::setStore(const Store *store) { d->store = store; }
 
 void EntityActions::setPluginLibrary(PluginLibrary *library) { d->plugins = library; }
+
+void EntityActions::setGroupFilter(const GroupFilter *filter) { d->filter = filter; }
 
 // Creating.
 
@@ -1318,14 +1323,18 @@ int EntityActions::trashedProjectCount() const
 {
     const auto projects = d->model.projects();
     return static_cast<int>(
-        std::count_if(projects.begin(), projects.end(), [](const Project *p) { return p->isTrashed(); }));
+        std::count_if(projects.begin(), projects.end(), [this](const Project *p) {
+            return p->isTrashed() && groupfilter::showsGroup(d->filter, p->groupId);
+        }));
 }
 
 int EntityActions::trashedTaskCount() const
 {
     const auto tasks = d->model.tasks();
     return static_cast<int>(std::count_if(tasks.begin(), tasks.end(),
-                                          [this](const Task *t) { return d->model.taskInTrash(t->id); }));
+                                          [this](const Task *t) {
+                                              return d->model.taskInTrash(t->id) && groupfilter::showsTask(d->filter, t->id);
+                                          }));
 }
 
 void EntityActions::emptyTrash()
@@ -1345,7 +1354,7 @@ void EntityActions::emptyTrash()
     const auto trashedTasks = [this] {
         std::vector<const Task *> tasks;
         for (const Task *task : d->model.tasks()) {
-            if (d->model.taskInTrash(task->id))
+            if (d->model.taskInTrash(task->id) && groupfilter::showsTask(d->filter, task->id))
                 tasks.push_back(task);
         }
         return tasks;
@@ -1359,12 +1368,13 @@ void EntityActions::emptyTrash()
     // its tasks with it.
     QStringList projectIds;
     QStringList taskIds;
+    // Only what the group filter shows.
     for (const Project *project : d->model.projects()) {
-        if (project->isTrashed())
+        if (project->isTrashed() && groupfilter::showsGroup(d->filter, project->groupId))
             projectIds << project->id;
     }
     for (const Task *task : d->model.tasks()) {
-        if (task->isTrashed() && !projectIds.contains(task->projectId))
+        if (task->isTrashed() && !projectIds.contains(task->projectId) && groupfilter::showsTask(d->filter, task->id))
             taskIds << task->id;
     }
     const QStringList itemIds = Private::itemIdsOf(trashedTasks());
@@ -2450,6 +2460,7 @@ QString EntityActions::addPageToInbox(const QUrl &url)
     InboxEntry entry;
     entry.id = edits::newId();
     entry.item = item;
+    entry.group = groupfilter::groupOfNew(d->filter);
     d->model.setInboxEntry(entry);
     return item.id;
 }
@@ -2628,6 +2639,7 @@ QString EntityActions::newFocusGroup()
     if (!d->exec(dialog))
         return {};
     FocusGroup group = dialog.value();
+    group.group = groupfilter::groupOfNew(d->filter);
     group.order = edits::nextOrder(ordersOf(d->model.focusGroups(), group.id));
     d->model.setFocusGroup(group);
     emit created(SidebarModel::Kind::FocusGroup, group.id);
@@ -2760,6 +2772,8 @@ QString EntityActions::addItemToFocus(const QString &focusGroupId, Item item, co
     InboxEntry entry;
     entry.id = edits::newId();
     entry.item = item;
+    // It belongs to the focus tab group's group, so both show together.
+    entry.group = group->group;
     // The entry first, so its file is written before the reference.
     d->model.setInboxEntry(entry);
     d->model.setFocusGroup(edits::insertFocusItems(*d->model.focusGroup(focusGroupId), {item.id}, beforeId));
@@ -2970,6 +2984,8 @@ void EntityActions::addToFocusMenu(QMenu *menu, const QStringList &ids)
 {
     QMenu *sub = menu->addMenu(tr("Add to Focus"));
     for (const FocusGroup *group : d->model.focusGroups()) {
+        if (!groupfilter::showsFocusGroup(d->filter, *group))
+            continue;
         // At the end; items it shows already stay where they are.
         QStringList added;
         for (const QString &id : std::as_const(ids)) {

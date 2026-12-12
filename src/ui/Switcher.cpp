@@ -3,6 +3,7 @@
 
 #include "core/FuzzyMatch.h"
 #include "core/GroupColours.h"
+#include "core/GroupFilter.h"
 #include "core/Model.h"
 #include "core/Sorting.h"
 #include "kinds/ItemKind.h"
@@ -296,6 +297,7 @@ struct Switcher::Private {
     const Model *model = nullptr;
     const KindRegistry *kinds = nullptr;
     const ItemIcons *itemIcons = nullptr;
+    const GroupFilter *groupFilter = nullptr;
     QLineEdit *edit = nullptr;
     QListWidget *list = nullptr;
     QObject *filter = nullptr;
@@ -493,6 +495,7 @@ Switcher::Switcher(const Model &model, const KindRegistry &kinds, QWidget *paren
 }
 
 void Switcher::setItemIcons(const ItemIcons *icons) { d->itemIcons = icons; }
+void Switcher::setGroupFilter(const GroupFilter *filter) { d->groupFilter = filter; }
 
 Switcher::~Switcher()
 {
@@ -511,7 +514,7 @@ void Switcher::popup(QWidget *window)
     if (window && parentWidget() != window)
         setParent(window);
     d->watch(parentWidget());
-    d->candidates = candidates(*d->model, *d->kinds);
+    d->candidates = candidates(*d->model, *d->kinds, d->groupFilter);
     {
         const QSignalBlocker blocker(d->edit);
         d->edit->clear();
@@ -522,11 +525,13 @@ void Switcher::popup(QWidget *window)
     d->edit->setFocus(Qt::PopupFocusReason);
 }
 
-std::vector<SwitcherEntry> Switcher::candidates(const Model &model, const KindRegistry &kinds)
+std::vector<SwitcherEntry> Switcher::candidates(const Model &model, const KindRegistry &kinds, const GroupFilter *filter)
 {
     std::vector<SwitcherEntry> entries;
     // The focus tab groups first, as the sidebar shows them at the top.
     for (const FocusGroup *focusGroup : model.focusGroups()) {
+        if (!groupfilter::showsFocusGroup(filter, *focusGroup))
+            continue;
         SwitcherEntry entry;
         entry.kind = SwitcherEntry::Kind::FocusGroup;
         entry.id = focusGroup->id;
@@ -535,6 +540,8 @@ std::vector<SwitcherEntry> Switcher::candidates(const Model &model, const KindRe
         entries.push_back(std::move(entry));
     }
     for (const Group *group : sorting::sortedGroups(model.groups())) {
+        if (!groupfilter::showsGroup(filter, group->id))
+            continue;
         // Nothing in the trash is offered: a project in the trash takes its
         // tasks with it. Done and archived tasks are, closed.
         for (const Project *project : sorting::sortedProjects(model.projectsOfGroup(group->id))) {

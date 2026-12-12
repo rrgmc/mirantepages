@@ -421,6 +421,12 @@ void TabArea::closeTab(const QString &id)
     emit tabsChanged();
 }
 
+void TabArea::hideCurrent()
+{
+    if (!d->current.isEmpty())
+        d->hide(d->current);
+}
+
 void TabArea::closeAll()
 {
     while (!d->order.isEmpty())

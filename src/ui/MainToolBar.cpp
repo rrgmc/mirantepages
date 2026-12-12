@@ -1,9 +1,15 @@
 #include "ui/MainToolBar.h"
 
+#include "core/GroupColours.h"
+#include "core/GroupFilter.h"
 #include "core/Model.h"
+#include "core/Sorting.h"
+#include "ui/ColourDot.h"
 #include "ui/LineIcons.h"
 
 #include <QAction>
+#include <QColor>
+#include <QComboBox>
 #include <QEvent>
 #include <QKeySequence>
 #include <QLineEdit>
@@ -13,6 +19,7 @@
 #include <QSizePolicy>
 #include <QToolButton>
 
+#include <algorithm>
 #include <utility>
 
 namespace mirantepages {
@@ -42,6 +49,8 @@ QWidget *spacer(QWidget *parent)
 
 struct MainToolBar::Private {
     const Model &model;
+    const GroupFilter &filter;
+    QComboBox *groups = nullptr;
     QToolButton *sidebar = nullptr;
     QToolButton *add = nullptr;
     QToolButton *inbox = nullptr;
@@ -49,20 +58,33 @@ struct MainToolBar::Private {
     QLineEdit *search = nullptr;
     std::function<void(QMenu *)> newMenuFiller;
 
-    explicit Private(const Model &model) : model(model) {}
+    Private(const Model &model, const GroupFilter &filter) : model(model), filter(filter) {}
 
     // The Inbox button shows its number of entries after its name while it
-    // holds any, as the sidebar's Inbox row does.
+    // holds any, as the sidebar's Inbox row does. Only the entries the group
+    // filter shows count.
     void updateInbox()
     {
-        const auto count = qsizetype(model.inboxEntries().size());
+        const auto count = qsizetype(filter.inboxEntries().size());
         inbox->setText(count > 0 ? MainToolBar::tr("Inbox %1").arg(count) : MainToolBar::tr("Inbox"));
         inbox->setToolTip(count > 0 ? MainToolBar::tr("Inbox (%1)").arg(count) : MainToolBar::tr("Inbox"));
     }
+
+    // All Groups, then the groups in the sidebar's order with a dot in
+    // their colour, the filter's choice selected.
+    void updateGroups()
+    {
+        const QSignalBlocker blocker(groups);
+        groups->clear();
+        groups->addItem(lineIcon(QStringLiteral("filter")), MainToolBar::tr("All Groups"), QString());
+        for (const Group *group : sorting::sortedGroups(model.groups()))
+            groups->addItem(colourDot(QColor(groupcolours::of(*group))), group->name, group->id);
+        groups->setCurrentIndex(std::max(0, groups->findData(filter.groupId())));
+    }
 };
 
-MainToolBar::MainToolBar(const Model &model, QWidget *parent)
-    : QToolBar(tr("Toolbar"), parent), d(std::make_unique<Private>(model))
+MainToolBar::MainToolBar(const Model &model, const GroupFilter &filter, QWidget *parent)
+    : QToolBar(tr("Toolbar"), parent), d(std::make_unique<Private>(model, filter))
 {
     setObjectName(QStringLiteral("mainToolBar"));
     setMovable(false);
@@ -107,6 +129,17 @@ MainToolBar::MainToolBar(const Model &model, QWidget *parent)
     connect(d->inbox, &QToolButton::clicked, this, &MainToolBar::inboxRequested);
     addWidget(d->inbox);
 
+    // The group filter. A choice goes to the window, which sets the filter;
+    // the box follows the filter.
+    d->groups = new QComboBox(this);
+    d->groups->setObjectName(QStringLiteral("toolbarGroups"));
+    d->groups->setToolTip(tr("Show only one group"));
+    d->groups->setSizeAdjustPolicy(QComboBox::AdjustToContents);
+    d->groups->setFocusPolicy(Qt::TabFocus);
+    connect(d->groups, &QComboBox::activated, this,
+            [this](int index) { emit groupFilterChosen(d->groups->itemData(index).toString()); });
+    addWidget(d->groups);
+
     addWidget(spacer(this));
 
     // Looks like a search field, but only opens the switcher, which has the
@@ -139,9 +172,20 @@ MainToolBar::MainToolBar(const Model &model, QWidget *parent)
     addWidget(d->settings);
 
     connect(&model, &Model::inboxEntryAdded, this, [this] { d->updateInbox(); });
+    connect(&model, &Model::inboxEntryChanged, this, [this] { d->updateInbox(); });
     connect(&model, &Model::inboxEntryRemoved, this, [this] { d->updateInbox(); });
-    connect(&model, &Model::modelReset, this, [this] { d->updateInbox(); });
+    connect(&model, &Model::modelReset, this, [this] {
+        d->updateInbox();
+        d->updateGroups();
+    });
+    for (auto signal : {&Model::groupAdded, &Model::groupChanged, &Model::groupRemoved})
+        connect(&model, signal, this, [this] { d->updateGroups(); });
+    connect(&filter, &GroupFilter::changed, this, [this] {
+        d->updateInbox();
+        d->updateGroups();
+    });
     d->updateInbox();
+    d->updateGroups();
 }
 
 MainToolBar::~MainToolBar()
@@ -163,6 +207,7 @@ QToolButton *MainToolBar::newButton() const { return d->add; }
 QToolButton *MainToolBar::inboxButton() const { return d->inbox; }
 QToolButton *MainToolBar::settingsButton() const { return d->settings; }
 QLineEdit *MainToolBar::searchField() const { return d->search; }
+QComboBox *MainToolBar::groupBox() const { return d->groups; }
 
 // A left click on the search field opens the switcher.
 bool MainToolBar::eventFilter(QObject *watched, QEvent *event)

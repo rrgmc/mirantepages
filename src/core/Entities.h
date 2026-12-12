@@ -138,6 +138,10 @@ struct InboxEntry {
     QString id;
     Item item;              // required
     QString suggestedName;  // written only when set
+    // The group shown by the toolbar's filter when the entry was added;
+    // empty when no filter was on. Written only when set. See
+    // docs/ui.md#group-filter.
+    QString group;
     QJsonObject extra;
     static std::optional<InboxEntry> fromJson(const QJsonObject &json, QString *error = nullptr);
     QJsonObject toJson() const;
@@ -156,6 +160,9 @@ struct FocusGroup {
     // keeps it until the app changes the list (edits::insertFocusItems()
     // and removeFocusItems() then drop it from extra).
     QStringList items;
+    // The group shown by the toolbar's filter when it was made; empty when
+    // no filter was on. Written only when set. See docs/ui.md#group-filter.
+    QString group;
     QJsonObject extra;
     static std::optional<FocusGroup> fromJson(const QJsonObject &json, QString *error = nullptr);
     QJsonObject toJson() const;

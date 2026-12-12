@@ -9,6 +9,7 @@
 
 namespace mirantepages {
 
+class GroupFilter;
 class ItemIcons;
 class KindRegistry;
 class Model;
@@ -64,6 +65,9 @@ public:
     void setItemIcons(ItemIcons *icons);
     void setShowClosedTasks(bool show);   // resets the model
     bool showClosedTasks() const;
+    // Shows only what the filter shows, and follows it; resets the model.
+    // Without one, everything. See docs/ui.md#group-filter.
+    void setGroupFilter(const GroupFilter *filter);
     QModelIndex indexOf(const QString &id) const;   // invalid if not shown
     // The FocusItem row of itemId under the focus tab group; invalid if not shown.
     QModelIndex indexOfFocusItem(const QString &focusGroupId, const QString &itemId) const;

@@ -1,6 +1,7 @@
 #include "ui/Recent.h"
 
 #include "core/Edits.h"
+#include "core/GroupFilter.h"
 #include "core/Model.h"
 #include "kinds/KindRegistry.h"
 #include "ui/DisplayNames.h"
@@ -43,14 +44,14 @@ std::optional<Entry> entryOf(const Model &model, const KindRegistry &kinds, cons
 
 } // namespace
 
-std::vector<Entry> changed(const Model &model, const KindRegistry &kinds)
+std::vector<Entry> changed(const Model &model, const KindRegistry &kinds, const GroupFilter *filter)
 {
     // Every item with its time, newest first; the times are ISO 8601 UTC
     // strings of one form, so they sort as text.
     std::vector<std::pair<QString, const Item *>> all;
     QSet<QString> seen;
     for (const Task *task : model.tasks()) {
-        if (model.taskInTrash(task->id))
+        if (model.taskInTrash(task->id) || !groupfilter::showsTask(filter, task->id))
             continue;
         for (const TabGroup &tabGroup : task->tabGroups) {
             for (const Item &item : tabGroup.items) {
@@ -77,12 +78,13 @@ std::vector<Entry> changed(const Model &model, const KindRegistry &kinds)
     return list;
 }
 
-std::vector<Entry> opened(const Model &model, const KindRegistry &kinds, const std::vector<OpenedItem> &list)
+std::vector<Entry> opened(const Model &model, const KindRegistry &kinds, const std::vector<OpenedItem> &list,
+                          const GroupFilter *filter)
 {
     std::vector<Entry> entries;
     for (const OpenedItem &opened : list) {
         const Item *item = model.item(opened.itemId);
-        if (!item)
+        if (!item || !groupfilter::showsItem(filter, item->id))
             continue;
         if (std::optional<Entry> entry = entryOf(model, kinds, *item)) {
             entry->when = opened.openedAt;

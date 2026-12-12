@@ -8,6 +8,7 @@
 namespace mirantepages {
 
 class EntityActions;
+class GroupFilter;
 class ItemIcons;
 class KindRegistry;
 class Model;
@@ -33,6 +34,9 @@ public:
 
     // The icons of items; without it, the kind's line icon.
     void setItemIcons(const ItemIcons *icons);
+    // Lists only the items the filter shows; without one, every item. See
+    // docs/ui.md#group-filter.
+    void setGroupFilter(const GroupFilter *filter);
 
     Tab currentTab() const;
     void setCurrentTab(Tab tab);

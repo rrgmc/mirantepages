@@ -536,6 +536,7 @@ std::optional<InboxEntry> InboxEntry::fromJson(const QJsonObject &json, QString 
         || !r.entity(QStringLiteral("item"), &entry.item, error))
         return std::nullopt;
     r.string(QStringLiteral("suggestedName"), &entry.suggestedName);
+    r.string(QStringLiteral("group"), &entry.group);
     entry.extra = r.extra();
     return entry;
 }
@@ -548,6 +549,8 @@ QJsonObject InboxEntry::toJson() const
     };
     if (!suggestedName.isEmpty())
         json.insert(QStringLiteral("suggestedName"), suggestedName);
+    if (!group.isEmpty())
+        json.insert(QStringLiteral("group"), group);
     return withExtra(json, extra);
 }
 
@@ -560,6 +563,7 @@ std::optional<FocusGroup> FocusGroup::fromJson(const QJsonObject &json, QString 
     r.string(QStringLiteral("name"), &group.name);
     r.string(QStringLiteral("colour"), &group.colour);
     r.integer(QStringLiteral("order"), &group.order);
+    r.string(QStringLiteral("group"), &group.group);
     // The strings of the array are the references, each once. An array that
     // also holds other values stays in extra whole, so it is written back as
     // it was until the list changes.
@@ -589,13 +593,15 @@ std::optional<FocusGroup> FocusGroup::fromJson(const QJsonObject &json, QString 
 
 QJsonObject FocusGroup::toJson() const
 {
-    const QJsonObject json{
+    QJsonObject json{
         {kId, id},
         {QStringLiteral("name"), name},
         {QStringLiteral("colour"), colour},
         {QStringLiteral("order"), order},
         {QStringLiteral("items"), QJsonArray::fromStringList(items)},
     };
+    if (!group.isEmpty())
+        json.insert(QStringLiteral("group"), group);
     return withExtra(json, extra);
 }
 

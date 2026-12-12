@@ -15,7 +15,7 @@ resources/
   plugin-api/  api.js, the plugins' API, compiled into the app as :/plugin-api/api.js
 src/
   main.cpp
-  core/        Model, entities, JSON conversion, Store (files), watcher, conflict copies, migrations
+  core/        Model, entities, JSON conversion, Store (files), watcher, conflict copies, migrations, GroupFilter
   plugins/     mp_plugins: plugin versions, manifests, archives, debugging folders, packing, the fetch rules, and PluginLibrary (Qt Core and miniz only)
   kinds/       ItemKind, KindRegistry, registerKinds.cpp
     web/       the Web page kind
@@ -42,6 +42,7 @@ docs/
 |---|---|---|
 | `Model` | core | Holds groups, projects, tasks, tab groups, items and Inbox entries. Emits a signal per change. The UI reads only from it. |
 | `Store` | core | Loads the workspace into `Model`, writes changed entities with `QSaveFile`, watches the folder, reports conflict copies. |
+| `GroupFilter` | core | The toolbar's group filter: which groups, Inbox entries and focus tab groups the views and the extension's protocol show. See [group filter](ui.md#group-filter). |
 | `FileWriter` | core | Writes files with `QSaveFile` after 500 ms of quiet, in the order changed, and remembers its own writes. |
 | `FolderWatcher` | core | Watches the workspace folder with `QFileSystemWatcher` and reports changed and removed files, and conflict copies, after 300 ms of quiet. |
 | `KindRegistry` | kinds | Maps a kind id to its `ItemKind`. |
@@ -55,7 +56,7 @@ docs/
 | `IconCache` | web | Pages' icons by host, in the app's local data folder. |
 | `WebView`, `MarkdownView` | kinds | The views of the two kinds, made through `ItemKind::createView()`. |
 | `MainWindow` | ui | Sidebar, a `TabArea`, and the warning, conflict, Undo and update bars. Saves and restores what each workspace shows. |
-| `MainToolBar` | ui | The toolbar across the top: Sidebar, New, Inbox, the search field that opens the switcher, and Settings. |
+| `MainToolBar` | ui | The toolbar across the top: Sidebar, New, Inbox, the group filter's box, the search field that opens the switcher, and Settings. |
 | `TabArea` | ui | The breadcrumb and the shown tab group, Inbox or Trash, with the open ones kept out of sight, and the tab shortcuts. |
 | `Breadcrumb` | ui | The shown tab group's group, project, task and name, as flat buttons on a band of the group's colour, the name on a pill of its own. |
 | `TabLoader` | ui | Staged loading of an opened tab group's pages. |

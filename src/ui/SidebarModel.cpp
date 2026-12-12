@@ -2,6 +2,7 @@
 #include "ui/SidebarModel.h"
 
 #include "core/GroupColours.h"
+#include "core/GroupFilter.h"
 #include "core/Model.h"
 #include "core/Sorting.h"
 #include "kinds/KindRegistry.h"
@@ -106,15 +107,15 @@ int addNode(Tree &tree, SidebarModel::Kind kind, const QString &id, int parent)
 
 // The number of projects and tasks in the trash. A task of a trashed project
 // is in the trash too, so it counts.
-int trashCount(const Model &model)
+int trashCount(const Model &model, const GroupFilter *filter)
 {
     int count = 0;
     for (const Project *project : model.projects()) {
-        if (project->isTrashed())
+        if (project->isTrashed() && groupfilter::showsGroup(filter, project->groupId))
             ++count;
     }
     for (const Task *task : model.tasks()) {
-        if (model.taskInTrash(task->id))
+        if (model.taskInTrash(task->id) && groupfilter::showsTask(filter, task->id))
             ++count;
     }
     return count;
@@ -123,23 +124,28 @@ int trashCount(const Model &model)
 // The Inbox first, then Favorites, then Recent, then the Trash while it holds something, then the Focus
 // heading, always, with the focus tab groups in order and their visible
 // references, then groups, projects and tasks, sorted, then the tab groups
-// and items of each task in their stored order.
-Tree buildTree(const Model &model, bool showClosedTasks)
+// and items of each task in their stored order. Only what the group filter
+// shows is listed.
+Tree buildTree(const Model &model, bool showClosedTasks, const GroupFilter *filter)
 {
     Tree tree;
     addNode(tree, SidebarModel::Kind::Inbox, kInboxId, -1);
     addNode(tree, SidebarModel::Kind::Favorites, kFavoritesId, -1);
     addNode(tree, SidebarModel::Kind::Recent, kRecentId, -1);
-    if (trashCount(model) > 0)
+    if (trashCount(model, filter) > 0)
         addNode(tree, SidebarModel::Kind::Trash, kTrashId, -1);
     const int focusNode = addNode(tree, SidebarModel::Kind::Focus, kFocusId, -1);
     for (const FocusGroup *focusGroup : model.focusGroups()) {
+        if (!groupfilter::showsFocusGroup(filter, *focusGroup))
+            continue;
         const int focusGroupNode = addNode(tree, SidebarModel::Kind::FocusGroup, focusGroup->id, focusNode);
         tree.nodes[std::size_t(focusGroupNode)].focusGroupId = focusGroup->id;
         for (const Item *item : model.focusItems(focusGroup->id))
             addNode(tree, SidebarModel::Kind::FocusItem, item->id, focusGroupNode);
     }
     for (const Group *group : sorting::sortedGroups(model.groups())) {
+        if (!groupfilter::showsGroup(filter, group->id))
+            continue;
         const int groupNode = addNode(tree, SidebarModel::Kind::Group, group->id, -1);
         for (const Project *project : sorting::sortedProjects(model.projectsOfGroup(group->id))) {
             const int projectNode = addNode(tree, SidebarModel::Kind::Project, project->id, groupNode);
@@ -229,6 +235,7 @@ struct SidebarModel::Private {
     const KindRegistry &kinds;
     bool showClosedTasks = false;
     ItemIcons *itemIcons = nullptr;
+    const GroupFilter *filter = nullptr;
     Tree tree;
 
     Private(const Model &m, const KindRegistry &k) : model(m), kinds(k) {}
@@ -435,11 +442,11 @@ std::optional<Drop> SidebarModel::Private::drop(const QMimeData *data, int row, 
 SidebarModel::SidebarModel(const Model &model, const KindRegistry &kinds, QObject *parent)
     : QAbstractItemModel(parent), d(std::make_unique<Private>(model, kinds))
 {
-    d->tree = buildTree(d->model, d->showClosedTasks);
+    d->tree = buildTree(d->model, d->showClosedTasks, d->filter);
 
     connect(&model, &Model::modelReset, this, [this] {
         beginResetModel();
-        d->tree = buildTree(d->model, d->showClosedTasks);
+        d->tree = buildTree(d->model, d->showClosedTasks, d->filter);
         endResetModel();
     });
 
@@ -460,7 +467,7 @@ SidebarModel::SidebarModel(const Model &model, const KindRegistry &kinds, QObjec
     // A change that moves, hides or adds rows resets the tree. Otherwise the
     // task, its tab groups and their items are only repainted.
     connect(&model, &Model::taskChanged, this, [this, trashChanged](const QString &taskId) {
-        Tree tree = buildTree(d->model, d->showClosedTasks);
+        Tree tree = buildTree(d->model, d->showClosedTasks, d->filter);
         if (!tree.sameShape(d->tree)) {
             beginResetModel();
             d->tree = std::move(tree);
@@ -479,7 +486,7 @@ SidebarModel::SidebarModel(const Model &model, const KindRegistry &kinds, QObjec
     // The same for added and removed tasks, and for groups and projects,
     // whose change repaints only their row.
     const auto rebuild = [this, trashChanged](const QString &id) {
-        Tree tree = buildTree(d->model, d->showClosedTasks);
+        Tree tree = buildTree(d->model, d->showClosedTasks, d->filter);
         if (!tree.sameShape(d->tree)) {
             beginResetModel();
             d->tree = std::move(tree);
@@ -509,7 +516,7 @@ SidebarModel::SidebarModel(const Model &model, const KindRegistry &kinds, QObjec
     // the tree is built again; when it keeps its shape, the focus rows are
     // repainted for a changed title or icon.
     const auto inboxChanged = [this] {
-        Tree tree = buildTree(d->model, d->showClosedTasks);
+        Tree tree = buildTree(d->model, d->showClosedTasks, d->filter);
         if (!tree.sameShape(d->tree)) {
             beginResetModel();
             d->tree = std::move(tree);
@@ -528,7 +535,7 @@ SidebarModel::SidebarModel(const Model &model, const KindRegistry &kinds, QObjec
     // A focus tab group added, removed or changed in its references resets
     // the tree; a new name or colour repaints its row and its rail.
     const auto focusChanged = [this](const QString &id) {
-        Tree tree = buildTree(d->model, d->showClosedTasks);
+        Tree tree = buildTree(d->model, d->showClosedTasks, d->filter);
         if (!tree.sameShape(d->tree)) {
             beginResetModel();
             d->tree = std::move(tree);
@@ -578,11 +585,28 @@ void SidebarModel::setShowClosedTasks(bool show)
 {
     beginResetModel();
     d->showClosedTasks = show;
-    d->tree = buildTree(d->model, d->showClosedTasks);
+    d->tree = buildTree(d->model, d->showClosedTasks, d->filter);
     endResetModel();
 }
 
 bool SidebarModel::showClosedTasks() const { return d->showClosedTasks; }
+
+void SidebarModel::setGroupFilter(const GroupFilter *filter)
+{
+    if (d->filter)
+        disconnect(d->filter, nullptr, this, nullptr);
+    d->filter = filter;
+    if (filter) {
+        connect(filter, &GroupFilter::changed, this, [this] {
+            beginResetModel();
+            d->tree = buildTree(d->model, d->showClosedTasks, d->filter);
+            endResetModel();
+        });
+    }
+    beginResetModel();
+    d->tree = buildTree(d->model, d->showClosedTasks, d->filter);
+    endResetModel();
+}
 
 QModelIndex SidebarModel::indexOf(const QString &id) const
 {
@@ -697,7 +721,7 @@ QVariant SidebarModel::data(const QModelIndex &index, int role) const
         if (role == Qt::DecorationRole)
             return lineIcon(QStringLiteral("inbox"));
         if (role == CountRole)
-            return int(d->model.inboxEntries().size());
+            return d->filter ? int(d->filter->inboxEntries().size()) : int(d->model.inboxEntries().size());
         if (role == Qt::ToolTipRole)
             return tr("Pages not yet filed into a tab group");
         return {};
@@ -707,7 +731,7 @@ QVariant SidebarModel::data(const QModelIndex &index, int role) const
         if (role == Qt::DecorationRole)
             return lineIcon(QStringLiteral("star"));
         if (role == CountRole)
-            return favorites::count(d->model);
+            return favorites::count(d->model, d->filter);
         if (role == Qt::ToolTipRole)
             return tr("Items marked as favorites, from every tab group");
         return {};
@@ -725,7 +749,7 @@ QVariant SidebarModel::data(const QModelIndex &index, int role) const
         if (role == Qt::DecorationRole)
             return lineIcon(QStringLiteral("trash"));
         if (role == CountRole)
-            return trashCount(d->model);
+            return trashCount(d->model, d->filter);
         if (role == Qt::ToolTipRole)
             return tr("Deleted projects and tasks, which can be restored");
         return {};

@@ -13,6 +13,7 @@
 #include "core/DeviceSettings.h"
 #include "core/Edits.h"
 #include "core/GroupColours.h"
+#include "core/GroupFilter.h"
 #include "core/Model.h"
 #include "core/Store.h"
 
@@ -927,6 +928,46 @@ private slots:
             QJsonArray(),
         };
         QCOMPARE(answer.value(QStringLiteral("found")).toArray(), expected);
+    }
+
+    // With one group chosen in the group filter, listDestinations and
+    // findPages name only its places, and new Inbox entries take its group.
+    // See docs/ui.md#group-filter.
+    void groupFilterLimitsAnswers()
+    {
+        const QString shared = QStringLiteral("https://shared.example/page");
+        addSaved(loginId, reviewId, shared);
+        addSaved(plantsId, seedsId, shared);
+        addInbox(shared);
+        settings->addRecentDestination(workspaceDir, docsId);
+        settings->addRecentDestination(workspaceDir, seedsId);
+
+        GroupFilter filter(*model);
+        filter.setGroupId(homeId);
+        handler->setGroupFilter(&filter);
+
+        const QJsonObject destinations = handle(message(QStringLiteral("listDestinations")));
+        const QJsonArray groups = destinations.value(QStringLiteral("groups")).toArray();
+        QCOMPARE(groups.size(), 1);
+        QCOMPARE(groups.at(0).toObject().value(QStringLiteral("id")).toString(), homeId);
+        QCOMPARE(destinations.value(QStringLiteral("recent")).toArray(), QJsonArray{seedsId});
+
+        // The Inbox entry belongs to no group, so only Seeds counts.
+        const QJsonArray found = findPages({shared}).value(QStringLiteral("found")).toArray();
+        QCOMPARE(found.at(0).toArray(),
+                 (QJsonArray{placeJson(seedsId, QStringLiteral("Seeds"),
+                                       {QStringLiteral("Home"), QStringLiteral("Garden"), QStringLiteral("Plants")})}));
+
+        const std::size_t before = model->inboxEntries().size();
+        handle(addItems(inboxTarget(), {page(QStringLiteral("https://new.example/"), QStringLiteral("New"))}));
+        QCOMPARE(model->inboxEntries().size(), before + 1);
+        bool tagged = false;
+        for (const InboxEntry *entry : model->inboxEntries()) {
+            if (entry->item.title == QStringLiteral("New"))
+                tagged = entry->group == homeId;
+        }
+        QVERIFY(tagged);
+        handler->setGroupFilter(nullptr);
     }
 
     // A trailing slash, an empty fragment, the host's case and the
