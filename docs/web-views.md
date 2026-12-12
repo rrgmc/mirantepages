@@ -30,10 +30,10 @@ Some identity providers, Google in particular, refuse to sign in inside an embed
 
 **Google.** Google has blocked sign-in from embedded browser frameworks on purpose since January 2021. Its page says "Couldn't sign you in. This browser or app may not be secure." What was seen and tried:
 
-- A personal Google account was refused on the Google Cloud console, with Qt 6.10.3 (Chromium 134), on 2026-12-12. A work account in another profile signed in to other Google sites; such accounts often sign in through their company's own sign-in service, which skips Google's password page.
+- The account decides, not the site. With Qt 6.10.3 (Chromium 134), on 2026-12-12, a personal Google account was refused both on the Google Cloud console and in claude.ai's "Continue with Google" popup. A work account in another profile signed in to other Google sites and to claude.ai. Work accounts often sign in through their company's own sign-in service, which skips Google's password page.
+- Mirante's successful Google sign-ins, with Qt 6.8.3 on 2026-10-29, also used a work account.
 - The user agent has no `QtWebEngine/<version>`, and [Report Newer Chrome Version](#reported-chrome-version) did not help. The version is not what Google checks.
 - Google refuses right after the email is entered. Its page offers only "Try again", with no other way to sign in.
-- In Mirante, "Continue with Google" on claude.ai, with a passkey on a phone, worked with Qt 6.8.3 on 2026-10-29. That was another site's sign-in, in a popup; why it passed is not known.
 
 The workaround is Open in Browser for that page. The app does not pose as another browser on Google's pages, which Google's rules forbid ([decision 0086](decisions/0086-no-other-browser-identity-for-google-sign-in.md)).
 
