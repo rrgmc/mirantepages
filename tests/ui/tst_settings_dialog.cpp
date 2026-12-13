@@ -143,6 +143,25 @@ private slots:
         QVERIFY(!SettingsDialog(settings).checkForUpdates());
     }
 
+    void askWhereToSaveShowsAndOkWritesIt()
+    {
+        DeviceSettings settings(iniPath());
+        {
+            SettingsDialog dialog(settings);
+            auto *box = dialog.findChild<QCheckBox *>(QStringLiteral("askWhereToSave"));
+            QVERIFY(box);
+            QVERIFY(!box->isChecked());   // off by default, as in Chrome
+            dialog.setAskWhereToSave(true);
+            dialog.reject();
+            QVERIFY(!settings.askWhereToSave());
+        }
+        SettingsDialog dialog(settings);
+        dialog.setAskWhereToSave(true);
+        dialog.accept();
+        QVERIFY(settings.askWhereToSave());
+        QVERIFY(SettingsDialog(settings).askWhereToSave());
+    }
+
     void windowSectionShowsTheSettings()
     {
         DeviceSettings settings(iniPath());

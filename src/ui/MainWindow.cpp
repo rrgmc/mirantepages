@@ -883,6 +883,8 @@ struct MainWindow::Private {
         if (web.unloader)
             web.unloader->setDelay(settings.unloadHiddenAfter() * 60 * 1000);
         itemIcons->setPageIconsShown(settings.pageIcons());
+        if (web.profiles)
+            web.profiles->setAskWhereToSave(settings.askWhereToSave());
         // Unknown follows the system again.
         QGuiApplication::styleHints()->setColorScheme(settings.appearance());
         // The dialog has closed, so a hotkey that could not be registered is
@@ -1354,6 +1356,8 @@ MainWindow::MainWindow(Model &model, Store &store, DeviceSettings &settings, con
         web.pool->setLimit(settings.hiddenPageLimit());
     if (web.unloader)
         web.unloader->setDelay(settings.unloadHiddenAfter() * 60 * 1000);
+    if (web.profiles)
+        web.profiles->setAskWhereToSave(settings.askWhereToSave());
     d->confirm = [this](const QString &question) {
         return QMessageBox::question(this, QGuiApplication::applicationDisplayName(), question) == QMessageBox::Yes;
     };

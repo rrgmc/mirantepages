@@ -49,8 +49,8 @@ bool ownsFolder(const QString &profileId)
 // that could reach outside root is hashed.
 QString workspaceFolder(const QString &id) { return workspaceKey(id); }
 
-// The folder where a download is offered first.
-QString downloadFolder()
+// The system's download folder, else the home folder.
+QString systemDownloadFolder()
 {
     const QString folder = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
     return folder.isEmpty() ? QDir::homePath() : folder;
@@ -116,23 +116,61 @@ struct ProfileManager::Private {
     QWebEngineProfile *standIn = nullptr;
     // The test's answer to where a download goes; empty for the dialog.
     std::function<QString(const QString &)> ask;
+    // Settings' "Ask where to save each file".
+    bool askWhereToSave = false;
+    QString folder;   // from setDownloadFolder(); empty for the system's
+    // Paths given to downloads that still run, so two downloads of one
+    // name started together get two names before either file exists.
+    QSet<QString> reserved;
 
     // Sets what every profile of the manager shares.
     void setUp(QWebEngineProfile *profile)
     {
         profile->setHttpUserAgent(cleanUserAgent(profile->httpUserAgent()));
-        profile->setDownloadPath(downloadFolder());
+        profile->setDownloadPath(systemDownloadFolder());
         // Chromium's PDF viewer is a plugin, so a PDF is shown in its tab
         // only when plugins are on; otherwise it becomes a download.
         profile->settings()->setAttribute(QWebEngineSettings::PluginsEnabled, true);
         profile->settings()->setAttribute(QWebEngineSettings::PdfViewerEnabled, true);
         QObject::connect(profile, &QWebEngineProfile::downloadRequested, q,
-                         [this](QWebEngineDownloadRequest *download) { askWhereToSave(download); });
+                         [this](QWebEngineDownloadRequest *download) { handleDownload(download); });
     }
 
-    void askWhereToSave(QWebEngineDownloadRequest *download)
+    void handleDownload(QWebEngineDownloadRequest *download)
     {
-        const QString suggested = QDir(downloadFolder()).filePath(download->downloadFileName());
+        if (askWhereToSave) {
+            askWhere(download);
+            return;
+        }
+        // As Chrome: straight to the download folder, under a free name.
+        const QString target = q->downloadFolder();
+        QDir().mkpath(target);
+        const QString path = uniqueDownloadPath(target, download->downloadFileName(), [this](const QString &candidate) {
+            return reserved.contains(candidate) || QFileInfo::exists(candidate);
+        });
+        accept(download, path);
+    }
+
+    void accept(QWebEngineDownloadRequest *download, const QString &path)
+    {
+        const QFileInfo info(path);
+        download->setDownloadDirectory(info.absolutePath());
+        download->setDownloadFileName(info.fileName());
+        reserved.insert(info.absoluteFilePath());
+        QObject::connect(download, &QWebEngineDownloadRequest::isFinishedChanged, q,
+                         [this, download, reservedPath = info.absoluteFilePath()] {
+                             if (download->isFinished())
+                                 reserved.remove(reservedPath);
+                         });
+        QObject::connect(download, &QObject::destroyed, q,
+                         [this, reservedPath = info.absoluteFilePath()] { reserved.remove(reservedPath); });
+        download->accept();
+        emit q->downloadAccepted(download);
+    }
+
+    void askWhere(QWebEngineDownloadRequest *download)
+    {
+        const QString suggested = QDir(q->downloadFolder()).filePath(download->downloadFileName());
         const QString path = ask ? ask(suggested) : askWithDialog(download, suggested);
         // A dialog runs its own event loop, so the request may have been
         // cancelled meanwhile.
@@ -142,11 +180,7 @@ struct ProfileManager::Private {
             download->cancel();
             return;
         }
-        const QFileInfo info(path);
-        download->setDownloadDirectory(info.absolutePath());
-        download->setDownloadFileName(info.fileName());
-        download->accept();
-        emit q->downloadAccepted(download);
+        accept(download, path);
     }
 
     // The profile kept in path, made on first use. Its Qt storage name must
@@ -330,9 +364,43 @@ bool ProfileManager::isClearing(const QString &profileId) const
     return d->clearingFolders.contains(storagePath(profileId));
 }
 
+void ProfileManager::setAskWhereToSave(bool ask) { d->askWhereToSave = ask; }
+
+bool ProfileManager::asksWhereToSave() const { return d->askWhereToSave; }
+
+void ProfileManager::setDownloadFolder(const QString &folder) { d->folder = folder; }
+
+QString ProfileManager::downloadFolder() const { return d->folder.isEmpty() ? systemDownloadFolder() : d->folder; }
+
 void ProfileManager::setDownloadPath(std::function<QString(const QString &)> ask)
 {
     d->ask = std::move(ask);
+}
+
+QString uniqueDownloadPath(const QString &folder, const QString &fileName,
+                           const std::function<bool(const QString &)> &taken)
+{
+    const QDir dir(folder);
+    const QString name = fileName.isEmpty() ? QStringLiteral("download") : fileName;
+    const QString first = dir.filePath(name);
+    if (!taken(first))
+        return first;
+    // The extension, kept after the number: the last one, or a double one
+    // such as ".tar.gz". A name that starts with its only dot has none.
+    static const QRegularExpression doubleSuffix(QStringLiteral("\\.tar\\.[^.]+$"),
+                                                 QRegularExpression::CaseInsensitiveOption);
+    qsizetype dot = name.lastIndexOf(QLatin1Char('.'));
+    if (const QRegularExpressionMatch match = doubleSuffix.match(name); match.hasMatch())
+        dot = match.capturedStart();
+    if (dot <= 0)
+        dot = name.size();
+    const QString stem = name.left(dot);
+    const QString suffix = name.mid(dot);
+    for (int n = 1;; ++n) {
+        const QString candidate = dir.filePath(stem + QStringLiteral(" (") + QString::number(n) + QLatin1Char(')') + suffix);
+        if (!taken(candidate))
+            return candidate;
+    }
 }
 
 QString cleanUserAgent(const QString &userAgent)

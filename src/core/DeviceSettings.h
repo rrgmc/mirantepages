@@ -98,6 +98,12 @@ public:
     bool pageIcons() const;
     void setPageIcons(bool on);
 
+    // Whether a download asks where to save it: false by default, so
+    // downloads go straight to the download folder, as in Chrome. See
+    // decision 0093.
+    bool askWhereToSave() const;
+    void setAskWhereToSave(bool on);
+
     // True after Unregister in Settings, so the next start does not register
     // the native messaging host again; false by default, and after Register.
     // See docs/plans/m4-browser-extension.md#at-start.

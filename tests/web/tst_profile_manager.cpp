@@ -418,6 +418,7 @@ private slots:
         QVERIFY(QDir().mkpath(QFileInfo(target).absolutePath()));
 
         QStringList suggestions;
+        manager->setAskWhereToSave(true);
         manager->setDownloadPath([&](const QString &suggested) {
             suggestions << suggested;
             return target;
@@ -458,6 +459,7 @@ private slots:
         QVERIFY(page.load());
 
         int asked = 0;
+        manager->setAskWhereToSave(true);
         manager->setDownloadPath([&asked](const QString &) {
             ++asked;
             return QString();
@@ -473,6 +475,60 @@ private slots:
         QCOMPARE(states.at(1), QWebEngineDownloadRequest::DownloadCancelled);
         QCOMPARE(asked, 1);
         disconnect(profile, &QWebEngineProfile::downloadRequested, this, nullptr);
+    }
+
+    // By default a download asks nothing: it goes straight to the download
+    // folder, and a second one of the same name gets " (1)", as in Chrome.
+    void downloadGoesStraightToTheFolder()
+    {
+        const QString source = QDir(root->path()).filePath(QStringLiteral("source.bin"));
+        QVERIFY(writeFile(source, "content"));
+        const QString folder = QDir(root->path()).filePath(QStringLiteral("Downloads"));
+        QVERIFY(!manager->asksWhereToSave());
+        manager->setDownloadFolder(folder);
+        QCOMPARE(manager->downloadFolder(), folder);
+        int asked = 0;
+        manager->setDownloadPath([&asked](const QString &) {
+            ++asked;
+            return QString();
+        });
+        QList<QPointer<QWebEngineDownloadRequest>> requests;
+        connect(manager.get(), &ProfileManager::downloadAccepted, this,
+                [&requests](QWebEngineDownloadRequest *download) { requests << download; });
+        CookieNames page(manager->profile(kDefault));
+        QVERIFY(page.load());
+
+        page.page()->download(QUrl::fromLocalFile(source));
+        page.page()->download(QUrl::fromLocalFile(source));
+        QTRY_COMPARE_WITH_TIMEOUT(requests.size(), 2, 10000);
+        QTRY_VERIFY_WITH_TIMEOUT(requests.at(0) && requests.at(0)->isFinished(), 10000);
+        QTRY_VERIFY_WITH_TIMEOUT(requests.at(1) && requests.at(1)->isFinished(), 10000);
+        QCOMPARE(asked, 0);
+        QStringList names = QDir(folder).entryList(QDir::Files);
+        names.sort();
+        QCOMPARE(names, (QStringList{QStringLiteral("source (1).bin"), QStringLiteral("source.bin")}));
+        disconnect(manager.get(), &ProfileManager::downloadAccepted, this, nullptr);
+    }
+
+    void uniqueDownloadPathNumbersTakenNames()
+    {
+        QSet<QString> taken;
+        const auto isTaken = [&taken](const QString &path) { return taken.contains(path); };
+        QCOMPARE(uniqueDownloadPath(QStringLiteral("/d"), QStringLiteral("a.zip"), isTaken), QStringLiteral("/d/a.zip"));
+        taken << QStringLiteral("/d/a.zip") << QStringLiteral("/d/a (1).zip");
+        QCOMPARE(uniqueDownloadPath(QStringLiteral("/d"), QStringLiteral("a.zip"), isTaken),
+                 QStringLiteral("/d/a (2).zip"));
+        taken << QStringLiteral("/d/b.tar.gz") << QStringLiteral("/d/README") << QStringLiteral("/d/.env")
+              << QStringLiteral("/d/download") << QStringLiteral("/d/v1.2 %1.txt");
+        QCOMPARE(uniqueDownloadPath(QStringLiteral("/d"), QStringLiteral("b.tar.gz"), isTaken),
+                 QStringLiteral("/d/b (1).tar.gz"));
+        QCOMPARE(uniqueDownloadPath(QStringLiteral("/d"), QStringLiteral("README"), isTaken),
+                 QStringLiteral("/d/README (1)"));
+        QCOMPARE(uniqueDownloadPath(QStringLiteral("/d"), QStringLiteral(".env"), isTaken),
+                 QStringLiteral("/d/.env (1)"));
+        QCOMPARE(uniqueDownloadPath(QStringLiteral("/d"), QString(), isTaken), QStringLiteral("/d/download (1)"));
+        QCOMPARE(uniqueDownloadPath(QStringLiteral("/d"), QStringLiteral("v1.2 %1.txt"), isTaken),
+                 QStringLiteral("/d/v1.2 %1 (1).txt"));
     }
 
     // The manager is destroyed right after removeProfile, while the released

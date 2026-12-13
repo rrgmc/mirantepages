@@ -89,6 +89,7 @@ private slots:
         DownloadList list(listFile());
         ProfileManager manager(QDir(root->path()).filePath(QStringLiteral("profiles")));
         manager.setWorkspace(QStringLiteral("w1"));
+        manager.setAskWhereToSave(true);
         manager.setDownloadPath([&](const QString &) { return target; });
         connect(&manager, &ProfileManager::downloadAccepted, &list, &DownloadList::add);
         QSignalSpy added(&list, &DownloadList::added);

@@ -46,7 +46,7 @@ docs/
 | `FileWriter` | core | Writes files with `QSaveFile` after 500 ms of quiet, in the order changed, and remembers its own writes. |
 | `FolderWatcher` | core | Watches the workspace folder with `QFileSystemWatcher` and reports changed and removed files, and conflict copies, after 300 ms of quiet. |
 | `KindRegistry` | kinds | Maps a kind id to its `ItemKind`. |
-| `ProfileManager` | web | Owns one `QWebEngineProfile` per profile, made on first use. Asks where to save each download and hands it to `DownloadList`. |
+| `ProfileManager` | web | Owns one `QWebEngineProfile` per profile, made on first use. Saves each download to the download folder under a free name, or asks where when the setting says so, and hands it to `DownloadList`. |
 | `DownloadList` | web | Every download of the app, newest first: follows the running ones, pauses, resumes and cancels them, and keeps the list in `downloads.json`. |
 | `ViewPool` | web | Counts hidden pages and unloads the oldest above the limit. |
 | `PageArea` | web | A page with its permission bar and its load error and "page stopped" messages, at full width or in the mobile version's column. |
