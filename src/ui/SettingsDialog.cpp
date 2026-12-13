@@ -68,6 +68,7 @@ struct SettingsDialog::Private {
     QSpinBox *unloadHiddenAfter = nullptr;
     QCheckBox *pageIcons = nullptr;
     QCheckBox *checkForUpdates = nullptr;
+    QCheckBox *askWhereToSave = nullptr;
 
     // The Window section.
     QComboBox *appearance = nullptr;
@@ -354,6 +355,10 @@ SettingsDialog::SettingsDialog(DeviceSettings &settings, QWidget *parent, platfo
     d->pageIcons->setObjectName(QStringLiteral("pageIcons"));
     d->pageIcons->setChecked(settings.pageIcons());
 
+    d->askWhereToSave = new QCheckBox(tr("Ask where to save each file"), this);
+    d->askWhereToSave->setObjectName(QStringLiteral("askWhereToSave"));
+    d->askWhereToSave->setChecked(settings.askWhereToSave());
+
     d->checkForUpdates = new QCheckBox(tr("Check for a newer version once a day"), this);
     d->checkForUpdates->setObjectName(QStringLiteral("checkForUpdates"));
     d->checkForUpdates->setChecked(settings.checkForUpdates());
@@ -368,6 +373,8 @@ SettingsDialog::SettingsDialog(DeviceSettings &settings, QWidget *parent, platfo
                                         "memory. They load again when the window shows."));
     d->pageIcons->setToolTip(tr("Off, pages show the app's icon for their kind, unless they have an icon of "
                                 "their own or of their host."));
+    d->askWhereToSave->setToolTip(tr("Off, downloads go straight to the system's download folder, as in "
+                                     "Chrome. View > Downloads lists them."));
     d->checkForUpdates->setToolTip(tr("Mirante Pages asks GitHub whether a newer version is out, and says so "
                                       "above the tabs. It downloads nothing. Help > Check for Updates… asks at "
                                       "once."));
@@ -377,6 +384,7 @@ SettingsDialog::SettingsDialog(DeviceSettings &settings, QWidget *parent, platfo
     form->addRow(tr("Hidden pages kept loaded:"), d->hiddenPageLimit);
     form->addRow(tr("Unload pages when hidden after:"), d->unloadHiddenAfter);
     form->addRow(tr("Icons:"), d->pageIcons);
+    form->addRow(tr("Downloads:"), d->askWhereToSave);
     form->addRow(tr("Updates:"), d->checkForUpdates);
 
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
@@ -421,6 +429,10 @@ void SettingsDialog::setUnloadHiddenAfter(int minutes) { d->unloadHiddenAfter->s
 bool SettingsDialog::pageIcons() const { return d->pageIcons->isChecked(); }
 
 void SettingsDialog::setPageIcons(bool on) { d->pageIcons->setChecked(on); }
+
+bool SettingsDialog::askWhereToSave() const { return d->askWhereToSave->isChecked(); }
+
+void SettingsDialog::setAskWhereToSave(bool on) { d->askWhereToSave->setChecked(on); }
 
 bool SettingsDialog::checkForUpdates() const { return d->checkForUpdates->isChecked(); }
 
@@ -493,6 +505,7 @@ void SettingsDialog::accept()
     d->settings->setUnloadHiddenAfter(unloadHiddenAfter());
     d->settings->setPageIcons(pageIcons());
     d->settings->setCheckForUpdates(checkForUpdates());
+    d->settings->setAskWhereToSave(askWhereToSave());
     d->settings->setAppearance(appearance());
     d->settings->setGlobalHotkey(globalHotkey().toString(QKeySequence::PortableText));
     // Without a tray the box is off and disabled; the stored choice stays.

@@ -18,8 +18,9 @@ namespace mirantepages {
 // docs/web-views.md#profiles and decision 0008.
 //
 // Every profile is persistent (ForcePersistentCookies), has Chromium's user
-// agent without its QtWebEngine part, and asks where to save a download,
-// starting in the system's download folder.
+// agent without its QtWebEngine part, and saves a download straight to the
+// system's download folder, under a name no file has, as Chrome does; with
+// setAskWhereToSave(true) it asks where instead. See decision 0093.
 //
 // A profile must outlive every page that uses it, so the manager is destroyed
 // after all web views. A profile that the manager releases, after
@@ -73,9 +74,17 @@ public:
     void clearProfile(const QString &profileId);
     bool isClearing(const QString &profileId) const;
 
+    // Whether a download asks where to save it, Settings' "Ask where to save
+    // each file". Off, the default, it goes straight to the download folder.
+    void setAskWhereToSave(bool ask);
+    bool asksWhereToSave() const;
+    // The folder downloads go to; empty, the default, is the system's
+    // download folder, else the home folder. Tests give a temporary one.
+    void setDownloadFolder(const QString &folder);
+    QString downloadFolder() const;
     // Asks where to save a download, given the suggested full path in the
     // download folder. Empty cancels it. The default shows a save dialog;
-    // tests answer instead.
+    // tests answer instead. Used only while setAskWhereToSave(true).
     void setDownloadPath(std::function<QString(const QString &suggested)> ask);
 
 signals:
@@ -90,6 +99,13 @@ private:
     struct Private;
     std::unique_ptr<Private> d;
 };
+
+// Where a download named fileName goes in folder: fileName, or, when taken()
+// says that path is in use, "name (1).ext", "name (2).ext" and on, as Chrome
+// names them. A double extension such as ".tar.gz" stays whole. An empty
+// name is "download". Pure, for tests.
+QString uniqueDownloadPath(const QString &folder, const QString &fileName,
+                           const std::function<bool(const QString &path)> &taken);
 
 // Chromium's user agent without the "QtWebEngine/<version>" part, so sites
 // see an ordinary Chromium. Pure, for tests.

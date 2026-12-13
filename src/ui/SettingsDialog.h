@@ -53,6 +53,8 @@ public:
     void setUnloadHiddenAfter(int minutes);   // for tests
     bool pageIcons() const;                // "Show the pages' own icons"
     void setPageIcons(bool on);            // for tests
+    bool askWhereToSave() const;           // "Ask where to save each file"
+    void setAskWhereToSave(bool on);       // for tests
     bool checkForUpdates() const;          // "Check for a newer version once a day"
     void setCheckForUpdates(bool on);      // for tests
     // The Window section. OK writes the appearance, the hotkey and the tray

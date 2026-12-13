@@ -429,6 +429,19 @@ private slots:
         QCOMPARE(DeviceSettings(iniPath()).unloadHiddenAfter(), 30);
     }
 
+    // Downloads ask nothing by default; on is kept.
+    void askWhereToSave()
+    {
+        DeviceSettings device(iniPath());
+        QVERIFY(!device.askWhereToSave());
+        device.setAskWhereToSave(true);
+        QVERIFY(device.askWhereToSave());
+        DeviceSettings again(iniPath());
+        QVERIFY(again.askWhereToSave());
+        again.setAskWhereToSave(false);
+        QVERIFY(!again.askWhereToSave());
+    }
+
     // Page icons are on by default; off is kept, and on again removes it.
     void pageIcons()
     {

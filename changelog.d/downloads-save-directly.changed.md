@@ -1,0 +1,1 @@
+- Downloads go straight to the download folder, as in Chrome, and a taken name gets a number, such as "report (1).pdf". "Ask where to save each file" in Settings brings back the save dialog.

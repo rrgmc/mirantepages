@@ -42,6 +42,7 @@ constexpr int minUnloadHiddenAfter = 0;
 constexpr int maxUnloadHiddenAfter = 240;
 
 const QString pageIconsKey = QStringLiteral("pages/pageIcons");
+const QString askWhereToSaveKey = QStringLiteral("downloads/askWhereToSave");
 
 const QString hostRegistrationOffKey = QStringLiteral("extension/hostRegistrationOff");
 
@@ -405,6 +406,17 @@ void DeviceSettings::setUnloadHiddenAfter(int minutes)
 bool DeviceSettings::pageIcons() const
 {
     return d->settings->value(pageIconsKey, true).toBool();
+}
+
+bool DeviceSettings::askWhereToSave() const { return d->settings->value(askWhereToSaveKey, false).toBool(); }
+
+void DeviceSettings::setAskWhereToSave(bool on)
+{
+    // Off is the default, so the key is kept only while it is on.
+    if (on)
+        d->settings->setValue(askWhereToSaveKey, true);
+    else
+        d->settings->remove(askWhereToSaveKey);
 }
 
 void DeviceSettings::setPageIcons(bool on)
