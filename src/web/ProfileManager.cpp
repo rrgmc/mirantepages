@@ -49,12 +49,6 @@ bool ownsFolder(const QString &profileId)
 // that could reach outside root is hashed.
 QString workspaceFolder(const QString &id) { return workspaceKey(id); }
 
-// The system's download folder, else the home folder.
-QString systemDownloadFolder()
-{
-    const QString folder = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
-    return folder.isEmpty() ? QDir::homePath() : folder;
-}
 
 // Asks with a save dialog on the window that shows the download's page.
 // Without such a window, as in tests, it answers empty, which cancels the
@@ -370,11 +364,25 @@ bool ProfileManager::asksWhereToSave() const { return d->askWhereToSave; }
 
 void ProfileManager::setDownloadFolder(const QString &folder) { d->folder = folder; }
 
-QString ProfileManager::downloadFolder() const { return d->folder.isEmpty() ? systemDownloadFolder() : d->folder; }
+QString ProfileManager::downloadFolder() const
+{
+    if (!d->folder.isEmpty() && QDir().mkpath(d->folder) && QFileInfo(d->folder).isWritable())
+        return d->folder;
+    if (!d->folder.isEmpty())
+        qWarning().noquote() << "Cannot save downloads in" << QDir::toNativeSeparators(d->folder)
+                             << "; using the system's download folder";
+    return systemDownloadFolder();
+}
 
 void ProfileManager::setDownloadPath(std::function<QString(const QString &)> ask)
 {
     d->ask = std::move(ask);
+}
+
+QString systemDownloadFolder()
+{
+    const QString folder = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
+    return folder.isEmpty() ? QDir::homePath() : folder;
 }
 
 QString uniqueDownloadPath(const QString &folder, const QString &fileName,

@@ -510,6 +510,23 @@ private slots:
         disconnect(manager.get(), &ProfileManager::downloadAccepted, this, nullptr);
     }
 
+    // A chosen folder that is missing is made; one that cannot be made
+    // gives way to the system's folder.
+    void chosenDownloadFolder()
+    {
+        const QString missing = QDir(root->path()).filePath(QStringLiteral("new/folder"));
+        manager->setDownloadFolder(missing);
+        QCOMPARE(manager->downloadFolder(), missing);
+        QVERIFY(QFileInfo(missing).isDir());
+
+        const QString blocker = QDir(root->path()).filePath(QStringLiteral("a-file"));
+        QVERIFY(writeFile(blocker, "x"));
+        manager->setDownloadFolder(QDir(blocker).filePath(QStringLiteral("inside")));
+        QCOMPARE(manager->downloadFolder(), systemDownloadFolder());
+        manager->setDownloadFolder(QString());
+        QCOMPARE(manager->downloadFolder(), systemDownloadFolder());
+    }
+
     void uniqueDownloadPathNumbersTakenNames()
     {
         QSet<QString> taken;

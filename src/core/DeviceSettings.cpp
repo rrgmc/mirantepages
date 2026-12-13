@@ -43,6 +43,7 @@ constexpr int maxUnloadHiddenAfter = 240;
 
 const QString pageIconsKey = QStringLiteral("pages/pageIcons");
 const QString askWhereToSaveKey = QStringLiteral("downloads/askWhereToSave");
+const QString downloadFolderKey = QStringLiteral("downloads/folder");
 
 const QString hostRegistrationOffKey = QStringLiteral("extension/hostRegistrationOff");
 
@@ -417,6 +418,18 @@ void DeviceSettings::setAskWhereToSave(bool on)
         d->settings->setValue(askWhereToSaveKey, true);
     else
         d->settings->remove(askWhereToSaveKey);
+}
+
+QString DeviceSettings::downloadFolder() const { return d->settings->value(downloadFolderKey).toString(); }
+
+void DeviceSettings::setDownloadFolder(const QString &folder)
+{
+    // The system's folder is the default, so the key is kept only for
+    // another one.
+    if (folder.isEmpty())
+        d->settings->remove(downloadFolderKey);
+    else
+        d->settings->setValue(downloadFolderKey, folder);
 }
 
 void DeviceSettings::setPageIcons(bool on)

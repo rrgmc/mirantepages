@@ -78,8 +78,10 @@ public:
     // each file". Off, the default, it goes straight to the download folder.
     void setAskWhereToSave(bool ask);
     bool asksWhereToSave() const;
-    // The folder downloads go to; empty, the default, is the system's
-    // download folder, else the home folder. Tests give a temporary one.
+    // The folder downloads go to, from Settings; empty, the default, is
+    // systemDownloadFolder(). downloadFolder() makes a chosen folder that
+    // is missing, and gives the system's when it cannot, as when its disk
+    // is not there. Tests give a temporary one.
     void setDownloadFolder(const QString &folder);
     QString downloadFolder() const;
     // Asks where to save a download, given the suggested full path in the
@@ -99,6 +101,9 @@ private:
     struct Private;
     std::unique_ptr<Private> d;
 };
+
+// The system's download folder, else the home folder.
+QString systemDownloadFolder();
 
 // Where a download named fileName goes in folder: fileName, or, when taken()
 // says that path is in use, "name (1).ext", "name (2).ext" and on, as Chrome

@@ -8,6 +8,7 @@
 #include "platform/base/HostRegistration.h"
 #include "plugins/PluginLibrary.h"
 #include "ui/InstallExtensionDialog.h"
+#include "web/ProfileManager.h"
 
 #include <QCoreApplication>
 
@@ -15,11 +16,13 @@
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QDir>
+#include <QFileDialog>
 #include <QFormLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
 #include <QKeySequenceEdit>
 #include <QLabel>
+#include <QLineEdit>
 #include <QPushButton>
 #include <QResizeEvent>
 #include <QSpinBox>
@@ -69,6 +72,21 @@ struct SettingsDialog::Private {
     QCheckBox *pageIcons = nullptr;
     QCheckBox *checkForUpdates = nullptr;
     QCheckBox *askWhereToSave = nullptr;
+    // The chosen download folder; empty for the system's.
+    QString downloadFolder;
+    QLineEdit *downloadFolderField = nullptr;
+    QPushButton *defaultFolder = nullptr;
+    std::function<QString(const QString &)> chooseFolder;
+
+    // The field shows the folder downloads go to, the system's when none
+    // is chosen.
+    void showDownloadFolder()
+    {
+        const QString shown = downloadFolder.isEmpty() ? systemDownloadFolder() : downloadFolder;
+        downloadFolderField->setText(QDir::toNativeSeparators(shown));
+        downloadFolderField->setToolTip(QDir::toNativeSeparators(shown));
+        defaultFolder->setEnabled(!downloadFolder.isEmpty());
+    }
 
     // The Window section.
     QComboBox *appearance = nullptr;
@@ -355,6 +373,33 @@ SettingsDialog::SettingsDialog(DeviceSettings &settings, QWidget *parent, platfo
     d->pageIcons->setObjectName(QStringLiteral("pageIcons"));
     d->pageIcons->setChecked(settings.pageIcons());
 
+    // The download folder, as Chrome's Location: the path, Change… and Use
+    // Default.
+    d->downloadFolder = settings.downloadFolder();
+    d->downloadFolderField = new QLineEdit(this);
+    d->downloadFolderField->setObjectName(QStringLiteral("downloadFolder"));
+    d->downloadFolderField->setReadOnly(true);
+    auto *changeFolder = new QPushButton(tr("Change…"), this);
+    changeFolder->setObjectName(QStringLiteral("changeDownloadFolder"));
+    d->defaultFolder = new QPushButton(tr("Use Default"), this);
+    d->defaultFolder->setObjectName(QStringLiteral("defaultDownloadFolder"));
+    d->defaultFolder->setToolTip(tr("Save downloads in the system's download folder."));
+    d->chooseFolder = [this](const QString &start) {
+        return QFileDialog::getExistingDirectory(this, tr("Download Folder"), start);
+    };
+    connect(changeFolder, &QPushButton::clicked, this, [this] {
+        const QString start = d->downloadFolder.isEmpty() ? systemDownloadFolder() : d->downloadFolder;
+        const QString chosen = d->chooseFolder ? d->chooseFolder(start) : QString();
+        if (!chosen.isEmpty())
+            setDownloadFolder(chosen);
+    });
+    connect(d->defaultFolder, &QPushButton::clicked, this, [this] { setDownloadFolder(QString()); });
+    d->showDownloadFolder();
+    auto *folderRow = new QHBoxLayout;
+    folderRow->addWidget(d->downloadFolderField, 1);
+    folderRow->addWidget(changeFolder);
+    folderRow->addWidget(d->defaultFolder);
+
     d->askWhereToSave = new QCheckBox(tr("Ask where to save each file"), this);
     d->askWhereToSave->setObjectName(QStringLiteral("askWhereToSave"));
     d->askWhereToSave->setChecked(settings.askWhereToSave());
@@ -373,8 +418,11 @@ SettingsDialog::SettingsDialog(DeviceSettings &settings, QWidget *parent, platfo
                                         "memory. They load again when the window shows."));
     d->pageIcons->setToolTip(tr("Off, pages show the app's icon for their kind, unless they have an icon of "
                                 "their own or of their host."));
-    d->askWhereToSave->setToolTip(tr("Off, downloads go straight to the system's download folder, as in "
-                                     "Chrome. View > Downloads lists them."));
+    d->askWhereToSave->setToolTip(tr("Off, downloads go straight to the download folder, as in Chrome. "
+                                     "View > Downloads lists them."));
+    d->downloadFolderField->setToolTip(tr("Downloads are saved here. A folder that cannot be used, such as one "
+                                          "on a disk that is not there, gives way to the system's download "
+                                          "folder."));
     d->checkForUpdates->setToolTip(tr("Mirante Pages asks GitHub whether a newer version is out, and says so "
                                       "above the tabs. It downloads nothing. Help > Check for Updates… asks at "
                                       "once."));
@@ -384,6 +432,7 @@ SettingsDialog::SettingsDialog(DeviceSettings &settings, QWidget *parent, platfo
     form->addRow(tr("Hidden pages kept loaded:"), d->hiddenPageLimit);
     form->addRow(tr("Unload pages when hidden after:"), d->unloadHiddenAfter);
     form->addRow(tr("Icons:"), d->pageIcons);
+    form->addRow(tr("Download folder:"), folderRow);
     form->addRow(tr("Downloads:"), d->askWhereToSave);
     form->addRow(tr("Updates:"), d->checkForUpdates);
 
@@ -429,6 +478,22 @@ void SettingsDialog::setUnloadHiddenAfter(int minutes) { d->unloadHiddenAfter->s
 bool SettingsDialog::pageIcons() const { return d->pageIcons->isChecked(); }
 
 void SettingsDialog::setPageIcons(bool on) { d->pageIcons->setChecked(on); }
+
+QString SettingsDialog::downloadFolder() const { return d->downloadFolder; }
+
+void SettingsDialog::setDownloadFolder(const QString &folder)
+{
+    // The system's folder, chosen by hand, is the default.
+    const bool isDefault = folder.isEmpty()
+        || QDir(folder).absolutePath() == QDir(systemDownloadFolder()).absolutePath();
+    d->downloadFolder = isDefault ? QString() : QDir(folder).absolutePath();
+    d->showDownloadFolder();
+}
+
+void SettingsDialog::setFolderChooser(std::function<QString(const QString &)> choose)
+{
+    d->chooseFolder = std::move(choose);
+}
 
 bool SettingsDialog::askWhereToSave() const { return d->askWhereToSave->isChecked(); }
 
@@ -506,6 +571,7 @@ void SettingsDialog::accept()
     d->settings->setPageIcons(pageIcons());
     d->settings->setCheckForUpdates(checkForUpdates());
     d->settings->setAskWhereToSave(askWhereToSave());
+    d->settings->setDownloadFolder(downloadFolder());
     d->settings->setAppearance(appearance());
     d->settings->setGlobalHotkey(globalHotkey().toString(QKeySequence::PortableText));
     // Without a tray the box is off and disabled; the stored choice stays.

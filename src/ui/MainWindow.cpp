@@ -883,8 +883,10 @@ struct MainWindow::Private {
         if (web.unloader)
             web.unloader->setDelay(settings.unloadHiddenAfter() * 60 * 1000);
         itemIcons->setPageIconsShown(settings.pageIcons());
-        if (web.profiles)
+        if (web.profiles) {
             web.profiles->setAskWhereToSave(settings.askWhereToSave());
+            web.profiles->setDownloadFolder(settings.downloadFolder());
+        }
         // Unknown follows the system again.
         QGuiApplication::styleHints()->setColorScheme(settings.appearance());
         // The dialog has closed, so a hotkey that could not be registered is
@@ -1356,8 +1358,10 @@ MainWindow::MainWindow(Model &model, Store &store, DeviceSettings &settings, con
         web.pool->setLimit(settings.hiddenPageLimit());
     if (web.unloader)
         web.unloader->setDelay(settings.unloadHiddenAfter() * 60 * 1000);
-    if (web.profiles)
+    if (web.profiles) {
         web.profiles->setAskWhereToSave(settings.askWhereToSave());
+        web.profiles->setDownloadFolder(settings.downloadFolder());
+    }
     d->confirm = [this](const QString &question) {
         return QMessageBox::question(this, QGuiApplication::applicationDisplayName(), question) == QMessageBox::Yes;
     };
@@ -1816,6 +1820,9 @@ void MainWindow::showDownloads()
         return;
     if (!d->downloadsWindow) {
         d->downloadsWindow = new DownloadsWindow(*d->web.downloads, this);
+        // Open Downloads Folder opens the folder that Settings chose.
+        if (ProfileManager *profiles = d->web.profiles)
+            d->downloadsWindow->setFolderSource([profiles] { return profiles->downloadFolder(); });
         // Centred on the main window at first.
         d->downloadsWindow->move(geometry().center() - d->downloadsWindow->rect().center());
     }

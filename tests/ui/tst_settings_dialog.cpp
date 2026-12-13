@@ -11,12 +11,15 @@
 #include "platform/base/HostRegistration.h"
 #include "platform/Shortcuts.h"
 #include "ui/SettingsDialog.h"
+#include "web/ProfileManager.h"
 
 #include <QCheckBox>
 #include <QComboBox>
+#include <QDir>
 #include <QGroupBox>
 #include <QKeySequenceEdit>
 #include <QLabel>
+#include <QLineEdit>
 #include <QPushButton>
 #include <QSpinBox>
 #include <QTemporaryDir>
@@ -160,6 +163,49 @@ private slots:
         dialog.accept();
         QVERIFY(settings.askWhereToSave());
         QVERIFY(SettingsDialog(settings).askWhereToSave());
+    }
+
+    // Change… sets the folder the chooser gives; Use Default goes back to
+    // the system's; OK writes it.
+    void downloadFolderChangesAndOkWritesIt()
+    {
+        QTemporaryDir chosen;
+        QVERIFY(chosen.isValid());
+        DeviceSettings settings(iniPath());
+        SettingsDialog dialog(settings);
+        auto *field = dialog.findChild<QLineEdit *>(QStringLiteral("downloadFolder"));
+        auto *change = dialog.findChild<QPushButton *>(QStringLiteral("changeDownloadFolder"));
+        auto *useDefault = dialog.findChild<QPushButton *>(QStringLiteral("defaultDownloadFolder"));
+        QVERIFY(field && change && useDefault);
+        QCOMPARE(field->text(), QDir::toNativeSeparators(systemDownloadFolder()));
+        QVERIFY(!useDefault->isEnabled());
+
+        QStringList starts;
+        dialog.setFolderChooser([&](const QString &start) {
+            starts << start;
+            return QString();   // cancelled
+        });
+        change->click();
+        QCOMPARE(starts, QStringList{systemDownloadFolder()});
+        QVERIFY(dialog.downloadFolder().isEmpty());
+
+        dialog.setFolderChooser([&](const QString &) { return chosen.path(); });
+        change->click();
+        QCOMPARE(dialog.downloadFolder(), QDir(chosen.path()).absolutePath());
+        QCOMPARE(field->text(), QDir::toNativeSeparators(QDir(chosen.path()).absolutePath()));
+        QVERIFY(useDefault->isEnabled());
+        dialog.accept();
+        QCOMPARE(settings.downloadFolder(), QDir(chosen.path()).absolutePath());
+
+        SettingsDialog again(settings);
+        QCOMPARE(again.downloadFolder(), QDir(chosen.path()).absolutePath());
+        again.findChild<QPushButton *>(QStringLiteral("defaultDownloadFolder"))->click();
+        QVERIFY(again.downloadFolder().isEmpty());
+        // The system's folder chosen by hand is the default too.
+        again.setDownloadFolder(systemDownloadFolder());
+        QVERIFY(again.downloadFolder().isEmpty());
+        again.accept();
+        QVERIFY(settings.downloadFolder().isEmpty());
     }
 
     void windowSectionShowsTheSettings()
