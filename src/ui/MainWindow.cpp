@@ -40,6 +40,7 @@
 #include "ui/NewItemMenu.h"
 #include "ui/PluginNoticeBar.h"
 #include "ui/PluginsDialog.h"
+#include "ui/DownloadsWindow.h"
 #include "ui/ProfilesDialog.h"
 #include "ui/Recent.h"
 #include "ui/RecentView.h"
@@ -183,6 +184,8 @@ struct MainWindow::Private {
     PluginSecrets *pluginSecrets = nullptr;
     PluginNoticeBar *pluginNoticeBar = nullptr;
     QPointer<PluginsDialog> pluginsDialog;
+    // The Downloads window, made at its first use.
+    QPointer<DownloadsWindow> downloadsWindow;
     // The notice of the workspace's plugins waits for the library to finish
     // reading, once per opening of a workspace.
     bool pluginNoticePending = false;
@@ -324,6 +327,7 @@ struct MainWindow::Private {
         QObject::connect(toolBar, &MainToolBar::goToRequested, q, [this] { showSwitcher(); });
         QObject::connect(toolBar, &MainToolBar::inboxRequested, q, &MainWindow::openInbox);
         QObject::connect(toolBar, &MainToolBar::settingsRequested, q, [this] { showSettings(); });
+        QObject::connect(toolBar, &MainToolBar::downloadsRequested, q, &MainWindow::showDownloads);
         QObject::connect(toolBar, &MainToolBar::groupFilterChosen, q, &MainWindow::chooseGroupFilter);
         toolBar->setNewMenuFiller([this](QMenu *menu) { fillNewMenu(menu); });
     }
@@ -622,6 +626,13 @@ struct MainWindow::Private {
     // keeps the window.
     bool saveBeforeClosing()
     {
+        // Quitting cancels the downloads that run, so the user decides.
+        if (const int active = web.downloads ? web.downloads->activeCount() : 0; active > 0
+            && !confirm(active == 1
+                            ? MainWindow::tr("A download is in progress. Quitting cancels it. Quit anyway?")
+                            : MainWindow::tr("%1 downloads are in progress. Quitting cancels them. Quit anyway?")
+                                  .arg(active)))
+            return false;
         savePendingEdits();
         store.flush();
         if (store.hasUnsavedChanges() && !confirm(MainWindow::tr("Some changes could not be saved. Quit anyway?")))
@@ -891,6 +902,21 @@ struct MainWindow::Private {
         delete q->takeCentralWidget();
     }
 
+    // The toolbar's Downloads button follows the list: it shows once a
+    // download starts in this run, with the progress of those that run.
+    void followDownloads()
+    {
+        DownloadList *list = web.downloads;
+        if (!list)
+            return;
+        const auto update = [this, list] {
+            toolBar->setDownloads(list->hasSessionDownloads(), list->activeCount(), list->activeProgress());
+        };
+        for (auto signal : {&DownloadList::added, &DownloadList::changed, &DownloadList::removed})
+            QObject::connect(list, signal, q, update);
+        update();
+    }
+
     void buildMenus()
     {
         QMenuBar *bar = q->menuBar();
@@ -1026,6 +1052,13 @@ struct MainWindow::Private {
                QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_2), &MainWindow::openFavorites);
         addOpen("openRecentAction", MainWindow::tr("Go to &Recent"), platform::openRecentKey(), &MainWindow::openRecent);
         addOpen("openTrashAction", MainWindow::tr("Go to &Trash"), platform::openTrashKey(), &MainWindow::openTrash);
+        // In every window, as Go To… is. See docs/ui.md#downloads.
+        QAction *downloadsAction = view->addAction(MainWindow::tr("&Downloads"));
+        downloadsAction->setObjectName(QStringLiteral("downloadsAction"));
+        downloadsAction->setShortcut(platform::downloadsKey());
+        downloadsAction->setShortcutContext(Qt::ApplicationShortcut);
+        downloadsAction->setEnabled(web.downloads != nullptr);
+        QObject::connect(downloadsAction, &QAction::triggered, q, &MainWindow::showDownloads);
 
         view->addSeparator();
         QAction *showSelected = view->addAction(MainWindow::tr("Show Se&lected in Sidebar"));
@@ -1349,6 +1382,7 @@ MainWindow::MainWindow(Model &model, Store &store, DeviceSettings &settings, con
     }
 
     d->buildMenus();
+    d->followDownloads();
 
     connect(d->sidebar, &Sidebar::tabGroupOpenRequested, this,
             [this](const QString &tabGroupId, const QString &itemId) { openTabGroup(tabGroupId, itemId); });
@@ -1770,6 +1804,22 @@ void MainWindow::showPlugins()
     d->pluginsDialog->show();
     d->pluginsDialog->raise();
     d->pluginsDialog->activateWindow();
+}
+
+void MainWindow::showDownloads()
+{
+    if (!d->web.downloads)
+        return;
+    if (!d->downloadsWindow) {
+        d->downloadsWindow = new DownloadsWindow(*d->web.downloads, this);
+        // Centred on the main window at first.
+        d->downloadsWindow->move(geometry().center() - d->downloadsWindow->rect().center());
+    }
+    if (d->downloadsWindow->isMinimized())
+        d->downloadsWindow->showNormal();
+    d->downloadsWindow->show();
+    d->downloadsWindow->raise();
+    d->downloadsWindow->activateWindow();
 }
 
 void MainWindow::openUntrustedUrl(const QUrl &url)

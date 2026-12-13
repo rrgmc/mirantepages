@@ -46,9 +46,10 @@ The toolbar runs across the top of the window, above the sidebar and the page ar
 - **Inbox** opens the Inbox, as View > Go to Inbox (`Ctrl+Shift+1`) does. While it holds entries, their number follows its name, such as "Inbox 3". Its tooltip shows the shortcut.
 - **The group box** chooses the [group filter](#group-filter): All Groups, the default, or one group, with a dot in its colour. Its tooltip shows the shortcut of View > Choose Group….
 - **The search field**, in the middle, opens the [switcher](#switcher) when clicked, as `Ctrl+K` does. Typing happens in the switcher. The field takes no keyboard focus.
+- **Downloads** opens the [Downloads window](#downloads). It shows only once a download started in this run. While downloads run, a ring around its icon fills with their progress, and its tooltip says how many run.
 - **Settings** opens [Settings](#settings).
 
-New and Inbox show their names beside their icons. Sidebar and Settings show only an icon, with the name and its shortcut in a tooltip. The toolbar cannot be moved or hidden.
+New and Inbox show their names beside their icons. Sidebar, Downloads and Settings show only an icon, with the name and its shortcut in a tooltip. The toolbar cannot be moved or hidden.
 
 ## The View menu
 
@@ -57,12 +58,13 @@ The View menu's commands work from anywhere in the main window, also while a pag
 | Group | Commands |
 |---|---|
 | What shows | Sidebar (`F4`), Show Done and Archived Tasks (`Ctrl+Shift+H`), Choose Group… (`Ctrl+Shift+G`), Show All Groups (`Ctrl+Shift+0`) |
-| Where to go | Go To… (`Ctrl+K`), Go to Inbox (`Ctrl+Shift+1`), Go to Favorites (`Ctrl+Shift+2`), Go to Recent (`Ctrl+Shift+4`), Go to Trash (`Ctrl+Shift+3`) |
+| Where to go | Go To… (`Ctrl+K`), Go to Inbox (`Ctrl+Shift+1`), Go to Favorites (`Ctrl+Shift+2`), Go to Recent (`Ctrl+Shift+4`), Go to Trash (`Ctrl+Shift+3`), Downloads (`Ctrl+J`) |
 | Where the focus goes | Show Selected in Sidebar (`F5`), Focus Sidebar (`Ctrl+Shift+E`), Focus Page (`Ctrl+Shift+B`) |
 | The whole tree | Expand All (`F7`), Collapse All (`F8`), Collapse All but Selected (`F6`) |
 | The selected row | Expand Selected Row (`Shift+F7`), Collapse Selected Row (`Shift+F8`) |
 
 - **Go to Inbox**, **Go to Favorites**, **Go to Recent** and **Go to Trash** open the Inbox, [Favorites](#favorites), [Recent](#recent) and the [Trash](#trash), as their sidebar rows do. If one is open already, its tab is shown. On macOS their keys are `Command+Shift+1`, `Command+Shift+2`, `Control+Shift+4` and `Control+Shift+3`, since `Command+Shift+3` and `Command+Shift+4` take screenshots there.
+- **Downloads** opens the [Downloads window](#downloads). On macOS its key is `Command+Option+L`, as in Chrome.
 - **Focus Page** moves the keyboard focus into the body of what the page area shows: the current tab's web page, not its address field, or a note's editor or preview, whichever shows. While the Inbox, Favorites, Recent or the Trash shows, the focus goes to its list, or to the page of the Inbox preview that shows.
 - The sidebar's commands are described in [the sidebar](#sidebar).
 
@@ -367,6 +369,18 @@ Mirante Pages looks like Mirante. Standard controls, such as buttons, menus, lis
 - **Forms** in dialogs fill the dialog's width and start at its top left on every platform.
 - **Dialogs on macOS** are attached to the window they belong to, as child windows, so they stay directly above it. A dialog that shows a native panel instead, such as the save panel of a download, is left alone: its own Qt window is off screen, and attaching it would show it. The code is Mirante's `AttachedDialogs`, in `src/platform/`. The system's colour picker, which "Other…" opens, is one panel that macOS keeps for the whole app; it opens on the current desktop (`platform::showColourPanelOnActiveSpace`), not on the desktop where it was last shown.
 - **Light and dark.** Every colour is taken from the palette or mixed into it, so the look works in light and dark modes. The app follows the system's mode unless Appearance in [Settings](#settings) chooses one. See [decision 0043](decisions/0043-appearance-setting.md).
+
+## Downloads
+
+One Downloads window lists every download of the app, from every window and profile, as Chrome's downloads page does. View > Downloads (`Ctrl+J`, `Command+Option+L` on macOS) and the toolbar's Downloads button open it; it is a window of its own and stays open beside the main window. `Escape` closes it. See [decision 0092](decisions/0092-one-downloads-window-for-the-app.md) and [downloads](web-views.md#downloads).
+
+- **The list** shows the newest download first, under a heading per day: Today, Yesterday, then the date. Each row is a card with the file's icon, its name, the address it came from, cut in the middle when too long, and a line that says its state.
+- **A download in progress** shows a progress bar, its speed, how much arrived of its size and the time left, such as "1.2 MB/s, 3.4 MB of 10 MB, 6 seconds left", with **Pause** and **Cancel**. A paused one says "Paused, 3.4 MB of 10 MB", with **Resume** and **Cancel**.
+- **A finished download** has a link for its name, which opens the file with the system's app for it, and **Show in Folder**, which shows the file selected in Finder, File Explorer or the Linux file manager. A file deleted since shows its name struck through and "Deleted".
+- **A cancelled or failed download** shows its name struck through and "Cancelled", or "Failed:" and the reason. A failed download of this run has **Retry**, which goes on where it stopped.
+- **The `×`** at the end of a row removes it from the list. It cancels a download that runs, and never deletes the file.
+- **The search field** at the top filters by file name and address. **Open Downloads Folder** opens the system's download folder. **Clear All** removes every download that does not run from the list, without asking, as in Chrome; the files stay.
+- **Quitting** while downloads run asks first: "A download is in progress. Quitting cancels it. Quit anyway?"
 
 ## Settings
 

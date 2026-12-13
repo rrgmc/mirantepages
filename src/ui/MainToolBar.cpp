@@ -5,6 +5,7 @@
 #include "core/Model.h"
 #include "core/Sorting.h"
 #include "ui/ColourDot.h"
+#include "platform/Shortcuts.h"
 #include "ui/LineIcons.h"
 
 #include <QAction>
@@ -15,6 +16,8 @@
 #include <QLineEdit>
 #include <QMenu>
 #include <QMouseEvent>
+#include <QPainter>
+#include <QPen>
 #include <QSignalBlocker>
 #include <QSizePolicy>
 #include <QToolButton>
@@ -45,6 +48,44 @@ QWidget *spacer(QWidget *parent)
     return widget;
 }
 
+// The Downloads button: its icon, with a ring around it while downloads
+// run, as Chrome's download button shows them.
+class DownloadsButton : public QToolButton {
+public:
+    using QToolButton::QToolButton;
+
+    void setProgress(int active, double progress)
+    {
+        this->active = active;
+        this->progress = progress;
+        update();
+    }
+
+protected:
+    void paintEvent(QPaintEvent *event) override
+    {
+        QToolButton::paintEvent(event);
+        if (active <= 0)
+            return;
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing);
+        const int side = std::min(width(), height()) - 4;
+        const QRectF ring(QPointF((width() - side) / 2.0, (height() - side) / 2.0), QSizeF(side, side));
+        QColor track = palette().color(QPalette::Highlight);
+        track.setAlphaF(0.25);
+        painter.setPen(QPen(track, 2));
+        painter.drawEllipse(ring);
+        // Unknown sizes show a quarter of the ring.
+        const double share = progress < 0 ? 0.25 : progress;
+        painter.setPen(QPen(palette().color(QPalette::Highlight), 2, Qt::SolidLine, Qt::RoundCap));
+        painter.drawArc(ring, 90 * 16, -int(share * 360 * 16));
+    }
+
+private:
+    int active = 0;
+    double progress = -1;
+};
+
 } // namespace
 
 struct MainToolBar::Private {
@@ -55,6 +96,7 @@ struct MainToolBar::Private {
     QToolButton *add = nullptr;
     QToolButton *inbox = nullptr;
     QToolButton *settings = nullptr;
+    DownloadsButton *downloads = nullptr;
     QLineEdit *search = nullptr;
     std::function<void(QMenu *)> newMenuFiller;
 
@@ -164,6 +206,14 @@ MainToolBar::MainToolBar(const Model &model, const GroupFilter &filter, QWidget 
 
     addWidget(spacer(this));
 
+    d->downloads = new DownloadsButton(this);
+    d->downloads->setObjectName(QStringLiteral("toolbarDownloads"));
+    d->downloads->setIcon(lineIcon(QStringLiteral("download")));
+    d->downloads->setToolTip(withShortcut(tr("Downloads"), platform::downloadsKey()));
+    connect(d->downloads, &QToolButton::clicked, this, &MainToolBar::downloadsRequested);
+    // A widget of a toolbar hides through its action.
+    addWidget(d->downloads)->setVisible(false);
+
     d->settings = new QToolButton(this);
     d->settings->setObjectName(QStringLiteral("toolbarSettings"));
     d->settings->setIcon(lineIcon(QStringLiteral("settings")));
@@ -206,6 +256,18 @@ QToolButton *MainToolBar::sidebarButton() const { return d->sidebar; }
 QToolButton *MainToolBar::newButton() const { return d->add; }
 QToolButton *MainToolBar::inboxButton() const { return d->inbox; }
 QToolButton *MainToolBar::settingsButton() const { return d->settings; }
+QToolButton *MainToolBar::downloadsButton() const { return d->downloads; }
+
+void MainToolBar::setDownloads(bool shown, int active, double progress)
+{
+    for (QAction *action : actions()) {
+        if (widgetForAction(action) == d->downloads)
+            action->setVisible(shown);
+    }
+    d->downloads->setProgress(active, progress);
+    const QString text = active > 0 ? tr("Downloads: %1 in progress").arg(active) : tr("Downloads");
+    d->downloads->setToolTip(withShortcut(text, platform::downloadsKey()));
+}
 QLineEdit *MainToolBar::searchField() const { return d->search; }
 QComboBox *MainToolBar::groupBox() const { return d->groups; }
 
