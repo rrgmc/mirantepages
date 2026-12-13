@@ -1,1 +1,0 @@
-- A Downloads window lists every download, from any window, as Chrome's downloads page does: progress, Pause, Resume and Cancel, opening the file, Show in Folder, a search and Clear All. View > Downloads (`Ctrl+J`, `Command+Option+L` on macOS) and a toolbar button that shows during downloads open it.

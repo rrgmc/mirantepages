@@ -1,1 +1,0 @@
-- Settings can choose the folder downloads go to, with Change… and Use Default, as Chrome's Location does.
