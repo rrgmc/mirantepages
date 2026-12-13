@@ -2,6 +2,17 @@
 
 All notable changes to Mirante Pages are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.9.0] - 2026-12-13
+
+### Added
+
+- A Downloads window lists every download, from any window, as Chrome's downloads page does: progress, Pause, Resume and Cancel, opening the file, Show in Folder, a search and Clear All. View > Downloads (`Ctrl+J`, `Command+Option+L` on macOS) and a toolbar button that shows during downloads open it.
+- Settings can choose the folder downloads go to, with Change… and Use Default, as Chrome's Location does.
+
+### Changed
+
+- Downloads go straight to the download folder, as in Chrome, and a taken name gets a number, such as "report (1).pdf". "Ask where to save each file" in Settings brings back the save dialog.
+
 ## [1.8.1] - 2026-12-12
 
 ### Changed
