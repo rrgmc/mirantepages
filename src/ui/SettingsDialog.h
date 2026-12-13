@@ -5,6 +5,7 @@
 class QKeySequence;
 class QResizeEvent;
 
+#include <functional>
 #include <memory>
 
 namespace mirantepages {
@@ -53,6 +54,13 @@ public:
     void setUnloadHiddenAfter(int minutes);   // for tests
     bool pageIcons() const;                // "Show the pages' own icons"
     void setPageIcons(bool on);            // for tests
+    // The download folder: empty for the system's. Change… asks with the
+    // folder chooser; Use Default empties it.
+    QString downloadFolder() const;
+    void setDownloadFolder(const QString &folder);   // for tests
+    // Asks for a folder, starting at start; empty when cancelled. The
+    // default is the system's folder dialog; tests answer instead.
+    void setFolderChooser(std::function<QString(const QString &start)> choose);
     bool askWhereToSave() const;           // "Ask where to save each file"
     void setAskWhereToSave(bool on);       // for tests
     bool checkForUpdates() const;          // "Check for a newer version once a day"

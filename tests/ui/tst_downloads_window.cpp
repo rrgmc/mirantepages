@@ -193,6 +193,19 @@ private slots:
         QCOMPARE(window.shownIds().size(), 4);
     }
 
+    // Open Downloads Folder opens the folder the window is given.
+    void openDownloadsFolderOpensTheChosenOne()
+    {
+        DownloadList list(listFile);
+        DownloadsWindow window(list);
+        QStringList opened;
+        window.setActions({[](const QString &) {}, [](const QString &) {},
+                           [&](const QString &folder) { opened << folder; }});
+        window.setFolderSource([this] { return root->path(); });
+        window.findChild<QPushButton *>(QStringLiteral("openDownloadsFolder"))->click();
+        QCOMPARE(opened, QStringList{root->path()});
+    }
+
     // The × of a row takes it off the list, and Clear All takes the rest;
     // the files stay.
     void removeAndClearAll()

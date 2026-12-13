@@ -103,6 +103,10 @@ public:
     // decision 0093.
     bool askWhereToSave() const;
     void setAskWhereToSave(bool on);
+    // The folder downloads go to, chosen in Settings; empty, the default,
+    // is the system's download folder. See decision 0094.
+    QString downloadFolder() const;
+    void setDownloadFolder(const QString &folder);
 
     // True after Unregister in Settings, so the next start does not register
     // the native messaging host again; false by default, and after Register.

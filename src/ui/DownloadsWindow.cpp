@@ -250,6 +250,7 @@ struct DownloadsWindow::Private {
     DownloadsWindow *q = nullptr;
     DownloadList &list;
     Actions actions;
+    std::function<QString()> folderSource;
     QLineEdit *search = nullptr;
     QPushButton *clearAll = nullptr;
     QWidget *content = nullptr;
@@ -385,7 +386,9 @@ DownloadsWindow::DownloadsWindow(DownloadList &list, QWidget *parent)
     auto *openFolder = new QPushButton(tr("Open Downloads Folder"), this);
     openFolder->setObjectName(QStringLiteral("openDownloadsFolder"));
     connect(openFolder, &QPushButton::clicked, this, [this] {
-        QString folder = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
+        QString folder = d->folderSource ? d->folderSource() : QString();
+        if (folder.isEmpty())
+            folder = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
         if (folder.isEmpty())
             folder = QDir::homePath();
         if (d->actions.openFolder)
@@ -445,6 +448,8 @@ void DownloadsWindow::showEvent(QShowEvent *event)
 }
 
 void DownloadsWindow::setActions(Actions actions) { d->actions = std::move(actions); }
+
+void DownloadsWindow::setFolderSource(std::function<QString()> folder) { d->folderSource = std::move(folder); }
 
 QString DownloadsWindow::statusText(const DownloadList::Entry &entry, bool fileExists)
 {

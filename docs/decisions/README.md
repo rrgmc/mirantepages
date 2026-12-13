@@ -100,7 +100,8 @@ Each file records one design decision: what was decided, what else was considere
 | [0090](0090-a-middle-click-shows-the-new-tab.md) | A middle click on a link shows the new tab, and Shift leaves it behind | Accepted |
 | [0091](0091-page-icons-cached-per-page.md) | Page icons cached per page, with the host's as a fallback | Accepted |
 | [0092](0092-one-downloads-window-for-the-app.md) | One downloads window for the whole app, as Chrome's downloads list | Proposed; saving without a dialog by 0093 |
-| [0093](0093-downloads-save-straight-to-the-folder.md) | Downloads save straight to the download folder, as in Chrome | Proposed |
+| [0093](0093-downloads-save-straight-to-the-folder.md) | Downloads save straight to the download folder, as in Chrome | Proposed; a chosen folder by 0094 |
+| [0094](0094-a-setting-for-the-download-folder.md) | A setting chooses the download folder, as Chrome's Location | Proposed |
 
 ## Template
 

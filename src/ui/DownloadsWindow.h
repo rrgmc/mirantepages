@@ -31,6 +31,9 @@ public:
     ~DownloadsWindow() override;
 
     void setActions(Actions actions);
+    // The folder Open Downloads Folder opens; without it, the system's
+    // download folder.
+    void setFolderSource(std::function<QString()> folder);
 
     // The line under a download's name, such as "1.2 MB/s, 3.4 MB of 10 MB,
     // 5 seconds left", "Cancelled" or "Deleted". Empty for a finished

@@ -442,6 +442,18 @@ private slots:
         QVERIFY(!again.askWhereToSave());
     }
 
+    // The download folder is the system's, empty, by default; another one
+    // is kept, and empty again removes it.
+    void downloadFolder()
+    {
+        DeviceSettings device(iniPath());
+        QVERIFY(device.downloadFolder().isEmpty());
+        device.setDownloadFolder(QStringLiteral("/tmp/elsewhere"));
+        QCOMPARE(DeviceSettings(iniPath()).downloadFolder(), QStringLiteral("/tmp/elsewhere"));
+        device.setDownloadFolder(QString());
+        QVERIFY(DeviceSettings(iniPath()).downloadFolder().isEmpty());
+    }
+
     // Page icons are on by default; off is kept, and on again removes it.
     void pageIcons()
     {

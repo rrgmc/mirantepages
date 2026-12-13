@@ -372,7 +372,7 @@ Mirante Pages looks like Mirante. Standard controls, such as buttons, menus, lis
 
 ## Downloads
 
-Downloads go straight to the system's download folder, as in Chrome; a file name that is taken gets a number, such as "report (1).pdf". "Ask where to save each file" in [Settings](#settings) asks instead. See [decision 0093](decisions/0093-downloads-save-straight-to-the-folder.md).
+Downloads go straight to the download folder, the system's unless [Settings](#settings) chose another, as in Chrome; a file name that is taken gets a number, such as "report (1).pdf". "Ask where to save each file" in [Settings](#settings) asks instead. See [decision 0093](decisions/0093-downloads-save-straight-to-the-folder.md).
 
 One Downloads window lists every download of the app, from every window and profile, as Chrome's downloads page does. View > Downloads (`Ctrl+J`, `Command+Option+L` on macOS) and the toolbar's Downloads button open it; it is a window of its own and stays open beside the main window. `Escape` closes it. See [decision 0092](decisions/0092-one-downloads-window-for-the-app.md) and [downloads](web-views.md#downloads).
 
@@ -382,7 +382,7 @@ One Downloads window lists every download of the app, from every window and prof
 - **A cancelled or failed download** shows its name struck through and "Cancelled", or "Failed:" and the reason. A failed download of this run has **Retry**, which goes on where it stopped, when Qt WebEngine can resume it.
 - **The headings and "Deleted"** are brought up to date each time the window shows.
 - **The `×`** at the end of a row removes it from the list. It cancels a download that runs, and never deletes the file.
-- **The search field** at the top filters by file name and address. **Open Downloads Folder** opens the system's download folder. **Clear All** removes every download that does not run from the list, without asking, as in Chrome; the files stay.
+- **The search field** at the top filters by file name and address. **Open Downloads Folder** opens the folder downloads go to. **Clear All** removes every download that does not run from the list, without asking, as in Chrome; the files stay.
 - **Quitting** while downloads run asks first: "A download is in progress. Quitting cancels it. Quit anyway?"
 
 ## Settings
@@ -393,7 +393,8 @@ Settings… (Mirante Pages > Settings… on macOS) holds this computer's options
 - the hidden page limit;
 - "Unload pages when hidden after", 5 minutes by default, or Never. See the [memory policy](web-views.md#memory-policy);
 - "Show the pages' own icons", on by default. Off, web pages show the line icon of their kind unless they have an [icon](#item-icons) of their own or of their host;
-- **Downloads**: "Ask where to save each file", off by default, as in Chrome. Off, downloads go straight to the system's download folder. See [downloads](#downloads);
+- **Download folder**: the folder downloads go to, the system's by default, with **Change…**, which asks for a folder, and **Use Default**, which goes back to the system's. See [decision 0094](decisions/0094-a-setting-for-the-download-folder.md);
+- **Downloads**: "Ask where to save each file", off by default, as in Chrome. Off, downloads go straight to the download folder. See [downloads](#downloads);
 - "Check for a newer version once a day", on by default. See [updates](#updates);
 - **Window**: Appearance, which is "Same as the system", "Light" or "Dark"; the global hotkey, with Clear; "Closing the window keeps Mirante Pages running in the tray"; on macOS with a tray, "Clicking the Dock icon hides Mirante Pages when it is in front"; and "Start Mirante Pages when I sign in". See [tray and global hotkey](#tray-and-global-hotkey);
 - the browser extension: whether the native messaging host is registered, with Register and Unregister buttons, whether the extension is connected, and **Install the Extension…**, which shows the steps. See [browser extension](browser-extension.md#installing-the-extension);
