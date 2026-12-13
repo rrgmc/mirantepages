@@ -98,8 +98,9 @@ QPushButton *linkButton(const QString &text, const char *name, QWidget *parent)
 // One download, as a card.
 class DownloadRow : public QFrame {
 public:
-    DownloadRow(int id, DownloadList &list, const DownloadsWindow::Actions &actions, QWidget *parent)
-        : QFrame(parent), id(id), list(list), actions(actions)
+    DownloadRow(int id, DownloadList &list, const DownloadsWindow::Actions &actions, QFileIconProvider &icons,
+                QWidget *parent)
+        : QFrame(parent), id(id), list(list), actions(actions), icons(icons)
     {
         setObjectName(QStringLiteral("downloadRow"));
         setFrameShape(QFrame::StyledPanel);
@@ -218,8 +219,7 @@ public:
         // The system's icon for the file, once it is there.
         if (iconShown != completed || icon->pixmap().isNull()) {
             iconShown = completed;
-            static QFileIconProvider provider;
-            const QIcon fileIcon = completed ? provider.icon(file) : provider.icon(QAbstractFileIconProvider::File);
+            const QIcon fileIcon = completed ? icons.icon(file) : icons.icon(QAbstractFileIconProvider::File);
             icon->setPixmap(fileIcon.pixmap(kIconSize, kIconSize));
         }
     }
@@ -229,6 +229,7 @@ public:
 private:
     DownloadList &list;
     const DownloadsWindow::Actions &actions;
+    QFileIconProvider &icons;
     QLabel *icon = nullptr;
     QLabel *name = nullptr;
     ElidedLabel *address = nullptr;
@@ -254,6 +255,9 @@ struct DownloadsWindow::Private {
     QWidget *content = nullptr;
     QVBoxLayout *rows = nullptr;
     QLabel *empty = nullptr;
+    // Owned by the window, so its icons go before the application.
+    QFileIconProvider icons;
+    bool rebuildPending = false;
     QHash<int, DownloadRow *> shown;
     QList<int> order;
     QList<QLabel *> headingLabels;
@@ -280,11 +284,32 @@ struct DownloadsWindow::Private {
 
     // Builds the rows again, after a download was added or removed, or the
     // search changed.
+    // Several additions and removals in a row, as Clear All makes, rebuild
+    // once.
+    void rebuildSoon()
+    {
+        if (rebuildPending)
+            return;
+        rebuildPending = true;
+        QMetaObject::invokeMethod(
+            q,
+            [this] {
+                if (rebuildPending)
+                    rebuild();
+            },
+            Qt::QueuedConnection);
+    }
+
     void rebuild()
     {
+        rebuildPending = false;
         while (QLayoutItem *item = rows->takeAt(0)) {
-            if (QWidget *widget = item->widget())
+            // A row may be the sender of the signal that rebuilds, so it is
+            // deleted later, and hidden at once.
+            if (QWidget *widget = item->widget()) {
+                widget->hide();
                 widget->deleteLater();
+            }
             delete item;
         }
         shown.clear();
@@ -313,7 +338,7 @@ struct DownloadsWindow::Private {
                 rows->addWidget(label);
                 headingLabels.append(label);
             }
-            auto *row = new DownloadRow(entry.id, list, actions, content);
+            auto *row = new DownloadRow(entry.id, list, actions, icons, content);
             row->show(entry);
             rows->addWidget(row);
             shown.insert(entry.id, row);
@@ -399,8 +424,8 @@ DownloadsWindow::DownloadsWindow(DownloadList &list, QWidget *parent)
     layout->addWidget(scroll, 1);
 
     connect(d->search, &QLineEdit::textChanged, this, [this] { d->rebuild(); });
-    connect(&list, &DownloadList::added, this, [this] { d->rebuild(); });
-    connect(&list, &DownloadList::removed, this, [this] { d->rebuild(); });
+    connect(&list, &DownloadList::added, this, [this] { d->rebuildSoon(); });
+    connect(&list, &DownloadList::removed, this, [this] { d->rebuildSoon(); });
     connect(&list, &DownloadList::changed, this, [this](int id) { d->update(id); });
 
     for (const QKeySequence &keys : {QKeySequence(Qt::Key_Escape), QKeySequence(QKeySequence::Close)})
@@ -410,6 +435,14 @@ DownloadsWindow::DownloadsWindow(DownloadList &list, QWidget *parent)
 }
 
 DownloadsWindow::~DownloadsWindow() = default;
+
+// The day headings and the files that were deleted may have changed while
+// the window was closed.
+void DownloadsWindow::showEvent(QShowEvent *event)
+{
+    QWidget::showEvent(event);
+    d->rebuild();
+}
 
 void DownloadsWindow::setActions(Actions actions) { d->actions = std::move(actions); }
 

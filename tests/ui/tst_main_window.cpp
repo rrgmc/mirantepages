@@ -2587,8 +2587,6 @@ private slots:
         window.reset();
     }
 
-    // File > Plugins…: hidden without plugins, enabled while they are on,
-    // and it opens the Plugins dialog.
     // View > Downloads and the toolbar's button open one Downloads window,
     // and only with a list. The button hides until a download of this run.
     void downloadsWindowOpensOnce()
@@ -2619,6 +2617,8 @@ private slots:
         window.reset();
     }
 
+    // File > Plugins…: hidden without plugins, enabled while they are on,
+    // and it opens the Plugins dialog.
     void pluginsMenuEntry()
     {
         auto *action = window->findChild<QAction *>(QStringLiteral("pluginsAction"));

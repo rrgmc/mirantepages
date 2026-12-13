@@ -9,6 +9,7 @@
 #include <QJsonObject>
 #include <QPointer>
 #include <QSaveFile>
+#include <QTimer>
 #include <QWebEngineDownloadRequest>
 #include <QtDebug>
 
@@ -69,6 +70,7 @@ struct DownloadList::Private {
     std::vector<Item> items;
     int nextId = 1;
     bool sessionDownloads = false;
+    QTimer ticker;
 
     Item *find(int id)
     {
@@ -175,6 +177,8 @@ struct DownloadList::Private {
             entry.failure = request->interruptReasonString();
             break;
         }
+        if (entry.state != State::Failed)
+            entry.failure.clear();
         if (entry.state != State::InProgress)
             entry.bytesPerSecond = 0;
         return entry.state != before;
@@ -207,7 +211,10 @@ struct DownloadList::Private {
             if (stateChanged) {
                 // A paused or resumed download measures its speed afresh.
                 item->sampleTimer.invalidate();
+                if (item->entry.state == State::InProgress)
+                    measureSpeed(*item);
                 save();
+                updateTicker();
             }
             emit q->changed(id);
         };
@@ -216,6 +223,43 @@ struct DownloadList::Private {
         QObject::connect(request, &QWebEngineDownloadRequest::stateChanged, q, [onChange] { onChange(false); });
         QObject::connect(request, &QWebEngineDownloadRequest::isPausedChanged, q, [onChange] { onChange(false); });
         QObject::connect(request, &QWebEngineDownloadRequest::downloadFileNameChanged, q, [onChange] { onChange(false); });
+        QObject::connect(request, &QWebEngineDownloadRequest::isFinishedChanged, q, [onChange] { onChange(false); });
+        // A profile that is cleared or removed deletes its downloads without
+        // a last state change, so one that still ran is cancelled here.
+        QObject::connect(request, &QObject::destroyed, q, [this, id] {
+            Item *item = find(id);
+            if (!item || !isActive(item->entry.state))
+                return;
+            item->entry.state = State::Cancelled;
+            item->entry.bytesPerSecond = 0;
+            save();
+            emit q->changed(id);
+            updateTicker();
+        });
+    }
+
+    // While downloads run, the speed is measured every second, also when no
+    // byte arrives, so a stalled download does not show its last speed.
+    void updateTicker()
+    {
+        const bool any = std::any_of(items.begin(), items.end(),
+                                     [](const Item &item) { return item.entry.state == State::InProgress; });
+        if (any && !ticker.isActive())
+            ticker.start();
+        else if (!any)
+            ticker.stop();
+    }
+
+    void tick()
+    {
+        for (Item &item : items) {
+            if (item.entry.state != State::InProgress || !item.sampleTimer.isValid()
+                || item.sampleTimer.elapsed() < kSpeedWindowMs)
+                continue;
+            measureSpeed(item);
+            emit q->changed(item.entry.id);
+        }
+        updateTicker();
     }
 };
 
@@ -223,6 +267,8 @@ DownloadList::DownloadList(const QString &file, QObject *parent) : QObject(paren
 {
     d->q = this;
     d->file = file;
+    d->ticker.setInterval(int(kSpeedWindowMs));
+    connect(&d->ticker, &QTimer::timeout, this, [this] { d->tick(); });
     d->load();
 }
 
@@ -249,8 +295,11 @@ void DownloadList::add(QWebEngineDownloadRequest *request)
     d->items.push_back(std::move(item));
     d->sessionDownloads = true;
     d->follow(id, request);
-    emit added(id);
+    // The oldest go first, so the window rebuilds once for the new one.
     d->trim();
+    emit added(id);
+    d->measureSpeed(d->items.back());
+    d->updateTicker();
     d->save();
 }
 
@@ -294,8 +343,10 @@ double DownloadList::activeProgress() const
 bool DownloadList::canResume(int id) const
 {
     const Private::Item *item = d->find(id);
+    // A failed download that Qt WebEngine cannot resume is finished.
     return item && item->request
-        && (item->entry.state == State::Paused || item->entry.state == State::Failed);
+        && (item->entry.state == State::Paused
+            || (item->entry.state == State::Failed && !item->request->isFinished()));
 }
 
 void DownloadList::pause(int id)

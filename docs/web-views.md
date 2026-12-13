@@ -86,10 +86,11 @@ A heavy page uses a few hundred MB, and a tab group can hold many pages.
 
 `ProfileManager` asks where to save each download of every profile, then hands the accepted download to `DownloadList`, the one list of the app. See [decision 0092](decisions/0092-one-downloads-window-for-the-app.md).
 
-- The list follows each download of this run: its bytes, its size, its speed over the last second, and whether it runs, is paused, finished, was cancelled or failed, with Qt WebEngine's reason.
-- A paused download, or one that failed in this run, can go on. A download of an earlier run cannot: Qt WebEngine resumes only downloads of the running app.
+- The list follows each download of this run: its bytes, its size, its speed over the last second, measured every second while it runs, so a stalled download shows no speed, and whether it runs, is paused, finished, was cancelled or failed, with Qt WebEngine's reason.
+- A paused download, or one that failed in this run and that Qt WebEngine can resume, can go on. A failure that cannot be resumed, such as a missing file on the server, has no Retry. A download of an earlier run cannot: Qt WebEngine resumes only downloads of the running app.
 - The list is kept in `downloads.json` in the web data folder, never synced: each download's address, path, start time, state and sizes, up to the newest 200. It is written when a download starts, changes state or is removed, not on each byte. A download still running when it is written is kept as cancelled, so after a crash or a quit it shows as cancelled.
 - Removing a download from the list cancels it if it runs, and never deletes the file.
+- A download whose profile is cleared or removed while it runs ends as cancelled.
 - Plugin profiles cancel every download, so plugin downloads never reach the list.
 
 ## Mobile version

@@ -377,7 +377,8 @@ One Downloads window lists every download of the app, from every window and prof
 - **The list** shows the newest download first, under a heading per day: Today, Yesterday, then the date. Each row is a card with the file's icon, its name, the address it came from, cut in the middle when too long, and a line that says its state.
 - **A download in progress** shows a progress bar, its speed, how much arrived of its size and the time left, such as "1.2 MB/s, 3.4 MB of 10 MB, 6 seconds left", with **Pause** and **Cancel**. A paused one says "Paused, 3.4 MB of 10 MB", with **Resume** and **Cancel**.
 - **A finished download** has a link for its name, which opens the file with the system's app for it, and **Show in Folder**, which shows the file selected in Finder, File Explorer or the Linux file manager. A file deleted since shows its name struck through and "Deleted".
-- **A cancelled or failed download** shows its name struck through and "Cancelled", or "Failed:" and the reason. A failed download of this run has **Retry**, which goes on where it stopped.
+- **A cancelled or failed download** shows its name struck through and "Cancelled", or "Failed:" and the reason. A failed download of this run has **Retry**, which goes on where it stopped, when Qt WebEngine can resume it.
+- **The headings and "Deleted"** are brought up to date each time the window shows.
 - **The `×`** at the end of a row removes it from the list. It cancels a download that runs, and never deletes the file.
 - **The search field** at the top filters by file name and address. **Open Downloads Folder** opens the system's download folder. **Clear All** removes every download that does not run from the list, without asking, as in Chrome; the files stay.
 - **Quitting** while downloads run asks first: "A download is in progress. Quitting cancels it. Quit anyway?"

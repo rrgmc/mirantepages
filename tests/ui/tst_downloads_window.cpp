@@ -66,7 +66,8 @@ private:
     // and a failed one of three days ago, oldest first.
     void writeList()
     {
-        const QDateTime now = QDateTime::currentDateTime();
+        // Noon of each day, so the headings do not depend on the time of day.
+        const QDateTime now(QDate::currentDate(), QTime(12, 0));
         QJsonArray array;
         array.append(saved(QDir(root->path()).filePath(QStringLiteral("old.iso")), QStringLiteral("failed"),
                            now.addDays(-3)));
@@ -201,12 +202,13 @@ private slots:
         const int first = list.entries().at(0).id;
         window.rowOf(first)->findChild<QToolButton *>(QStringLiteral("remove"))->click();
         QVERIFY(!list.entry(first));
-        QCOMPARE(window.shownIds().size(), 3);
+        // The window rebuilds once the event loop runs.
+        QTRY_COMPARE(window.shownIds().size(), 3);
         QVERIFY(QFile::exists(present));
 
         window.clearAllButton()->click();
         QVERIFY(list.entries().isEmpty());
-        QVERIFY(window.shownIds().isEmpty());
+        QTRY_VERIFY(window.shownIds().isEmpty());
         QVERIFY(!window.clearAllButton()->isEnabled());
         auto *empty = window.findChild<QLabel *>(QStringLiteral("downloadsEmpty"));
         QVERIFY(!empty->isHidden());

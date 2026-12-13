@@ -44,6 +44,9 @@ public:
     QWidget *rowOf(int id) const;         // null when not shown
     QStringList headings() const;         // the day headings, in their order
 
+protected:
+    void showEvent(QShowEvent *event) override;
+
 private:
     struct Private;
     std::unique_ptr<Private> d;

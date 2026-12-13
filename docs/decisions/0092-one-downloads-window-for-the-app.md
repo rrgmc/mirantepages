@@ -31,5 +31,5 @@ Downloads still ask where to save the file, as before.
 ## Consequences
 
 - Every download can be watched, paused, cancelled and found again.
-- `downloads.json` holds the addresses of downloaded files on this computer. It is never synced, and Clear All empties it.
+- `downloads.json` holds the addresses of downloaded files on this computer. It is never synced, and Clear All removes from it every download that does not run.
 - Show in Folder needs code per system, in `src/platform/`.
