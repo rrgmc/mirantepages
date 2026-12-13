@@ -77,10 +77,21 @@ A heavy page uses a few hundred MB, and a tab group can hold many pages.
 - **The page's menu** is Chromium's, with two changes on a link: "Open link in new window" reads "Open Link in Browser", and in a tab group "Add Link to Tab Group" follows it. That adds a web page item for an `http` or `https` link right of the page's item, in the page's profile, without showing it. From a temporary tab, the item goes where Keep would put that tab's item.
 - **Permissions.** Clipboard access is asked once per site and profile, in a bar above the page. Notifications, camera, microphone, screen capture and location are denied without asking ([decision 0060](decisions/0060-notifications-denied-without-asking.md)). A site that was allowed notifications by an earlier version keeps that answer, since the profile stores it.
 - **PDF files** open in the tab, in Chromium's PDF viewer. Every profile turns on plugins for this, since the viewer is a plugin.
-- **Downloads** ask where to save, starting in the system's download folder.
+- **Downloads** ask where to save, starting in the system's download folder. Every download, from any window and profile, then shows in the [Downloads window](ui.md#downloads). See [downloads](#downloads).
 - **Load failure.** A network error shows a message with the error and a Reload button. A server's own error page, such as a 404 page, is shown as it is.
 - **A page that stops**, for example because its process crashed, shows "The page stopped" and a Reload button.
 - **Keys.** App shortcuts come first, also while a page has focus, except editing keys in a text field. Qt WebEngine does this by itself, so Mirante's `PageKeys` is not copied.
+
+## Downloads
+
+`ProfileManager` asks where to save each download of every profile, then hands the accepted download to `DownloadList`, the one list of the app. See [decision 0092](decisions/0092-one-downloads-window-for-the-app.md).
+
+- The list follows each download of this run: its bytes, its size, its speed over the last second, measured every second while it runs, so a stalled download shows no speed, and whether it runs, is paused, finished, was cancelled or failed, with Qt WebEngine's reason.
+- A paused download, or one that failed in this run and that Qt WebEngine can resume, can go on. A failure that cannot be resumed, such as a missing file on the server, has no Retry. A download of an earlier run cannot: Qt WebEngine resumes only downloads of the running app.
+- The list is kept in `downloads.json` in the web data folder, never synced: each download's address, path, start time, state and sizes, up to the newest 200. It is written when a download starts, changes state or is removed, not on each byte. A download still running when it is written is kept as cancelled, so after a crash or a quit it shows as cancelled.
+- Removing a download from the list cancels it if it runs, and never deletes the file.
+- A download whose profile is cleared or removed while it runs ends as cancelled.
+- Plugin profiles cancel every download, so plugin downloads never reach the list.
 
 ## Mobile version
 

@@ -30,6 +30,7 @@
 #include "web/PluginProfiles.h"
 #include "web/PluginSecrets.h"
 #include "web/PluginScheme.h"
+#include "web/DownloadList.h"
 #include "web/ProfileManager.h"
 #include "web/SingleInstance.h"
 #include "web/ViewPool.h"
@@ -234,7 +235,13 @@ int main(int argc, char *argv[])
 
     // The services of pages outlive the window, and with it every page that
     // uses them, so they are made before it.
+    // Every download, kept in the web data folder, so a second copy started
+    // with --web-data keeps its own. Made before the profiles, so it outlives
+    // their downloads. See docs/web-views.md#downloads.
+    mirantepages::DownloadList downloads(webDataFolder + QStringLiteral("/downloads.json"));
     mirantepages::ProfileManager profiles(webDataFolder);
+    QObject::connect(&profiles, &mirantepages::ProfileManager::downloadAccepted, &downloads,
+                     &mirantepages::DownloadList::add);
     mirantepages::ViewPool pool;
     pool.setLimit(settings.hiddenPageLimit());
     mirantepages::PageUnloader unloader;
@@ -251,6 +258,7 @@ int main(int argc, char *argv[])
     web.unloader = &unloader;
     web.icons = &icons;
     web.opener = &opener;
+    web.downloads = &downloads;
 
     // The extension's server. Only the first instance on this computer gets
     // its name; the others leave the extension to it.

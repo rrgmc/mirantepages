@@ -43,6 +43,7 @@
 #include "ui/Breadcrumb.h"
 #include "ui/PluginNoticeBar.h"
 #include "ui/PluginsDialog.h"
+#include "ui/DownloadsWindow.h"
 #include "ui/ColourDot.h"
 #include "ui/ConflictBar.h"
 #include "ui/DestinationPicker.h"
@@ -68,6 +69,7 @@
 #include "ui/UndoBar.h"
 #include "ui/UpdateBar.h"
 #include "ui/UpdateChecks.h"
+#include "web/DownloadList.h"
 #include "web/ProfileManager.h"
 #include "web/ViewPool.h"
 
@@ -2147,7 +2149,7 @@ private slots:
                                      QStringLiteral("-"), QStringLiteral("goToAction"),
                                      QStringLiteral("openInboxAction"), QStringLiteral("openFavoritesAction"),
                                      QStringLiteral("openRecentAction"), QStringLiteral("openTrashAction"),
-                                     QStringLiteral("-"),
+                                     QStringLiteral("downloadsAction"), QStringLiteral("-"),
                                      QStringLiteral("showSelectedAction"), QStringLiteral("focusSidebarAction"),
                                      QStringLiteral("focusPageAction"), QStringLiteral("-"),
                                      QStringLiteral("expandAllAction"), QStringLiteral("collapseAllAction"),
@@ -2582,6 +2584,36 @@ private slots:
         library.removeDebugFolder(library.debugFolders().constFirst());
         QVERIFY(bar->isHidden());
         // The library goes before the window: drop the window first.
+        window.reset();
+    }
+
+    // View > Downloads and the toolbar's button open one Downloads window,
+    // and only with a list. The button hides until a download of this run.
+    void downloadsWindowOpensOnce()
+    {
+        auto *action = window->findChild<QAction *>(QStringLiteral("downloadsAction"));
+        QVERIFY(action);
+        QVERIFY(!action->isEnabled());
+        window->showDownloads();
+        QVERIFY(!window->findChild<DownloadsWindow *>());
+
+        DownloadList list;
+        WebServices web;
+        web.downloads = &list;
+        remakeWindow(web);
+        action = window->findChild<QAction *>(QStringLiteral("downloadsAction"));
+        QVERIFY(action->isEnabled());
+        auto *button = window->findChild<QToolButton *>(QStringLiteral("toolbarDownloads"));
+        QVERIFY(button);
+        QVERIFY(button->isHidden());
+        action->trigger();
+        auto *downloads = window->findChild<DownloadsWindow *>();
+        QVERIFY(downloads);
+        QVERIFY(downloads->isVisible());
+        QVERIFY(downloads->isWindow());
+        emit button->clicked();
+        QCOMPARE(window->findChildren<DownloadsWindow *>().size(), qsizetype(1));
+        // The list goes before the window: drop the window first.
         window.reset();
     }
 

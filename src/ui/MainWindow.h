@@ -115,6 +115,9 @@ public:
     // Plugins dialog opens only while plugins are on.
     void showSettings();
     void showPlugins();
+    // The Downloads window: one, raised when open. Nothing without a
+    // DownloadList in the web services.
+    void showDownloads();
     // Opens an address that came from synced data, such as a workspace
     // entry's updateUrl, in the browser: only https, and only after the
     // user agrees to its host.

@@ -4,6 +4,7 @@ namespace mirantepages {
 
 class BrowserOpener;
 class DeviceSettings;
+class DownloadList;
 class EntityActions;
 class IconCache;
 class ItemIcons;
@@ -26,6 +27,9 @@ struct WebServices {
     IconCache *icons = nullptr;
     BrowserOpener *opener = nullptr;
     PageUnloader *unloader = nullptr;
+    // Every download of the app, for the Downloads window and the toolbar's
+    // Downloads button; without it, as in most tests, both stay away.
+    DownloadList *downloads = nullptr;
 };
 
 // Everything a tab group view and its tabs use. The main window makes one

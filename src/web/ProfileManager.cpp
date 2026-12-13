@@ -146,6 +146,7 @@ struct ProfileManager::Private {
         download->setDownloadDirectory(info.absolutePath());
         download->setDownloadFileName(info.fileName());
         download->accept();
+        emit q->downloadAccepted(download);
     }
 
     // The profile kept in path, made on first use. Its Qt storage name must

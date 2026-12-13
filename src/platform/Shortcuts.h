@@ -28,5 +28,8 @@ QKeySequence openTrashKey();
 // The key that opens Recent: Control+Shift+4 on macOS, where Command+Shift+4
 // takes a screenshot of an area; Ctrl+Shift+4 elsewhere.
 QKeySequence openRecentKey();
+// The key that opens the Downloads window, as in Chrome: Command+Option+L on
+// macOS, Ctrl+J elsewhere.
+QKeySequence downloadsKey();
 
 } // namespace mirantepages::platform

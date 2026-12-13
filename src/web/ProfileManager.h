@@ -7,6 +7,7 @@
 #include <functional>
 #include <memory>
 
+class QWebEngineDownloadRequest;
 class QWebEngineProfile;
 
 namespace mirantepages {
@@ -81,6 +82,9 @@ signals:
     void profileClearing(const QString &profileId);
     void profileCleared(const QString &profileId);
     void profileRemoved(const QString &profileId);
+    // A download of any profile, after the user chose where to save it.
+    // main.cpp hands it to the DownloadList.
+    void downloadAccepted(QWebEngineDownloadRequest *download);
 
 private:
     struct Private;
