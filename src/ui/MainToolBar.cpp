@@ -54,10 +54,10 @@ class DownloadsButton : public QToolButton {
 public:
     using QToolButton::QToolButton;
 
-    void setProgress(int active, double progress)
+    void setProgress(int count, double share)
     {
-        this->active = active;
-        this->progress = progress;
+        active = count;
+        progress = share;
         update();
     }
 

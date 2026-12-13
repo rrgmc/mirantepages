@@ -1,6 +1,7 @@
 #include "platform/ShowInFolder.h"
 
 #include <QDesktopServices>
+#include <QDir>
 #include <QFileInfo>
 #include <QProcess>
 #include <QUrl>

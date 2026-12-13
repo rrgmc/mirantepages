@@ -98,9 +98,9 @@ QPushButton *linkButton(const QString &text, const char *name, QWidget *parent)
 // One download, as a card.
 class DownloadRow : public QFrame {
 public:
-    DownloadRow(int id, DownloadList &list, const DownloadsWindow::Actions &actions, QFileIconProvider &icons,
+    DownloadRow(int rowId, DownloadList &downloads, const DownloadsWindow::Actions &asked, QFileIconProvider &iconProvider,
                 QWidget *parent)
-        : QFrame(parent), id(id), list(list), actions(actions), icons(icons)
+        : QFrame(parent), id(rowId), list(downloads), actions(asked), icons(iconProvider)
     {
         setObjectName(QStringLiteral("downloadRow"));
         setFrameShape(QFrame::StyledPanel);
