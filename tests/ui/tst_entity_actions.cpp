@@ -24,6 +24,7 @@
 #include "bridge/BrowserOpener.h"
 #include "bridge/ExtensionLink.h"
 #include "core/DeviceSettings.h"
+#include "core/GroupFilter.h"
 #include "core/Model.h"
 #include "core/Store.h"
 #include "kinds/ItemView.h"
@@ -2774,6 +2775,39 @@ private slots:
         actions->moveFocusGroup(second, QString());
         QCOMPARE(model.focusGroups().front()->id, first);
         QCOMPARE(dialogCount, 4);
+    }
+
+    // The dialog chooses the group of a focus tab group. A new one starts in
+    // the filter's group. See docs/ui.md#group-filter.
+    void focusGroupGroupChoice()
+    {
+        GroupFilter filter(model);
+        filter.setGroupId(workId);
+        actions->setGroupFilter(&filter);
+        expect<FocusGroupDialog>([](FocusGroupDialog &dialog) {
+            if (dialog.value().group != workId)
+                return false;
+            dialog.setName(QStringLiteral("Today"));
+            return true;
+        });
+        const QString id = actions->newFocusGroup();
+        QVERIFY(model.focusGroup(id));
+        QCOMPARE(model.focusGroup(id)->group, workId);
+
+        // Another group, then no group.
+        expect<FocusGroupDialog>([](FocusGroupDialog &dialog) {
+            dialog.setGroup(homeId);
+            return true;
+        });
+        actions->editFocusGroup(id);
+        QCOMPARE(model.focusGroup(id)->group, homeId);
+        expect<FocusGroupDialog>([](FocusGroupDialog &dialog) {
+            dialog.setGroup(QString());
+            return true;
+        });
+        actions->editFocusGroup(id);
+        QCOMPARE(model.focusGroup(id)->group, QString());
+        actions->setGroupFilter(nullptr);
     }
 
     void addToFocusAtTheEndAndBeforeAnId()

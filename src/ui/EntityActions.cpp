@@ -2634,11 +2634,13 @@ void EntityActions::openItemsInBrowser(const QStringList &ids, BrowserOpener::Ta
 
 QString EntityActions::newFocusGroup()
 {
-    FocusGroupDialog dialog(edits::newFocusGroup(QString()), d->dialogParent);
+    // It starts in the filter's group; the dialog may choose another.
+    FocusGroup fresh = edits::newFocusGroup(QString());
+    fresh.group = groupfilter::groupOfNew(d->filter);
+    FocusGroupDialog dialog(fresh, d->model, d->dialogParent);
     if (!d->exec(dialog))
         return {};
     FocusGroup group = dialog.value();
-    group.group = groupfilter::groupOfNew(d->filter);
     group.order = edits::nextOrder(ordersOf(d->model.focusGroups(), group.id));
     d->model.setFocusGroup(group);
     emit created(SidebarModel::Kind::FocusGroup, group.id);
@@ -2651,7 +2653,7 @@ void EntityActions::editFocusGroup(const QString &id)
     if (!group)
         return;
     const FocusGroup before = *group;
-    FocusGroupDialog dialog(before, d->dialogParent);
+    FocusGroupDialog dialog(before, d->model, d->dialogParent);
     if (!d->exec(dialog))
         return;
     group = d->model.focusGroup(id);
@@ -2665,6 +2667,8 @@ void EntityActions::editFocusGroup(const QString &id)
         changed.name = value.name;
     if (value.colour != before.colour)
         changed.colour = value.colour;
+    if (value.group != before.group)
+        changed.group = value.group;
     if (changed != *group)
         d->model.setFocusGroup(changed);
 }

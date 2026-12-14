@@ -102,6 +102,7 @@ Each file records one design decision: what was decided, what else was considere
 | [0092](0092-one-downloads-window-for-the-app.md) | One downloads window for the whole app, as Chrome's downloads list | Proposed; saving without a dialog by 0093 |
 | [0093](0093-downloads-save-straight-to-the-folder.md) | Downloads save straight to the download folder, as in Chrome | Proposed; a chosen folder by 0094 |
 | [0094](0094-a-setting-for-the-download-folder.md) | A setting chooses the download folder, as Chrome's Location | Proposed |
+| [0095](0095-a-focus-tab-group-chooses-its-group.md) | A focus tab group's group is chosen in its dialog | Proposed |
 
 ## Template
 
