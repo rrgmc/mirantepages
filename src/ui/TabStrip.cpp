@@ -277,7 +277,7 @@ void TabStrip::setKeepButton(int index, bool shown)
 }
 
 // Drawn as rounded fills by AppStyle, with the current tab in the highlight colour.
-// Temporary tabs are in italics. Only QTabBar's own painting leaves out a tab
+// Temporary tabs are in italics, on an amber tint. Only QTabBar's own painting leaves out a tab
 // being dragged, which its moving copy draws instead.
 bool TabStrip::startsTemporaryTabs(int index) const
 {
@@ -329,20 +329,30 @@ void TabStrip::tabRemoved(int index)
 
 void TabStrip::paintEvent(QPaintEvent *event)
 {
-    // The selected tabs other than the current one, under their labels.
-    const QStringList selected = selectedIds();
-    if (selected.size() > 1 && tabbar::selectionShown(this)) {
+    // Under the labels: the selected tabs other than the current one, in a
+    // tint of the highlight, and the other temporary tabs in a tint of amber,
+    // so they stand out from the items' tabs.
+    // While the selection is hidden, the current tab has no fill of its own.
+    const bool currentShown = tabbar::selectionShown(this);
+    const bool selectionShown = selectedIds().size() > 1 && currentShown;
+    const QColor selectionFill = tints::mix(palette().color(QPalette::Window),
+                                            palette().color(QPalette::Active, QPalette::Highlight), selectionStrength);
+    const QColor temporaryFill = tints::temporaryTabFill(palette());
+    {
         QPainter painter(this);
         painter.setRenderHint(QPainter::Antialiasing);
         painter.setPen(Qt::NoPen);
-        painter.setBrush(tints::mix(palette().color(QPalette::Window),
-                                    palette().color(QPalette::Active, QPalette::Highlight), selectionStrength));
         for (int i = 0; i < count(); ++i) {
-            if (i != currentIndex() && isTabVisible(i) && isSelected(i)) {
-                const int gap = startsTemporaryTabs(i) ? separatorGap : 0;
-                painter.drawRoundedRect(QRectF(tabRect(i)).adjusted(1.5 + gap, 2.5, -1.5, -2.5), tabRadius,
-                                        tabRadius);
-            }
+            if ((currentShown && i == currentIndex()) || !isTabVisible(i))
+                continue;
+            if (selectionShown && isSelected(i))
+                painter.setBrush(selectionFill);
+            else if (isTemporary(i))
+                painter.setBrush(temporaryFill);
+            else
+                continue;
+            const int gap = startsTemporaryTabs(i) ? separatorGap : 0;
+            painter.drawRoundedRect(QRectF(tabRect(i)).adjusted(1.5 + gap, 2.5, -1.5, -2.5), tabRadius, tabRadius);
         }
     }
     for (int i = 0; i < count(); ++i) {

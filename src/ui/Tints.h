@@ -24,6 +24,9 @@ QColor mix(const QColor &base, const QColor &colour, qreal amount);
 void tintHeader(QWidget *widget, qreal strength, const QColor &colour);
 QColor problemFill();   // amber
 QColor problemText();   // dark text on amber
+// The fill of a temporary tab that is not current or selected: amber, mixed into Window.
+constexpr qreal temporaryTabStrength = 0.35;
+QColor temporaryTabFill(const QPalette &palette);
 QColor tabGroupColour(const QString &name, const QPalette &palette);  // dark values when Window is dark
 
 } // namespace mirantepages::tints
