@@ -2222,13 +2222,15 @@ private slots:
         QVERIFY(qobject_cast<QAbstractItemView *>(QApplication::focusWidget()));
     }
 
-    // F5 shows a hidden sidebar and reveals its current row.
-    void showSelectedRevealsTheCurrentRow()
+    // F5 shows a hidden sidebar and reveals the row of the page shown, not
+    // the sidebar's selected row elsewhere.
+    void showSelectedRevealsTheShownPage()
     {
         openSample();
         auto *sidebar = window->findChild<Sidebar *>();
         QVERIFY(sidebar);
-        sidebar->reveal(pipelineItemId);
+        window->openTabGroup(reviewId, pipelineItemId);
+        sidebar->reveal(releaseNotesId);
         sidebar->collapseAll();
         sidebar->collapseAll();
         window->findChild<QAction *>(QStringLiteral("showSidebar"))->trigger();
@@ -2242,6 +2244,7 @@ private slots:
 
     // F5 outside the sidebar, on the Inbox, Favorites, the Trash or a focus
     // tab group, reveals what it shows, not the sidebar's earlier row.
+    // In the sidebar, it reveals the sidebar's selected row.
     void showSelectedRevealsWhatTheViewShows()
     {
         QVERIFY(writeFocusGroup());
