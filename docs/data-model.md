@@ -130,7 +130,7 @@ A focus tab group holds references to items of tab groups, to keep them together
 | `colour` | As a [tab group](#tab-group)'s colour |
 | `order` | Manual position in the Focus section |
 | `items` | List of item ids, in tab order |
-| `group` | Optional. The id of the group the [group filter](ui.md#group-filter) showed when it was made, as for an [Inbox entry](#inbox). |
+| `group` | Optional. The id of the group it belongs to for the [group filter](ui.md#group-filter): the group shown when it was made, as for an [Inbox entry](#inbox), until its dialog chooses another. |
 
 - An item is found by its id across every task file. An id that matches no item, or an item of a task in the trash, shows no tab but is kept in the file, so restoring a task, or a task file that arrives later from another computer, brings the tab back. Removing an item in the app drops its id from every focus tab group, in the same change as the removal, so Undo restores both.
 - An item is in at most one focus tab group. When two files name the same item, as after changes on two computers, the focus tab group first in order shows it, and the other shows no tab for it. Both files keep the id until the app changes one.

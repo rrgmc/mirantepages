@@ -257,6 +257,7 @@ private slots:
     void tabGroupUnknownColour();
     void focusGroup();
     void focusGroupOkAndCancel();
+    void focusGroupGroup();
     void tabGroupColourChooser();
     void itemExisting();
     void itemAddress();
@@ -564,7 +565,7 @@ void TestDialogs::focusGroup()
     original.order = 3;
     original.items = {QStringLiteral("i-1"), QStringLiteral("i-2")};
     original.extra = extra();
-    FocusGroupDialog dialog(original);
+    FocusGroupDialog dialog(original, model);
     QCOMPARE(dialog.value(), original);
     // Name and colour only: no profile.
     QVERIFY(!dialog.findChild<ProfileChooser *>());
@@ -593,12 +594,44 @@ void TestDialogs::focusGroup()
     QCOMPARE(dialog.value().colour, QStringLiteral("#12ab34"));
 }
 
+void TestDialogs::focusGroupGroup()
+{
+    // "No group" first, then the groups in sidebar order.
+    FocusGroup original;
+    original.id = QStringLiteral("fg-3");
+    original.name = QStringLiteral("Today");
+    FocusGroupDialog dialog(original, model);
+    auto *combo = dialog.findChild<QComboBox *>(QStringLiteral("group"));
+    QVERIFY(combo);
+    QCOMPARE(combo->count(), 3);
+    QCOMPARE(combo->itemText(0), QStringLiteral("No group (All Groups only)"));
+    QCOMPARE(combo->itemText(1), QStringLiteral("Personal"));
+    QCOMPARE(combo->itemText(2), QStringLiteral("Work"));
+    QCOMPARE(dialog.value().group, QString());
+
+    dialog.setGroup(work);
+    QCOMPARE(dialog.value().group, work);
+    dialog.setGroup(QString());
+    QCOMPARE(dialog.value().group, QString());
+
+    // A group of its own shows chosen.
+    original.group = personal;
+    FocusGroupDialog grouped(original, model);
+    QCOMPARE(grouped.value().group, personal);
+    QCOMPARE(grouped.findChild<QComboBox *>(QStringLiteral("group"))->currentText(), QStringLiteral("Personal"));
+
+    // An unknown group is kept.
+    original.group = QStringLiteral("g-gone");
+    FocusGroupDialog unknown(original, model);
+    QCOMPARE(unknown.value(), original);
+}
+
 void TestDialogs::focusGroupOkAndCancel()
 {
     // A new one: its title, and the OK and Cancel buttons.
     FocusGroup fresh;
     fresh.id = QStringLiteral("fg-2");
-    FocusGroupDialog dialog(fresh);
+    FocusGroupDialog dialog(fresh, model);
     QCOMPARE(dialog.windowTitle(), QStringLiteral("New focus tab group"));
     QCOMPARE(dialog.value().colour, QStringLiteral("grey"));
     auto *buttons = dialog.findChild<QDialogButtonBox *>();
@@ -616,7 +649,7 @@ void TestDialogs::focusGroupOkAndCancel()
 
     FocusGroup named = fresh;
     named.name = QStringLiteral("Today");
-    FocusGroupDialog edit(named);
+    FocusGroupDialog edit(named, model);
     QCOMPARE(edit.windowTitle(), QStringLiteral("Edit focus tab group"));
     edit.setName(QStringLiteral("Tomorrow"));
     edit.findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Cancel)->click();
