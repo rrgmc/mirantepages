@@ -707,21 +707,19 @@ struct MainWindow::Private {
         return model.tabGroup(tabGroupId) && task && !model.taskInTrash(task->id);
     }
 
-    // F5. Outside the sidebar, the Inbox, Favorites, Recent, the Trash and a focus
-    // tab group reveal what they show: the first selected row of Favorites or Recent,
-    // the focus tab group's current item under it, else their own row.
-    // Opening them leaves the sidebar's current row behind, so it is not
-    // what they show. Otherwise F5 reveals the sidebar's focused row.
+    // F5. In the sidebar, it reveals the sidebar's selected row. Outside it,
+    // it reveals the row of what the page area shows: the first selected row
+    // of Favorites or Recent, else the open row, which is the current tab's
+    // item, a focus tab group's current item under it, or the view's own
+    // row. The sidebar's selected row is often left elsewhere, so it is not
+    // what the user looks at. With neither, the selected row.
     void showSelectedInSidebar()
     {
         const bool inSidebar = sidebar->isAncestorOf(QApplication::focusWidget());
         if (!sidebar->isVisibleTo(q))
             showSidebar(true);
-        const QString shown = area->currentTab();
-        TabGroupView *tabGroupView = area->currentTabGroupView();
-        const bool ownRow = shown == kInboxId || shown == kFavoritesId || shown == kRecentId || shown == kTrashId
-            || (tabGroupView && tabGroupView->source() == TabGroupView::Source::Focus);
-        if (!inSidebar && ownRow) {
+        if (!inSidebar) {
+            const QString shown = area->currentTab();
             QStringList ids;
             if (auto *favorites = qobject_cast<FavoritesView *>(area->view(shown)))
                 ids = favorites->selectedIds();

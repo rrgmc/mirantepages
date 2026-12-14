@@ -1,0 +1,1 @@
+- Show Selected in Sidebar (F5), pressed outside the sidebar, shows the row of the page you are looking at, not a row selected earlier in the sidebar.
