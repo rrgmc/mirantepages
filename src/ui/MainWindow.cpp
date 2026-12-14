@@ -1443,6 +1443,12 @@ MainWindow::MainWindow(Model &model, Store &store, DeviceSettings &settings, con
     });
     // What the filter hides does not stay shown.
     connect(d->groupFilter, &GroupFilter::changed, this, [this] { d->hideFiltered(); });
+    // Nor what moves out of the chosen group: a project moved to another
+    // group, a task moved to a project of another group, or a focus tab
+    // group given another group, here or on another computer.
+    connect(&model, &Model::projectChanged, this, [this] { d->hideFiltered(); });
+    connect(&model, &Model::taskChanged, this, [this] { d->hideFiltered(); });
+    connect(&model, &Model::focusGroupChanged, this, [this] { d->hideFiltered(); });
     connect(actions, &EntityActions::openTabGroupRequested, this,
             [this](const QString &tabGroupId, const QString &itemId) { openTabGroup(tabGroupId, itemId); });
     connect(actions, &EntityActions::openFocusGroupRequested, this,

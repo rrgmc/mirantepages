@@ -2015,6 +2015,36 @@ private slots:
         QCOMPARE(window->currentTab(), QString());
     }
 
+    // A shown tab group or focus tab group that moves out of the chosen
+    // group no longer shows; its view stays open.
+    void groupFilterHidesWhatMovesOut()
+    {
+        const QString personalGroupId = QStringLiteral("a0000000-0000-4000-8000-000000000002");
+        QVERIFY(writeFocusGroup());
+        openSample();
+        window->chooseGroupFilter(workGroupId);
+
+        window->openTabGroup(reviewId);
+        QCOMPARE(window->currentTab(), reviewId);
+        const Task *task = model->taskOfTabGroup(reviewId);
+        QVERIFY(task);
+        Project project = *model->project(task->projectId);
+        project.groupId = personalGroupId;
+        model->setProject(project);
+        QCOMPARE(window->currentTab(), QString());
+        QVERIFY(window->openTabs().contains(reviewId));
+
+        FocusGroup focus = *model->focusGroup(focusId);
+        focus.group = workGroupId;
+        model->setFocusGroup(focus);
+        emit window->sidebar()->focusGroupOpenRequested(focusId, vectorItemId);
+        QCOMPARE(window->currentTab(), focusId);
+        focus.group = personalGroupId;
+        model->setFocusGroup(focus);
+        QCOMPARE(window->currentTab(), QString());
+        QVERIFY(window->openTabs().contains(focusId));
+    }
+
     // View > Choose Group… opens the group box's list; View > Show All
     // Groups clears the filter. See docs/ui.md#group-filter.
     void viewMenuChoosesGroups()
