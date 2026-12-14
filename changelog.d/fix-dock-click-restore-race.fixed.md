@@ -1,0 +1,1 @@
+- On macOS, a quick click on the Dock icon after it hid Mirante Pages shows the window again, instead of making it flash and hide.
