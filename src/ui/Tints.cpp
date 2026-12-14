@@ -38,6 +38,11 @@ QColor problemFill() { return QColor(0xf2, 0xb8, 0x3a); }
 
 QColor problemText() { return QColor(0x3d, 0x2a, 0x00); }
 
+QColor temporaryTabFill(const QPalette &palette)
+{
+    return mix(palette.color(QPalette::Window), problemFill(), temporaryTabStrength);
+}
+
 QColor tabGroupColour(const QString &name, const QPalette &palette)
 {
     const bool dark = palette.color(QPalette::Window).lightness() < 128;
