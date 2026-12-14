@@ -103,6 +103,7 @@ Each file records one design decision: what was decided, what else was considere
 | [0093](0093-downloads-save-straight-to-the-folder.md) | Downloads save straight to the download folder, as in Chrome | Proposed; a chosen folder by 0094 |
 | [0094](0094-a-setting-for-the-download-folder.md) | A setting chooses the download folder, as Chrome's Location | Proposed |
 | [0095](0095-a-focus-tab-group-chooses-its-group.md) | A focus tab group's group is chosen in its dialog | Proposed |
+| [0096](0096-an-unhide-counts-as-becoming-active.md) | An unhide counts as becoming active for a Dock click | Accepted |
 
 ## Template
 

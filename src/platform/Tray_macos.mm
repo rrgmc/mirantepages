@@ -178,7 +178,8 @@ struct Tray::Private
     MpReopenHandler *reopenHandler = nil;
     id unhideObserver = nil;
     id activeObserver = nil;
-    // When the app last became the active app, in CFAbsoluteTime.
+    // When the app last became the active app or was unhidden, in
+    // CFAbsoluteTime.
     double becameActiveAt = 0;
     // The last state asked for, which a delayed change checks it still applies.
     bool dockIconVisible = true;
@@ -263,7 +264,9 @@ void hideFromDock()
 
 // A Dock click on an app that is not active makes it active, then sends the
 // reopen event. The two come within one pass of the event loop, so an app that
-// became active this recently was not active before the click.
+// became active this recently was not active before the click. A click on a
+// hidden app unhides it, and the reopen event can come before the app is told
+// it became active, so an unhide counts as becoming active (decision 0096).
 constexpr double activationGrace = 0.5;
 
 bool Tray::reportsDockClicks() { return true; }
@@ -343,6 +346,8 @@ Tray::Tray(const QIcon &icon, const QIcon &monochromeIcon, const QString &toolTi
                     object:nil
                      queue:nil
                 usingBlock:^(NSNotification *) {
+                    if (tray)
+                        tray->d->becameActiveAt = CFAbsoluteTimeGetCurrent();
                     if (tray && !tray->d->dockIconVisible)
                         QMetaObject::invokeMethod(
                             tray.data(), [tray] { emit tray->reopened(); }, Qt::QueuedConnection);
