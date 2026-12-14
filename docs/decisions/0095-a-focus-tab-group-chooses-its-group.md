@@ -20,5 +20,5 @@ A group that is not in the workspace, as one made on another computer and not sy
 
 ## Consequences
 
-- A focus tab group can move between groups, as a project can. One moved out of the chosen group leaves the Focus section at once.
+- A focus tab group can move between groups, as a project can. One moved out of the chosen group leaves the Focus section at once and, if it shows, the page area.
 - Inbox entries still keep the group they were made with; filing an entry is how it reaches another group.
