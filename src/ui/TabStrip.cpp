@@ -15,6 +15,8 @@
 #include <QDropEvent>
 #include <QGuiApplication>
 #include <QKeyEvent>
+#include <QToolButton>
+#include <QWheelEvent>
 #include <QKeySequence>
 #include <QMimeData>
 #include <QMouseEvent>
@@ -26,6 +28,8 @@
 #include <QStyleOptionTab>
 #include <QToolButton>
 #include <QVariant>
+
+#include <cstdlib>
 
 namespace mirantepages {
 
@@ -59,6 +63,8 @@ QUrl addressOf(const QString &text)
 } // namespace
 
 struct TabStrip::Private {
+    // The wheel's turn not yet spent on a step, in eighths of a degree.
+    int wheelRest = 0;
     // The left button's press on a tab: the tab's id, since QTabBar moves
     // tabs during the drag, and the order of the tabs then.
     QString pressId;
@@ -559,6 +565,43 @@ void TabStrip::keyPressEvent(QKeyEvent *event)
         return;
     }
     QTabBar::keyPressEvent(event);
+}
+
+// A vertical wheel, or a sideways one, scrolls the tabs by a tab a notch
+// (120 eighths of a degree), as the scroll buttons do: down or right shows
+// the tabs after. QTabBar's own wheel changes the current tab, which makes
+// a page load. A sideways swipe on a touchpad keeps QTabBar's smooth scroll.
+// With every tab in view, the wheel does nothing.
+void TabStrip::wheelEvent(QWheelEvent *event)
+{
+    const QPoint angle = event->angleDelta();
+    if (!event->pixelDelta().isNull() && std::abs(angle.x()) > std::abs(angle.y())) {
+        QTabBar::wheelEvent(event);
+        return;
+    }
+    event->accept();
+    const int delta = std::abs(angle.y()) >= std::abs(angle.x()) ? angle.y() : angle.x();
+    if (delta == 0)
+        return;
+    // A turn the other way starts again.
+    if ((delta < 0) != (d->wheelRest < 0))
+        d->wheelRest = 0;
+    d->wheelRest += delta;
+    constexpr int notch = 120;
+    const Qt::ArrowType towards = d->wheelRest < 0 ? Qt::RightArrow : Qt::LeftArrow;
+    QToolButton *button = nullptr;
+    for (QToolButton *child : findChildren<QToolButton *>(Qt::FindDirectChildrenOnly)) {
+        if (child->arrowType() == towards)
+            button = child;
+    }
+    while (std::abs(d->wheelRest) >= notch) {
+        d->wheelRest += d->wheelRest < 0 ? notch : -notch;
+        if (!button || !button->isVisible() || !button->isEnabled()) {
+            d->wheelRest = 0;
+            return;
+        }
+        button->click();
+    }
 }
 
 void TabStrip::dragEnterEvent(QDragEnterEvent *event)

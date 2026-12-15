@@ -1,0 +1,1 @@
+- The mouse wheel over the tabs scrolls them sideways when they do not fit, instead of switching tabs.

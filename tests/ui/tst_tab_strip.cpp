@@ -4,7 +4,8 @@
 // and drags with the mouse: a reorder reported once when the tab is let go,
 // and a drag out of the strip that takes the pressed tab's item, or the
 // selected tabs' items. Ctrl+click and Shift+click select several tabs. The
-// separator's gap before the first temporary tab after an item.
+// separator's gap before the first temporary tab after an item. The wheel
+// scrolls the tabs sideways.
 #include "ui/TabStrip.h"
 
 #include <QApplication>
@@ -17,6 +18,7 @@
 #include <QStyle>
 #include <QTest>
 #include <QToolButton>
+#include <QWheelEvent>
 
 #include <algorithm>
 #include <memory>
@@ -153,6 +155,53 @@ private slots:
     }
 
     void cleanup() { strip.reset(); }
+
+    // The wheel scrolls a strip too narrow for its tabs by a tab a notch,
+    // down for the tabs after, and leaves the current tab as it is. A strip
+    // whose tabs all show does not move.
+    void wheelScrollsSideways()
+    {
+        const auto turn = [this](int dy, int dx = 0) {
+            const QPoint pos(strip->width() / 2, strip->height() / 2);
+            QWheelEvent event(QPointF(pos), QPointF(strip->mapToGlobal(pos)), QPoint(), QPoint(dx, dy), Qt::NoButton,
+                              Qt::NoModifier, Qt::NoScrollPhase, false);
+            QApplication::sendEvent(strip.get(), &event);
+        };
+        strip->show();
+        QVERIFY(QTest::qWaitForWindowExposed(strip.get()));
+        const int startX = strip->tabRect(0).x();
+        turn(-120);
+        QCOMPARE(strip->tabRect(0).x(), startX);   // every tab shows
+        QCOMPARE(strip->currentIndex(), 0);
+
+        for (int i = 0; i < 20; ++i) {
+            strip->addTab(QStringLiteral("More tab %1").arg(i));
+            strip->setTabData(strip->count() - 1, TabStrip::temporaryId());
+        }
+        strip->resize(300, 30);
+        strip->setCurrentIndex(0);
+        QApplication::processEvents();
+        const int before = strip->tabRect(0).x();
+        turn(-60);
+        QCOMPARE(strip->tabRect(0).x(), before);   // half a notch waits
+        turn(-60);
+        const int after = strip->tabRect(0).x();
+        QVERIFY(after < before);
+        turn(-120);
+        const int further = strip->tabRect(0).x();
+        QVERIFY(further < after);
+        QCOMPARE(strip->currentIndex(), 0);
+
+        // Up, and a sideways wheel to the left, scroll back, as far as the
+        // first tab. The scroll buttons' steps differ by direction, so only
+        // the direction is checked.
+        turn(120);
+        QVERIFY(strip->tabRect(0).x() > further);
+        for (int i = 0; i < 5; ++i)
+            turn(0, 120);
+        QCOMPARE(strip->tabRect(0).x(), before);
+        QCOMPARE(strip->currentIndex(), 0);
+    }
 
     void ids()
     {
