@@ -3,7 +3,7 @@
 // service worker holds the native port.
 
 import type { ConnectionStatus } from "./connection";
-import type { AddItemsAnswer, Destinations, Item, Place, Target } from "./protocol";
+import type { AddItemsAnswer, Destinations, Item, OpenTarget, Place, Target } from "./protocol";
 
 export type PageRequest =
   | { kind: "status" }
@@ -11,7 +11,25 @@ export type PageRequest =
   | { kind: "addItems"; target: Target; items: Item[] }
   | { kind: "findPages"; urls: string[] }
   | { kind: "startApp" }
-  | { kind: "openInApp"; tabGroupId: string };
+  | { kind: "openInApp"; target: OpenTarget };
+
+// Every kind of PageRequest, once: the compiler refuses a kind left out, so
+// the service worker answers each one.
+const PAGE_REQUEST_KINDS: Record<PageRequest["kind"], true> = {
+  status: true,
+  listDestinations: true,
+  addItems: true,
+  findPages: true,
+  startApp: true,
+  openInApp: true,
+};
+
+/** Says whether a message from one of the extension's pages is a request the service worker answers. */
+export function isPageRequest(message: unknown): message is PageRequest {
+  if (typeof message !== "object" || message === null) return false;
+  const kind = (message as { kind?: unknown }).kind;
+  return typeof kind === "string" && Object.hasOwn(PAGE_REQUEST_KINDS, kind);
+}
 
 /** What the popup needs to know about the connection. */
 export interface StatusInfo extends ConnectionStatus {

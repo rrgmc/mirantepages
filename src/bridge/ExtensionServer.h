@@ -57,8 +57,9 @@ signals:
     // extensionVersion() changed, such as when a newer connection with
     // another version became the latest; also when it becomes empty.
     void extensionVersionChanged(const QString &version);
-    // The handler's signal, passed on.
-    void openInAppRequested(const QString &tabGroupId);
+    // The handler's signals, passed on.
+    void openInAppRequested(const QString &tabGroupId, const QString &itemId);
+    void openInboxRequested(const QString &entryId);
 
 private:
     // Emits the two signals above for what changed since the last call.

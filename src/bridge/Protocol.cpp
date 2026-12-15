@@ -17,6 +17,8 @@
 
 #include <vector>
 
+#include <algorithm>
+
 namespace mirantepages {
 
 namespace {
@@ -30,6 +32,8 @@ const QString kUrl = QStringLiteral("url");
 const QString kTitle = QStringLiteral("title");
 const QString kTabGroupId = QStringLiteral("tabGroupId");
 const QString kInbox = QStringLiteral("inbox");
+const QString kItemId = QStringLiteral("itemId");
+const QString kEntryId = QStringLiteral("entryId");
 const QString kAdded = QStringLiteral("added");
 const QString kSkipped = QStringLiteral("skipped");
 const QString kWebKind = QStringLiteral("web");
@@ -382,8 +386,9 @@ struct ProtocolHandler::Private {
 
     // Where each address the extension asks about is saved: in which tab
     // groups, of active and closed tasks, and in the Inbox. Items in the
-    // trash are left out. The answer names places only; it gives no
-    // addresses beyond those asked about.
+    // trash are left out. Each place names the first item, or Inbox entry,
+    // that holds the page, so openInApp can show it. The answer names
+    // places and ids only; it gives no addresses beyond those asked about.
     QJsonObject findPages(const Request &request) const
     {
         const QJsonValue urlsValue = request.message->value(QStringLiteral("urls"));
@@ -419,8 +424,14 @@ struct ProtocolHandler::Private {
             const auto it = places.find(key);
             if (it == places.end())
                 return;
-            // A tab group that holds the page twice is named once.
-            if (!it->contains(place))
+            // A tab group that holds the page twice, or the Inbox, is named
+            // once, with its first item.
+            const auto samePlace = [&place](const QJsonValue &other) {
+                const QJsonObject known = other.toObject();
+                return known.value(kInbox) == place.value(kInbox)
+                    && known.value(kTabGroupId) == place.value(kTabGroupId);
+            };
+            if (std::none_of(it->begin(), it->end(), samePlace))
                 it->append(place);
         };
 
@@ -432,17 +443,19 @@ struct ProtocolHandler::Private {
                     for (const Task *task : sorting::sortedTasks(model.tasksOfProject(project->id), true)) {
                         const QJsonArray path{group->name, project->name, task->title};
                         for (const TabGroup &tabGroup : task->tabGroups) {
-                            const QJsonObject place{
-                                {kTabGroupId, tabGroup.id}, {kName, tabGroup.name}, {QStringLiteral("path"), path}};
-                            for (const Item &item : tabGroup.items)
-                                addPlace(keyOf(item), place);
+                            for (const Item &item : tabGroup.items) {
+                                addPlace(keyOf(item), QJsonObject{{kTabGroupId, tabGroup.id},
+                                                                  {kName, tabGroup.name},
+                                                                  {QStringLiteral("path"), path},
+                                                                  {kItemId, item.id}});
+                            }
                         }
                     }
                 }
             }
             for (const InboxEntry *entry : model.inboxEntries()) {
                 if (groupfilter::showsInboxEntry(filter, *entry))
-                    addPlace(keyOf(entry->item), QJsonObject{{kInbox, true}});
+                    addPlace(keyOf(entry->item), QJsonObject{{kInbox, true}, {kEntryId, entry->id}});
             }
         }
 
@@ -452,16 +465,36 @@ struct ProtocolHandler::Private {
         return reply(request, QJsonObject{{QStringLiteral("found"), found}});
     }
 
+    // Shows a tab group, at itemId when it holds that item, or the Inbox,
+    // with entryId selected when it is there. An unknown item or entry
+    // shows the tab group or the Inbox alone.
     QJsonObject openInApp(const Request &request)
     {
-        const QJsonValue id = request.message->value(kTabGroupId);
+        const QJsonObject &message = *request.message;
+        const QJsonValue itemValue = message.value(kItemId);
+        const QJsonValue entryValue = message.value(kEntryId);
+        if ((!itemValue.isUndefined() && !itemValue.isString()) || (!entryValue.isUndefined() && !entryValue.isString()))
+            return badRequest(request.id, ProtocolHandler::tr("openInApp's itemId and entryId must be text."));
+        if (message.value(kInbox).toBool(false)) {
+            if (!hasWorkspace())
+                return noWorkspace(request.id);
+            const InboxEntry *entry = model.inboxEntry(entryValue.toString());
+            const bool shown = entry && groupfilter::showsInboxEntry(filter, *entry);
+            emit q.openInboxRequested(shown ? entry->id : QString());
+            return reply(request);
+        }
+        const QJsonValue id = message.value(kTabGroupId);
         if (!id.isString())
-            return badRequest(request.id, ProtocolHandler::tr("openInApp needs a tabGroupId."));
+            return badRequest(request.id, ProtocolHandler::tr("openInApp needs a tabGroupId, or inbox."));
         if (!hasWorkspace())
             return noWorkspace(request.id);
-        if (!liveTabGroup(id.toString()))
+        const TabGroup *tabGroup = liveTabGroup(id.toString());
+        if (!tabGroup)
             return unknownTabGroup(request.id);
-        emit q.openInAppRequested(id.toString());
+        const QString itemId = itemValue.toString();
+        const bool holds = std::any_of(tabGroup->items.begin(), tabGroup->items.end(),
+                                       [&itemId](const Item &item) { return item.id == itemId; });
+        emit q.openInAppRequested(tabGroup->id, holds ? itemId : QString());
         return reply(request);
     }
 };

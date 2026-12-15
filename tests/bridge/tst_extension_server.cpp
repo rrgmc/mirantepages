@@ -391,6 +391,11 @@ private slots:
         QVERIFY(client->waitFor(1));
         QCOMPARE(requested.count(), 1);
         QCOMPARE(requested.at(0).at(0).toString(), docsId);
+
+        QSignalSpy inbox(server.get(), &ExtensionServer::openInboxRequested);
+        client->send(line(request(QStringLiteral("openInApp"), QStringLiteral("ext-3"), {{QStringLiteral("inbox"), true}})));
+        QVERIFY(client->waitFor(2));
+        QCOMPARE(inbox.count(), 1);
     }
 
     void addItemsChangesTheModel()

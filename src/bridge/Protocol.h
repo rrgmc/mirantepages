@@ -74,8 +74,11 @@ public:
     QJsonObject handle(const QJsonObject &message, ConnectionInfo &connection);
 
 signals:
-    // openInApp with a known tab group.
-    void openInAppRequested(const QString &tabGroupId);
+    // openInApp with a known tab group, and the item to show in it, or
+    // empty for its current one.
+    void openInAppRequested(const QString &tabGroupId, const QString &itemId);
+    // openInApp with inbox: the Inbox, with the entry to select, or empty.
+    void openInboxRequested(const QString &entryId);
 
 private:
     struct Private;

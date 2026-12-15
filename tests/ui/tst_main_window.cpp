@@ -1750,15 +1750,16 @@ private slots:
         window.reset();
     }
 
-    // The extension's openInApp opens the tab group and shows the window,
-    // restored if it was minimised.
+    // The extension's openInApp opens the tab group, at an item if given, or
+    // the Inbox at an entry, and shows the window, restored if it was
+    // minimised.
     void openInAppOpensTheTabGroup()
     {
         openSample();
         ExtensionServer server(*model, *settings);
         window->setExtension(&server, nullptr);
         window->showMinimized();
-        emit server.openInAppRequested(reviewId);
+        emit server.openInAppRequested(reviewId, {});
         QCOMPARE(window->currentTab(), reviewId);
         QVERIFY(window->isVisible());
         QVERIFY(!window->isMinimized());
@@ -1767,19 +1768,31 @@ private slots:
         window->setTrayPresent(true);
         window->hideToTray();
         QVERIFY(window->isInTray());
-        emit server.openInAppRequested(mockupsId);
+        emit server.openInAppRequested(mockupsId, {});
         QCOMPARE(window->currentTab(), mockupsId);
         QVERIFY(!window->isInTray());
         QVERIFY(window->isVisible());
 
         // An unknown tab group opens nothing.
         const QStringList before = window->openTabs();
-        emit server.openInAppRequested(QStringLiteral("d0000000-0000-4000-8000-0000000000ff"));
+        emit server.openInAppRequested(QStringLiteral("d0000000-0000-4000-8000-0000000000ff"), {});
         QCOMPARE(window->openTabs(), before);
+
+        // At the item given, with its row selected in the sidebar.
+        emit server.openInAppRequested(reviewId, pipelineItemId);
+        QCOMPARE(window->currentTab(), reviewId);
+        QCOMPARE(window->tabGroupView(reviewId)->currentItemId(), pipelineItemId);
+        QCOMPARE(window->sidebar()->currentId(), pipelineItemId);
+
+        // The Inbox, with the entry selected.
+        const QString entryId = model->inboxEntries().front()->id;
+        emit server.openInboxRequested(entryId);
+        QCOMPARE(window->currentTab(), kInboxId);
+        QCOMPARE(qobject_cast<InboxView *>(currentPage())->selectedIds(), QStringList{entryId});
 
         // Without the server, its signals reach the window no more.
         window->setExtension(nullptr, nullptr);
-        emit server.openInAppRequested(releaseNotesId);
+        emit server.openInAppRequested(releaseNotesId, {});
         QVERIFY(!window->openTabs().contains(releaseNotesId));
         window.reset();
     }

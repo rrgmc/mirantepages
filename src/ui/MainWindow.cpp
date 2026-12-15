@@ -1766,10 +1766,20 @@ void MainWindow::setExtension(ExtensionServer *server, platform::HostRegistratio
         return;
     // The extension lists, and adds to, only what the filter shows.
     server->handler().setGroupFilter(d->groupFilter);
-    // openInApp from the extension: the tab group shows, and the window
+    // openInApp from the extension: the tab group shows, at the item when
+    // one is given, or the Inbox with the entry selected, and the window
     // comes to the front.
-    connect(server, &ExtensionServer::openInAppRequested, this, [this](const QString &tabGroupId) {
-        openTabGroup(tabGroupId);
+    connect(server, &ExtensionServer::openInAppRequested, this,
+            [this](const QString &tabGroupId, const QString &itemId) {
+                openTabGroup(tabGroupId, itemId);
+                if (!itemId.isEmpty())
+                    d->sidebar->reveal(itemId);
+                bringToFront();
+            });
+    connect(server, &ExtensionServer::openInboxRequested, this, [this](const QString &entryId) {
+        openInbox();
+        if (auto *inbox = qobject_cast<InboxView *>(d->area->view(kInboxId)); inbox && !entryId.isEmpty())
+            inbox->setSelectedIds({entryId});
         bringToFront();
     });
 }
