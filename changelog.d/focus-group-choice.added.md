@@ -1,1 +1,0 @@
-- The focus tab group dialog chooses the group the focus tab group belongs to, so focus tab groups made with All Groups can show under one group.

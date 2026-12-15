@@ -2,6 +2,28 @@
 
 All notable changes to Mirante Pages are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.10.0] - 2026-12-15
+
+### Added
+
+- The extension's popup says at the top when the page is saved already, with Show in App, which shows the saved page's tab in the app.
+- Show Selected in Sidebar (F5) on a temporary tab whose page is saved elsewhere selects that saved item's row.
+- The focus tab group dialog chooses the group the focus tab group belongs to, so focus tab groups made with All Groups can show under one group.
+- A History menu lists the items changed and opened last, and Back and Forward buttons in the toolbar go back to the tab groups and tabs shown before.
+- History > Switch to Last Tab (`` Ctrl+` ``, `` Control+` `` on macOS) goes between the current tab and the one shown before it.
+
+### Changed
+
+- Temporary tabs have an amber background, so they stand out from the items' tabs.
+- The mouse wheel over the tabs scrolls them sideways when they do not fit, instead of switching tabs.
+
+### Fixed
+
+- The extension's popup now says where the pages to send are saved already; the note never showed before.
+- Show Selected in Sidebar (F5), pressed outside the sidebar, shows the row of the page you are looking at, not a row selected earlier in the sidebar.
+- A tab group or focus tab group that shows no longer stays on screen after it moves out of the chosen group.
+- On macOS, a quick click on the Dock icon after it hid Mirante Pages shows the window again, instead of making it flash and hide.
+
 ## [1.9.0] - 2026-12-13
 
 ### Added
