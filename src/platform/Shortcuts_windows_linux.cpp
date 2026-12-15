@@ -21,5 +21,10 @@ QKeySequence defaultGlobalHotkey() { return QKeySequence(Qt::ALT | Qt::SHIFT | Q
 QKeySequence openTrashKey() { return QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_3); }
 QKeySequence openRecentKey() { return QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_4); }
 QKeySequence downloadsKey() { return QKeySequence(Qt::CTRL | Qt::Key_J); }
+QKeySequence historyBackKey() { return QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_Minus); }
+QList<QKeySequence> historyForwardKeys()
+{
+    return {QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_Minus), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_Underscore)};
+}
 
 } // namespace mirantepages::platform

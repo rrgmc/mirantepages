@@ -1,0 +1,1 @@
+- A History menu lists the items changed and opened last, and Back and Forward buttons in the toolbar go back to the tab groups and tabs shown before.

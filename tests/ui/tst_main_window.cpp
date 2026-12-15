@@ -1239,6 +1239,72 @@ private slots:
         QCOMPARE(settings->openedItems(window->workspace()).front().itemId, first);
     }
 
+    // Back and Forward move through what was shown, from the History menu
+    // and the toolbar, and enable as there is somewhere to go. Opening
+    // another workspace starts again from what it shows.
+    void backAndForward()
+    {
+        openSample();
+        auto *toolBar = window->findChild<MainToolBar *>(QStringLiteral("mainToolBar"));
+        auto *back = window->findChild<QAction *>(QStringLiteral("historyBackAction"));
+        auto *forward = window->findChild<QAction *>(QStringLiteral("historyForwardAction"));
+        QVERIFY(toolBar && back && forward);
+        window->openTabGroup(reviewId);
+        window->openTabGroup(releaseNotesId);
+        window->openInbox();
+        QVERIFY(back->isEnabled());
+        QVERIFY(toolBar->backButton()->isEnabled());
+        QVERIFY(!forward->isEnabled());
+        QVERIFY(!toolBar->forwardButton()->isEnabled());
+
+        back->trigger();
+        QCOMPARE(window->currentTab(), releaseNotesId);
+        toolBar->backButton()->click();
+        QCOMPARE(window->currentTab(), reviewId);
+        QVERIFY(forward->isEnabled());
+        QVERIFY(toolBar->forwardButton()->isEnabled());
+        forward->trigger();
+        QCOMPARE(window->currentTab(), releaseNotesId);
+
+        // Another tab of the same tab group is a step of its own.
+        window->goBack();
+        TabGroupView *view = window->tabGroupView(reviewId);
+        const QString first = view->currentItemId();
+        view->strip()->setCurrentIndex(1);
+        QVERIFY(view->currentItemId() != first);
+        QVERIFY(!forward->isEnabled());
+        window->goBack();
+        QCOMPARE(window->currentTab(), reviewId);
+        QCOMPARE(view->currentItemId(), first);
+
+        openSample();
+        QVERIFY(!back->isEnabled());
+        QVERIFY(!forward->isEnabled());
+    }
+
+    // History > Changed and Opened list Recent's items; a row opens its
+    // item in its tab group, and Show All opens Recent at that tab.
+    void historyMenu()
+    {
+        openSample();
+        window->openTabGroup(reviewId, pipelineItemId);
+        window->openInbox();
+        auto *opened = window->findChild<QMenu *>(QStringLiteral("historyOpenedMenu"));
+        auto *changed = window->findChild<QMenu *>(QStringLiteral("historyChangedMenu"));
+        QVERIFY(opened && changed);
+        emit changed->aboutToShow();
+        QVERIFY(changed->actions().size() > 2);
+        emit opened->aboutToShow();
+        const QList<QAction *> actions = opened->actions();
+        actions.constFirst()->trigger();
+        QCOMPARE(window->currentTab(), reviewId);
+        QCOMPARE(window->tabGroupView(reviewId)->currentItemId(), pipelineItemId);
+
+        actions.constLast()->trigger();   // Show All
+        QCOMPARE(window->currentTab(), kRecentId);
+        QCOMPARE(qobject_cast<RecentView *>(currentPage())->currentTab(), RecentView::Tab::Opened);
+    }
+
     void trashedTaskClosesItsTabGroups()
     {
         openSample();

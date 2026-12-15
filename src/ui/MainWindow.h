@@ -32,6 +32,7 @@ class Sidebar;
 class Store;
 class TabArea;
 class TabGroupView;
+class TabHistory;
 class UpdateChecks;
 namespace platform {
 class HostRegistration;
@@ -76,6 +77,12 @@ public:
     // The items changed and opened last, in the page area, in two tabs.
     // Opening one of its items works as in Favorites. See docs/ui.md#recent.
     void openRecent();
+    // History > Back and Forward, and the toolbar's buttons: show what the
+    // page area showed before, or after, skipping what is gone. See
+    // docs/ui.md#back-and-forward.
+    void goBack();
+    void goForward();
+    TabHistory *tabHistory() const;   // for tests
     void closeTab(const QString &id);   // tab group id, kInboxId, kFavoritesId, kRecentId or kTrashId
     QStringList openTabs() const;       // the open views, in the order opened
     QString currentTab() const;         // the shown one

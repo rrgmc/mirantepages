@@ -50,6 +50,7 @@
 #include "ui/Switcher.h"
 #include "ui/TabArea.h"
 #include "ui/TabGroupView.h"
+#include "ui/TabHistory.h"
 #include "ui/Tints.h"
 #include "ui/TrashView.h"
 #include "ui/UndoBar.h"
@@ -90,6 +91,7 @@
 #include <QUrl>
 #include <QVBoxLayout>
 
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -168,6 +170,12 @@ struct MainWindow::Private {
     // The items opened on this computer, for Recent.
     RecentlyOpened *recentlyOpened = nullptr;
     OpenTabsState lastShown;   // what was shown at the last tabsChanged, so only a change records
+    // What the page area showed, for Back and Forward, and whether a move
+    // through it is showing an entry, which it must not add again.
+    TabHistory *tabHistory = nullptr;
+    bool movingInHistory = false;
+    QAction *backAction = nullptr;
+    QAction *forwardAction = nullptr;
     // The browser extension's server and the host's registration, for
     // Settings…; either may be null.
     ExtensionServer *extensionServer = nullptr;
@@ -307,6 +315,8 @@ struct MainWindow::Private {
             const OpenTabsState shown = openTabsState();
             sidebar->setOpen(shown.current, shown.currentItem);
             recordOpened(shown);
+            if (!holdSaving && !movingInHistory)
+                tabHistory->visit(shown);
         });
         // The breadcrumb's group, project or task, or Show in Sidebar.
         QObject::connect(area, &TabArea::revealRequested, q, [this](const QString &id) {
@@ -325,6 +335,8 @@ struct MainWindow::Private {
         toolBar->setSidebarShown(sidebar->isVisibleTo(q));
         QObject::connect(toolBar, &MainToolBar::sidebarToggled, q, [this](bool on) { showSidebar(on); });
         QObject::connect(toolBar, &MainToolBar::goToRequested, q, [this] { showSwitcher(); });
+        QObject::connect(toolBar, &MainToolBar::backRequested, q, &MainWindow::goBack);
+        QObject::connect(toolBar, &MainToolBar::forwardRequested, q, &MainWindow::goForward);
         QObject::connect(toolBar, &MainToolBar::inboxRequested, q, &MainWindow::openInbox);
         QObject::connect(toolBar, &MainToolBar::settingsRequested, q, [this] { showSettings(); });
         QObject::connect(toolBar, &MainToolBar::downloadsRequested, q, &MainWindow::showDownloads);
@@ -770,7 +782,30 @@ struct MainWindow::Private {
     void restoreOpenTabs()
     {
         holdSaving = true;
-        const OpenTabsState state = settings.openTabs(workspace);
+        tabHistory->clear();
+        showState(settings.openTabs(workspace), false);
+        // What was restored is not an opening, even if a later signal reports it.
+        lastShown = openTabsState();
+        holdSaving = false;
+        saveOpenTabs();
+        // Back starts from what was restored.
+        tabHistory->visit(lastShown);
+    }
+
+    // Whether a view of the state can still show: the Inbox, Favorites,
+    // Recent and the Trash always can; a tab group while it is in the
+    // workspace and out of the trash; a focus tab group while it exists.
+    bool canShow(const OpenTabsState &state) const
+    {
+        static const QStringList views{kInboxId, kTrashId, kFavoritesId, kRecentId};
+        return views.contains(state.current) || canOpen(state.current) || model.focusGroup(state.current);
+    }
+
+    // Shows the state's view, at its item. widen shows all groups if the
+    // group filter hides it; what is restored at the start is hidden after,
+    // by hideFiltered().
+    void showState(const OpenTabsState &state, bool widen)
+    {
         if (state.current == kInboxId)
             q->openInbox();
         else if (state.current == kTrashId)
@@ -779,14 +814,80 @@ struct MainWindow::Private {
             q->openFavorites();
         else if (state.current == kRecentId)
             q->openRecent();
-        else if (canOpen(state.current))
+        else if (canOpen(state.current)) {
+            if (widen)
+                widenFilterFor(state.current);
             area->openTabGroup(state.current, state.currentItem);
-        else if (model.focusGroup(state.current))
+        } else if (model.focusGroup(state.current)) {
+            if (widen)
+                widenFilterFor(state.current);
             area->openFocusGroup(state.current, state.currentItem);
-        // What was restored is not an opening, even if a later signal reports it.
-        lastShown = openTabsState();
-        holdSaving = false;
-        saveOpenTabs();
+        }
+    }
+
+    // Back or Forward: the entry found shows without being added again; if
+    // it shows another item, as when its item was removed, that replaces it.
+    void moveInHistory(bool back)
+    {
+        const auto accept = [this](const OpenTabsState &state) { return canShow(state); };
+        const std::optional<OpenTabsState> target = back ? tabHistory->back(accept) : tabHistory->forward(accept);
+        if (!target)
+            return;
+        movingInHistory = true;
+        showState(*target, true);
+        movingInHistory = false;
+        tabHistory->replaceCurrent(openTabsState());
+    }
+
+    void updateHistoryActions()
+    {
+        const bool back = tabHistory->canGoBack();
+        const bool forward = tabHistory->canGoForward();
+        backAction->setEnabled(back);
+        forwardAction->setEnabled(forward);
+        toolBar->setHistory(back, forward);
+    }
+
+    // History > Changed and Opened: the items of Recent's tabs, at most
+    // historyMenuRows, then Show All, which opens Recent at that tab. Built
+    // each time the menu opens. See docs/ui.md#the-history-menu.
+    static constexpr int historyMenuRows = 20;
+
+    void fillHistoryMenu(QMenu *menu, RecentView::Tab tab)
+    {
+        menu->clear();
+        const std::vector<recent::Entry> entries = tab == RecentView::Tab::Changed
+            ? recent::changed(model, kinds, groupFilter)
+            : recent::opened(model, kinds, recentlyOpened->items(), groupFilter);
+        int rows = 0;
+        for (const recent::Entry &entry : entries) {
+            if (rows++ == historyMenuRows)
+                break;
+            QString title = entry.title;
+            // & would mark a mnemonic.
+            title.replace(QLatin1Char('&'), QStringLiteral("&&"));
+            QAction *action = menu->addAction(title);
+            if (const Item *item = model.item(entry.itemId))
+                action->setIcon(itemIcons ? itemIcons->icon(*item) : QIcon());
+            action->setToolTip(entry.address.isEmpty() ? entry.where : entry.where + QLatin1Char('\n') + entry.address);
+            const QString tabGroupId = entry.tabGroupId;
+            const QString itemId = entry.itemId;
+            QObject::connect(action, &QAction::triggered, q, [this, tabGroupId, itemId] {
+                q->openTabGroup(tabGroupId, itemId);
+                sidebar->reveal(itemId);
+            });
+        }
+        if (entries.empty())
+            menu->addAction(tab == RecentView::Tab::Changed ? MainWindow::tr("No Changed Items")
+                                                            : MainWindow::tr("No Opened Items"))
+                ->setEnabled(false);
+        menu->addSeparator();
+        QAction *all = menu->addAction(MainWindow::tr("Show All"));
+        QObject::connect(all, &QAction::triggered, q, [this, tab] {
+            q->openRecent();
+            if (auto *view = qobject_cast<RecentView *>(area->view(kRecentId)))
+                view->setCurrentTab(tab);
+        });
     }
 
     // Manage Profiles…: the dialog edits the workspace's profiles. The
@@ -1106,6 +1207,35 @@ struct MainWindow::Private {
         QObject::connect(collapseUnder, &QAction::triggered, q,
                          [this] { sidebar->setFocusedSubtreeExpanded(false); });
 
+        // The History menu: Back and Forward through what the page area
+        // showed, then the items of Recent's two tabs. See
+        // docs/ui.md#the-history-menu.
+        QMenu *history = bar->addMenu(MainWindow::tr("Hi&story"));
+        history->setObjectName(QStringLiteral("historyMenu"));
+        backAction = history->addAction(lineIcon(QStringLiteral("back")), MainWindow::tr("&Back"));
+        backAction->setObjectName(QStringLiteral("historyBackAction"));
+        backAction->setShortcut(platform::historyBackKey());
+        backAction->setShortcutContext(Qt::ApplicationShortcut);
+        QObject::connect(backAction, &QAction::triggered, q, &MainWindow::goBack);
+        forwardAction = history->addAction(lineIcon(QStringLiteral("forward")), MainWindow::tr("&Forward"));
+        forwardAction->setObjectName(QStringLiteral("historyForwardAction"));
+        forwardAction->setShortcuts(platform::historyForwardKeys());
+        forwardAction->setShortcutContext(Qt::ApplicationShortcut);
+        QObject::connect(forwardAction, &QAction::triggered, q, &MainWindow::goForward);
+        history->addSeparator();
+        QMenu *changedMenu = history->addMenu(MainWindow::tr("&Changed"));
+        changedMenu->setObjectName(QStringLiteral("historyChangedMenu"));
+        changedMenu->setToolTipsVisible(true);
+        QObject::connect(changedMenu, &QMenu::aboutToShow, q,
+                         [this, changedMenu] { fillHistoryMenu(changedMenu, RecentView::Tab::Changed); });
+        QMenu *openedMenu = history->addMenu(MainWindow::tr("&Opened"));
+        openedMenu->setObjectName(QStringLiteral("historyOpenedMenu"));
+        openedMenu->setToolTipsVisible(true);
+        QObject::connect(openedMenu, &QMenu::aboutToShow, q,
+                         [this, openedMenu] { fillHistoryMenu(openedMenu, RecentView::Tab::Opened); });
+        updateHistoryActions();
+        QObject::connect(tabHistory, &TabHistory::changed, q, [this] { updateHistoryActions(); });
+
         QMenu *profilesMenu = bar->addMenu(MainWindow::tr("&Profiles"));
         manageProfilesAction = profilesMenu->addAction(MainWindow::tr("&Manage Profiles…"));
         manageProfilesAction->setObjectName(QStringLiteral("manageProfilesAction"));
@@ -1322,6 +1452,7 @@ MainWindow::MainWindow(Model &model, Store &store, DeviceSettings &settings, con
 
     d->itemIcons = new ItemIcons(model, kinds, web.icons, this);
     d->recentlyOpened = new RecentlyOpened(settings, this);
+    d->tabHistory = new TabHistory(this);
     d->itemIcons->setPageIconsShown(settings.pageIcons());
     d->groupFilter = new GroupFilter(model, this);
     d->sidebar = new Sidebar(model, kinds);
@@ -1706,6 +1837,12 @@ void MainWindow::openRecent()
     connect(recent, &RecentView::revealRequested, d->sidebar, &Sidebar::reveal);
     d->area->addTab(kRecentId, recent, lineIcon(QStringLiteral("recent")), tr("Recent"));
 }
+
+void MainWindow::goBack() { d->moveInHistory(true); }
+
+void MainWindow::goForward() { d->moveInHistory(false); }
+
+TabHistory *MainWindow::tabHistory() const { return d->tabHistory; }
 
 // Closing drops the view. Nothing in the workspace changes.
 void MainWindow::closeTab(const QString &id) { d->area->closeTab(id); }
