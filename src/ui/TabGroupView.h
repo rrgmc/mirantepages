@@ -58,6 +58,9 @@ public:
     QWidget *header() const;
     ItemView *viewOf(const QString &itemId) const;   // nullptr if absent
     ItemView *currentView() const;
+    // The address the current tab shows: its page's, else a temporary tab's
+    // first address or an item's saved one. Empty for a tab without one.
+    QUrl currentAddress() const;
     int temporaryCount() const;
 
     // The commands of the tab strip and the window's shortcuts.

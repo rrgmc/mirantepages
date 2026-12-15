@@ -1844,6 +1844,8 @@ ItemView *TabGroupView::viewOf(const QString &itemId) const { return d->tabs.val
 
 ItemView *TabGroupView::currentView() const { return d->tabs.value(d->currentTab).view; }
 
+QUrl TabGroupView::currentAddress() const { return d->currentTab.isEmpty() ? QUrl() : d->addressOf(d->currentTab); }
+
 int TabGroupView::temporaryCount() const
 {
     int count = 0;

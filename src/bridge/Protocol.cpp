@@ -6,6 +6,7 @@
 #include "core/GroupColours.h"
 #include "core/GroupFilter.h"
 #include "core/Model.h"
+#include "core/SamePage.h"
 #include "core/Sorting.h"
 #include "core/Store.h"
 #include "host/ExtensionNames.h"
@@ -79,18 +80,8 @@ QUrl pageAddress(const QJsonValue &entry)
     return address;
 }
 
-// The form of an address that findPages compares: without a trailing slash
-// at the end of its path, without an empty fragment ("#"), and fully
-// encoded. Two addresses with the same form are the same page.
-QString addressKey(const QUrl &address)
-{
-    QUrl url = address.adjusted(QUrl::StripTrailingSlash | QUrl::NormalizePathSegments);
-    if (url.path() == QLatin1String("/"))   // StripTrailingSlash keeps a lone "/"
-        url.setPath(QString());
-    if (url.fragment().isEmpty())
-        url.setFragment(QString());
-    return url.toString(QUrl::FullyEncoded);
-}
+// The form of an address that findPages compares. See samepage::key().
+QString addressKey(const QUrl &address) { return samepage::key(address); }
 
 } // namespace
 

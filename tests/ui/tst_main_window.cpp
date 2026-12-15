@@ -32,6 +32,7 @@
 #include "core/GroupColours.h"
 #include "core/GroupFilter.h"
 #include "core/Model.h"
+#include "core/SamePage.h"
 #include "core/Store.h"
 #include "kinds/ItemContext.h"
 #include "kinds/ItemView.h"
@@ -2339,6 +2340,34 @@ private slots:
         QVERIFY(sidebar->isVisibleTo(window.get()));
         QCOMPARE(sidebar->currentId(), pipelineItemId);
         QVERIFY(sidebar->tree()->isExpanded(sidebar->model()->indexOf(reviewId)));
+    }
+
+    // F5 on a temporary tab whose page is saved elsewhere reveals that
+    // item; a page saved nowhere reveals the tab group.
+    void showSelectedRevealsTheSavedTemporaryPage()
+    {
+        openSample();
+        auto *sidebar = window->findChild<Sidebar *>();
+        QVERIFY(sidebar);
+        QAction *showSelected = window->findChild<QAction *>(QStringLiteral("showSelectedAction"));
+        window->openTabGroup(releaseNotesId);
+        TabGroupView *view = window->tabGroupView(releaseNotesId);
+        const QString saved = model->item(pipelineItemId)->config.value(QStringLiteral("url")).toString();
+        QVERIFY(!saved.isEmpty());
+
+        // The same page with a trailing slash added.
+        view->openTemporaryTab(QUrl(saved.endsWith(QLatin1Char('/')) ? saved : saved + QLatin1Char('/')));
+        QVERIFY(view->currentItemId().isEmpty());
+        sidebar->collapseAll();
+        sidebar->collapseAll();
+        if (QWidget *focused = QApplication::focusWidget())
+            focused->clearFocus();
+        showSelected->trigger();
+        QCOMPARE(sidebar->currentId(), pipelineItemId);
+
+        view->openTemporaryTab(QUrl(QStringLiteral("https://nowhere.example/page")));
+        showSelected->trigger();
+        QCOMPARE(sidebar->currentId(), releaseNotesId);
     }
 
     // F5 outside the sidebar, on the Inbox, Favorites, the Trash or a focus
