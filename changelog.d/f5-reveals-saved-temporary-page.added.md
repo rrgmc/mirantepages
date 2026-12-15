@@ -1,1 +1,0 @@
-- Show Selected in Sidebar (F5) on a temporary tab whose page is saved elsewhere selects that saved item's row.

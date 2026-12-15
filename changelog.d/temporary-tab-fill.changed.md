@@ -1,1 +1,0 @@
-- Temporary tabs have an amber background, so they stand out from the items' tabs.

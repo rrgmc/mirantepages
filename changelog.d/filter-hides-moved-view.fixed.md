@@ -1,1 +1,0 @@
-- A tab group or focus tab group that shows no longer stays on screen after it moves out of the chosen group.
