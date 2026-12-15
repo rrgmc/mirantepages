@@ -31,5 +31,16 @@ QKeySequence openRecentKey();
 // The key that opens the Downloads window, as in Chrome: Command+Option+L on
 // macOS, Ctrl+J elsewhere.
 QKeySequence downloadsKey();
+// The keys of History > Back and Forward, which move through what the page
+// area showed, as VS Code's Go Back and Go Forward do: Control+- and
+// Control+Shift+- on macOS, Ctrl+Alt+- and Ctrl+Shift+- elsewhere. A page
+// keeps Alt+Left and Command+[ for its own history. Forward also takes the
+// key as Shift+- arrives on some keyboards, as an underscore; the first key
+// is the one menus and tooltips show.
+QKeySequence historyBackKey();
+// The key of History > Switch to Last Tab, by the left hand: Control+` on
+// macOS, where Command+` goes to the app's next window; Ctrl+` elsewhere.
+QKeySequence lastTabKey();
+QList<QKeySequence> historyForwardKeys();
 
 } // namespace mirantepages::platform

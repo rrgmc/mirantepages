@@ -93,6 +93,8 @@ struct MainToolBar::Private {
     const GroupFilter &filter;
     QComboBox *groups = nullptr;
     QToolButton *sidebar = nullptr;
+    QToolButton *back = nullptr;
+    QToolButton *forward = nullptr;
     QToolButton *add = nullptr;
     QToolButton *inbox = nullptr;
     QToolButton *settings = nullptr;
@@ -144,6 +146,23 @@ MainToolBar::MainToolBar(const Model &model, const GroupFilter &filter, QWidget 
     d->sidebar->setChecked(true);
     connect(d->sidebar, &QToolButton::toggled, this, &MainToolBar::sidebarToggled);
     addWidget(d->sidebar);
+
+    // Back and Forward, through what the page area showed; the window
+    // enables them.
+    d->back = new QToolButton(this);
+    d->back->setObjectName(QStringLiteral("toolbarBack"));
+    d->back->setIcon(lineIcon(QStringLiteral("back")));
+    d->back->setToolTip(withShortcut(tr("Back"), platform::historyBackKey()));
+    d->back->setEnabled(false);
+    connect(d->back, &QToolButton::clicked, this, &MainToolBar::backRequested);
+    addWidget(d->back);
+    d->forward = new QToolButton(this);
+    d->forward->setObjectName(QStringLiteral("toolbarForward"));
+    d->forward->setIcon(lineIcon(QStringLiteral("forward")));
+    d->forward->setToolTip(withShortcut(tr("Forward"), platform::historyForwardKeys().constFirst()));
+    d->forward->setEnabled(false);
+    connect(d->forward, &QToolButton::clicked, this, &MainToolBar::forwardRequested);
+    addWidget(d->forward);
 
     // Built each time it opens, from what is shown then.
     auto *newMenu = new QMenu(this);
@@ -252,7 +271,15 @@ void MainToolBar::setSidebarShown(bool shown)
     d->sidebar->setChecked(shown);
 }
 
+void MainToolBar::setHistory(bool canGoBack, bool canGoForward)
+{
+    d->back->setEnabled(canGoBack);
+    d->forward->setEnabled(canGoForward);
+}
+
 QToolButton *MainToolBar::sidebarButton() const { return d->sidebar; }
+QToolButton *MainToolBar::backButton() const { return d->back; }
+QToolButton *MainToolBar::forwardButton() const { return d->forward; }
 QToolButton *MainToolBar::newButton() const { return d->add; }
 QToolButton *MainToolBar::inboxButton() const { return d->inbox; }
 QToolButton *MainToolBar::settingsButton() const { return d->settings; }
