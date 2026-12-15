@@ -949,8 +949,16 @@ private slots:
         addSaved(legacyId, goneId, shared);    // a task in the trash
         addSaved(oldTaskId, specId, shared);   // a task of a project in the trash
         const QString inSeeds = addSaved(plantsId, seedsId, shared);
-        const QString entry = addInbox(shared);
-        addInbox(shared);                       // the Inbox is named once, with the first
+        const QString firstEntry = addInbox(shared);
+        const QString secondEntry = addInbox(shared);   // the Inbox is named once, with the first
+        // Entries of one second are ordered by their random ids.
+        QString entry;
+        for (const InboxEntry *inboxEntry : model->inboxEntries()) {
+            if (inboxEntry->id == firstEntry || inboxEntry->id == secondEntry) {
+                entry = inboxEntry->id;
+                break;
+            }
+        }
 
         const QJsonObject answer = findPages({QStringLiteral("https://example.com/A"), shared,
                                               QStringLiteral("https://nowhere.example/"), QStringLiteral("chrome://settings"),
