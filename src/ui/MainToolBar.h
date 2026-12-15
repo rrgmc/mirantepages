@@ -15,7 +15,7 @@ namespace mirantepages {
 class GroupFilter;
 class Model;
 
-// The toolbar across the top of the main window: Sidebar, New, Inbox, the
+// The toolbar across the top of the main window: Sidebar, Back, Forward, New, Inbox, the
 // group filter, the search field of Go To… in the middle, Downloads and Settings. New and Inbox show
 // their names beside their icons; Sidebar and Settings show only icons. Each control asks the
 // window through a signal or a filler; the toolbar changes nothing itself.
@@ -36,9 +36,14 @@ public:
     // active downloads draw a ring around its icon: progress from 0 to 1,
     // or -1 when their sizes are unknown.
     void setDownloads(bool shown, int active, double progress);
+    // Enables Back and Forward, which move through what the page area
+    // showed. See docs/ui.md#back-and-forward.
+    void setHistory(bool canGoBack, bool canGoForward);
 
     // For tests.
     QToolButton *sidebarButton() const;
+    QToolButton *backButton() const;
+    QToolButton *forwardButton() const;
     QToolButton *newButton() const;
     QToolButton *inboxButton() const;
     QToolButton *settingsButton() const;
@@ -48,6 +53,8 @@ public:
 
 signals:
     void sidebarToggled(bool shown);
+    void backRequested();
+    void forwardRequested();
     void goToRequested();   // a click on the search field
     void inboxRequested();
     void settingsRequested();
