@@ -93,6 +93,7 @@ ExtensionServer::ExtensionServer(Model &model, DeviceSettings &settings, QObject
     : QObject(parent), d(std::make_unique<Private>(model, settings))
 {
     connect(&d->handler, &ProtocolHandler::openInAppRequested, this, &ExtensionServer::openInAppRequested);
+    connect(&d->handler, &ProtocolHandler::openInboxRequested, this, &ExtensionServer::openInboxRequested);
     const auto tellWorkspaceChanged = [this] {
         const QJsonObject event{{QStringLiteral("type"), QStringLiteral("workspaceChanged")}};
         for (const auto &connection : d->connections) {

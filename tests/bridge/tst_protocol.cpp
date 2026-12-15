@@ -266,29 +266,36 @@ class TestProtocol : public QObject {
     }
 
     // Adds a web item with the address to the tab group of the task.
-    void addSaved(const QString &taskId, const QString &tabGroupId, const QString &url)
+    // The new item's id.
+    QString addSaved(const QString &taskId, const QString &tabGroupId, const QString &url)
     {
         Item saved = item(edits::newId(), QStringLiteral("Saved"));
         saved.config.insert(QStringLiteral("url"), url);
         const Task *owner = model->task(taskId);
-        QVERIFY(owner);
+        if (!owner)
+            return {};
         model->setTask(edits::insertItem(*owner, tabGroupId, saved, -1));
+        return saved.id;
     }
 
-    void addInbox(const QString &url)
+    // The new entry's id.
+    QString addInbox(const QString &url)
     {
         InboxEntry entry;
         entry.id = edits::newId();
         entry.item = item(edits::newId(), QStringLiteral("Inbox"));
         entry.item.config.insert(QStringLiteral("url"), url);
         model->setInboxEntry(entry);
+        return entry.id;
     }
 
-    static QJsonObject placeJson(const QString &tabGroupId, const QString &name, const QStringList &path)
+    static QJsonObject placeJson(const QString &tabGroupId, const QString &name, const QStringList &path,
+                                 const QString &itemId)
     {
         return QJsonObject{{QStringLiteral("tabGroupId"), tabGroupId},
                            {QStringLiteral("name"), name},
-                           {QStringLiteral("path"), QJsonArray::fromStringList(path)}};
+                           {QStringLiteral("path"), QJsonArray::fromStringList(path)},
+                           {QStringLiteral("itemId"), itemId}};
     }
 
 private slots:
@@ -375,9 +382,15 @@ private slots:
         verifyError(handle(addItems(newTabGroupTarget(loginId, 5, QStringLiteral("blue")), one)), protocol::kBadRequest);
         verifyError(handle(addItems(newTabGroupTarget(loginId, QStringLiteral("X"), 5), one)), protocol::kBadRequest);
 
-        // openInApp's field.
+        // openInApp's fields.
         verifyError(handle(message(QStringLiteral("openInApp"))), protocol::kBadRequest);
         verifyError(handle(message(QStringLiteral("openInApp"), {{QStringLiteral("tabGroupId"), 1}})),
+                    protocol::kBadRequest);
+        verifyError(handle(message(QStringLiteral("openInApp"),
+                                   {{QStringLiteral("tabGroupId"), docsId}, {QStringLiteral("itemId"), 1}})),
+                    protocol::kBadRequest);
+        verifyError(handle(message(QStringLiteral("openInApp"),
+                                   {{QStringLiteral("inbox"), true}, {QStringLiteral("entryId"), 1}})),
                     protocol::kBadRequest);
 
         // Nothing changed.
@@ -884,6 +897,17 @@ private slots:
                                       {QStringLiteral("replyTo"), QStringLiteral("7")}}));
         QCOMPARE(requested.count(), 1);
         QCOMPARE(requested.at(0).at(0).toString(), docsId);
+        QCOMPARE(requested.at(0).at(1).toString(), QString());
+
+        // At an item it holds; an item of another tab group is left out.
+        handle(message(QStringLiteral("openInApp"),
+                       {{QStringLiteral("tabGroupId"), docsId}, {QStringLiteral("itemId"), itemA}}));
+        QCOMPARE(requested.at(1).at(1).toString(), itemA);
+        handle(message(QStringLiteral("openInApp"), {{QStringLiteral("tabGroupId"), docsId},
+                                                     {QStringLiteral("itemId"), QStringLiteral("nothing")}}));
+        QCOMPARE(requested.at(2).at(1).toString(), QString());
+        requested.clear();
+        handle(message(QStringLiteral("openInApp"), {{QStringLiteral("tabGroupId"), docsId}}));
 
         // A closed task's tab group opens too.
         handle(message(QStringLiteral("openInApp"), {{QStringLiteral("tabGroupId"), shippedId}}));
@@ -896,18 +920,45 @@ private slots:
         QCOMPARE(requested.count(), 2);
     }
 
+    // openInApp with inbox shows the Inbox, with a known entry selected.
+    void openInboxInApp()
+    {
+        QSignalSpy requested(handler.get(), &ProtocolHandler::openInboxRequested);
+        const QString entry = addInbox(QStringLiteral("https://inbox.example/"));
+        const QJsonObject answer = handle(
+            message(QStringLiteral("openInApp"), {{QStringLiteral("inbox"), true}, {QStringLiteral("entryId"), entry}}));
+        QCOMPARE(answer.value(QStringLiteral("type")).toString(), QStringLiteral("openInApp"));
+        QCOMPARE(requested.count(), 1);
+        QCOMPARE(requested.at(0).at(0).toString(), entry);
+        handle(message(QStringLiteral("openInApp"),
+                       {{QStringLiteral("inbox"), true}, {QStringLiteral("entryId"), QStringLiteral("nothing")}}));
+        handle(message(QStringLiteral("openInApp"), {{QStringLiteral("inbox"), true}}));
+        QCOMPARE(requested.count(), 3);
+        QCOMPARE(requested.at(1).at(0).toString(), QString());
+        QCOMPARE(requested.at(2).at(0).toString(), QString());
+    }
+
     // Each address gets the places that hold it, in the tree's order, with
     // the Inbox last. Closed tasks count; the trash does not.
     void findPagesNamesPlaces()
     {
         const QString shared = QStringLiteral("https://shared.example/page");
-        addSaved(loginId, reviewId, shared);
-        addSaved(loginId, reviewId, shared);   // twice in one tab group: named once
-        addSaved(deployId, shippedId, shared);
+        const QString inReview = addSaved(loginId, reviewId, shared);
+        addSaved(loginId, reviewId, shared);   // twice in one tab group: named once, with the first
+        const QString inShipped = addSaved(deployId, shippedId, shared);
         addSaved(legacyId, goneId, shared);    // a task in the trash
         addSaved(oldTaskId, specId, shared);   // a task of a project in the trash
-        addSaved(plantsId, seedsId, shared);
-        addInbox(shared);
+        const QString inSeeds = addSaved(plantsId, seedsId, shared);
+        const QString firstEntry = addInbox(shared);
+        const QString secondEntry = addInbox(shared);   // the Inbox is named once, with the first
+        // Entries of one second are ordered by their random ids.
+        QString entry;
+        for (const InboxEntry *inboxEntry : model->inboxEntries()) {
+            if (inboxEntry->id == firstEntry || inboxEntry->id == secondEntry) {
+                entry = inboxEntry->id;
+                break;
+            }
+        }
 
         const QJsonObject answer = findPages({QStringLiteral("https://example.com/A"), shared,
                                               QStringLiteral("https://nowhere.example/"), QStringLiteral("chrome://settings"),
@@ -916,13 +967,13 @@ private slots:
         QCOMPARE(answer.value(QStringLiteral("replyTo")).toString(), QStringLiteral("7"));
         const QStringList login{QStringLiteral("Work"), QStringLiteral("Backend"), QStringLiteral("Login")};
         const QJsonArray expected{
-            QJsonArray{placeJson(docsId, QStringLiteral("Docs"), login)},
-            QJsonArray{placeJson(reviewId, QStringLiteral("Review"), login),
+            QJsonArray{placeJson(docsId, QStringLiteral("Docs"), login, itemA)},
+            QJsonArray{placeJson(reviewId, QStringLiteral("Review"), login, inReview),
                        placeJson(shippedId, QStringLiteral("Shipped"),
-                                 {QStringLiteral("Work"), QStringLiteral("Backend"), QStringLiteral("Deploy")}),
+                                 {QStringLiteral("Work"), QStringLiteral("Backend"), QStringLiteral("Deploy")}, inShipped),
                        placeJson(seedsId, QStringLiteral("Seeds"),
-                                 {QStringLiteral("Home"), QStringLiteral("Garden"), QStringLiteral("Plants")}),
-                       QJsonObject{{QStringLiteral("inbox"), true}}},
+                                 {QStringLiteral("Home"), QStringLiteral("Garden"), QStringLiteral("Plants")}, inSeeds),
+                       QJsonObject{{QStringLiteral("inbox"), true}, {QStringLiteral("entryId"), entry}}},
             QJsonArray(),
             QJsonArray(),
             QJsonArray(),
@@ -937,7 +988,7 @@ private slots:
     {
         const QString shared = QStringLiteral("https://shared.example/page");
         addSaved(loginId, reviewId, shared);
-        addSaved(plantsId, seedsId, shared);
+        const QString inSeeds = addSaved(plantsId, seedsId, shared);
         addInbox(shared);
         settings->addRecentDestination(workspaceDir, docsId);
         settings->addRecentDestination(workspaceDir, seedsId);
@@ -956,7 +1007,8 @@ private slots:
         const QJsonArray found = findPages({shared}).value(QStringLiteral("found")).toArray();
         QCOMPARE(found.at(0).toArray(),
                  (QJsonArray{placeJson(seedsId, QStringLiteral("Seeds"),
-                                       {QStringLiteral("Home"), QStringLiteral("Garden"), QStringLiteral("Plants")})}));
+                                       {QStringLiteral("Home"), QStringLiteral("Garden"), QStringLiteral("Plants")},
+                                       inSeeds)}));
 
         const std::size_t before = model->inboxEntries().size();
         handle(addItems(inboxTarget(), {page(QStringLiteral("https://new.example/"), QStringLiteral("New"))}));

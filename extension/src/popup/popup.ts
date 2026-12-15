@@ -6,7 +6,7 @@ import { findSendChoices, type ChoiceKind, type SendChoices } from "../lib/choos
 import { byId, el, prefersDark } from "../lib/dom";
 import { TREE_CACHE_KEY, ask, isStatusChanged, type StatusInfo } from "../lib/messages";
 import { chromeColourHex, type Destinations, type Target } from "../lib/protocol";
-import { heldText, savedNote, savedPlaces, uniqueUrls, type SavedPlaces } from "../lib/saved";
+import { heldText, savedNote, savedPlaces, showTarget, uniqueUrls, type SavedPlaces } from "../lib/saved";
 import { moveIndex, sentMessage, statusProblem, versionNote } from "../lib/statusText";
 import { isDestinations, pathText, recentTabGroups, searchTabGroups, type TabGroupEntry } from "../lib/tree";
 
@@ -93,12 +93,22 @@ async function fetchSaved(): Promise<void> {
   drawDestinations();
 }
 
+/** The notice at the top: where the pages to send are saved, with Show in App. */
 function drawSaved(): void {
-  const note = byId("saved");
   const choice = currentChoice();
   const text = choice ? savedNote(choice.items, state.saved) : null;
-  note.hidden = !text;
-  note.textContent = text ?? "";
+  byId("saved").hidden = !text;
+  byId("saved-text").textContent = text ?? "";
+}
+
+/** Shows the first place that holds the pages in the app, and closes the popup. */
+async function showSaved(): Promise<void> {
+  const choice = currentChoice();
+  const target = choice ? showTarget(choice.items, state.saved) : null;
+  if (!target) return;
+  const response = await ask(chrome.runtime, { kind: "openInApp", target });
+  if (response.ok) window.close();
+  else showError(response.message);
 }
 
 // ---- The connection
@@ -328,7 +338,7 @@ async function send(target: Target, destination: string): Promise<void> {
       timer = window.setTimeout(() => window.close(), CLOSE_AFTER_MS);
     });
     openButton.addEventListener("click", () => {
-      void ask(chrome.runtime, { kind: "openInApp", tabGroupId }).then(() => window.close());
+      void ask(chrome.runtime, { kind: "openInApp", target: { tabGroupId } }).then(() => window.close());
     });
   }
 }
@@ -365,6 +375,7 @@ byId("send-inbox").addEventListener("click", () => {
 });
 
 byId("start-app").addEventListener("click", () => void startApp());
+byId("show-saved").addEventListener("click", () => void showSaved());
 
 byId("import").addEventListener("click", () => {
   void chrome.tabs.create({ url: chrome.runtime.getURL("import/import.html") }).then(() => window.close());

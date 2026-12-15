@@ -1,0 +1,1 @@
+- The extension's popup says at the top when the page is saved already, with Show in App, which shows the saved page's tab in the app.

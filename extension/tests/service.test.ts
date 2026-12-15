@@ -254,6 +254,21 @@ describe("Service sending", () => {
     expect(await old).toMatchObject({ ok: false, code: "unknownType" });
   });
 
+  it("asks the app to show a tab group at an item, or the Inbox at an entry", async () => {
+    const { fake, service } = await connected();
+    const atItem = service.handle({ kind: "openInApp", target: { tabGroupId: "tg-logs", itemId: "it-1" } });
+    await settle();
+    expect(fake.runtime.port.requests("openInApp").at(-1)).toMatchObject({ tabGroupId: "tg-logs", itemId: "it-1" });
+    fake.runtime.port.answer("openInApp");
+    expect(await atItem).toEqual({ ok: true });
+
+    const inbox = service.handle({ kind: "openInApp", target: { inbox: true, entryId: "en-1" } });
+    await settle();
+    expect(fake.runtime.port.requests("openInApp").at(-1)).toMatchObject({ inbox: true, entryId: "en-1" });
+    fake.runtime.port.answer("openInApp");
+    expect(await inbox).toEqual({ ok: true });
+  });
+
   it("asks the host to start the app", async () => {
     const { fake, service } = setup();
     fake.runtime.port.receive({ type: "appStatus", running: false });

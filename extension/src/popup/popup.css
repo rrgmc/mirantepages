@@ -211,8 +211,19 @@ select {
   white-space: nowrap;
 }
 
-.note.saved {
-  color: var(--fg);
+.notice.saved {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.notice.saved p {
+  flex: 1;
+  margin: 0;
+}
+
+.notice.saved button {
+  flex: none;
 }
 
 .row.branch {

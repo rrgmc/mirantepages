@@ -2,7 +2,7 @@
 // and what the popup says about them. See docs/browser-extension.md,
 // "Pages already saved".
 
-import type { Item, Place } from "./protocol";
+import type { Item, OpenTarget, Place } from "./protocol";
 import { pathText } from "./tree";
 
 /** The places that hold each address; an address not in the map is not saved. */
@@ -11,12 +11,13 @@ export type SavedPlaces = Map<string, Place[]>;
 function isPlace(value: unknown): value is Place {
   if (typeof value !== "object" || value === null) return false;
   const place = value as Record<string, unknown>;
-  if (place.inbox === true) return true;
+  if (place.inbox === true) return place.entryId === undefined || typeof place.entryId === "string";
   return (
     typeof place.tabGroupId === "string" &&
     typeof place.name === "string" &&
     Array.isArray(place.path) &&
-    place.path.every((name) => typeof name === "string")
+    place.path.every((name) => typeof name === "string") &&
+    (place.itemId === undefined || typeof place.itemId === "string")
   );
 }
 
@@ -84,6 +85,18 @@ export function savedNote(items: Item[], saved: SavedPlaces): string | null {
   if (places.size === 1) return `${count}, in ${placeName(first!)}.`;
   if (places.size === 2) return `${count}, in ${placeName(first!)} and ${placeName(second!)}.`;
   return `${count}, in ${placeName(first!)} and ${others(rest)}.`;
+}
+
+/**
+ * What Show in App opens: the first place of the first saved page, the one
+ * the note names first, at its item or entry. Null when nothing is saved.
+ */
+export function showTarget(items: Item[], saved: SavedPlaces): OpenTarget | null {
+  const url = uniqueUrls(items).find((candidate) => saved.has(candidate));
+  const place = url ? saved.get(url)![0] : undefined;
+  if (!place) return null;
+  if ("inbox" in place) return place.entryId ? { inbox: true, entryId: place.entryId } : { inbox: true };
+  return place.itemId ? { tabGroupId: place.tabGroupId, itemId: place.itemId } : { tabGroupId: place.tabGroupId };
 }
 
 /** How many of the pages to send the tab group holds already. */

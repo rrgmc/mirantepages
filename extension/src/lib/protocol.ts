@@ -78,9 +78,15 @@ export interface DestGroup {
 
 /**
  * A place that holds a page, from findPages: a tab group, with the names of
- * its group, project and task, or the Inbox.
+ * its group, project and task, or the Inbox. An app that knows openInApp's
+ * itemId and entryId also names the first item, or Inbox entry, holding it.
  */
-export type Place = { tabGroupId: string; name: string; path: string[] } | { inbox: true };
+export type Place =
+  | { tabGroupId: string; name: string; path: string[]; itemId?: string }
+  | { inbox: true; entryId?: string };
+
+/** What openInApp shows: a tab group, at an item if given, or the Inbox, at an entry if given. */
+export type OpenTarget = { tabGroupId: string; itemId?: string } | { inbox: true; entryId?: string };
 
 /** The answer to listDestinations. */
 export interface Destinations {

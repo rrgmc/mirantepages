@@ -1,0 +1,1 @@
+- The extension's popup now says where the pages to send are saved already; the note never showed before.

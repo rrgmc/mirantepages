@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Place } from "../src/lib/protocol";
-import { heldCount, heldText, isPlaceLists, savedNote, savedPlaces } from "../src/lib/saved";
+import { heldCount, heldText, isPlaceLists, savedNote, savedPlaces, showTarget } from "../src/lib/saved";
 
 const review: Place = { tabGroupId: "tg-review", name: "Review MR 13500", path: ["Work", "backend", "SW-1234"] };
 const logs: Place = { tabGroupId: "tg-logs", name: "Logs", path: ["Work", "backend", "SW-1234"] };
@@ -17,6 +17,25 @@ describe("pages already saved", () => {
     expect(isPlaceLists("x", 0)).toBe(false);
     expect(isPlaceLists([[{ tabGroupId: "tg", name: "N" }]], 1)).toBe(false);
     expect(isPlaceLists([[{ inbox: false }]], 1)).toBe(false);
+    // The ids of a newer app, and their wrong types.
+    expect(isPlaceLists([[{ ...review, itemId: "it-1" }, { inbox: true, entryId: "en-1" }]], 1)).toBe(true);
+    expect(isPlaceLists([[{ ...review, itemId: 1 }]], 1)).toBe(false);
+    expect(isPlaceLists([[{ inbox: true, entryId: 1 }]], 1)).toBe(false);
+  });
+
+  it("shows the first place of the first saved page, at its item or entry", () => {
+    expect(showTarget([page(1)], new Map())).toBeNull();
+    expect(showTarget([page(1), page(2)], saved([[2, [{ ...logs, itemId: "it-2" }, review]]]))).toEqual({
+      tabGroupId: "tg-logs",
+      itemId: "it-2",
+    });
+    // An app that names no ids: the tab group, or the Inbox, alone.
+    expect(showTarget([page(1)], saved([[1, [review]]]))).toEqual({ tabGroupId: "tg-review" });
+    expect(showTarget([page(1)], saved([[1, [inbox]]]))).toEqual({ inbox: true });
+    expect(showTarget([page(1)], saved([[1, [{ inbox: true, entryId: "en-1" }]]]))).toEqual({
+      inbox: true,
+      entryId: "en-1",
+    });
   });
 
   it("keeps only the addresses that are saved", () => {

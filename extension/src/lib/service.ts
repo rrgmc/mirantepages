@@ -129,7 +129,7 @@ export class Service {
           return { ok: true, running: answer.running === true };
         }
         case "openInApp":
-          await this.connection.request("openInApp", { tabGroupId: request.tabGroupId });
+          await this.connection.request("openInApp", { ...request.target });
           return { ok: true };
         default:
           return { ok: false, code: ErrorCode.unknownType, message: "Unknown request." };
