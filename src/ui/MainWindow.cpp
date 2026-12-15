@@ -9,6 +9,7 @@
 #include "core/GroupColours.h"
 #include "core/GroupFilter.h"
 #include "core/Model.h"
+#include "core/SamePage.h"
 #include "core/Store.h"
 #include "kinds/ItemView.h"
 #include "kinds/KindRegistry.h"
@@ -90,6 +91,7 @@
 #include <QUrl>
 #include <QVBoxLayout>
 
+#include <algorithm>
 #include <utility>
 #include <vector>
 
@@ -709,9 +711,9 @@ struct MainWindow::Private {
 
     // F5. In the sidebar, it reveals the sidebar's selected row. Outside it,
     // it reveals the row of what the page area shows: the first selected row
-    // of Favorites or Recent, else the open row, which is the current tab's
-    // item, a focus tab group's current item under it, or the view's own
-    // row. The sidebar's selected row is often left elsewhere, so it is not
+    // of Favorites or Recent, the saved item of a temporary tab's page, else
+    // the open row, which is the current tab's item, a focus tab group's
+    // current item under it, or the view's own row. The sidebar's selected row is often left elsewhere, so it is not
     // what the user looks at. With neither, the selected row.
     void showSelectedInSidebar()
     {
@@ -729,10 +731,35 @@ struct MainWindow::Private {
                 sidebar->reveal(ids.constFirst());
                 return;
             }
+            if (revealSavedTemporaryPage())
+                return;
             if (sidebar->revealOpen())
                 return;
         }
         sidebar->revealFocused();
+    }
+
+    // A temporary tab whose page is saved as an item: the item's row, one of
+    // the shown tab group's first, else the first in the sidebar's order
+    // that has a row. False for an item tab, or a page saved nowhere.
+    bool revealSavedTemporaryPage()
+    {
+        TabGroupView *view = area->currentTabGroupView();
+        if (!view || !view->currentItemId().isEmpty())
+            return false;
+        QStringList ids = samepage::savedItems(model, view->currentAddress());
+        const TabGroup *shown = model.tabGroup(view->tabGroupId());
+        std::stable_partition(ids.begin(), ids.end(), [shown](const QString &id) {
+            return shown && std::any_of(shown->items.begin(), shown->items.end(),
+                                        [&id](const Item &item) { return item.id == id; });
+        });
+        for (const QString &id : std::as_const(ids)) {
+            if (sidebar->model()->indexOf(id).isValid()) {
+                sidebar->reveal(id);
+                return true;
+            }
+        }
+        return false;
     }
 
     // What is shown, as DeviceSettings keeps it.

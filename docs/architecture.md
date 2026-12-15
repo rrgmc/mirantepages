@@ -15,7 +15,7 @@ resources/
   plugin-api/  api.js, the plugins' API, compiled into the app as :/plugin-api/api.js
 src/
   main.cpp
-  core/        Model, entities, JSON conversion, Store (files), watcher, conflict copies, migrations, GroupFilter
+  core/        Model, entities, JSON conversion, Store (files), watcher, conflict copies, migrations, GroupFilter, SamePage
   plugins/     mp_plugins: plugin versions, manifests, archives, debugging folders, packing, the fetch rules, and PluginLibrary (Qt Core and miniz only)
   kinds/       ItemKind, KindRegistry, registerKinds.cpp
     web/       the Web page kind
@@ -43,6 +43,7 @@ docs/
 | `Model` | core | Holds groups, projects, tasks, tab groups, items and Inbox entries. Emits a signal per change. The UI reads only from it. |
 | `Store` | core | Loads the workspace into `Model`, writes changed entities with `QSaveFile`, watches the folder, reports conflict copies. |
 | `GroupFilter` | core | The toolbar's group filter: which groups, Inbox entries and focus tab groups the views and the extension's protocol show. See [group filter](ui.md#group-filter). |
+| `samepage` | core | Whether two web addresses are the same page, and which items of tab groups hold one, in the sidebar's order. The extension's `findPages` and Show Selected in Sidebar on a temporary tab use it. |
 | `FileWriter` | core | Writes files with `QSaveFile` after 500 ms of quiet, in the order changed, and remembers its own writes. |
 | `FolderWatcher` | core | Watches the workspace folder with `QFileSystemWatcher` and reports changed and removed files, and conflict copies, after 300 ms of quiet. |
 | `KindRegistry` | kinds | Maps a kind id to its `ItemKind`. |
