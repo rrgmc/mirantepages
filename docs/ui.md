@@ -4,7 +4,7 @@
 
 ```
 ┌──────────────────────────────────────────────────────────────────────────┐
-│ ▤ + New ▾ ⌂ Inbox 3    [ Search tasks, tab groups and pages (Ctrl+K) ] ⚙ │  toolbar
+│ ▤ ← → + New ▾ ⌂ Inbox 3  [ Search tasks, tab groups and pages (Ctrl+K) ] ⚙ │  toolbar
 ├───────────────┬──────────────────────────────────────────────────────────┤
 │ Workspace     │ Work › backend › SW-1234 › ● Review                      │  breadcrumb
 │ ▸ Inbox (3)   ├──────────────────────────────────────────────────────────┤
@@ -18,7 +18,7 @@
 └───────────────┴──────────────────────────────────────────────────────────┘
 ```
 
-- **Toolbar**, across the top: Sidebar, New, Inbox, the [group filter](#group-filter), a search field for [Go To…](#switcher) and Settings. See [the toolbar](#toolbar).
+- **Toolbar**, across the top: Sidebar, Back, Forward, New, Inbox, the [group filter](#group-filter), a search field for [Go To…](#switcher) and Settings. See [the toolbar](#toolbar).
 - **Sidebar**, on the left: a row of buttons, the Inbox, [Favorites](#favorites), [Recent](#recent), the [Trash](#trash) while it holds something, the [Focus](#focus) section, then groups, projects, tasks and tab groups as a tree. A tab group shows its colour dot and its number of items. The workspace's name is in the window title.
 - **Breadcrumb**: where the shown tab group lives, its group, project and task, then its name with a dot in its colour. See [the breadcrumb](#breadcrumb). It shows "Inbox", "Favorites", "Recent" or "Trash" while one of them is shown, and "Focus › Name" for a [focus tab group](#focus).
 - **Item tab strip**: the items of the shown tab group, as tabs, in their order. See [tabs](#tabs).
@@ -42,6 +42,7 @@ The File menu opens and makes workspaces.
 The toolbar runs across the top of the window, above the sidebar and the page area. See [decision 0055](decisions/0055-a-toolbar-across-the-top-of-the-window.md).
 
 - **Sidebar** shows or hides the sidebar, as View > Sidebar (`F4`) does. It is checked while the sidebar shows.
+- **Back** and **Forward** move through what the page area showed, as History > Back and Forward do. See [back and forward](#back-and-forward). Each is disabled while there is nowhere to go.
 - **New ▾** opens a menu: New Web Page, New Markdown Note, and, while [plugins](#plugins) are on, one entry per plugin that runs on this computer, with its name and icon. They add to the shown tab group, and are disabled when none shows; while a focus tab group shows, only New Web Page and New Markdown Note are listed. Then New Group…, New Project…, New Task… and New Tab Group…, as in the sidebar's `+` menu. They are placed by the shown tab group, else by the sidebar's current row.
 - **Inbox** opens the Inbox, as View > Go to Inbox (`Ctrl+Shift+1`) does. While it holds entries, their number follows its name, such as "Inbox 3". Its tooltip shows the shortcut.
 - **The group box** chooses the [group filter](#group-filter): All Groups, the default, or one group, with a dot in its colour. Its tooltip shows the shortcut of View > Choose Group….
@@ -49,7 +50,7 @@ The toolbar runs across the top of the window, above the sidebar and the page ar
 - **Downloads** opens the [Downloads window](#downloads). It shows only once a download started in this run. While downloads run, a ring around its icon fills with their progress, and its tooltip says how many run.
 - **Settings** opens [Settings](#settings).
 
-New and Inbox show their names beside their icons. Sidebar, Downloads and Settings show only an icon, with the name and its shortcut in a tooltip. The toolbar cannot be moved or hidden.
+New and Inbox show their names beside their icons. Sidebar, Back, Forward, Downloads and Settings show only an icon, with the name and its shortcut in a tooltip. The toolbar cannot be moved or hidden.
 
 ## The View menu
 
@@ -67,6 +68,27 @@ The View menu's commands work from anywhere in the main window, also while a pag
 - **Downloads** opens the [Downloads window](#downloads). On macOS its key is `Command+Option+L`, as in Chrome.
 - **Focus Page** moves the keyboard focus into the body of what the page area shows: the current tab's web page, not its address field, or a note's editor or preview, whichever shows. While the Inbox, Favorites, Recent or the Trash shows, the focus goes to its list, or to the page of the Inbox preview that shows.
 - The sidebar's commands are described in [the sidebar](#sidebar).
+
+## The History menu
+
+The History menu, after View, goes back to what was shown, and to the items of [Recent](#recent). See [decision 0097](decisions/0097-a-history-menu-and-back-and-forward.md).
+
+- **Back** and **Forward** move through what the page area showed. See [back and forward](#back-and-forward).
+- **Switch to Last Tab** goes to what showed before the current tab, and back again. See [switch to last tab](#switch-to-last-tab).
+- **Changed** and **Opened** are submenus with the first 20 items of the same tabs of Recent, following the [group filter](#group-filter). Each row shows the item's icon and title, with where it lives and its address in a tooltip. Choosing one shows its tab group at its tab and selects its row in the sidebar, as Recent's rows do. Each submenu ends with **Show All**, which opens Recent at that tab.
+
+### Back and forward
+
+- Each step is a view and its current tab: a tab group or a focus tab group at one of its items, the Inbox, Favorites, Recent or the Trash. Showing another view, or another tab of the shown tab group, adds a step after the current one and drops the steps after it.
+- **Back** (`Ctrl+Alt+-`, `Control+-` on macOS) shows the step before; **Forward** (`Ctrl+Shift+-`, `Control+Shift+-` on macOS) the step after. The keys work anywhere in the main window, also while a page has the focus. A page's own Back and Forward stay on its toolbar.
+- A step whose tab group or focus tab group was deleted, or whose task or project is in the trash, is skipped and dropped. A tab group whose item was removed shows another of its items. A step hidden by the group filter shows all groups again, as opening it from elsewhere does.
+- The steps live only while the app runs, at most 100, and start again with each workspace, from what it showed at its start.
+
+### Switch to last tab
+
+- **Switch to Last Tab** (`` Ctrl+` ``, `` Control+` `` on macOS, the key left of `1`) shows what showed before the current tab: another tab of the same tab group, another tab group, or the Inbox, Favorites, Recent or the Trash. Pressing it again comes back, so it goes between those two only, as `Alt+Tab` does between two windows. On macOS, `` Command+` `` stays the system's key for the app's next window.
+- Showing anything else by another way makes it one of the two, with the one shown before it.
+- The key works anywhere in the main window, also while a page has the focus. It does nothing when what showed before is gone, and is disabled until a second thing shows after a workspace opens.
 
 ## Sidebar
 

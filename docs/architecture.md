@@ -22,7 +22,7 @@ src/
     markdown/  the Markdown kind
     plugin/    the Plugin kind: PluginKind, PluginView, PluginBridge, PluginPlaceholder, PluginServices
   web/         ProfileManager, DownloadList, ChromeVersion, WebPage, PageIdentity, PageArea, MobileMode, LoginDialog, ViewPool, SingleInstance, IconCache, PageFreezer, PluginScheme, PluginTheme, PluginProfiles, PluginPage, PluginNetwork, PluginSecrets, KeychainStore
-  ui/          AppStyle, SidebarDelegate, MainWindow, MainToolBar, DownloadsWindow, Sidebar, TabArea, Breadcrumb, TabGroupView, TabStrip, InboxView, FavoritesView, RecentView, dialogs, Switcher, InstallExtensionDialog, OpenedAddresses, ItemIcons, ImageIcons, BrandIcons, LogoPicker, NewItemMenu, PluginsDialog, PluginInstallDialog, PluginNoticeBar
+  ui/          AppStyle, SidebarDelegate, MainWindow, MainToolBar, DownloadsWindow, Sidebar, TabArea, Breadcrumb, TabGroupView, TabStrip, InboxView, FavoritesView, RecentView, TabHistory, dialogs, Switcher, InstallExtensionDialog, OpenedAddresses, ItemIcons, ImageIcons, BrandIcons, LogoPicker, NewItemMenu, PluginsDialog, PluginInstallDialog, PluginNoticeBar
   bridge/      BrowserOpener, ExtensionServer (QLocalServer) and ProtocolHandler
   host/        the native messaging host's code, as a library: framing, HostRelay, StdioChannel
   platform/    code that differs per system: Show in Folder, attached dialogs, dialog screens, the window icon, the tray and whether the Dock keeps the app, the global hotkey, starting at sign-in, the guard against a crash in Qt's macOS accessibility
@@ -59,7 +59,7 @@ docs/
 | `WebView`, `MarkdownView` | kinds | The views of the two kinds, made through `ItemKind::createView()`. |
 | `BrowserOnlyView` | kinds | The view of a web page item that opens only in the browser: Open in Browser instead of a page. |
 | `MainWindow` | ui | Sidebar, a `TabArea`, and the warning, conflict, Undo and update bars. Saves and restores what each workspace shows. |
-| `MainToolBar` | ui | The toolbar across the top: Sidebar, New, Inbox, the group filter's box, the search field that opens the switcher, Downloads with its progress ring, and Settings. |
+| `MainToolBar` | ui | The toolbar across the top: Sidebar, Back, Forward, New, Inbox, the group filter's box, the search field that opens the switcher, Downloads with its progress ring, and Settings. |
 | `TabArea` | ui | The breadcrumb and the shown tab group, Inbox or Trash, with the open ones kept out of sight, and the tab shortcuts. |
 | `Breadcrumb` | ui | The shown tab group's group, project, task and name, as flat buttons on a band of the group's colour, the name on a pill of its own. |
 | `TabLoader` | ui | Staged loading of an opened tab group's pages. |
@@ -70,6 +70,7 @@ docs/
 | `TrashView` | ui | The trash as a list, shown like the Inbox. |
 | `FavoritesView` | ui | The favorite items as a list, shown like the Inbox, with where each lives; `favorites::entries()` lists them. |
 | `RecentView` | ui | The items changed and opened last, in two tabs, shown like Favorites; `recent::changed()` and `recent::opened()` list them, and `RecentlyOpened` keeps the opened ones in `DeviceSettings`. |
+| `TabHistory` | ui | The steps of what the page area showed, each a view and its current item, behind History > Back and Forward and the toolbar's buttons; it skips and drops steps whose view is gone. |
 | `TrashDetailsDialog` | ui | What a project or task in the trash held, as read-only text. |
 | `ItemIcons` | ui | The icon each item shows: its own, its host's, its page's or its kind's line icon. Tells the views when icons change. |
 | `ImageIcons` | ui | The image files chosen as icons, in the workspace's `icons/` folder: copies them in and watches the folder. |
