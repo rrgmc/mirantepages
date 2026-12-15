@@ -82,6 +82,10 @@ public:
     // docs/ui.md#back-and-forward.
     void goBack();
     void goForward();
+    // History > Switch to Last Tab: shows what was shown before the current
+    // tab, so pressing it again comes back. Nothing when that is gone. See
+    // docs/ui.md#switch-to-last-tab.
+    void switchToLastTab();
     TabHistory *tabHistory() const;   // for tests
     void closeTab(const QString &id);   // tab group id, kInboxId, kFavoritesId, kRecentId or kTrashId
     QStringList openTabs() const;       // the open views, in the order opened

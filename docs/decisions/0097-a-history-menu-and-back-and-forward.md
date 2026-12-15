@@ -15,11 +15,15 @@ A **History** menu, after View, holds **Back** and **Forward**, then two submenu
 
 The keys are those of VS Code's Go Back and Go Forward: `Control+-` and `Control+Shift+-` on macOS, `Ctrl+Alt+-` and `Ctrl+Shift+-` elsewhere.
 
+**Switch to Last Tab**, in the same menu, goes between the last two things shown, so the user can look at two tabs in turn without Back moving further each time. Its key is `` Ctrl+` `` (`` Control+` `` on macOS), next to `Tab` and `1`, so the left hand reaches it alone.
+
 ## Alternatives
 
 - **Back and Forward through Opened.** Opened keeps each item once, moved first when it shows again, so it cannot go forward, and it leaves out the Inbox, Favorites, Recent and the Trash.
 - **`Alt+Left` and `Alt+Right`, or `Command+[` and `Command+]`.** These are a web page's Back and Forward in browsers; a page with the focus would take them, and users expect them to act on the page.
 - **Keeping the steps in the settings of the computer.** A step names a view that may be gone at the next start, and browsers do not keep Back across a restart either.
+- **Switch to Last Tab as Back.** Back from the second tab reaches the first, but Back again goes further, and Forward is another key.
+- **`Ctrl+Tab` for the last tab, as some editors have it.** It already goes to the next tab of the tab group.
 - **A History button in the toolbar.** The menu bar holds it already, and the toolbar has little free room.
 
 ## Consequences

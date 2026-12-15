@@ -38,6 +38,9 @@ QKeySequence downloadsKey();
 // key as Shift+- arrives on some keyboards, as an underscore; the first key
 // is the one menus and tooltips show.
 QKeySequence historyBackKey();
+// The key of History > Switch to Last Tab, by the left hand: Control+` on
+// macOS, where Command+` goes to the app's next window; Ctrl+` elsewhere.
+QKeySequence lastTabKey();
 QList<QKeySequence> historyForwardKeys();
 
 } // namespace mirantepages::platform

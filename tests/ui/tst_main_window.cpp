@@ -1282,6 +1282,39 @@ private slots:
         QVERIFY(!forward->isEnabled());
     }
 
+    // Switch to Last Tab goes between the last two things shown, tabs of one
+    // tab group too, and starts again with each workspace.
+    void switchToLastTab()
+    {
+        openSample();
+        auto *action = window->findChild<QAction *>(QStringLiteral("lastTabAction"));
+        QVERIFY(action);
+        QVERIFY(!action->isEnabled());
+        window->openTabGroup(reviewId);
+        window->openTabGroup(releaseNotesId);
+        QVERIFY(action->isEnabled());
+        action->trigger();
+        QCOMPARE(window->currentTab(), reviewId);
+        action->trigger();
+        QCOMPARE(window->currentTab(), releaseNotesId);
+        action->trigger();
+        QCOMPARE(window->currentTab(), reviewId);
+
+        // Two tabs of one tab group.
+        TabGroupView *view = window->tabGroupView(reviewId);
+        const QString first = view->currentItemId();
+        view->strip()->setCurrentIndex(1);
+        const QString second = view->currentItemId();
+        QVERIFY(second != first);
+        action->trigger();
+        QCOMPARE(view->currentItemId(), first);
+        action->trigger();
+        QCOMPARE(view->currentItemId(), second);
+
+        openSample();
+        QVERIFY(!action->isEnabled());
+    }
+
     // History > Changed and Opened list Recent's items; a row opens its
     // item in its tab group, and Show All opens Recent at that tab.
     void historyMenu()

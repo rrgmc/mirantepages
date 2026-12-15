@@ -74,6 +74,7 @@ The View menu's commands work from anywhere in the main window, also while a pag
 The History menu, after View, goes back to what was shown, and to the items of [Recent](#recent). See [decision 0097](decisions/0097-a-history-menu-and-back-and-forward.md).
 
 - **Back** and **Forward** move through what the page area showed. See [back and forward](#back-and-forward).
+- **Switch to Last Tab** goes to what showed before the current tab, and back again. See [switch to last tab](#switch-to-last-tab).
 - **Changed** and **Opened** are submenus with the first 20 items of the same tabs of Recent, following the [group filter](#group-filter). Each row shows the item's icon and title, with where it lives and its address in a tooltip. Choosing one shows its tab group at its tab and selects its row in the sidebar, as Recent's rows do. Each submenu ends with **Show All**, which opens Recent at that tab.
 
 ### Back and forward
@@ -82,6 +83,12 @@ The History menu, after View, goes back to what was shown, and to the items of [
 - **Back** (`Ctrl+Alt+-`, `Control+-` on macOS) shows the step before; **Forward** (`Ctrl+Shift+-`, `Control+Shift+-` on macOS) the step after. The keys work anywhere in the main window, also while a page has the focus. A page's own Back and Forward stay on its toolbar.
 - A step whose tab group or focus tab group was deleted, or whose task or project is in the trash, is skipped and dropped. A tab group whose item was removed shows another of its items. A step hidden by the group filter shows all groups again, as opening it from elsewhere does.
 - The steps live only while the app runs, at most 100, and start again with each workspace, from what it showed at its start.
+
+### Switch to last tab
+
+- **Switch to Last Tab** (`` Ctrl+` ``, `` Control+` `` on macOS, the key left of `1`) shows what showed before the current tab: another tab of the same tab group, another tab group, or the Inbox, Favorites, Recent or the Trash. Pressing it again comes back, so it goes between those two only, as `Alt+Tab` does between two windows. On macOS, `` Command+` `` stays the system's key for the app's next window.
+- Showing anything else by another way makes it one of the two, with the one shown before it.
+- The key works anywhere in the main window, also while a page has the focus. It does nothing when what showed before is gone, and is disabled until a second thing shows after a workspace opens.
 
 ## Sidebar
 

@@ -174,6 +174,11 @@ struct MainWindow::Private {
     // through it is showing an entry, which it must not add again.
     TabHistory *tabHistory = nullptr;
     bool movingInHistory = false;
+    // The two views and tabs shown last, for Switch to Last Tab: what shows
+    // now and what showed before it.
+    OpenTabsState shownNow;
+    OpenTabsState shownBefore;
+    QAction *lastTabAction = nullptr;
     QAction *backAction = nullptr;
     QAction *forwardAction = nullptr;
     // The browser extension's server and the host's registration, for
@@ -317,6 +322,8 @@ struct MainWindow::Private {
             recordOpened(shown);
             if (!holdSaving && !movingInHistory)
                 tabHistory->visit(shown);
+            if (!holdSaving)
+                rememberShown(shown);
         });
         // The breadcrumb's group, project or task, or Show in Sidebar.
         QObject::connect(area, &TabArea::revealRequested, q, [this](const QString &id) {
@@ -783,13 +790,16 @@ struct MainWindow::Private {
     {
         holdSaving = true;
         tabHistory->clear();
+        shownNow = shownBefore = OpenTabsState();
         showState(settings.openTabs(workspace), false);
         // What was restored is not an opening, even if a later signal reports it.
         lastShown = openTabsState();
         holdSaving = false;
         saveOpenTabs();
-        // Back starts from what was restored.
+        // Back, and Switch to Last Tab, start from what was restored.
         tabHistory->visit(lastShown);
+        rememberShown(lastShown);
+        lastTabAction->setEnabled(false);
     }
 
     // Whether a view of the state can still show: the Inbox, Favorites,
@@ -837,6 +847,26 @@ struct MainWindow::Private {
         showState(*target, true);
         movingInHistory = false;
         tabHistory->replaceCurrent(openTabsState());
+    }
+
+    // Keeps the last two distinct things shown, so Switch to Last Tab
+    // swaps them.
+    void rememberShown(const OpenTabsState &shown)
+    {
+        if (shown.current.isEmpty()
+            || (shown.current == shownNow.current && shown.currentItem == shownNow.currentItem))
+            return;
+        shownBefore = shownNow;
+        shownNow = shown;
+        if (lastTabAction)
+            lastTabAction->setEnabled(!shownBefore.current.isEmpty());
+    }
+
+    void switchToLastTab()
+    {
+        if (shownBefore.current.isEmpty() || !canShow(shownBefore))
+            return;
+        showState(shownBefore, true);
     }
 
     void updateHistoryActions()
@@ -1222,6 +1252,13 @@ struct MainWindow::Private {
         forwardAction->setShortcuts(platform::historyForwardKeys());
         forwardAction->setShortcutContext(Qt::ApplicationShortcut);
         QObject::connect(forwardAction, &QAction::triggered, q, &MainWindow::goForward);
+        // The left hand's way between two tabs. See docs/ui.md#switch-to-last-tab.
+        lastTabAction = history->addAction(MainWindow::tr("Switch to &Last Tab"));
+        lastTabAction->setObjectName(QStringLiteral("lastTabAction"));
+        lastTabAction->setShortcut(platform::lastTabKey());
+        lastTabAction->setShortcutContext(Qt::ApplicationShortcut);
+        lastTabAction->setEnabled(false);
+        QObject::connect(lastTabAction, &QAction::triggered, q, &MainWindow::switchToLastTab);
         history->addSeparator();
         QMenu *changedMenu = history->addMenu(MainWindow::tr("&Changed"));
         changedMenu->setObjectName(QStringLiteral("historyChangedMenu"));
@@ -1841,6 +1878,8 @@ void MainWindow::openRecent()
 void MainWindow::goBack() { d->moveInHistory(true); }
 
 void MainWindow::goForward() { d->moveInHistory(false); }
+
+void MainWindow::switchToLastTab() { d->switchToLastTab(); }
 
 TabHistory *MainWindow::tabHistory() const { return d->tabHistory; }
 

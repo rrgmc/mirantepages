@@ -1,1 +1,2 @@
 - A History menu lists the items changed and opened last, and Back and Forward buttons in the toolbar go back to the tab groups and tabs shown before.
+- History > Switch to Last Tab (`` Ctrl+` ``, `` Control+` `` on macOS) goes between the current tab and the one shown before it.
