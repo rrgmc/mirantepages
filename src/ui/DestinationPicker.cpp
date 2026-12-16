@@ -2,6 +2,7 @@
 
 #include "core/GroupFilter.h"
 #include "core/Model.h"
+#include "core/SamePage.h"
 #include "core/Sorting.h"
 #include "ui/ColourDot.h"
 #include "ui/DisplayNames.h"
@@ -13,7 +14,9 @@
 #include <QEvent>
 #include <QFont>
 #include <QHeaderView>
+#include <QHash>
 #include <QKeyEvent>
+#include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
 #include <QSet>
@@ -28,6 +31,10 @@
 namespace mirantepages {
 
 namespace {
+
+// How much of the highlight colour is mixed into the window colour for the
+// note on saved pages, as the plugin notice bar does.
+constexpr qreal kNoteTint = 0.15;
 
 enum Role {
     IdRole = Qt::UserRole,
@@ -93,8 +100,12 @@ struct DestinationPicker::Private
     QString excluded;
     bool offersInbox = false;
     const GroupFilter *filter = nullptr;
+    QList<QUrl> pages;
+    QHash<QString, int> held;   // how many of the pages each tab group, or kInboxId, holds
+    int pageCount = 0;          // the pages, each once
 
     QLineEdit *search = nullptr;
+    QLabel *note = nullptr;
     QTreeWidget *tree = nullptr;
     QPushButton *ok = nullptr;
     QObject *keyForwarder = nullptr;
@@ -109,7 +120,104 @@ struct DestinationPicker::Private
         item->setData(0, SearchRole, searchText.toCaseFolded());
         if (kind == Heading)
             item->setFlags(Qt::ItemIsEnabled);
+        if (kind == Destination) {
+            item->setText(1, heldText(id));
+            item->setForeground(1, q->palette().brush(QPalette::Disabled, QPalette::Text));
+        }
         return item;
+    }
+
+    QString heldText(const QString &id) const
+    {
+        const int count = held.value(id);
+        if (count == 0)
+            return {};
+        return count == pageCount ? DestinationPicker::tr("Already here")
+                                  : DestinationPicker::tr("%1 of %2 here").arg(count).arg(pageCount);
+    }
+
+    QString placeName(const samepage::Place &place) const
+    {
+        if (place.isInbox())
+            return DestinationPicker::tr("the Inbox");
+        const TabGroup *tabGroup = model->tabGroup(place.tabGroupId);
+        return tabGroup ? displaynames::tabGroupName(*tabGroup) : QString();
+    }
+
+    // The tab group's name with its path, "Logs (Work › backend › SW-1234)".
+    QString placeText(const samepage::Place &place) const
+    {
+        if (place.isInbox())
+            return placeName(place);
+        QStringList path;
+        if (const Task *task = model->taskOfTabGroup(place.tabGroupId)) {
+            if (const Project *project = model->project(task->projectId)) {
+                if (const Group *group = model->group(project->groupId))
+                    path << group->name;
+                path << project->name;
+            }
+            path << task->title;
+        }
+        return DestinationPicker::tr("%1 (%2)").arg(placeName(place), path.join(DestinationPicker::tr(" › ")));
+    }
+
+    static QString others(int count)
+    {
+        return count == 1 ? DestinationPicker::tr("1 other place") : DestinationPicker::tr("%1 other places").arg(count);
+    }
+
+    // Finds where the pages are saved, fills held, and words the note, as
+    // the extension's savedNote() does.
+    void findSaved()
+    {
+        held.clear();
+        pageCount = 0;
+        int savedCount = 0;
+        std::vector<samepage::Place> places;   // each place once, in the order found
+        QSet<QString> seenPages;
+        QSet<QString> seenPlaces;
+        for (const QUrl &url : std::as_const(pages)) {
+            const QString key = samepage::key(url);
+            const QString page = key.isEmpty() ? url.toString() : key;
+            if (seenPages.contains(page))
+                continue;
+            seenPages.insert(page);
+            ++pageCount;
+            const std::vector<samepage::Place> found = samepage::places(*model, url, filter);
+            if (found.empty())
+                continue;
+            ++savedCount;
+            for (const samepage::Place &place : found) {
+                const QString id = place.isInbox() ? kInboxId : place.tabGroupId;
+                ++held[id];
+                if (!seenPlaces.contains(id)) {
+                    seenPlaces.insert(id);
+                    places.push_back(place);
+                }
+            }
+        }
+
+        QString text;
+        if (savedCount > 0) {
+            const int rest = int(places.size()) - 1;
+            if (pageCount == 1) {
+                text = rest == 0 ? DestinationPicker::tr("Already in %1.").arg(placeText(places[0]))
+                                 : DestinationPicker::tr("Already in %1 and %2.").arg(placeText(places[0]), others(rest));
+            } else {
+                const QString count =
+                    savedCount == pageCount
+                        ? DestinationPicker::tr("All %1 pages are already saved").arg(pageCount)
+                        : DestinationPicker::tr("%1 of %2 pages are already saved").arg(savedCount).arg(pageCount);
+                if (places.size() == 1)
+                    text = DestinationPicker::tr("%1, in %2.").arg(count, placeName(places[0]));
+                else if (places.size() == 2)
+                    text = DestinationPicker::tr("%1, in %2 and %3.").arg(count, placeName(places[0]), placeName(places[1]));
+                else
+                    text = DestinationPicker::tr("%1, in %2 and %3.").arg(count, placeName(places[0]), others(rest));
+            }
+        }
+        note->setText(text);
+        note->setVisible(!text.isEmpty());
     }
 
     QIcon tabGroupIcon(const TabGroup &tabGroup) const
@@ -202,6 +310,7 @@ struct DestinationPicker::Private
     {
         const QString currentId = chosenId();
         const bool currentNew = wantsNewTabGroup();
+        findSaved();
         tree->clear();
         if (mode == Mode::TabGroup && offersInbox) {
             QTreeWidgetItem *inbox =
@@ -349,9 +458,22 @@ DestinationPicker::DestinationPicker(const Model &model, Mode mode, const QStrin
     d->tree = new QTreeWidget(this);
     d->tree->setObjectName(QStringLiteral("destinations"));
     d->tree->setHeaderHidden(true);
-    d->tree->setColumnCount(1);
+    // The second column says which rows hold the pages already.
+    d->tree->setColumnCount(2);
+    d->tree->header()->setStretchLastSection(false);
+    d->tree->header()->setSectionResizeMode(0, QHeaderView::Stretch);
+    d->tree->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
     d->tree->setSelectionMode(QAbstractItemView::SingleSelection);
     d->tree->setUniformRowHeights(true);
+
+    // The pages' names come from the synced workspace files: plain text only.
+    d->note = new QLabel(this);
+    d->note->setObjectName(QStringLiteral("savedNote"));
+    d->note->setWordWrap(true);
+    d->note->setTextFormat(Qt::PlainText);
+    d->note->setMargin(6);
+    tints::tintHeader(d->note, kNoteTint, palette().color(QPalette::Highlight));
+    d->note->hide();
 
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
     d->ok = buttons->button(QDialogButtonBox::Ok);
@@ -363,6 +485,7 @@ DestinationPicker::DestinationPicker(const Model &model, Mode mode, const QStrin
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
 
     auto *layout = new QVBoxLayout(this);
+    layout->addWidget(d->note);
     layout->addWidget(d->search);
     layout->addWidget(d->tree, 1);
     layout->addWidget(buttons);
@@ -418,6 +541,16 @@ void DestinationPicker::setGroupFilter(const GroupFilter *filter)
     d->filter = filter;
     d->rebuild();
 }
+
+void DestinationPicker::setPages(const QList<QUrl> &urls)
+{
+    d->pages = urls;
+    d->rebuild();
+}
+
+QString DestinationPicker::savedNote() const { return d->note->isHidden() ? QString() : d->note->text(); }
+
+QString DestinationPicker::heldText(const QString &id) const { return d->heldText(id); }
 
 void DestinationPicker::setFilter(const QString &text) { d->search->setText(text); }
 
