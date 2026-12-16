@@ -34,6 +34,7 @@ The File menu opens and makes workspaces.
 - When a folder cannot be made a workspace, the warning bar says why, and the open workspace stays.
 - **Open Workspace…** (`Ctrl+O`) opens a folder's `workspace.mirantepages`.
 - **Open Recent** lists the workspaces opened on this computer, the most recent first.
+- **Find Duplicate Pages…** opens the [Duplicate Pages](#duplicate-pages) window.
 - **Show Workspace Folder** opens the open workspace's folder in Explorer, Finder or the desktop's file manager. It is disabled for the sample workspace, which is built into the app and has no folder.
 - Until a workspace is made or opened, the app shows the sample workspace that is built into it. The sample is read-only: changes to it are not saved.
 
@@ -268,7 +269,7 @@ The group box in the toolbar shows one group at a time, to work in it without th
 - **The choices** are All Groups, first and the default, then each group in the sidebar's order, with a dot in its colour. Each workspace keeps its choice on this computer; it is not synced.
 - **From the keyboard.** View > Choose Group… (`Ctrl+Shift+G`) opens the group box's list, where Up, Down and `Return` choose. View > Show All Groups (`Ctrl+Shift+0`) chooses All Groups. Both work also while a page has the focus.
 - **What belongs to a group.** A project, task, tab group or item belongs to the group of its project. An Inbox entry and a focus tab group belong to the group that was chosen when they were made, kept in their `group` field. Those made with All Groups belong to no group, and show only with All Groups. Edit Focus Tab Group… changes a focus tab group's group; see [Focus](#focus). See [data model](data-model.md#inbox).
-- **With one group chosen**, everything shows only what belongs to it: the sidebar's tree and its Focus section, the Inbox and its numbers in the sidebar and the toolbar, [Favorites](#favorites), [Recent](#recent), the [Trash](#trash) and its number, the [switcher](#switcher), the [destination picker](#destination-picker), and Add to Focus. Empty Trash… deletes only the projects and tasks of the group.
+- **With one group chosen**, everything shows only what belongs to it: the sidebar's tree and its Focus section, the Inbox and its numbers in the sidebar and the toolbar, [Favorites](#favorites), [Recent](#recent), the [Trash](#trash) and its number, [Duplicate Pages](#duplicate-pages), the [switcher](#switcher), the [destination picker](#destination-picker), and Add to Focus. Empty Trash… deletes only the projects and tasks of the group.
 - **New entries.** Pages added to the Inbox, by `+` in a focus tab group, by [links from other apps](#links-from-other-apps) or by the [browser extension](browser-extension.md#protocol), and new focus tab groups, belong to the chosen group, though the focus tab group's dialog can choose another; an Inbox entry made by `+` in a focus tab group belongs to that focus tab group's group. A group made while one group is chosen becomes the chosen one, so its row shows.
 - **The browser extension** lists only the chosen group's tab groups, and says only where the group's tab groups and Inbox entries hold a page.
 - **Changing the choice** hides a tab group or focus tab group of another group that shows: the empty state shows, and its pages stay loaded out of sight. The same happens when the one that shows moves out of the chosen group, as when its project moves to another group or a focus tab group is given another group, here or on another computer. Opening one of another group, as from the extension's Open in App, chooses All Groups first.
@@ -286,6 +287,16 @@ Recent lists the items changed last and the items opened last, to get back to th
 - **Opening a row**, by double-click or `Enter`, shows its tab group at its tab, and selects the item's row in the sidebar, as in Favorites.
 - **The right-click menu** holds Open and Show in Sidebar for one row, then Reload, Back to Saved and Rename to Page Title while the item's page is open, Copy Address, Open in Browser, Edit Item… for one row, and Add to Favorites or Remove from Favorites. On Opened it ends with Remove from Recent.
 - `Delete`, and `Backspace` on macOS, takes the selected rows out of Opened, without a question. The items stay where they are. Changed has no such key.
+
+## Duplicate pages
+
+File > Find Duplicate Pages… opens the Duplicate Pages window, which lists pages saved more than once, to remove the extra copies. See [decision 0100](decisions/0100-a-window-lists-duplicate-pages.md).
+
+- **The window** does not block the main window, so copies can be shown while it stays open. Choosing the command again brings it to the front. It closes when another workspace opens.
+- **What counts.** Web page items of tab groups, of active and closed tasks, and of the Inbox. Two items are copies when their saved addresses are the same page, as for the extension's [pages already saved](browser-extension.md#pages-already-saved). Items whose task or project is in the trash are left out. Focus tab groups hold references, not copies, and add none. With one group chosen in the [group filter](#group-filter), only its tab groups and Inbox entries count.
+- **The list** has a row per set of copies, with the first copy's title and their number, such as "Grafana (3 copies)", and under it a row per copy with its icon, title, where it is, such as "Work › backend › SW-1234 › Logs" or "Inbox", and its address. Sets come in the order of their first copy; copies in the sidebar's order, then the Inbox's. Copies in done and archived tasks are dimmed. The list follows changes at once. With no copies, it says "No duplicate pages."
+- **Go To**, a double-click or `Enter` on a copy shows it: its tab group at its tab, with its row selected in the sidebar, or the Inbox with the entry selected.
+- **Remove**, `Delete`, and `Backspace` on macOS, removes the selected copies. **Keep Only This** removes the other copies of the selected copy's set. Both ask first, naming the page or the count, unless `Shift` is held, then show the Undo bar in the main window. Undo brings back the items and Inbox entries removed together.
 
 ## Trash
 

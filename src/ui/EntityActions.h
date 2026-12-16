@@ -193,6 +193,10 @@ public:
     // suggested name. Returns the new tab group's id, or empty.
     QString newTabGroupFromEntries(const QStringList &entryIds);
     void removeEntries(const QStringList &entryIds);   // no question; offers Undo
+    // Duplicate Pages' Remove and Keep Only This: items of tab groups and
+    // Inbox entries together. One question naming the page or the count,
+    // unless Shift is held, and one Undo for all of them. See decision 0100.
+    void removeCopies(const QStringList &itemIds, const QStringList &entryIds);
 
     // The tabs of an open tab group. See docs/plans/m3-tabs-and-pages.md#entityactions.
     //

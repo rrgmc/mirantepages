@@ -45,6 +45,7 @@
 #include "ui/PluginNoticeBar.h"
 #include "ui/PluginsDialog.h"
 #include "ui/DownloadsWindow.h"
+#include "ui/DuplicatesDialog.h"
 #include "ui/ColourDot.h"
 #include "ui/ConflictBar.h"
 #include "ui/DestinationPicker.h"
@@ -999,6 +1000,27 @@ private slots:
         QVERIFY(action->isEnabled());
         action->trigger();
         QCOMPARE(opened, QStringList{sampleDir});
+    }
+
+    // File > Find Duplicate Pages… opens one window, which closes when
+    // another workspace opens. See docs/ui.md#duplicate-pages.
+    void findDuplicatesOpensOneWindow()
+    {
+        auto *action = window->findChild<QAction *>(QStringLiteral("findDuplicatesAction"));
+        QVERIFY(action);
+        QCOMPARE(action->text(), QStringLiteral("Find &Duplicate Pages…"));
+        QVERIFY(!action->isEnabled());
+        openSample();
+        QVERIFY(action->isEnabled());
+        action->trigger();
+        QCOMPARE(window->findChildren<DuplicatesDialog *>().size(), 1);
+        DuplicatesDialog *dialog = window->findChild<DuplicatesDialog *>();
+        QVERIFY(dialog->isVisible());
+        QVERIFY(!dialog->isModal());
+        action->trigger();
+        QCOMPARE(window->findChildren<DuplicatesDialog *>().size(), 1);
+        openSample();
+        QTRY_VERIFY(window->findChildren<DuplicatesDialog *>().isEmpty());
     }
 
     void newGroupCommandRevealsRow()

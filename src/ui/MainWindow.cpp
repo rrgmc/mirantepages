@@ -42,6 +42,7 @@
 #include "ui/PluginNoticeBar.h"
 #include "ui/PluginsDialog.h"
 #include "ui/DownloadsWindow.h"
+#include "ui/DuplicatesDialog.h"
 #include "ui/ProfilesDialog.h"
 #include "ui/Recent.h"
 #include "ui/RecentView.h"
@@ -201,6 +202,7 @@ struct MainWindow::Private {
     QPointer<PluginsDialog> pluginsDialog;
     // The Downloads window, made at its first use.
     QPointer<DownloadsWindow> downloadsWindow;
+    QPointer<DuplicatesDialog> duplicatesDialog;
     // The notice of the workspace's plugins waits for the library to finish
     // reading, once per opening of a workspace.
     bool pluginNoticePending = false;
@@ -224,6 +226,7 @@ struct MainWindow::Private {
     QByteArray shownSplitterState;
     int shownSidebarWidth = 0;
     QAction *newGroupAction = nullptr;
+    QAction *findDuplicatesAction = nullptr;
     QAction *manageProfilesAction = nullptr;
     // File > Plugins…: shown only with a plugin library, enabled only while
     // plugins are on.
@@ -1131,6 +1134,11 @@ struct MainWindow::Private {
         newGroupAction->setObjectName(QStringLiteral("newGroup"));
         newGroupAction->setEnabled(false);   // until a workspace opens
         QObject::connect(newGroupAction, &QAction::triggered, q, [this] { actions->newGroup(); });
+        // See docs/ui.md#duplicate-pages.
+        findDuplicatesAction = file->addAction(MainWindow::tr("Find &Duplicate Pages…"));
+        findDuplicatesAction->setObjectName(QStringLiteral("findDuplicatesAction"));
+        findDuplicatesAction->setEnabled(false);   // until a workspace opens
+        QObject::connect(findDuplicatesAction, &QAction::triggered, q, &MainWindow::showDuplicates);
         file->addSeparator();
         QAction *preferences = file->addAction(MainWindow::tr("Se&ttings…"));
         preferences->setObjectName(QStringLiteral("settingsAction"));
@@ -1739,6 +1747,10 @@ bool MainWindow::openWorkspace(const QString &path)
     // A removal in the workspace left cannot be undone here.
     d->undoBar->hide();
     d->newGroupAction->setEnabled(true);
+    d->findDuplicatesAction->setEnabled(true);
+    // Duplicate Pages lists the copies of one workspace only.
+    if (d->duplicatesDialog)
+        d->duplicatesDialog->close();
     d->manageProfilesAction->setEnabled(true);
     d->showFolderAction->setEnabled(!isSample(absolute));
     if (isSample(absolute)) {
@@ -2032,6 +2044,31 @@ void MainWindow::showPlugins()
     d->pluginsDialog->show();
     d->pluginsDialog->raise();
     d->pluginsDialog->activateWindow();
+}
+
+// One Duplicate Pages window, which does not block this one; a second use
+// brings it to the front. See docs/ui.md#duplicate-pages.
+void MainWindow::showDuplicates()
+{
+    if (!d->duplicatesDialog) {
+        d->duplicatesDialog = new DuplicatesDialog(d->model, d->kinds, *d->actions, this);
+        d->duplicatesDialog->setAttribute(Qt::WA_DeleteOnClose);
+        d->duplicatesDialog->setItemIcons(d->itemIcons);
+        d->duplicatesDialog->setGroupFilter(d->groupFilter);
+        connect(d->duplicatesDialog, &DuplicatesDialog::openRequested, this,
+                [this](const QString &tabGroupId, const QString &itemId) {
+                    openTabGroup(tabGroupId, itemId);
+                    d->sidebar->reveal(itemId);
+                });
+        connect(d->duplicatesDialog, &DuplicatesDialog::openInboxRequested, this, [this](const QString &entryId) {
+            openInbox();
+            if (auto *inbox = qobject_cast<InboxView *>(d->area->view(kInboxId)))
+                inbox->setSelectedIds({entryId});
+        });
+    }
+    d->duplicatesDialog->show();
+    d->duplicatesDialog->raise();
+    d->duplicatesDialog->activateWindow();
 }
 
 void MainWindow::showDownloads()
