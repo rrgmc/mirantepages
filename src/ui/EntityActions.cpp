@@ -182,7 +182,8 @@ struct EntityActions::Private
 {
     // The removal that Undo can still put back.
     struct Removal {
-        enum class What { None, TabGroups, Items, Entries, FocusGroups };
+        // Copies: items and Inbox entries together, from Duplicate Pages.
+        enum class What { None, TabGroups, Items, Entries, FocusGroups, Copies };
         // A tab group removed, with the task it was in and its index there.
         struct RemovedTabGroup {
             QString taskId;
@@ -1935,10 +1936,99 @@ void EntityActions::removeEntries(const QStringList &entryIds)
     d->offerUndo(std::move(removal), text);
 }
 
+void EntityActions::removeCopies(const QStringList &itemIds, const QStringList &entryIds)
+{
+    // The items of tab groups and the entries that exist, each once.
+    QStringList items;
+    for (const QString &id : itemIds) {
+        if (!items.contains(id) && d->model.item(id) && d->model.tabGroupOfItem(id))
+            items << id;
+    }
+    const std::vector<const InboxEntry *> list = d->entries(entryIds);
+    const int count = static_cast<int>(items.size() + list.size());
+    if (count == 0)
+        return;
+    // Everything leaves focus tab groups in the same command.
+    QStringList focusIds = items;
+    std::vector<const Task *> tasks;
+    for (const QString &id : std::as_const(items)) {
+        const Task *task = d->model.taskOfTabGroup(d->model.tabGroupOfItem(id)->id);
+        if (task && std::find(tasks.begin(), tasks.end(), task) == tasks.end())
+            tasks.push_back(task);
+    }
+    for (const InboxEntry *entry : list)
+        focusIds << entry->item.id;
+    if (!d->canDropFromFocus(focusIds, tasks, list))
+        return;
+    const Item &first = items.isEmpty() ? list.front()->item : *d->model.item(items.first());
+    const QString question = count == 1 ? tr("Remove %1?").arg(d->itemTitle(first))
+                                        : tr("Remove %1?").arg(countText(count, tr("1 item"), tr("%1 items")));
+    if (!d->shiftHeld() && !d->confirm(question))
+        return;
+    // Saved first, so Undo brings the items back with their edits.
+    if (d->savePending)
+        d->savePending();
+    // Looked up again: the question and the save let the model change.
+    Private::Removal removal;
+    removal.what = Private::Removal::What::Copies;
+    for (const QString &id : std::as_const(items)) {
+        const Item *item = d->model.item(id);
+        const TabGroup *tabGroup = d->model.tabGroupOfItem(id);
+        if (!item || !tabGroup)
+            continue;
+        Private::Removal::RemovedItem removed{tabGroup->id, -1, *item};
+        for (std::size_t i = 0; i < tabGroup->items.size(); ++i) {
+            if (tabGroup->items[i].id == id) {
+                removed.index = static_cast<int>(i);
+                break;
+            }
+        }
+        removal.items.push_back(std::move(removed));
+    }
+    for (const InboxEntry *entry : d->entries(entryIds))
+        removal.entries.push_back(*entry);
+    const int removedCount = static_cast<int>(removal.items.size() + removal.entries.size());
+    if (removedCount == 0)
+        return;
+    QStringList dropped;
+    for (const auto &removed : removal.items) {
+        dropped << removed.item.id;
+        d->model.removeItem(removed.item.id);
+    }
+    for (const InboxEntry &entry : removal.entries) {
+        dropped << entry.item.id;
+        d->model.removeInboxEntry(entry.id);
+    }
+    removal.focus = d->dropFromFocus(dropped);
+    const QString text = removedCount == 1
+        ? tr("Removed '%1'.").arg(d->itemTitle(removal.items.empty() ? removal.entries.front().item
+                                                                      : removal.items.front().item))
+        : tr("Removed %1.").arg(countText(removedCount, tr("1 item"), tr("%1 items")));
+    d->offerUndo(std::move(removal), text);
+}
+
 void EntityActions::undo()
 {
     using What = Private::Removal::What;
     const Private::Removal removal = std::exchange(d->removal, Private::Removal());
+    const auto restoreItems = [this, &removal] {
+        // Each index was taken before any of the items went, so they go
+        // back in the order of their indices, the lowest first.
+        std::vector<Private::Removal::RemovedItem> items = removal.items;
+        std::stable_sort(items.begin(), items.end(),
+                         [](const auto &a, const auto &b) { return a.index < b.index; });
+        for (const auto &removed : items) {
+            const Task *task = d->model.taskOfTabGroup(removed.tabGroupId);
+            if (task && !d->model.item(removed.item.id))
+                d->model.setTask(edits::insertItem(*task, removed.tabGroupId, removed.item, removed.index));
+        }
+    };
+    const auto restoreEntries = [this, &removal] {
+        for (const InboxEntry &entry : removal.entries) {
+            if (!d->model.inboxEntry(entry.id))
+                d->model.setInboxEntry(entry);
+        }
+    };
     switch (removal.what) {
     case What::None:
         break;
@@ -1955,24 +2045,15 @@ void EntityActions::undo()
         }
         break;
     }
-    case What::Items: {
-        // Each index was taken before any of the items went, so they go
-        // back in the order of their indices, the lowest first.
-        std::vector<Private::Removal::RemovedItem> items = removal.items;
-        std::stable_sort(items.begin(), items.end(),
-                         [](const auto &a, const auto &b) { return a.index < b.index; });
-        for (const auto &removed : items) {
-            const Task *task = d->model.taskOfTabGroup(removed.tabGroupId);
-            if (task && !d->model.item(removed.item.id))
-                d->model.setTask(edits::insertItem(*task, removed.tabGroupId, removed.item, removed.index));
-        }
+    case What::Items:
+        restoreItems();
         break;
-    }
     case What::Entries:
-        for (const InboxEntry &entry : removal.entries) {
-            if (!d->model.inboxEntry(entry.id))
-                d->model.setInboxEntry(entry);
-        }
+        restoreEntries();
+        break;
+    case What::Copies:
+        restoreItems();
+        restoreEntries();
         break;
     case What::FocusGroups:
         for (const FocusGroup &group : removal.focusGroups) {

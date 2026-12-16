@@ -106,6 +106,7 @@ Each file records one design decision: what was decided, what else was considere
 | [0096](0096-an-unhide-counts-as-becoming-active.md) | An unhide counts as becoming active for a Dock click | Accepted |
 | [0097](0097-a-history-menu-and-back-and-forward.md) | A History menu, and Back and Forward through what was shown | Accepted |
 | [0098](0098-show-a-saved-page-in-the-app.md) | The popup shows a saved page in the app | Accepted |
+| [0100](0100-a-window-lists-duplicate-pages.md) | A window lists duplicate pages, to remove the extra copies | Proposed |
 
 ## Template
 

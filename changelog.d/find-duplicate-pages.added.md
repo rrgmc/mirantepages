@@ -1,0 +1,1 @@
+- File > Find Duplicate Pages… lists the pages saved more than once, in tab groups and the Inbox, and goes to each copy or removes the extra ones.

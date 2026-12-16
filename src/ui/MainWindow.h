@@ -129,6 +129,9 @@ public:
     // The Downloads window: one, raised when open. Nothing without a
     // DownloadList in the web services.
     void showDownloads();
+    // File > Find Duplicate Pages…: the Duplicate Pages window. See
+    // docs/ui.md#duplicate-pages.
+    void showDuplicates();
     // Opens an address that came from synced data, such as a workspace
     // entry's updateUrl, in the browser: only https, and only after the
     // user agrees to its host.
