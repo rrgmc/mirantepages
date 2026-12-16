@@ -1,8 +1,10 @@
 #pragma once
 
 #include <QDialog>
+#include <QList>
 #include <QString>
 #include <QStringList>
+#include <QUrl>
 
 #include <memory>
 
@@ -24,7 +26,9 @@ class Model;
 // mode has no recent destinations and no tab groups. Enter or a double click
 // chooses the current row when it is a destination; OK is enabled only then.
 // With setOffersInbox(), an "Inbox" row comes first, chosen, and
-// chosenId() gives kInboxId for it.
+// chosenId() gives kInboxId for it. With setPages(), a note above the tree
+// says where the pages are saved already, and the rows of the places that
+// hold them say so, as the extension's popup does (decision 0099).
 class DestinationPicker : public QDialog {
     Q_OBJECT
 public:
@@ -44,10 +48,15 @@ public:
     // Lists only the groups the filter shows, and recent tab groups in them.
     // See docs/ui.md#group-filter.
     void setGroupFilter(const GroupFilter *filter);
+    // The pages being added. The picker says where they are saved already,
+    // and still lets them be added. See docs/ui.md#links-from-other-apps.
+    void setPages(const QList<QUrl> &urls);
     // For tests.
     void setFilter(const QString &text);
     void choose(const QString &id, bool newTabGroup = false);   // makes the row current, as a click does
     QStringList shownIds() const;    // destinations shown, in order: recent first, then the tree
+    QString savedNote() const;       // the note on saved pages; empty when it is hidden
+    QString heldText(const QString &id) const;   // "Already here", "1 of 2 here", or empty
 private:
     struct Private;
     std::unique_ptr<Private> d;

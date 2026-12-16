@@ -735,8 +735,11 @@ struct MainWindow::Private {
     // it reveals the row of what the page area shows: the first selected row
     // of Favorites or Recent, the saved item of a temporary tab's page, else
     // the open row, which is the current tab's item, a focus tab group's
-    // current item under it, or the view's own row. The sidebar's selected row is often left elsewhere, so it is not
-    // what the user looks at. With neither, the selected row.
+    // current item, or the view's own row. The sidebar's selected row is
+    // often left elsewhere, so it is not what the user looks at. With
+    // neither, the selected row. An item of a focus tab group reveals its
+    // home row, as Show in Sidebar does; an Inbox entry's item, which has
+    // none, its row under the focus tab group.
     void showSelectedInSidebar()
     {
         const bool inSidebar = sidebar->isAncestorOf(QApplication::focusWidget());

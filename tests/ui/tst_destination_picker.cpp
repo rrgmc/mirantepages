@@ -1,11 +1,14 @@
 // Tests DestinationPicker on a model made by hand: recent destinations first,
 // filtering, active tasks only, the excluded entry, Task mode, "New tab group
-// in this task…", the Inbox row for links, and choosing with Enter or a
-// double click.
+// in this task…", the Inbox row for links, where the links are saved already,
+// and choosing with Enter or a double click.
+#include "core/Edits.h"
 #include "core/Model.h"
 #include "ui/DestinationPicker.h"
 #include "ui/SidebarModel.h"
 
+#include <QJsonObject>
+#include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
 #include <QTest>
@@ -103,6 +106,13 @@ ModelData sampleData()
     return data;
 }
 
+Item webItem(const QString &id, const QString &url)
+{
+    Item item = edits::newItem(QStringLiteral("web"), url, QJsonObject{{QStringLiteral("url"), url}});
+    item.id = id;
+    return item;
+}
+
 QTreeWidgetItem *findRow(QTreeWidget *tree, const QString &text)
 {
     const QList<QTreeWidgetItem *> rows = tree->findItems(text, Qt::MatchExactly | Qt::MatchRecursive);
@@ -123,6 +133,7 @@ private slots:
     void filtering();
     void excluded();
     void inbox();
+    void savedPages();
     void taskMode();
     void newTabGroup();
     void okFollowsTheCurrentRow();
@@ -241,6 +252,83 @@ void TestDestinationPicker::inbox()
     DestinationPicker tasks(model, DestinationPicker::Mode::Task, {});
     tasks.setOffersInbox(true);
     QVERIFY(!tasks.shownIds().contains(kInboxId));
+}
+
+void TestDestinationPicker::savedPages()
+{
+    // Page a is in Review MR, Docs, Notes (a done task) and Trashed tabs (a
+    // trashed task); page b is in Review MR, with a trailing slash, and in
+    // the Inbox.
+    ModelData data = sampleData();
+    for (Task &each : data.tasks) {
+        for (TabGroup &group : each.tabGroups) {
+            if (group.id == reviewMr)
+                group.items = {webItem(QStringLiteral("i-1"), QStringLiteral("https://example.org/a")),
+                               webItem(QStringLiteral("i-2"), QStringLiteral("https://example.org/b/")),
+                               webItem(QStringLiteral("i-3"), QStringLiteral("https://example.org/a"))};
+            else if (group.id == docs || group.id == notes || group.id == trashedGroup)
+                group.items = {webItem(QStringLiteral("i-") + group.id, QStringLiteral("https://example.org/a"))};
+        }
+    }
+    model.reset(data);
+    InboxEntry entry;
+    entry.id = QStringLiteral("e-1");
+    entry.item = webItem(QStringLiteral("i-inbox"), QStringLiteral("https://example.org/b"));
+    model.setInboxEntry(entry);
+
+    const QUrl a(QStringLiteral("https://example.org/a"));
+    const QUrl b(QStringLiteral("https://example.org/b"));
+    const QUrl c(QStringLiteral("https://example.org/c"));
+
+    // Without pages, nothing is said.
+    DestinationPicker plain(model, DestinationPicker::Mode::TabGroup, {});
+    plain.setOffersInbox(true);
+    QVERIFY(plain.savedNote().isEmpty());
+    QVERIFY(plain.findChild<QLabel *>(QStringLiteral("savedNote"))->isHidden());
+
+    // One page: the first place, with its path, and how many others hold it.
+    // A tab group that holds it twice counts once; the trash is left out.
+    DestinationPicker one(model, DestinationPicker::Mode::TabGroup, {});
+    one.setOffersInbox(true);
+    one.setPages({a});
+    QCOMPARE(one.savedNote(), QStringLiteral("Already in Review MR (Work › Backend › Fix login) and 2 other places."));
+    QCOMPARE(one.heldText(reviewMr), QStringLiteral("Already here"));
+    QCOMPARE(one.heldText(notes), QStringLiteral("Already here"));
+    QVERIFY(one.heldText(flights).isEmpty());
+    QVERIFY(one.heldText(trashedGroup).isEmpty());
+    QVERIFY(one.heldText(kInboxId).isEmpty());
+    // The rows say so in their second column; their names stay as they are.
+    auto *tree = one.findChild<QTreeWidget *>();
+    QTreeWidgetItem *row = findRow(tree, QStringLiteral("Review MR"));
+    QVERIFY(row);
+    QCOMPARE(row->text(1), QStringLiteral("Already here"));
+    QVERIFY(findRow(tree, QStringLiteral("Flights"))->text(1).isEmpty());
+
+    // One page in two places, one of them the Inbox.
+    DestinationPicker inInbox(model, DestinationPicker::Mode::TabGroup, {});
+    inInbox.setOffersInbox(true);
+    inInbox.setPages({b});
+    QCOMPARE(inInbox.savedNote(), QStringLiteral("Already in Review MR (Work › Backend › Fix login) and 1 other place."));
+    QCOMPARE(inInbox.heldText(kInboxId), QStringLiteral("Already here"));
+
+    // Several pages: how many are saved, and where. A repeated page counts once.
+    DestinationPicker several(model, DestinationPicker::Mode::TabGroup, {});
+    several.setOffersInbox(true);
+    several.setPages({a, b, c, a});
+    QCOMPARE(several.savedNote(), QStringLiteral("2 of 3 pages are already saved, in Review MR and 3 other places."));
+    QCOMPARE(several.heldText(reviewMr), QStringLiteral("2 of 3 here"));
+    QCOMPARE(several.heldText(docs), QStringLiteral("1 of 3 here"));
+    QCOMPARE(several.heldText(kInboxId), QStringLiteral("1 of 3 here"));
+
+    DestinationPicker two(model, DestinationPicker::Mode::TabGroup, {});
+    two.setPages({b, c});
+    QCOMPARE(two.savedNote(), QStringLiteral("1 of 2 pages are already saved, in Review MR and the Inbox."));
+
+    // Pages saved nowhere say nothing.
+    DestinationPicker none(model, DestinationPicker::Mode::TabGroup, {});
+    none.setPages({c});
+    QVERIFY(none.savedNote().isEmpty());
+    QVERIFY(none.heldText(reviewMr).isEmpty());
 }
 
 void TestDestinationPicker::taskMode()

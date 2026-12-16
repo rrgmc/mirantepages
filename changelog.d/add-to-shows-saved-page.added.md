@@ -1,0 +1,1 @@
+- The "Add to" picker for links from other apps says where the links are saved already, as the extension's popup does.

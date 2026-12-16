@@ -2497,6 +2497,7 @@ QStringList EntityActions::addPagesTo(const QList<QUrl> &urls)
                              d->settings.recentDestinations(d->workspaceDir), d->dialogParent);
     picker.setWindowTitle(tr("Add to"));
     picker.setOffersInbox(true);
+    picker.setPages(accepted);
     QString chosenId;
     bool newTabGroup = false;
     if (!d->pick(picker, &chosenId, &newTabGroup))
