@@ -48,9 +48,12 @@ public:
     // the open row. Tasks first, with the tab groups of the focused row's
     // task, then projects. The focused row's parents are expanded.
     void collapseAllButFocused();
-    // Reveals the focused row: the current row, else the open row.
+    // Reveals the focused row: the current row, else the open row. Both
+    // reveal an item's home row in place of its row under a focus tab
+    // group, unless it has none, as an Inbox entry's item.
     void revealFocused();
-    // Reveals the open row (see setOpen()). False when it is not in the
+    // Reveals the open row (see setOpen()), or the home row of a focus tab
+    // group's item as revealFocused() does. False when it is not in the
     // tree.
     bool revealOpen();
     // Opens the focused row, its parents and every row under it; or closes
