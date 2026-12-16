@@ -2385,7 +2385,8 @@ private slots:
 
     // F5 outside the sidebar, on the Inbox, Favorites, the Trash or a focus
     // tab group, reveals what it shows, not the sidebar's earlier row.
-    // In the sidebar, it reveals the sidebar's selected row.
+    // In the sidebar, it reveals the sidebar's selected row. An item of a
+    // focus tab group reveals its home row, unless it is an Inbox entry.
     void showSelectedRevealsWhatTheViewShows()
     {
         QVERIFY(writeFocusGroup());
@@ -2425,6 +2426,25 @@ private slots:
         QCOMPARE(sidebar->currentKind(), SidebarModel::Kind::FocusItem);
         QCOMPARE(sidebar->currentId(), vectorItemId);
         QVERIFY(sidebar->tree()->isExpanded(sidebar->model()->indexOf(focusId)));
+
+        // An item with a home row reveals that row, as Show in Sidebar does.
+        sidebar->collapseAll();
+        sidebar->collapseAll();
+        emit window->sidebar()->focusGroupOpenRequested(focusId, pipelineItemId);
+        pressF5();
+        QCOMPARE(sidebar->currentKind(), SidebarModel::Kind::Item);
+        QCOMPARE(sidebar->currentId(), pipelineItemId);
+        QVERIFY(sidebar->tree()->isExpanded(sidebar->model()->indexOf(reviewId)));
+
+        // So does its row under the focus tab group, selected in the sidebar.
+        sidebar->tree()->setCurrentIndex(sidebar->model()->indexOfFocusItem(focusId, pipelineItemId));
+        QCOMPARE(sidebar->currentKind(), SidebarModel::Kind::FocusItem);
+        sidebar->tree()->setFocus();
+        if (QApplication::focusWidget() == sidebar->tree()) {
+            showSelected->trigger();
+            QCOMPARE(sidebar->currentKind(), SidebarModel::Kind::Item);
+            QCOMPARE(sidebar->currentId(), pipelineItemId);
+        }
 
         // In the sidebar, F5 keeps revealing the sidebar's own row.
         sidebar->reveal(reviewId);

@@ -300,6 +300,17 @@ struct Sidebar::Private {
         return index;
     }
 
+    // An item's row under a focus tab group stands for the item's home row,
+    // as the row's Show in Sidebar does. An Inbox entry's item has no home
+    // row, so its row under the focus tab group stays.
+    QModelIndex homeIndex(const QModelIndex &index) const
+    {
+        if (kind(index) != SidebarModel::Kind::FocusItem)
+            return index;
+        const QModelIndex home = sidebarModel->indexOf(id(index));
+        return home.isValid() ? home : index;
+    }
+
     // Expands the row's parents, selects it alone and scrolls to it.
     void revealIndex(const QModelIndex &index)
     {
@@ -831,7 +842,7 @@ void Sidebar::revealFocused()
 {
     const QModelIndex focused = d->focusedRow();
     if (focused.isValid())
-        d->revealIndex(focused);
+        d->revealIndex(d->homeIndex(focused));
 }
 
 bool Sidebar::revealOpen()
@@ -839,7 +850,7 @@ bool Sidebar::revealOpen()
     const QModelIndex index = d->openIndex();
     if (!index.isValid())
         return false;
-    d->revealIndex(index);
+    d->revealIndex(d->homeIndex(index));
     return true;
 }
 
