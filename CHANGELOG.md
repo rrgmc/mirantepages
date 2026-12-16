@@ -2,6 +2,17 @@
 
 All notable changes to Mirante Pages are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.10.1] - 2026-12-16
+
+### Added
+
+- The "Add to" picker for links from other apps says where the links are saved already, as the extension's popup does.
+- File > Find Duplicate Pages… lists the pages saved more than once, in tab groups and the Inbox, and goes to each copy or removes the extra ones.
+
+### Changed
+
+- Show Selected in Sidebar (F5) on an item of a focus tab group reveals the item in its tab group, as Show in Sidebar does. An Inbox entry still shows under the focus tab group.
+
 ## [1.10.0] - 2026-12-15
 
 ### Added

@@ -1,1 +1,0 @@
-- Show Selected in Sidebar (F5) on an item of a focus tab group reveals the item in its tab group, as Show in Sidebar does. An Inbox entry still shows under the focus tab group.
