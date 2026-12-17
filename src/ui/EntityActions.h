@@ -220,7 +220,9 @@ public:
     // offers the Inbox first, and starts there; chosen, each address gets an
     // Inbox entry of its own. Addresses no kind accepts are left out.
     // Returns the new items' ids, in order, or none when cancelled or
-    // nothing was added. See decisions 0042 and 0065.
+    // nothing was added. See decisions 0042 and 0065. A click on the
+    // picker's note on saved pages adds nothing, and opens the first place
+    // that holds them, with the page selected and shown in the sidebar.
     QStringList addPagesTo(const QList<QUrl> &urls);
     // A web page item made from an address, as addPage() makes it, in a new
     // Inbox entry. The item's id, or empty when no kind accepts the address.
@@ -397,6 +399,9 @@ signals:
     // "Open" in a menu.
     void openTabGroupRequested(const QString &tabGroupId, const QString &itemId);
     void openInboxRequested();
+    // The Inbox, with this entry selected: a click on the note of the "Add to"
+    // picker on a page saved in the Inbox.
+    void openInboxEntryRequested(const QString &entryId);
     // "Open" on the Favorites row.
     void openFavoritesRequested();
     void openRecentRequested();

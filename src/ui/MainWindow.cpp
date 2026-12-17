@@ -1658,6 +1658,11 @@ MainWindow::MainWindow(Model &model, Store &store, DeviceSettings &settings, con
     connect(actions, &EntityActions::openFocusGroupRequested, this,
             [this](const QString &focusGroupId, const QString &itemId) { openFocusGroup(focusGroupId, itemId); });
     connect(actions, &EntityActions::openInboxRequested, this, &MainWindow::openInbox);
+    connect(actions, &EntityActions::openInboxEntryRequested, this, [this](const QString &entryId) {
+        openInbox();
+        if (auto *inbox = qobject_cast<InboxView *>(d->area->view(kInboxId)))
+            inbox->setSelectedIds({entryId});
+    });
     connect(actions, &EntityActions::openFavoritesRequested, this, &MainWindow::openFavorites);
     connect(actions, &EntityActions::openRecentRequested, this, &MainWindow::openRecent);
     connect(actions, &EntityActions::openTrashRequested, this, &MainWindow::openTrash);

@@ -6,6 +6,8 @@
 #include <QStringList>
 #include <QUrl>
 
+#include "core/SamePage.h"
+
 #include <memory>
 
 namespace mirantepages {
@@ -28,7 +30,9 @@ class Model;
 // With setOffersInbox(), an "Inbox" row comes first, chosen, and
 // chosenId() gives kInboxId for it. With setPages(), a note above the tree
 // says where the pages are saved already, and the rows of the places that
-// hold them say so, as the extension's popup does (decision 0099).
+// hold them say so, as the extension's popup does (decision 0099). The note
+// is on amber, as a warning; a click on it closes the picker, adding nothing,
+// and shownPlace() gives the first place, for the caller to show.
 class DestinationPicker : public QDialog {
     Q_OBJECT
 public:
@@ -51,6 +55,11 @@ public:
     // The pages being added. The picker says where they are saved already,
     // and still lets them be added. See docs/ui.md#links-from-other-apps.
     void setPages(const QList<QUrl> &urls);
+    // The place whose note was clicked; empty unless the note closed the picker.
+    samepage::Place shownPlace() const;
+    // Closes the picker to show the first place, as a click on the note does.
+    // Does nothing while the note is hidden.
+    void showSaved();
     // For tests.
     void setFilter(const QString &text);
     void choose(const QString &id, bool newTabGroup = false);   // makes the row current, as a click does

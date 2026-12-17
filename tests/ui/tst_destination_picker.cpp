@@ -6,8 +6,10 @@
 #include "core/Model.h"
 #include "ui/DestinationPicker.h"
 #include "ui/SidebarModel.h"
+#include "ui/Tints.h"
 
 #include <QJsonObject>
+#include <QFrame>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
@@ -284,7 +286,10 @@ void TestDestinationPicker::savedPages()
     DestinationPicker plain(model, DestinationPicker::Mode::TabGroup, {});
     plain.setOffersInbox(true);
     QVERIFY(plain.savedNote().isEmpty());
-    QVERIFY(plain.findChild<QLabel *>(QStringLiteral("savedNote"))->isHidden());
+    QVERIFY(plain.findChild<QFrame *>(QStringLiteral("savedBar"))->isHidden());
+    // With no note, there is nothing to show.
+    plain.showSaved();
+    QVERIFY(plain.shownPlace().itemId.isEmpty());
 
     // One page: the first place, with its path, and how many others hold it.
     // A tab group that holds it twice counts once; the trash is left out.
@@ -303,6 +308,16 @@ void TestDestinationPicker::savedPages()
     QVERIFY(row);
     QCOMPARE(row->text(1), QStringLiteral("Already here"));
     QVERIFY(findRow(tree, QStringLiteral("Flights"))->text(1).isEmpty());
+    // The note is on amber, as a warning. A click on it closes the picker,
+    // choosing nothing, and gives the first place it names.
+    auto *bar = one.findChild<QFrame *>(QStringLiteral("savedBar"));
+    QVERIFY(!bar->isHidden());
+    QCOMPARE(bar->palette().color(QPalette::Window), tints::problemFill());
+    QVERIFY(one.shownPlace().itemId.isEmpty());
+    one.showSaved();
+    QCOMPARE(one.result(), int(QDialog::Rejected));
+    QCOMPARE(one.shownPlace().tabGroupId, reviewMr);
+    QCOMPARE(one.shownPlace().itemId, QStringLiteral("i-1"));
 
     // One page in two places, one of them the Inbox.
     DestinationPicker inInbox(model, DestinationPicker::Mode::TabGroup, {});

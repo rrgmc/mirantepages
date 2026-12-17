@@ -12,6 +12,9 @@
 #include <QCoreApplication>
 #include <QDialogButtonBox>
 #include <QEvent>
+#include <QFrame>
+#include <QHBoxLayout>
+#include <QMouseEvent>
 #include <QFont>
 #include <QHeaderView>
 #include <QHash>
@@ -20,21 +23,19 @@
 #include <QLineEdit>
 #include <QPushButton>
 #include <QSet>
+#include <QToolButton>
 #include <QTreeWidget>
 #include <QTreeWidgetItemIterator>
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <functional>
 #include <utility>
 #include <vector>
 
 namespace mirantepages {
 
 namespace {
-
-// How much of the highlight colour is mixed into the window colour for the
-// note on saved pages, as the plugin notice bar does.
-constexpr qreal kNoteTint = 0.15;
 
 enum Role {
     IdRole = Qt::UserRole,
@@ -89,6 +90,29 @@ private:
     QWidget *m_target;
 };
 
+// Calls back on a left click released over the watched widget.
+class ClickWatcher : public QObject
+{
+public:
+    ClickWatcher(QObject *parent, std::function<void()> clicked) : QObject(parent), m_clicked(std::move(clicked)) {}
+
+    bool eventFilter(QObject *watched, QEvent *event) override
+    {
+        if (event->type() == QEvent::MouseButtonRelease) {
+            auto *mouse = static_cast<QMouseEvent *>(event);
+            auto *widget = qobject_cast<QWidget *>(watched);
+            if (mouse->button() == Qt::LeftButton && widget && widget->rect().contains(mouse->position().toPoint())) {
+                m_clicked();
+                return true;
+            }
+        }
+        return QObject::eventFilter(watched, event);
+    }
+
+private:
+    std::function<void()> m_clicked;
+};
+
 } // namespace
 
 struct DestinationPicker::Private
@@ -103,8 +127,11 @@ struct DestinationPicker::Private
     QList<QUrl> pages;
     QHash<QString, int> held;   // how many of the pages each tab group, or kInboxId, holds
     int pageCount = 0;          // the pages, each once
+    samepage::Place firstPlace; // the first place that holds a page; the note names it
+    samepage::Place shown;      // set when a click on the note closed the picker
 
     QLineEdit *search = nullptr;
+    QFrame *noteBar = nullptr;   // the note and its Show button, on amber
     QLabel *note = nullptr;
     QTreeWidget *tree = nullptr;
     QPushButton *ok = nullptr;
@@ -172,6 +199,7 @@ struct DestinationPicker::Private
     {
         held.clear();
         pageCount = 0;
+        firstPlace = {};
         int savedCount = 0;
         std::vector<samepage::Place> places;   // each place once, in the order found
         QSet<QString> seenPages;
@@ -199,6 +227,7 @@ struct DestinationPicker::Private
 
         QString text;
         if (savedCount > 0) {
+            firstPlace = places[0];
             const int rest = int(places.size()) - 1;
             if (pageCount == 1) {
                 text = rest == 0 ? DestinationPicker::tr("Already in %1.").arg(placeText(places[0]))
@@ -217,7 +246,15 @@ struct DestinationPicker::Private
             }
         }
         note->setText(text);
-        note->setVisible(!text.isEmpty());
+        noteBar->setVisible(!text.isEmpty());
+    }
+
+    void showSaved()
+    {
+        if (noteBar->isHidden() || firstPlace.itemId.isEmpty())
+            return;
+        shown = firstPlace;
+        q->reject();
     }
 
     QIcon tabGroupIcon(const TabGroup &tabGroup) const
@@ -466,14 +503,39 @@ DestinationPicker::DestinationPicker(const Model &model, Mode mode, const QStrin
     d->tree->setSelectionMode(QAbstractItemView::SingleSelection);
     d->tree->setUniformRowHeights(true);
 
+    // Dark text on amber, as the main window's warning bar, so the note is
+    // noticed. A click anywhere on it shows the first place.
+    d->noteBar = new QFrame(this);
+    d->noteBar->setObjectName(QStringLiteral("savedBar"));
+    d->noteBar->setFrameShape(QFrame::NoFrame);
+    d->noteBar->setAutoFillBackground(true);
+    QPalette notePalette = d->noteBar->palette();
+    notePalette.setColor(QPalette::Window, tints::problemFill());
+    notePalette.setColor(QPalette::WindowText, tints::problemText());
+    notePalette.setColor(QPalette::ButtonText, tints::problemText());
+    d->noteBar->setPalette(notePalette);
+    d->noteBar->setCursor(Qt::PointingHandCursor);
+    d->noteBar->setToolTip(tr("Show where it is saved"));
     // The pages' names come from the synced workspace files: plain text only.
-    d->note = new QLabel(this);
+    d->note = new QLabel(d->noteBar);
     d->note->setObjectName(QStringLiteral("savedNote"));
     d->note->setWordWrap(true);
     d->note->setTextFormat(Qt::PlainText);
-    d->note->setMargin(6);
-    tints::tintHeader(d->note, kNoteTint, palette().color(QPalette::Highlight));
-    d->note->hide();
+    QFont noteFont = d->note->font();
+    noteFont.setBold(true);
+    d->note->setFont(noteFont);
+    auto *show = new QToolButton(d->noteBar);
+    show->setObjectName(QStringLiteral("showSaved"));
+    show->setText(tr("Show"));
+    show->setAutoRaise(true);
+    show->setFocusPolicy(Qt::NoFocus);
+    auto *noteLayout = new QHBoxLayout(d->noteBar);
+    noteLayout->setContentsMargins(8, 6, 4, 6);
+    noteLayout->addWidget(d->note, 1);
+    noteLayout->addWidget(show);
+    connect(show, &QToolButton::clicked, this, [this] { d->showSaved(); });
+    d->noteBar->installEventFilter(new ClickWatcher(this, [this] { d->showSaved(); }));
+    d->noteBar->hide();
 
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
     d->ok = buttons->button(QDialogButtonBox::Ok);
@@ -485,7 +547,7 @@ DestinationPicker::DestinationPicker(const Model &model, Mode mode, const QStrin
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
 
     auto *layout = new QVBoxLayout(this);
-    layout->addWidget(d->note);
+    layout->addWidget(d->noteBar);
     layout->addWidget(d->search);
     layout->addWidget(d->tree, 1);
     layout->addWidget(buttons);
@@ -548,7 +610,11 @@ void DestinationPicker::setPages(const QList<QUrl> &urls)
     d->rebuild();
 }
 
-QString DestinationPicker::savedNote() const { return d->note->isHidden() ? QString() : d->note->text(); }
+QString DestinationPicker::savedNote() const { return d->noteBar->isHidden() ? QString() : d->note->text(); }
+
+samepage::Place DestinationPicker::shownPlace() const { return d->shown; }
+
+void DestinationPicker::showSaved() { d->showSaved(); }
 
 QString DestinationPicker::heldText(const QString &id) const { return d->heldText(id); }
 
