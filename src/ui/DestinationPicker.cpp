@@ -128,7 +128,7 @@ struct DestinationPicker::Private
     QHash<QString, int> held;   // how many of the pages each tab group, or kInboxId, holds
     int pageCount = 0;          // the pages, each once
     samepage::Place firstPlace; // the first place that holds a page; the note names it
-    samepage::Place shown;      // set when a click on the note closed the picker
+    samepage::Place shownSaved; // set when a click on the note closed the picker
 
     QLineEdit *search = nullptr;
     QFrame *noteBar = nullptr;   // the note and its Show button, on amber
@@ -253,7 +253,7 @@ struct DestinationPicker::Private
     {
         if (noteBar->isHidden() || firstPlace.itemId.isEmpty())
             return;
-        shown = firstPlace;
+        shownSaved = firstPlace;
         q->reject();
     }
 
@@ -612,7 +612,7 @@ void DestinationPicker::setPages(const QList<QUrl> &urls)
 
 QString DestinationPicker::savedNote() const { return d->noteBar->isHidden() ? QString() : d->note->text(); }
 
-samepage::Place DestinationPicker::shownPlace() const { return d->shown; }
+samepage::Place DestinationPicker::shownPlace() const { return d->shownSaved; }
 
 void DestinationPicker::showSaved() { d->showSaved(); }
 
