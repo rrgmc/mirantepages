@@ -10,6 +10,9 @@
 #include "core/WorkspaceKey.h"
 #include "../support/FakeSecretStore.h"
 
+#include <QCoreApplication>
+#include <QDeadlineTimer>
+#include <QEventLoop>
 #include <QFile>
 #include <QRegularExpression>
 #include <QSignalSpy>
@@ -70,6 +73,26 @@ private:
     }
 };
 
+// QTest::qWaitFor runs one pass of the event loop, then sleeps 10 ms;
+// on Windows each sleep lasts 15.6 ms or more. Every answer here comes
+// through a posted event, so a job takes a few passes, and 34 jobs could
+// outlast 5 seconds on a slow runner. This runs the same passes and checks
+// predicate after each, without sleeping.
+template<typename Predicate>
+bool waitFor(Predicate predicate, int timeout = 5000)
+{
+    if (predicate())
+        return true;
+    const QDeadlineTimer deadline(timeout);
+    do {
+        QCoreApplication::processEvents(QEventLoop::AllEvents);
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        if (predicate())
+            return true;
+    } while (!deadline.hasExpired());
+    return predicate();
+}
+
 void expectWarning()
 {
     // The store's detail goes to the log.
@@ -113,7 +136,7 @@ class TestPluginSecrets : public QObject {
             *got = answer;
         });
         *returned = true;
-        (void)QTest::qWaitFor([got] { return got->has_value(); }, 5000);
+        (void)waitFor([got] { return got->has_value(); });
         return *got;
     }
 
@@ -433,7 +456,7 @@ private slots:
             secrets->set(kWs, kPlugin, QStringLiteral("n%1").arg(i), QStringLiteral("v"), nullptr,
                          [&codes](const SecretAnswer &answer) { codes.append(answer.code); });
         }
-        QVERIFY(QTest::qWaitFor([&codes] { return codes.size() == 34; }, 5000));
+        QVERIFY(waitFor([&codes] { return codes.size() == 34; }));
         QCOMPARE(codes.count(QString()), 32);
         QCOMPARE(codes.mid(32), (QList<QString>{QStringLiteral("tooLarge"), QStringLiteral("tooLarge")}));
         QCOMPARE(names().size(), 32);
@@ -482,17 +505,17 @@ private slots:
     {
         const QString name = QStringLiteral("token");
         secrets->set(kWs, kPlugin, name, QStringLiteral("v"), nullptr, nullptr);
-        QVERIFY(QTest::qWaitFor([this] { return store->pending > 0; }, 5000));
+        QVERIFY(waitFor([this] { return store->pending > 0; }));
         QCOMPARE(names(), QStringList{name});
-        QVERIFY(QTest::qWaitFor([this] { return store->pending == 0; }, 5000));
+        QVERIFY(waitFor([this] { return store->pending == 0; }));
 
         // The fake removes at once and answers later: the name is still
         // indexed while the answer is on its way.
         secrets->remove(kWs, kPlugin, name, nullptr, nullptr);
-        QVERIFY(QTest::qWaitFor([this] { return store->pending > 0; }, 5000));
+        QVERIFY(waitFor([this] { return store->pending > 0; }));
         QVERIFY(store->values.isEmpty());
         QCOMPARE(names(), QStringList{name});
-        QVERIFY(QTest::qWaitFor([this] { return names().isEmpty(); }, 5000));
+        QVERIFY(waitFor([this] { return names().isEmpty(); }));
     }
 
     void unavailableSet()
@@ -613,7 +636,7 @@ private slots:
         secrets->get(kWs, kOther, a, nullptr, note(QStringLiteral("get3")));
         QVERIFY(answers.isEmpty());
 
-        QVERIFY(QTest::qWaitFor([&answers] { return answers.size() == 7; }, 5000));
+        QVERIFY(waitFor([&answers] { return answers.size() == 7; }));
         QCOMPARE(answers, (QStringList{QStringLiteral("set1::none"), QStringLiteral("other::none"),
                                        QStringLiteral("set2::none"), QStringLiteral("get1::2"),
                                        QStringLiteral("remove::none"), QStringLiteral("get2::none"),
@@ -651,9 +674,9 @@ private slots:
         // Gone while its store call is under way.
         auto *later = new QObject;
         secrets->remove(kWs, kPlugin, QStringLiteral("a"), later, [&called](const SecretAnswer &) { called = true; });
-        QVERIFY(QTest::qWaitFor([this] { return store->pending > 0; }, 5000));
+        QVERIFY(waitFor([this] { return store->pending > 0; }));
         delete later;
-        QVERIFY(QTest::qWaitFor([this] { return store->pending == 0; }, 5000));
+        QVERIFY(waitFor([this] { return store->pending == 0; }));
         QTest::qWait(10);
         QVERIFY(!called);
         QVERIFY(names().isEmpty());
@@ -669,7 +692,7 @@ private slots:
                      [&called](const SecretAnswer &) { called = true; });
         secrets->set(kWs, kPlugin, QStringLiteral("b"), QStringLiteral("1"), nullptr,
                      [&called](const SecretAnswer &) { called = true; });
-        QVERIFY(QTest::qWaitFor([this] { return store->pending > 0; }, 5000));
+        QVERIFY(waitFor([this] { return store->pending > 0; }));
         // A refusal on its way.
         secrets->get(QString(), kPlugin, QStringLiteral("a"), nullptr,
                      [&called](const SecretAnswer &) { called = true; });
