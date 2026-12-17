@@ -2153,6 +2153,7 @@ void EntityActions::fillMenu(QMenu *menu, SidebarModel::Kind kind, const QString
         menu->addSeparator();
         menu->addAction(tr("Edit Item…"), this, [this, id] { editItem(id); });
         menu->addSeparator();
+        addMoveToFocusMenu(menu, {id});
         menu->addAction(tr("Remove from Focus"), this, [this, groupId, id] { removeFromFocus(groupId, {id}); });
         break;
     }
@@ -2289,6 +2290,7 @@ void EntityActions::fillRowsMenu(QMenu *menu, SidebarModel::Kind kind, const QSt
         addItemPageActions(menu, ids);
         addFavoriteAction(menu, ids);
         menu->addSeparator();
+        addMoveToFocusMenu(menu, ids);
         menu->addAction(tr("Remove %1 from Focus").arg(count), this,
                         [this, ids, focusGroupId] { d->removeFromFocusRows(ids, focusGroupId); });
         break;
@@ -3059,15 +3061,27 @@ void EntityActions::addFocusMenu(QMenu *menu, const QStringList &itemIds)
         if (d->model.focusGroupOfItem(id))
             inFocus << id;
     }
-    if (inFocus.size() < ids.size())
-        addToFocusMenu(menu, ids);
+    addToFocusMenu(menu, ids, inFocus.size() < ids.size() ? tr("Add to Focus") : tr("Move to Focus"));
     if (!inFocus.isEmpty())
         menu->addAction(tr("Remove from Focus"), this, [this, inFocus] { d->removeFromFocusRows(inFocus, QString()); });
 }
 
-void EntityActions::addToFocusMenu(QMenu *menu, const QStringList &ids)
+void EntityActions::addMoveToFocusMenu(QMenu *menu, const QStringList &itemIds)
 {
-    QMenu *sub = menu->addMenu(tr("Add to Focus"));
+    if (!menu)
+        return;
+    QStringList ids;
+    for (const QString &id : itemIds) {
+        if (!ids.contains(id) && d->model.anyItem(id))
+            ids << id;
+    }
+    if (!ids.isEmpty())
+        addToFocusMenu(menu, ids, tr("Move to Focus"));
+}
+
+void EntityActions::addToFocusMenu(QMenu *menu, const QStringList &ids, const QString &title)
+{
+    QMenu *sub = menu->addMenu(title);
     for (const FocusGroup *group : d->model.focusGroups()) {
         if (!groupfilter::showsFocusGroup(d->filter, *group))
             continue;

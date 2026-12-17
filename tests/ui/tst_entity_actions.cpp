@@ -3263,7 +3263,7 @@ private slots:
         QCOMPARE(texts(item), (QStringList{QStringLiteral("Open"), QStringLiteral("-"), QStringLiteral("Copy Address"),
                                            QStringLiteral("Show in Sidebar"), QStringLiteral("Add to Favorites"),
                                            QStringLiteral("-"), QStringLiteral("Edit Item…"), QStringLiteral("-"),
-                                           QStringLiteral("Remove from Focus")}));
+                                           QStringLiteral("Move to Focus ▸"), QStringLiteral("Remove from Focus")}));
         QVERIFY(actionNamed(item, QStringLiteral("Show in Sidebar"))->isEnabled());
         // An Inbox entry's item has no row of its own in the sidebar.
         QMenu inboxItem;
@@ -3277,7 +3277,8 @@ private slots:
         QMenu rows;
         actions->fillRowsMenu(&rows, SidebarModel::Kind::FocusItem, {itemA, itemD});
         QCOMPARE(texts(rows), (QStringList{QStringLiteral("Copy Addresses"), QStringLiteral("Add to Favorites"),
-                                           QStringLiteral("-"), QStringLiteral("Remove 2 from Focus")}));
+                                           QStringLiteral("-"), QStringLiteral("Move to Focus ▸"),
+                                           QStringLiteral("Remove 2 from Focus")}));
         QMenu oneRow;
         actions->fillRowsMenu(&oneRow, SidebarModel::Kind::FocusItem, {itemA}, focus1);
         QCOMPARE(texts(oneRow), texts(item));
@@ -3375,10 +3376,15 @@ private slots:
         QVERIFY(sub);
         QCOMPARE(texts(*sub), (QStringList{QStringLiteral("Today"), QStringLiteral("Untitled focus tab group"),
                                            QStringLiteral("-"), QStringLiteral("New Focus Tab Group…")}));
-        // Every item in focus already: only Remove from Focus.
+        // Every item in focus already: Move to Focus, where the focus tab
+        // group that holds them all is disabled, and Remove from Focus.
         QMenu shown;
         actions->addFocusMenu(&shown, {itemA});
-        QCOMPARE(texts(shown), QStringList{QStringLiteral("Remove from Focus")});
+        QCOMPARE(texts(shown), (QStringList{QStringLiteral("Move to Focus ▸"), QStringLiteral("Remove from Focus")}));
+        QMenu *move = submenuNamed(shown, QStringLiteral("Move to Focus"));
+        QVERIFY(move);
+        QVERIFY(!actionNamed(*move, QStringLiteral("Today"))->isEnabled());
+        QVERIFY(actionNamed(*move, QStringLiteral("Untitled focus tab group"))->isEnabled());
 
         // At the end; A stays where it is.
         actions->addToFocus(focus1, {itemC});
@@ -3414,8 +3420,20 @@ private slots:
         QCOMPARE(soon->items, QStringList{itemD});
         QCOMPARE(model.focusGroups().size(), std::size_t(3));
 
+        // Move to Focus moves items from their focus tab groups to another.
+        QMenu moving;
+        actions->addMoveToFocusMenu(&moving, {itemB, itemD, QStringLiteral("temporary")});
+        QCOMPARE(texts(moving), QStringList{QStringLiteral("Move to Focus ▸")});
+        actionNamed(*submenuNamed(moving, QStringLiteral("Move to Focus")), QStringLiteral("Today"))->trigger();
+        QCOMPARE(focusIds(model, focus1), (QStringList{itemB, itemD}));
+        QCOMPARE(focusIds(model, focus2), QStringList{itemE});
+        QCOMPARE(model.focusGroups().back()->items, QStringList{});
+
         // No items: nothing.
         QMenu none;
+        actions->addMoveToFocusMenu(&none, {});
+        actions->addMoveToFocusMenu(&none, {QStringLiteral("temporary")});
+        actions->addMoveToFocusMenu(nullptr, {itemA});
         actions->addFocusMenu(&none, {});
         actions->addFocusMenu(&none, {QStringLiteral("temporary")});
         QVERIFY(none.isEmpty());
