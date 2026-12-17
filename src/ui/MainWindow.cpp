@@ -1837,6 +1837,7 @@ void MainWindow::addOpenedPages(const QList<QUrl> &urls)
         return;
     if (const TabGroup *tabGroup = d->model.tabGroupOfItem(added.first())) {
         openTabGroup(tabGroup->id, added.first());
+        d->sidebar->reveal(added.first());
         return;
     }
     // Added to the Inbox: its list shows, with the new entries selected.
@@ -1994,6 +1995,11 @@ void MainWindow::setExtension(ExtensionServer *server, platform::HostRegistratio
                     d->sidebar->reveal(itemId);
                 bringToFront();
             });
+    // Pages the extension saved in a tab group: the first one's row shows
+    // in the sidebar, selected, with its parents expanded. Nothing opens.
+    connect(server, &ExtensionServer::itemsAdded, this, [this](const QString &, const QStringList &itemIds) {
+        d->sidebar->reveal(itemIds.constFirst());
+    });
     connect(server, &ExtensionServer::openInboxRequested, this, [this](const QString &entryId) {
         openInbox();
         if (auto *inbox = qobject_cast<InboxView *>(d->area->view(kInboxId)); inbox && !entryId.isEmpty())

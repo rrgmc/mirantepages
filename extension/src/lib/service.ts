@@ -232,6 +232,7 @@ export class Service {
     const answer = await this.connection.request("addItems", { target, items });
     return {
       tabGroupId: typeof answer.tabGroupId === "string" ? answer.tabGroupId : undefined,
+      itemId: firstString(answer.itemIds),
       inbox: answer.inbox === true,
       added: typeof answer.added === "number" ? answer.added : items.length,
       skipped: typeof answer.skipped === "number" ? answer.skipped : 0,
@@ -336,6 +337,12 @@ function inboxTarget(suggestedName?: string): Target {
 function addAnswer(sum: AddItemsAnswer, answer: AddItemsAnswer): void {
   sum.added += answer.added;
   sum.skipped += answer.skipped;
+  sum.itemId ??= answer.itemId;
+}
+
+/** The first entry of a list of ids, if it is text. */
+function firstString(value: unknown): string | undefined {
+  return Array.isArray(value) && typeof value[0] === "string" ? value[0] : undefined;
 }
 
 /** Why the queue waits while the app runs, from the code that stopped it. */

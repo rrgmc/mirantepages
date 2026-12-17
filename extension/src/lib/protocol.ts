@@ -46,6 +46,8 @@ export interface HelloAnswer {
 
 export interface AddItemsAnswer {
   tabGroupId?: string;
+  /** The first item made in the tab group; older apps do not say. */
+  itemId?: string;
   inbox?: boolean;
   added: number;
   skipped: number;
