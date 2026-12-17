@@ -1392,7 +1392,8 @@ struct TabGroupView::Private : TabHost, PageHolder {
     // find their tab again by id, since the menu lets the model change.
     //
     // In a focus tab group, an item's tab has Show in Sidebar, which shows
-    // its home row, and Close Tab, which removes the reference; it has no
+    // its home row, Move to Focus, which moves it to another focus tab
+    // group, and Close Tab, which removes the reference; it has no
     // Duplicate. A tab group's item tabs have Add to Focus.
     void fillMenu(QMenu *menu, int index)
     {
@@ -1434,7 +1435,9 @@ struct TabGroupView::Private : TabHost, PageHolder {
             // Moves the item's home, or files its Inbox entry, keeping its
             // id; in a focus tab group its tab stays.
             menu->addAction(TabGroupView::tr("Move to…"), q, [this, id] { services.actions.moveItemTo(id); });
-            if (!focus())
+            if (focus())
+                services.actions.addMoveToFocusMenu(menu, {id});
+            else
                 services.actions.addFocusMenu(menu, {id});
             services.actions.addFavoriteAction(menu, {id});
             if (!focus())
@@ -1591,7 +1594,7 @@ struct TabGroupView::Private : TabHost, PageHolder {
     // tab only, such as Rename, are left out; Move to… moves the items, and
     // files those of Inbox entries, to one tab group, and leaves the
     // temporary tabs, which only close. In a tab group, Add to Focus adds
-    // the items.
+    // the items; in a focus tab group, Move to Focus moves them.
     void fillSelectionMenu(QMenu *menu, const QStringList &ids)
     {
         QStringList items;
@@ -1610,6 +1613,7 @@ struct TabGroupView::Private : TabHost, PageHolder {
         // In a focus tab group every selected tab closes, the items' tabs by
         // removing their references.
         if (focus()) {
+            services.actions.addMoveToFocusMenu(menu, items);
             services.actions.addFavoriteAction(menu, items);
             menu->addSeparator();
             menu->addAction(TabGroupView::tr("Close %1 Tabs").arg(ids.size()), q, [this, ids] { closeTabs(ids); });

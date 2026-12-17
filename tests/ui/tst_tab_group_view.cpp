@@ -2756,8 +2756,8 @@ private slots:
                               QStringLiteral("Report Newer Chrome Version"),
                               QStringLiteral("Open Only in Browser"), QStringLiteral("-"),
                               QStringLiteral("Copy Address"), QStringLiteral("(Open in Browser)"),
-                              QStringLiteral("Move to…"), QStringLiteral("Add to Favorites"), QStringLiteral("-"),
-                              QStringLiteral("Close Tab")}));
+                              QStringLiteral("Move to…"), QStringLiteral("Move to Focus"),
+                              QStringLiteral("Add to Favorites"), QStringLiteral("-"), QStringLiteral("Close Tab")}));
         menuTexts(view, 1, QStringLiteral("Show in Sidebar"));
         QCOMPARE(reveal.count(), 1);
         QCOMPARE(reveal.at(0).at(0).toString(), noteId);
@@ -2767,6 +2767,7 @@ private slots:
         view.strip()->setSelectedIds({webId, noteId});
         const QStringList selection = menuTexts(view, 1);
         QCOMPARE(selection.last(), QStringLiteral("Close 2 Tabs"));
+        QVERIFY(selection.contains(QStringLiteral("Move to Focus")));
         QVERIFY(!selection.contains(QStringLiteral("Show in Sidebar")));
     }
 

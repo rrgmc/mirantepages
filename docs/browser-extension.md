@@ -55,7 +55,7 @@ The toolbar button opens a popup. See [decision 0013](decisions/0013-destination
 - **Where to send it.** A search field, recent destinations, then the tree of groups, projects, active tasks and tab groups. Clicking a tab group sends at once. The popup does not make new tab groups: that would add a row under every task and make the list too long. A new tab group is made in the app, or from the [import page](#importing-chromes-tab-groups).
 - **Send to Inbox** sends without choosing.
 - **Import Tab Groups…**, at the bottom, opens the [import page](#importing-chromes-tab-groups).
-- After sending, the popup shows "Sent 6 pages to Review MR 13500" with **Open in app**, and closes after two seconds.
+- After sending, the popup shows "Sent 6 pages to Review MR 13500" with **Open in app**, and closes after two seconds. Open in app shows the tab group at the first page sent, whose row the sidebar selects.
 - The tree comes from the app each time the popup opens. The last copy is kept in `chrome.storage.session` so the popup draws at once, and is replaced when the answer arrives.
 - **When the app is not running**, the popup says so, with **Start Mirante Pages**, and still offers **Send to Inbox**. Pages sent to the Inbox while the app cannot be reached wait in `chrome.storage.local` and are sent when it can, in order. The badge on the button shows how many wait. A waiting send leaves the queue when the app answers it; one the app refuses for good, such as a bad request, is dropped so it cannot block the others. If the connection drops after the app saved a send but before its answer arrived, the send goes again, so the Inbox may get the same page twice; a page is never lost.
 
@@ -167,7 +167,7 @@ Every message is a JSON object with a `type`. A request has an `id`, chosen by t
 |---|---|---|
 | `hello` | `protocol` (1), `extensionVersion` | `protocol`, `appVersion`, `workspace` (`id`, `name`) |
 | `listDestinations` | | `groups`: the tree of groups, projects, active tasks and tab groups, each with `id`, `name` and, for groups and tab groups, `colour`, a Chrome colour name or `"#rrggbb"`; `recent`: tab group ids. While the app's [group filter](ui.md#group-filter) shows one group, only that group |
-| `addItems` | `target`, `items` | `tabGroupId` (or `inbox: true`), `added`, `skipped` |
+| `addItems` | `target`, `items` | `tabGroupId` (or `inbox: true`), `added`, `skipped`; for a tab group, `itemIds`: the new items' ids, in order. The app's sidebar selects the first new item's row, with its parents expanded; nothing opens and the window stays where it is |
 | `findPages` | `urls`: at most 500 addresses | `found`: one list per address, in order, of the places that hold it: `{"tabGroupId", "name", "path", "itemId"}`, where `path` is the names of its group, project and task and `itemId` the first item there that holds the page, or `{"inbox": true, "entryId"}`, with the first Inbox entry that holds it. Each place is named once. An address that is not saved, or not `http` or `https`, gets an empty list. While the app's [group filter](ui.md#group-filter) shows one group, only its places count |
 | `openInApp` | `tabGroupId`, optional `itemId`; or `inbox: true`, optional `entryId` | none. The tab group shows at the item if it holds it; the Inbox shows with the entry selected if the [group filter](ui.md#group-filter) shows it. The window comes to the front |
 | `startApp` | | `running` |

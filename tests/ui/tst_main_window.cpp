@@ -567,7 +567,7 @@ private slots:
     }
 
     // Addresses opened from outside: the picker, then the tab group shows
-    // the first new page.
+    // the first new page, and the sidebar selects its row.
     void openedPagesGoThroughThePicker()
     {
         openSample();
@@ -579,6 +579,9 @@ private slots:
             + QStringList{QStringLiteral("https://example.org/one"), QStringLiteral("https://example.org/two")};
         QCOMPARE(urlsOf(*model, reviewId), expected);
         QCOMPARE(window->currentTab(), reviewId);
+        const QString first = model->tabGroup(reviewId)->items.at(std::size_t(before.size())).id;
+        QCOMPARE(window->tabGroupView(reviewId)->currentItemId(), first);
+        QCOMPARE(window->sidebar()->currentId(), first);
     }
 
     // The picker starts at the Inbox, wherever the window is. Chosen, the
@@ -1911,6 +1914,14 @@ private slots:
         emit server.openInboxRequested(entryId);
         QCOMPARE(window->currentTab(), kInboxId);
         QCOMPARE(qobject_cast<InboxView *>(currentPage())->selectedIds(), QStringList{entryId});
+
+        // Pages the extension saved in a tab group: the sidebar selects the
+        // first one's row, and nothing opens.
+        const QStringList open = window->openTabs();
+        emit server.itemsAdded(releaseNotesId, {pipelineItemId, QStringLiteral("other")});
+        QCOMPARE(window->sidebar()->currentId(), pipelineItemId);
+        QCOMPARE(window->openTabs(), open);
+        QCOMPARE(window->currentTab(), kInboxId);
 
         // Without the server, its signals reach the window no more.
         window->setExtension(nullptr, nullptr);

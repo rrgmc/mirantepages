@@ -79,6 +79,9 @@ signals:
     void openInAppRequested(const QString &tabGroupId, const QString &itemId);
     // openInApp with inbox: the Inbox, with the entry to select, or empty.
     void openInboxRequested(const QString &entryId);
+    // addItems saved items in a tab group, new or not, in their order. Not
+    // for the Inbox, whose entries have no row in the sidebar.
+    void itemsAdded(const QString &tabGroupId, const QStringList &itemIds);
 
 private:
     struct Private;
