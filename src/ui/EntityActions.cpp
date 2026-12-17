@@ -2502,8 +2502,16 @@ QStringList EntityActions::addPagesTo(const QList<QUrl> &urls)
     picker.setPages(accepted);
     QString chosenId;
     bool newTabGroup = false;
-    if (!d->pick(picker, &chosenId, &newTabGroup))
+    if (!d->pick(picker, &chosenId, &newTabGroup)) {
+        const samepage::Place shown = picker.shownPlace();
+        if (shown.isInbox() && !shown.entryId.isEmpty()) {
+            emit openInboxEntryRequested(shown.entryId);
+        } else if (!shown.isInbox()) {
+            emit openTabGroupRequested(shown.tabGroupId, shown.itemId);
+            emit revealRequested(shown.itemId);
+        }
         return {};
+    }
     QStringList added;
     if (chosenId == kInboxId) {
         for (const QUrl &url : std::as_const(accepted)) {

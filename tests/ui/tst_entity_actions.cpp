@@ -2337,6 +2337,25 @@ private slots:
         QCOMPARE(model.taskOfTabGroup(links->id)->id, apiId);
         QCOMPARE(settings->recentDestinations(workspaceDir).first(), links->id);
 
+        // A click on the note on saved pages: nothing added, and the first
+        // place that holds the page opens, with the page shown.
+        {
+            const std::size_t held = model.tabGroup(reviewId)->items.size();
+            QSignalSpy opened(actions.get(), &EntityActions::openTabGroupRequested);
+            QSignalSpy revealed(actions.get(), &EntityActions::revealRequested);
+            expect<DestinationPicker>([](DestinationPicker &picker) {
+                picker.showSaved();
+                return false;
+            });
+            QVERIFY(actions->addPagesTo({QUrl(QStringLiteral("https://example.org/one"))}).isEmpty());
+            QCOMPARE(model.tabGroup(reviewId)->items.size(), held);
+            QCOMPARE(opened.size(), 1);
+            QCOMPARE(opened.first().at(0).toString(), reviewId);
+            QCOMPARE(opened.first().at(1).toString(), added.at(0));
+            QCOMPARE(revealed.size(), 1);
+            QCOMPARE(revealed.first().at(0).toString(), added.at(0));
+        }
+
         // Cancelled: nothing added.
         const std::size_t before = model.tabGroup(reviewId)->items.size();
         expect<DestinationPicker>([](DestinationPicker &picker) {
@@ -2363,10 +2382,28 @@ private slots:
                  QStringLiteral("https://example.org/six"));
         QCOMPARE(settings->recentDestinations(workspaceDir).first(), recent);
 
+        // A click on the note on a page saved in the Inbox: its entry is shown.
+        {
+            QString entryId;
+            for (const InboxEntry *entry : model.inboxEntries()) {
+                if (entry->item.id == inboxed.at(0))
+                    entryId = entry->id;
+            }
+            QSignalSpy shown(actions.get(), &EntityActions::openInboxEntryRequested);
+            expect<DestinationPicker>([](DestinationPicker &picker) {
+                picker.showSaved();
+                return false;
+            });
+            QVERIFY(actions->addPagesTo({QUrl(QStringLiteral("https://example.org/five"))}).isEmpty());
+            QCOMPARE(model.inboxEntries().size(), entries + 2);
+            QCOMPARE(shown.size(), 1);
+            QCOMPARE(shown.first().at(0).toString(), entryId);
+        }
+
         // No address a kind takes: no picker.
         QVERIFY(actions->addPagesTo({QUrl(QStringLiteral("ftp://files.example.org/x"))}).isEmpty());
         QVERIFY(actions->addPagesTo({}).isEmpty());
-        QCOMPARE(dialogCount, 5);
+        QCOMPARE(dialogCount, 7);
     }
 
     void addBlankPage()
