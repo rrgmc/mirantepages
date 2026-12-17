@@ -603,6 +603,8 @@ private slots:
 
     void addItemsToInboxWithoutSuggestedName()
     {
+        // Inbox entries have no row of their own in the sidebar.
+        QSignalSpy added(handler.get(), &ProtocolHandler::itemsAdded);
         handle(addItems(inboxTarget(), {page(QStringLiteral("https://one.example/"), QStringLiteral("One"))}));
         handle(addItems(inboxTarget(QStringLiteral("  ")), {page(QStringLiteral("https://two.example/"), QStringLiteral("Two"))}));
         const QString longName(protocol::kMaxTitleLength + 1, QLatin1Char('n'));
@@ -614,6 +616,7 @@ private slots:
             names << entry->suggestedName;
         names.sort();
         QCOMPARE(names, (QStringList{QString(), QString(), QString(protocol::kMaxTitleLength, QLatin1Char('n'))}));
+        QCOMPARE(added.count(), 0);
     }
 
     void addNothingToInbox()
@@ -630,19 +633,27 @@ private slots:
     void addItemsToTabGroup()
     {
         QSignalSpy changed(model.get(), &Model::taskChanged);
+        QSignalSpy added(handler.get(), &ProtocolHandler::itemsAdded);
         settings->addRecentDestination(workspaceDir, seedsId);
         const QJsonObject answer =
             handle(addItems(tabGroupTarget(docsId), {page(QStringLiteral("https://c.example/"), QStringLiteral("C")),
                                                      page(QStringLiteral("mailto:x@example.com")),
                                                      page(QStringLiteral("https://d.example/"), QStringLiteral("D"))}));
-        QCOMPARE(answer, (QJsonObject{{QStringLiteral("type"), QStringLiteral("addItems")},
-                                      {QStringLiteral("replyTo"), QStringLiteral("7")},
-                                      {QStringLiteral("tabGroupId"), docsId},
-                                      {QStringLiteral("added"), 2},
-                                      {QStringLiteral("skipped"), 1}}));
         const TabGroup *docs = model->tabGroup(docsId);
         QVERIFY(docs);
         QCOMPARE(docs->items.size(), std::size_t(4));
+        const QString c = docs->items[2].id;
+        const QString d = docs->items[3].id;
+        QCOMPARE(answer, (QJsonObject{{QStringLiteral("type"), QStringLiteral("addItems")},
+                                      {QStringLiteral("replyTo"), QStringLiteral("7")},
+                                      {QStringLiteral("tabGroupId"), docsId},
+                                      {QStringLiteral("itemIds"), QJsonArray{c, d}},
+                                      {QStringLiteral("added"), 2},
+                                      {QStringLiteral("skipped"), 1}}));
+        // The sidebar shows the new items' rows.
+        QCOMPARE(added.count(), 1);
+        QCOMPARE(added.at(0).at(0).toString(), docsId);
+        QCOMPARE(added.at(0).at(1).toStringList(), (QStringList{c, d}));
         QCOMPARE(docs->items[0].id, itemA);
         QCOMPARE(docs->items[1].id, itemB);
         QCOMPARE(docs->items[2].title, QStringLiteral("C"));
@@ -698,6 +709,7 @@ private slots:
         QCOMPARE(made->items[0].title, QStringLiteral("C"));
         QCOMPARE(made->items[1].title, QStringLiteral("D"));
         QCOMPARE(made->items[1].source, QStringLiteral("extension"));
+        QCOMPARE(answer.value(QStringLiteral("itemIds")).toArray(), (QJsonArray{made->items[0].id, made->items[1].id}));
         QCOMPARE(settings->recentDestinations(workspaceDir), QStringList{newId});
     }
 
@@ -741,6 +753,7 @@ private slots:
     // A request with no item left still makes the new tab group.
     void newTabGroupWithoutItems()
     {
+        QSignalSpy added(handler.get(), &ProtocolHandler::itemsAdded);
         const QJsonObject answer = handle(addItems(newTabGroupTarget(buttonId, QStringLiteral("Empty"), QStringLiteral("red")),
                                                    {page(QStringLiteral("file:///x"))}));
         QCOMPARE(answer.value(QStringLiteral("added")), QJsonValue(0));
@@ -748,6 +761,8 @@ private slots:
         const QString id = answer.value(QStringLiteral("tabGroupId")).toString();
         QCOMPARE(tabGroupIds(model->task(buttonId)), QStringList{id});
         QVERIFY(model->tabGroup(id)->items.empty());
+        QCOMPARE(answer.value(QStringLiteral("itemIds")).toArray(), QJsonArray{});
+        QCOMPARE(added.count(), 0);
         QCOMPARE(settings->recentDestinations(workspaceDir), QStringList{id});
     }
 

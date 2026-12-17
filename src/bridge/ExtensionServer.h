@@ -60,6 +60,7 @@ signals:
     // The handler's signals, passed on.
     void openInAppRequested(const QString &tabGroupId, const QString &itemId);
     void openInboxRequested(const QString &entryId);
+    void itemsAdded(const QString &tabGroupId, const QStringList &itemIds);
 
 private:
     // Emits the two signals above for what changed since the last call.

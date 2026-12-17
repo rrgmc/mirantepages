@@ -351,6 +351,13 @@ struct ProtocolHandler::Private {
             return reply(request, fields);
         }
 
+        // The new items' ids, for the reply and the sidebar.
+        QJsonArray itemIds;
+        QStringList addedIds;
+        for (const Item &item : items) {
+            itemIds.append(item.id);
+            addedIds << item.id;
+        }
         if (kind == Kind::TabGroup) {
             if (!items.empty()) {
                 Task changed = *task;
@@ -370,8 +377,11 @@ struct ProtocolHandler::Private {
             model.setTask(edits::insertTabGroup(*task, tabGroup, -1));
         }
         settings.addRecentDestination(folder(), tabGroupId);
+        if (!addedIds.isEmpty())
+            emit q.itemsAdded(tabGroupId, addedIds);
         QJsonObject fields = counts;
         fields.insert(kTabGroupId, tabGroupId);
+        fields.insert(QStringLiteral("itemIds"), itemIds);
         return reply(request, fields);
     }
 

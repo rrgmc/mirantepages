@@ -327,6 +327,7 @@ async function send(target: Target, destination: string): Promise<void> {
   byId("sent").hidden = false;
   byId("sent-text").textContent = sentMessage(response, destination, choice.items.length, choice.skipped);
   const tabGroupId = response.answer?.tabGroupId;
+  const itemId = response.answer?.itemId;
   const openButton = byId<HTMLButtonElement>("open-in-app");
   let timer = window.setTimeout(() => window.close(), CLOSE_AFTER_MS);
   if (tabGroupId && !response.answer?.inbox) {
@@ -338,7 +339,9 @@ async function send(target: Target, destination: string): Promise<void> {
       timer = window.setTimeout(() => window.close(), CLOSE_AFTER_MS);
     });
     openButton.addEventListener("click", () => {
-      void ask(chrome.runtime, { kind: "openInApp", target: { tabGroupId } }).then(() => window.close());
+      // At the first page sent, whose row the app selects in its sidebar.
+      const target = itemId ? { tabGroupId, itemId } : { tabGroupId };
+      void ask(chrome.runtime, { kind: "openInApp", target }).then(() => window.close());
     });
   }
 }

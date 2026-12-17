@@ -173,6 +173,26 @@ describe("Service sending", () => {
     expect(fake.local.data[QUEUE_KEY]).toBeUndefined();
   });
 
+  it("passes on the first item the app made in a tab group, across chunks", async () => {
+    const { fake, service } = await connected();
+    const items = Array.from({ length: 501 }, (_, n) => page(n));
+    const pending = service.handle({ kind: "addItems", target: { tabGroupId: "tg-logs" }, items });
+    await settle();
+    fake.runtime.port.answer("addItems", { tabGroupId: "tg-logs", itemIds: ["i-1", "i-2"], added: 500, skipped: 0 });
+    await settle();
+    fake.runtime.port.answer("addItems", { tabGroupId: "tg-logs", itemIds: ["i-3"], added: 1, skipped: 0 });
+    expect(await pending).toEqual({
+      ok: true,
+      answer: { tabGroupId: "tg-logs", itemId: "i-1", added: 501, skipped: 0 },
+    });
+
+    // An older app names no items.
+    const older = service.handle({ kind: "addItems", target: { tabGroupId: "tg-logs" }, items: [page(1)] });
+    await settle();
+    fake.runtime.port.answer("addItems", { tabGroupId: "tg-logs", added: 1, skipped: 0 });
+    expect(await older).toEqual({ ok: true, answer: { tabGroupId: "tg-logs", added: 1, skipped: 0 } });
+  });
+
   it("shows clear texts for noWorkspace and readOnly", async () => {
     const { fake, service } = await connected();
     for (const [code, text] of [
