@@ -1,1 +1,0 @@
-- Pages added to a tab group from another app or from the browser extension are selected in the sidebar, with their task and project expanded. Open in app, after sending from the extension, shows the first page sent.
