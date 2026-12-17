@@ -2,6 +2,12 @@
 
 All notable changes to Mirante Pages are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.11.1] - 2026-12-17
+
+### Changed
+
+- In the "Add to" picker, the note that a page is already saved is now on amber, like a warning. Clicking it, or its Show button, opens the place that holds the page instead of adding it again.
+
 ## [1.11.0] - 2026-12-17
 
 ### Added

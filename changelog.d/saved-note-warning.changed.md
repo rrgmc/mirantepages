@@ -1,1 +1,0 @@
-- In the "Add to" picker, the note that a page is already saved is now on amber, like a warning. Clicking it, or its Show button, opens the place that holds the page instead of adding it again.
