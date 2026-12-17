@@ -1,1 +1,0 @@
-- Move to Focus ▸, in the menu of an item in a focus tab group, moves it to another focus tab group.
