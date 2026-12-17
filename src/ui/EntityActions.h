@@ -364,9 +364,15 @@ public:
     void copyFocusGroupAddresses(const QString &focusGroupId);
     // Adds "Add to Focus ▸" when an item is in no focus tab group: the
     // focus tab groups, a separator and "New Focus Tab Group…", which adds
-    // the items to the new one. Adds "Remove from Focus" when an item is in
-    // one, which takes those items out of theirs. Nothing for no items.
+    // the items to the new one. When every item is in one, adds "Move to
+    // Focus ▸" instead, the same menu, which moves them. Adds "Remove from
+    // Focus" when an item is in one, which takes those items out of theirs.
+    // Nothing for no items.
     void addFocusMenu(QMenu *menu, const QStringList &itemIds);
+    // Adds "Move to Focus ▸", which moves items of focus tab groups to
+    // another one or to a new one. A focus tab group that holds every item
+    // is disabled. Nothing for no items.
+    void addMoveToFocusMenu(QMenu *menu, const QStringList &itemIds);
 
     // The commands of a sidebar row, a TrashView row and the + button. See
     // docs/plans/m2-editing-and-sync.md#menus. focusGroupId is a FocusItem
@@ -409,8 +415,9 @@ private:
     // Reload, Back to Saved, Copy Address or Addresses and Open in Browser,
     // for items in a sidebar menu.
     void addItemPageActions(QMenu *menu, const QStringList &ids);
-    // "Add to Focus ▸" for addFocusMenu(), on items that exist.
-    void addToFocusMenu(QMenu *menu, const QStringList &ids);
+    // "Add to Focus ▸" or "Move to Focus ▸", titled title, for
+    // addFocusMenu() and addMoveToFocusMenu(), on items that exist.
+    void addToFocusMenu(QMenu *menu, const QStringList &ids, const QString &title);
 
     struct Private;
     std::unique_ptr<Private> d;
