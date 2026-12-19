@@ -93,6 +93,11 @@ tasks:
     cmds:
       - node tools/make-brand-icons.mjs "{{.SIMPLE_ICONS_DIR}}"
 
+  site:
+    desc: Assemble the website in build/site; pages.yml publishes it
+    cmds:
+      - sh scripts/build-site.sh
+
   clean:
     desc: Remove the build folder of a preset (PRESET=dev)
     cmds:

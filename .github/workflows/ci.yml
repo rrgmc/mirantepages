@@ -63,8 +63,9 @@ jobs:
       version-files: VERSION
       # Read only by the release or by developers. make-brand-icons.mjs writes
       # resources/brands/simple-icons.json, which is committed and is code.
+      # site/ is the website, which pages.yml publishes.
       ignore: >-
-        Taskfile.yml scripts/ tools/make-icons.mjs tools/make-brand-icons.mjs
+        Taskfile.yml scripts/ site/ tools/make-icons.mjs tools/make-brand-icons.mjs
         tools/sign-macos.sh tools/notarise-macos.sh tools/package-macos.sh
       components: |
         extension: extension

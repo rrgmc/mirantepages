@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mirante Pages: a home for the web pages of your work</title>
+<meta name="description" content="A desktop app for Windows, macOS and Linux that files web pages under the group, project and task they belong to, and opens each set again as tabs. With a Chrome extension.">
+<link rel="canonical" href="https://rrgmc.github.io/mirantepages/">
+<meta property="og:title" content="Mirante Pages">
+<meta property="og:description" content="Close the tabs. Keep the work. A desktop app that files web pages by project and task, and opens each set again as tabs.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://rrgmc.github.io/mirantepages/">
+<meta property="og:image" content="https://rrgmc.github.io/mirantepages/main-window.png">
+<meta property="og:image:alt" content="The Mirante Pages window, with the sidebar of groups, projects, tasks and tab groups, and a tab group's pages open as tabs">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-256.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="#top"><img src="icon.svg" alt="" width="30" height="30">Mirante Pages</a>
+    <nav aria-label="Page sections">
+      <a href="#chrome">Chrome extension</a>
+      <a href="#features">Features</a>
+      <a href="#sync">Sync</a>
+      <a href="#install">Install</a>
+      <a class="keep" href="https://github.com/rrgmc/mirantepages">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+
+<section class="hero">
+  <div class="wrap">
+    <h1>Close the tabs.<br>Keep the work.</h1>
+    <div class="pitch">
+      <p class="lead">Mirante Pages files your web pages under the project and task they belong to.
+        When you come back to the task, the whole set opens again as tabs, in the app or in Chrome.</p>
+      <div class="downloads" id="downloads">
+        <a class="btn primary" data-os="win" data-file="-win64.exe" href="https://github.com/rrgmc/mirantepages/releases/latest">Download for Windows</a>
+        <a class="btn" data-os="mac" data-file="-macos.dmg" href="https://github.com/rrgmc/mirantepages/releases/latest">macOS</a>
+        <a class="btn" data-os="linux" data-file="_amd64.deb" href="https://github.com/rrgmc/mirantepages/releases/latest">Ubuntu</a>
+      </div>
+      <p class="release-note" id="release-note">Free and open source, under the MIT License.</p>
+    </div>
+    <picture class="shot">
+      <source srcset="main-window-dark.png" media="(prefers-color-scheme: dark)">
+      <img src="main-window.png" width="1386" height="853"
+           alt="The Mirante Pages window. The sidebar on the left holds groups, projects, tasks and tab groups. On the right, the three pages of the tab group Retry design are open as tabs.">
+    </picture>
+  </div>
+</section>
+
+<section class="places">
+  <div class="wrap two">
+    <div>
+      <h2>Every page has a place</h2>
+      <p>Chrome's tab groups have nothing above them, so a dozen groups become another pile.
+        Here a tab group sits inside a task, a task inside a project, and a project inside a group
+        such as Work or Personal.</p>
+      <p>Choose a tab group and its pages are your tabs. Mark the task done and its tab groups
+        leave the sidebar with it. Try it here.</p>
+    </div>
+
+    <!-- A small model of the app's window. Without JavaScript it shows its first tab group. -->
+    <div class="demo" id="demo">
+      <div class="tree" role="group" aria-label="Sample sidebar">
+        <span class="group work">Work</span>
+        <span class="row l1">Backend</span>
+        <span class="row l2">Release 2.4</span>
+        <button class="row l3" type="button" aria-pressed="true" data-c="#3b66d9" data-path="Work|Backend|Release 2.4"
+          data-tabs="Qt WebEngine|HTTP caching|Exponential backoff">Retry design</button>
+        <button class="row l3" type="button" aria-pressed="false" data-c="#15803d" data-path="Work|Backend|Release 2.4"
+          data-tabs="Milestone 2.4|Draft notes">Release notes</button>
+        <span class="row l1">Website</span>
+        <span class="row l2">Redesign</span>
+        <button class="row l3" type="button" aria-pressed="false" data-c="#c0159b" data-path="Work|Website|Redesign"
+          data-tabs="Home page mockup">Mockups</button>
+        <span class="group personal">Personal</span>
+        <span class="row l1">Home</span>
+        <span class="row l2">Kitchen</span>
+        <button class="row l3" type="button" aria-pressed="false" data-c="#c2570c" data-path="Personal|Home|Kitchen"
+          data-tabs="Oven review|Tile shop|Measurements">Shopping</button>
+      </div>
+      <div class="view" aria-live="polite">
+        <p class="crumbs" id="crumbs"><span>Work</span><span>Backend</span><span>Release 2.4</span><b>Retry design</b></p>
+        <ul class="tabs" id="tabs"><li>Qt WebEngine</li><li>HTTP caching</li><li>Exponential backoff</li></ul>
+        <div class="page" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="chrome">
+  <div class="wrap">
+    <h2>Chrome stays your browser</h2>
+    <p class="sub">The extension comes with the app and moves pages in both directions.</p>
+    <div class="ways">
+      <div>
+        <h3>From Chrome to the app</h3>
+        <ul>
+          <li>Send this tab, the selected tabs or a whole Chrome tab group.</li>
+          <li>Choose a tab group for them, or send them to the Inbox and file them later.</li>
+          <li>See at once when a page is saved already, and where.</li>
+          <li>Import the tab groups you have open today, all in one go.</li>
+        </ul>
+      </div>
+      <div>
+        <h3>From the app to Chrome</h3>
+        <ul>
+          <li>Open a page, or a whole tab group as a Chrome tab group with its name and colour.</li>
+          <li>Mark a page to open only in the browser, for sites that need it.</li>
+          <li>Without the extension, pages open in your default browser.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="features">
+  <div class="wrap">
+    <h2>Made for coming back</h2>
+    <dl class="features">
+      <div><dt>The saved address stays put</dt>
+        <dd>Click around as much as you like. The page you filed opens again until you choose to save the new one.</dd></div>
+      <div><dt>Find anything with one key</dt>
+        <dd><kbd>Ctrl+K</kbd> finds a task, a tab group or a page from part of its name or address.</dd></div>
+      <div><dt>Focus tab groups</dt>
+        <dd>Gather today's pages from any project in one row of tabs. Each page also stays where you filed it.</dd></div>
+      <div><dt>Separate logins</dt>
+        <dd>Profiles keep work and personal accounts apart. A group, a tab group or a single page can have its own.</dd></div>
+      <div><dt>Notes beside pages</dt>
+        <dd>A tab can be a Markdown note, so what you learned stays with the pages you learned it from.</dd></div>
+      <div><dt>One group at a time</dt>
+        <dd>Show only Work or only Personal. The sidebar, the Inbox and the search follow.</dd></div>
+      <div><dt>Light on memory</dt>
+        <dd>Pages you have not looked at for a while unload, and load again when you return to them.</dd></div>
+      <div><dt>Plugins</dt>
+        <dd>A tab can also hold a small web app of your own. Off until you turn them on.
+          <a href="https://github.com/rrgmc/mirantepages/blob/master/docs/plugins.md">Write a plugin</a></dd></div>
+    </dl>
+  </div>
+</section>
+
+<section class="sync" id="sync">
+  <div class="wrap two">
+    <div>
+      <h2>Your files, your folder</h2>
+      <p>There is no account and no server. Groups, tasks and pages are JSON files in a folder you
+        choose. Put it in Dropbox, iCloud Drive or Syncthing and your other computers have them too.</p>
+      <p>If two computers change the same file at once, the app shows both versions and lets you choose.
+        Web logins are never synced: they stay on each computer.</p>
+    </div>
+    <div>
+      <h2>Keys worth knowing</h2>
+      <table>
+        <tbody>
+          <tr><th scope="row"><kbd>Ctrl+K</kbd></th><td>Go to any task, tab group or page</td></tr>
+          <tr><th scope="row"><kbd>Ctrl+T</kbd></th><td>New page in this tab group</td></tr>
+          <tr><th scope="row"><kbd>Ctrl+Shift+1</kbd></th><td>Open the Inbox</td></tr>
+          <tr><th scope="row"><kbd>Ctrl+Shift+O</kbd></th><td>Open the page in the browser</td></tr>
+          <tr><th scope="row"><kbd>F5</kbd></th><td>Show the current page in the sidebar</td></tr>
+          <tr><th scope="row"><kbd>Alt+Shift+S</kbd></th><td>Show or hide the app from anywhere</td></tr>
+        </tbody>
+      </table>
+      <p class="note">On macOS, Ctrl is Command, and the last one is <kbd>Control+Shift+S</kbd>.</p>
+    </div>
+  </div>
+</section>
+
+<section id="install">
+  <div class="wrap">
+    <h2>Install</h2>
+    <p class="sub">Every version is on the <a href="https://github.com/rrgmc/mirantepages/releases">releases page</a>.
+      The app tells you when a newer one is out, and never downloads it by itself.</p>
+    <div class="systems">
+      <div>
+        <h3>Windows</h3>
+        <p class="req">Windows 10 or 11, 64-bit</p>
+        <p>Run the <code>.exe</code> setup. It is not signed, so SmartScreen warns about it: choose
+          <b>More info</b>, then <b>Run anyway</b>.</p>
+      </div>
+      <div>
+        <h3>macOS</h3>
+        <p class="req">macOS 13 or newer, Apple silicon and Intel</p>
+        <p>Open the <code>.dmg</code> and drag Mirante Pages to Applications. It is signed and
+          notarised by Apple.</p>
+      </div>
+      <div>
+        <h3>Ubuntu</h3>
+        <p class="req">Ubuntu 24.04, 64-bit</p>
+        <p>Download the <code>.deb</code>, then install it from its folder:</p>
+        <pre><code>sudo apt install ./mirantepages_*_amd64.deb</code></pre>
+      </div>
+    </div>
+
+    <div class="ext">
+      <h3>Then add the Chrome extension</h3>
+      <p>It is not in the Chrome Web Store. The app carries it, and you load it once. After that,
+        updating the app updates the extension.</p>
+      <ol>
+        <li>In Mirante Pages, open Settings and choose <b>Install the Extension…</b> to see its folder.</li>
+        <li>In Chrome, open <code>chrome://extensions</code> and turn on <b>Developer mode</b>.</li>
+        <li>Choose <b>Load unpacked</b> and pick that folder.</li>
+      </ol>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>Mirante Pages, by Rangel Reale</span>
+    <nav aria-label="Project links">
+      <a href="https://github.com/rrgmc/mirantepages">Source</a>
+      <a href="https://github.com/rrgmc/mirantepages/blob/master/CHANGELOG.md">Changelog</a>
+      <a href="https://github.com/rrgmc/mirantepages/blob/master/docs/README.md">Documentation</a>
+      <a href="https://github.com/rrgmc/mirantepages/issues">Issues</a>
+      <a href="https://github.com/rrgmc/mirantepages/blob/master/LICENSE">MIT License</a>
+    </nav>
+  </div>
+</footer>
+
+<script src="site.js"></script>
+</body>
+</html>

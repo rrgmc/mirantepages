@@ -1,0 +1,164 @@
+/* Colours from the app's icon: teal hills, a mint foreground and an amber bookmark. */
+:root {
+  --bg: #f5faf9;
+  --surface: #ffffff;
+  --ink: #10302d;
+  --muted: #49645f;
+  --line: #cfe0dc;
+  --teal: #0f766e;
+  --on-teal: #ffffff;
+  --band: #0d4f4a;
+  --on-band: #ecfbf8;
+  --on-band-muted: #b4dcd5;
+  --amber: #fbbf24;
+  --shadow: 0 2px 4px rgb(8 50 46 / 8%), 0 24px 60px rgb(8 50 46 / 18%);
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0c1a19;
+    --surface: #142624;
+    --ink: #e6f3f0;
+    --muted: #9dbab4;
+    --line: #28423e;
+    --teal: #4fd1c1;
+    --on-teal: #06211e;
+    --band: #0f3d39;
+    --shadow: 0 2px 4px rgb(0 0 0 / 30%), 0 24px 60px rgb(0 0 0 / 45%);
+  }
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 17px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+}
+.wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+a { color: var(--teal); text-underline-offset: 0.18em; }
+:focus-visible { outline: 3px solid var(--amber); outline-offset: 2px; border-radius: 4px; }
+h1, h2, h3 { line-height: 1.15; text-wrap: balance; }
+h2 { font-size: clamp(1.6rem, 3vw, 2.1rem); letter-spacing: -0.02em; margin: 0 0 16px; }
+h3 { font-size: 1.15rem; margin: 0 0 8px; }
+p { margin: 0 0 14px; max-width: 62ch; }
+code, kbd { font-family: ui-monospace, "Cascadia Mono", "SF Mono", Menlo, Consolas, monospace; font-size: 0.86em; }
+kbd {
+  padding: 0.1em 0.45em; white-space: nowrap;
+  background: var(--surface); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px;
+}
+.sub, .note, .req, .release-note { color: var(--muted); }
+.note, .release-note { font-size: 0.9rem; }
+
+/* Header */
+.top .wrap, footer .wrap { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 24px; }
+.top .wrap { min-height: 68px; }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 700; color: var(--ink); text-decoration: none; }
+nav { display: flex; flex-wrap: wrap; gap: 6px 22px; font-size: 0.95rem; }
+nav a { color: var(--muted); text-decoration: none; }
+nav a:hover { color: var(--ink); text-decoration: underline; }
+
+/* Hero: the headline and the pitch side by side, then the window, which runs into the next section. */
+.hero { padding: 48px 0 0; }
+.hero .wrap { display: grid; grid-template-columns: 1.1fr 1fr; gap: 28px 56px; align-items: end; }
+h1 { font-size: clamp(2.5rem, 5.6vw, 4.3rem); line-height: 1; letter-spacing: -0.045em; font-weight: 800; margin: 0; }
+.lead { font-size: 1.15rem; margin-bottom: 20px; }
+.downloads { display: flex; flex-wrap: wrap; gap: 10px; }
+.btn {
+  padding: 11px 18px; border-radius: 9px; font-weight: 650; text-decoration: none;
+  border: 1px solid var(--line); background: var(--surface); color: var(--ink);
+}
+.btn:hover { border-color: var(--teal); }
+.btn.primary { background: var(--teal); border-color: var(--teal); color: var(--on-teal); }
+.btn.primary:hover { filter: brightness(1.1); }
+.release-note { margin: 12px 0 0; }
+.shot { grid-column: 1 / -1; margin-top: 20px; }
+.shot img { display: block; width: 100%; height: auto; border-radius: 10px; box-shadow: var(--shadow); }
+
+section { padding: 88px 0; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 48px 64px; align-items: start; }
+.two > *, .systems > *, .hero .wrap > * { min-width: 0; }
+
+/* The model of the app's window */
+.places .two { grid-template-columns: 1fr 1.45fr; align-items: center; }
+.demo {
+  display: grid; grid-template-columns: 210px 1fr; overflow: hidden;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 12px; font-size: 0.9rem;
+}
+.tree { display: flex; flex-direction: column; align-items: stretch; gap: 2px; padding: 14px 8px; border-right: 1px solid var(--line); }
+.group { align-self: flex-start; padding: 1px 11px; border-radius: 99px; font-weight: 700; margin-bottom: 2px; }
+.group:not(:first-child) { margin-top: 10px; }
+.group.work { background: #cbc9f0; color: #22205c; }
+.group.personal { background: #b4e2c4; color: #0f3d20; }
+.row { padding: 3px 8px; border-radius: 6px; text-align: left; }
+.l1 { padding-left: 18px; font-weight: 600; }
+.l2 { padding-left: 32px; color: var(--muted); }
+button.row {
+  display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 46px;
+  font: inherit; color: inherit; background: none; border: 0; cursor: pointer;
+}
+button.row::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--c, #3b66d9); box-shadow: 0 0 0 1.5px var(--surface); flex: none; }
+button.row:hover { background: var(--bg); }
+button.row[aria-pressed="true"] { background: var(--teal); color: var(--on-teal); }
+.view { display: flex; flex-direction: column; min-width: 0; }
+.crumbs { display: flex; flex-wrap: wrap; gap: 2px 0; margin: 0; padding: 14px 16px 10px; color: var(--muted); }
+.crumbs span::after { content: "›"; margin: 0 8px; }
+.crumbs b { color: var(--ink); }
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 8px 12px; list-style: none; background: color-mix(in srgb, var(--c, #3b66d9) 16%, var(--surface)); }
+.tabs li { padding: 5px 12px; border-radius: 7px; white-space: nowrap; }
+.tabs li:last-child { background: var(--c, #3b66d9); color: #fff; }
+.page { flex: 1; min-height: 150px; padding: 24px 20px; display: grid; gap: 14px; align-content: start; }
+.page i { height: 9px; border-radius: 5px; background: var(--line); }
+.page i:nth-child(1) { width: 46%; height: 18px; margin-bottom: 6px; }
+.page i:nth-child(3) { width: 92%; }
+.page i:nth-child(4) { width: 68%; }
+
+/* The extension, on the icon's teal, with its amber bookmark */
+.band { position: relative; background: var(--band); color: var(--on-band); }
+.band::before {
+  content: ""; position: absolute; top: 0; right: max(32px, calc(50vw - 528px)); width: 44px; height: 92px;
+  background: var(--amber); clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 80%, 0 100%);
+}
+.band h2, .band .sub { margin-right: 90px; }
+.band .sub { color: var(--on-band-muted); margin-bottom: 36px; }
+.ways { display: grid; grid-template-columns: 1fr 1fr; gap: 32px 64px; }
+.ways ul { margin: 0; padding: 0; list-style: none; }
+.ways li { padding: 12px 0; border-top: 1px solid rgb(255 255 255 / 18%); }
+
+/* Features */
+.features { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 36px 40px; margin: 36px 0 0; }
+.features dt { font-weight: 700; margin-bottom: 4px; }
+.features dd { margin: 0; color: var(--muted); font-size: 0.97rem; }
+
+.sync { border-top: 1px solid var(--line); }
+table { width: 100%; border-collapse: collapse; font-size: 0.95rem; margin-bottom: 12px; }
+th, td { padding: 9px 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: baseline; }
+th { font-weight: 400; padding-right: 20px; width: 1%; white-space: nowrap; }
+
+/* Install */
+#install { background: var(--surface); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.systems { display: grid; grid-template-columns: repeat(3, 1fr); gap: 32px 40px; margin: 32px 0 56px; }
+.req { font-size: 0.9rem; margin-bottom: 8px; }
+pre { margin: 0; padding: 10px 12px; white-space: pre-wrap; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; }
+#install code { overflow-wrap: anywhere; }
+.ext ol { margin: 0; padding-left: 1.3em; }
+.ext li { margin-bottom: 6px; }
+
+footer { padding: 32px 0 44px; color: var(--muted); font-size: 0.93rem; }
+
+@media (max-width: 900px) {
+  section { padding: 60px 0; }
+  .hero { padding-top: 28px; }
+  .hero .wrap, .two, .places .two, .ways { grid-template-columns: 1fr; }
+  .systems { grid-template-columns: 1fr; }
+  .top nav a:not(.keep) { display: none; }
+}
+@media (max-width: 560px) {
+  .demo { grid-template-columns: 1fr; }
+  .tree { border-right: 0; border-bottom: 1px solid var(--line); }
+  .page { min-height: 0; }
+  .band::before { right: 24px; width: 34px; height: 72px; }
+  .band h2, .band .sub { margin-right: 56px; }
+}
