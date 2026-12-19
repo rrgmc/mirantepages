@@ -4,6 +4,8 @@ A desktop app that keeps web pages organised by group, project, task and tab gro
 
 If you keep dozens of Chrome tabs and tab groups open because each belongs to something you are still working on, Mirante Pages gives those pages a home. File them under the task they belong to, close them in Chrome, and open the whole set again, in the app or in Chrome, when you come back to the task.
 
+See what it does at [rrgmc.github.io/mirantepages](https://rrgmc.github.io/mirantepages/).
+
 It runs on macOS, Windows and Linux. Your pages are kept as JSON files in a folder of your choice, so a sync tool such as Dropbox, iCloud Drive or Syncthing can share them between computers.
 
 ![Mirante Pages with the sidebar of groups, projects, tasks and tab groups on the left, and a tab group's pages open as tabs on the right](docs/images/main-window.png)
