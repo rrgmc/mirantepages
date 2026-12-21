@@ -1,1 +1,0 @@
-- The window opens on the monitor it was closed on, at its size, after a monitor was switched off or taken by a KVM switch and came back, instead of shrunk onto another monitor. It keeps its place for each set of monitors.
