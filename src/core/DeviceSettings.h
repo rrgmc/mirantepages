@@ -3,11 +3,13 @@
 
 #include <QByteArray>
 #include <QDateTime>
+#include <QRect>
 #include <QString>
 #include <QStringList>
 #include <Qt>
 
 #include <memory>
+#include <optional>
 #include <vector>
 
 namespace mirantepages {
@@ -32,6 +34,15 @@ struct OpenedItem {
     QDateTime openedAt;   // UTC
 };
 
+// The main window's place for one monitor setup: its geometry without the
+// frame when it is neither maximised nor minimised, and whether it is
+// maximised. See
+// docs/decisions/0101-the-window-keeps-a-place-per-monitor-setup.md.
+struct SavedWindowPlace {
+    QRect normalGeometry;
+    bool maximized = false;
+};
+
 // The settings of this computer, never synced: kept in QSettings.
 class DeviceSettings {
 public:
@@ -46,8 +57,17 @@ public:
     void removeRecentWorkspace(const QString &dir);
     void clearRecentWorkspaces();
 
-    QByteArray windowGeometry() const;
-    void setWindowGeometry(const QByteArray &geometry);
+    // The main window's place for a monitor setup, named by
+    // windowplacement::setupKey(); none when it was never saved there.
+    std::optional<SavedWindowPlace> windowPlace(const QString &setup) const;
+    // Saves the place and makes the setup the last one; drops the
+    // saveGeometry() bytes of older versions.
+    void setWindowPlace(const QString &setup, const SavedWindowPlace &place);
+    // The monitor setup the place was last saved for; empty for none.
+    QString lastWindowSetup() const;
+    // The window's saveGeometry() bytes, saved by version 1.11.1 and earlier;
+    // empty once a place is saved.
+    QByteArray oldWindowGeometry() const;
     QByteArray splitterState() const;
     void setSplitterState(const QByteArray &state);
     bool sidebarShown() const;   // true until hidden with View > Sidebar

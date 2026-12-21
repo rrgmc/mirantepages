@@ -1,7 +1,7 @@
 // Adapted from mirante-core tests/core/tst_device_settings.cpp.
 //
 // Tests DeviceSettings on a temporary INI file: the last workspace, the
-// recent list, the window geometry and splitter, the sidebar state, recent
+// recent list, the window's place per monitor setup and the splitter, the sidebar state, recent
 // destinations and open tabs of each workspace, the two page counts,
 // whether the host's registration is off, the plugin settings, and the
 // names of plugin secrets.
@@ -42,7 +42,9 @@ private slots:
         const DeviceSettings device(iniPath());
         QVERIFY(device.lastWorkspace().isEmpty());
         QVERIFY(device.recentWorkspaces().isEmpty());
-        QVERIFY(device.windowGeometry().isEmpty());
+        QVERIFY(!device.windowPlace(QStringLiteral("800x600+0+0")));
+        QVERIFY(device.lastWindowSetup().isEmpty());
+        QVERIFY(device.oldWindowGeometry().isEmpty());
         QVERIFY(device.splitterState().isEmpty());
         QVERIFY(device.sidebarShown());
         const SidebarState state = device.sidebarState(QStringLiteral("/work"));
@@ -114,18 +116,54 @@ private slots:
 
     void geometryAndSplitter()
     {
-        const QByteArray geometry("\x01\x02\x00\xff geometry", 13);
         const QByteArray splitter("splitter\x00\x7f", 10);
         {
             DeviceSettings device(iniPath());
-            device.setWindowGeometry(geometry);
             device.setSplitterState(splitter);
             device.setSidebarShown(false);
         }
         const DeviceSettings device(iniPath());
-        QCOMPARE(device.windowGeometry(), geometry);
         QCOMPARE(device.splitterState(), splitter);
         QVERIFY(!device.sidebarShown());
+    }
+
+    // One place per monitor setup, the setup saved last, and a setup key
+    // with the characters setupKey() uses.
+    void windowPlacePerSetup()
+    {
+        const QString both = QStringLiteral("2560x1080-2560+0,3440x1440+0+0");
+        const QString one = QStringLiteral("3440x1440+0+0");
+        {
+            DeviceSettings device(iniPath());
+            device.setWindowPlace(both, {QRect(-2400, 60, 1800, 900), false});
+            device.setWindowPlace(one, {QRect(100, 80, 2400, 1200), true});
+            device.setWindowPlace(QString(), {QRect(1, 2, 3, 4), false});
+        }
+        const DeviceSettings device(iniPath());
+        const auto first = device.windowPlace(both);
+        QVERIFY(first);
+        QCOMPARE(first->normalGeometry, QRect(-2400, 60, 1800, 900));
+        QVERIFY(!first->maximized);
+        const auto second = device.windowPlace(one);
+        QVERIFY(second);
+        QCOMPARE(second->normalGeometry, QRect(100, 80, 2400, 1200));
+        QVERIFY(second->maximized);
+        QCOMPARE(device.lastWindowSetup(), one);
+        QVERIFY(!device.windowPlace(QStringLiteral("1920x1080+0+0")));
+        QVERIFY(!device.windowPlace(QString()));
+    }
+
+    // Version 1.11.1 and earlier saved Qt's saveGeometry() bytes: they are read
+    // until a place is saved.
+    void oldWindowGeometryUntilAPlaceIsSaved()
+    {
+        const QByteArray geometry("\x01\x02\x00\xff geometry", 13);
+        QSettings(iniPath(), QSettings::IniFormat).setValue(QStringLiteral("window/geometry"), geometry);
+        DeviceSettings device(iniPath());
+        QCOMPARE(device.oldWindowGeometry(), geometry);
+        device.setWindowPlace(QStringLiteral("800x600+0+0"), {QRect(0, 0, 640, 480), false});
+        QVERIFY(device.oldWindowGeometry().isEmpty());
+        QVERIFY(DeviceSettings(iniPath()).oldWindowGeometry().isEmpty());
     }
 
     void sidebarStatePerWorkspace()
