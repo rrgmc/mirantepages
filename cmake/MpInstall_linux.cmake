@@ -15,7 +15,9 @@ endmacro()
 macro(_mp_install_deploy_paths app host)
     set(deploy_executable "$<TARGET_FILE:${app}>")
     set(deploy_host "$<TARGET_FILE:${host}>")
-    set(deploy_options "    GENERATE_QT_CONF\n")
+    # Qt's TIFF image plugin needs libtiff.so.5, which Ubuntu 24.04 lacks, so
+    # dpkg-shlibdeps refuses the package. Mirante Pages reads no TIFF images.
+    set(deploy_options "    GENERATE_QT_CONF\n    EXCLUDE_PLUGINS qtiff\n")
 endmacro()
 
 # Qt's deploy script copies into the install prefix. The app's folder is
