@@ -15,9 +15,7 @@ endmacro()
 macro(_mp_install_deploy_paths app host)
     set(deploy_executable "$<TARGET_FILE:${app}>")
     set(deploy_host "$<TARGET_FILE:${host}>")
-    # Qt's TIFF image plugin needs libtiff.so.5, which Ubuntu 24.04 lacks, so
-    # dpkg-shlibdeps refuses the package. Mirante Pages reads no TIFF images.
-    set(deploy_options "    GENERATE_QT_CONF\n    EXCLUDE_PLUGINS qtiff\n")
+    set(deploy_options "    GENERATE_QT_CONF\n")
 endmacro()
 
 # Qt's deploy script copies into the install prefix. The app's folder is
@@ -34,11 +32,15 @@ macro(_mp_install_before_deploy)
 endmacro()
 
 # Qt's NMEA positioning plugin needs Qt Serial Port, which the downloaded Qt
+# lacks, and its TIFF image plugin needs libtiff.so.5, which Ubuntu 24.04
 # lacks, so dpkg-shlibdeps refuses the package. Mirante Pages uses no
-# positioning, so the plugin is left out.
+# positioning and reads no TIFF images, so both plugins are left out. They are
+# removed here because EXCLUDE_PLUGINS does nothing on Linux: see "Qt: the
+# deploy script ignores EXCLUDE_PLUGINS on Linux" in docs/external-bugs.md.
 macro(_mp_install_after_deploy)
     install(CODE "
         file(REMOVE \"\${CMAKE_INSTALL_PREFIX}/plugins/position/libqtposition_nmea.so\")
+        file(REMOVE \"\${CMAKE_INSTALL_PREFIX}/plugins/imageformats/libqtiff.so\")
         set(ENV{DESTDIR} \"\${mp_destdir}\")
         set(CMAKE_INSTALL_PREFIX \"\${mp_install_prefix}\")
     " COMPONENT MirantePages)
