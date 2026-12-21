@@ -216,7 +216,7 @@ These rules are the same as Mirante's. See [decision 0002](decisions/0002-files-
 Settings that belong to one computer are kept with `QSettings`, outside the workspace:
 
 - the last workspace and the recent list;
-- the window's place and size, and the sidebar width;
+- the window's place and size for each monitor setup, and the sidebar width ([decision 0101](decisions/0101-the-window-keeps-a-place-per-monitor-setup.md));
 - the shown tab group, the Inbox, Favorites or the Trash, and the tab group's current tab, per workspace;
 - the [group filter](ui.md#group-filter)'s group id, per workspace; none for All Groups;
 - how many pages load at once when a tab group opens, and the hidden page limit of the [memory policy](web-views.md#memory-policy);

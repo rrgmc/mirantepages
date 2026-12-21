@@ -59,6 +59,7 @@
 #include "ui/UndoBar.h"
 #include "ui/UpdateBar.h"
 #include "ui/UpdateChecks.h"
+#include "ui/WindowPlacement.h"
 
 #include <QAbstractItemView>
 #include <QAction>
@@ -88,13 +89,16 @@
 #include <QMessageBox>
 #include <QPalette>
 #include <QPointer>
+#include <QScreen>
 #include <QSessionManager>
 #include <QSignalBlocker>
 #include <QSplitter>
+#include <QStyle>
 #include <QTimer>
 #include <QToolButton>
 #include <QUrl>
 #include <QVBoxLayout>
+#include <QWindow>
 
 #include <algorithm>
 #include <optional>
@@ -271,6 +275,9 @@ struct MainWindow::Private {
     };
     // The main window's place when it was hidden to the tray.
     std::optional<WindowPlace> trayPlace;
+    // The monitor setup, as windowplacement::setupKey() names it, that the
+    // window was last placed on or saved for. See decision 0101.
+    QString placementSetup;
     // The log of the window's places, if main() asked for one; and when the
     // window was last brought to the front, as moves soon after go in it.
     WindowPlaceLog *placeLog = nullptr;
@@ -425,6 +432,79 @@ struct MainWindow::Private {
         // Setting the geometry ends the maximised state, so it is set again.
         window->setGeometry(place.normalGeometry);
         window->setWindowState((window->windowState() & ~(Qt::WindowMaximized | Qt::WindowFullScreen)) | place.state);
+    }
+
+    // The monitor setup there is now.
+    static QString currentSetup()
+    {
+        QList<QRect> screens;
+        const QList<QScreen *> all = QGuiApplication::screens();
+        for (const QScreen *screen : all)
+            screens << screen->geometry();
+        return windowplacement::setupKey(screens);
+    }
+
+    // Puts the window where it was saved for this monitor setup, else for the
+    // setup saved last, kept on the screens there are. Not restoreGeometry(),
+    // which finds the monitor by its place in the list of screens, and that
+    // changes when a monitor leaves and returns. The first time, with no
+    // place saved, the saveGeometry() bytes of version 1.11.1 and earlier are
+    // read instead. See decision 0101.
+    void restorePlace(bool first)
+    {
+        const QString setup = currentSetup();
+        placementSetup = setup;
+        std::optional<SavedWindowPlace> place = settings.windowPlace(setup);
+        if (!place)
+            place = settings.windowPlace(settings.lastWindowSetup());
+        if (!place) {
+            if (const QByteArray old = settings.oldWindowGeometry(); first && !old.isEmpty())
+                q->restoreGeometry(old);
+            return;
+        }
+        // The primary screen first: a window on no screen goes there.
+        QList<QRect> available;
+        const QScreen *primary = QGuiApplication::primaryScreen();
+        if (primary)
+            available << primary->availableGeometry();
+        const QList<QScreen *> all = QGuiApplication::screens();
+        for (const QScreen *screen : all) {
+            if (screen != primary)
+                available << screen->availableGeometry();
+        }
+        // A window not created yet has no frame: a title bar is allowed for,
+        // as restoreGeometry() does.
+        const QWindow *handle = q->windowHandle();
+        const QMargins frame = handle && handle->frameMargins() != QMargins()
+                                   ? handle->frameMargins()
+                                   : QMargins(0, q->style()->pixelMetric(QStyle::PM_TitleBarHeight), 0, 0);
+        // A maximised window keeps its normal geometry aside: that one is set
+        // first, then the window is maximised again.
+        q->setWindowState(q->windowState() & ~(Qt::WindowMaximized | Qt::WindowFullScreen));
+        q->setGeometry(windowplacement::placed(place->normalGeometry, available, frame));
+        if (place->maximized)
+            q->setWindowState(q->windowState() | Qt::WindowMaximized);
+        logPlace(QStringLiteral("placed for the monitor setup %1").arg(setup));
+    }
+
+    // Saves the window's place for this monitor setup. Hidden to the tray,
+    // that is the place it was hidden at. Hidden after the monitor setup
+    // changed, nothing is saved: the system may have moved the window, and
+    // the place saved before stays right for the setup it was saved for.
+    void savePlace()
+    {
+        const QString setup = currentSetup();
+        SavedWindowPlace place{q->normalGeometry(), q->isMaximized()};
+        if (!q->isVisible()) {
+            if (setup != placementSetup) {
+                logPlace(QStringLiteral("place not saved: the monitor setup changed while hidden"));
+                return;
+            }
+            if (trayPlace)
+                place = {trayPlace->normalGeometry, trayPlace->state.testFlag(Qt::WindowMaximized)};
+        }
+        placementSetup = setup;
+        settings.setWindowPlace(setup, place);
     }
 
     static void raiseWindow(QWidget *window)
@@ -710,7 +790,7 @@ struct MainWindow::Private {
         store.flush();
         if (store.hasUnsavedChanges() && !confirm(MainWindow::tr("Some changes could not be saved. Quit anyway?")))
             return false;
-        settings.setWindowGeometry(q->saveGeometry());
+        savePlace();
         settings.setSplitterState(splitterState());
         settings.setSidebarShown(sidebar->isVisibleTo(q));
         saveSidebarState();
@@ -1628,11 +1708,9 @@ MainWindow::MainWindow(Model &model, Store &store, DeviceSettings &settings, con
         return ok ? answer : QString();
     };
 
-    // The window's place and size, and the sidebar's width, from the last
-    // session on this computer.
-    const QByteArray geometry = settings.windowGeometry();
-    if (!geometry.isEmpty())
-        restoreGeometry(geometry);
+    // The window's place and size for these monitors, and the sidebar's
+    // width, from the last session on this computer.
+    d->restorePlace(true);
     const QByteArray splitterState = settings.splitterState();
     if (!splitterState.isEmpty())
         d->splitter->restoreState(splitterState);
@@ -2189,7 +2267,12 @@ void MainWindow::bringToFront()
     // On macOS a window left open on another desktop comes to this one.
     platform::bringToActiveSpace(this);
     d->logPlace(QStringLiteral("bringing to the front"));
-    if (d->inTray && d->trayPlace) {
+    if (d->inTray && Private::currentSetup() != d->placementSetup) {
+        // The monitors changed while the window was hidden: it goes where it
+        // was saved for these.
+        d->trayPlace.reset();
+        d->restorePlace(false);
+    } else if (d->inTray && d->trayPlace) {
         const QRect before = geometry();
         Private::returnToPlace(this, *std::exchange(d->trayPlace, std::nullopt));
         if (geometry() != before)
@@ -2251,7 +2334,7 @@ void MainWindow::hideToTray()
     d->store.flush();
     d->trayPlace = Private::placeOf(this);
     d->logPlace(QStringLiteral("hiding to the tray"));
-    d->settings.setWindowGeometry(saveGeometry());
+    d->savePlace();
     d->settings.setSplitterState(d->splitterState());
     d->settings.setSidebarShown(d->sidebar->isVisibleTo(this));
     d->saveSidebarState();

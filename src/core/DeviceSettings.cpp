@@ -17,9 +17,16 @@ namespace {
 // Mirante's keys.
 const QString lastWorkspaceKey = QStringLiteral("workspace/last");
 const QString recentWorkspacesKey = QStringLiteral("workspace/recent");
-const QString windowGeometryKey = QStringLiteral("window/geometry");
+// Qt's saveGeometry() bytes, saved by version 1.11.1 and earlier.
+const QString oldWindowGeometryKey = QStringLiteral("window/geometry");
 const QString windowSplitterKey = QStringLiteral("window/splitter");
 const QString sidebarShownKey = QStringLiteral("window/sidebarShown");
+// window/placements/<setup>/geometry and maximized: the window's place for
+// each monitor setup, as in favdir; and the setup saved last.
+const QString windowPlacementsGroup = QStringLiteral("window/placements/");
+const QString windowLastSetupKey = QStringLiteral("window/lastSetup");
+const QString placeGeometryKey = QStringLiteral("geometry");
+const QString placeMaximizedKey = QStringLiteral("maximized");
 
 const QString collapsedKey = QStringLiteral("collapsed");
 const QString expandedKey = QStringLiteral("expanded");
@@ -167,14 +174,39 @@ void DeviceSettings::clearRecentWorkspaces()
     d->settings->remove(recentWorkspacesKey);
 }
 
-QByteArray DeviceSettings::windowGeometry() const
+std::optional<SavedWindowPlace> DeviceSettings::windowPlace(const QString &setup) const
 {
-    return d->settings->value(windowGeometryKey).toByteArray();
+    if (setup.isEmpty())
+        return std::nullopt;
+    d->settings->beginGroup(windowPlacementsGroup + setup);
+    const QRect geometry = d->settings->value(placeGeometryKey).toRect();
+    const bool maximized = d->settings->value(placeMaximizedKey, false).toBool();
+    d->settings->endGroup();
+    if (!geometry.isValid())
+        return std::nullopt;
+    return SavedWindowPlace{geometry, maximized};
 }
 
-void DeviceSettings::setWindowGeometry(const QByteArray &geometry)
+void DeviceSettings::setWindowPlace(const QString &setup, const SavedWindowPlace &place)
 {
-    d->settings->setValue(windowGeometryKey, geometry);
+    if (setup.isEmpty())
+        return;
+    d->settings->beginGroup(windowPlacementsGroup + setup);
+    d->settings->setValue(placeGeometryKey, place.normalGeometry);
+    d->settings->setValue(placeMaximizedKey, place.maximized);
+    d->settings->endGroup();
+    d->settings->setValue(windowLastSetupKey, setup);
+    d->settings->remove(oldWindowGeometryKey);
+}
+
+QString DeviceSettings::lastWindowSetup() const
+{
+    return d->settings->value(windowLastSetupKey).toString();
+}
+
+QByteArray DeviceSettings::oldWindowGeometry() const
+{
+    return d->settings->value(oldWindowGeometryKey).toByteArray();
 }
 
 QByteArray DeviceSettings::splitterState() const

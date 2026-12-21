@@ -99,6 +99,8 @@
 #include <QPalette>
 #include <QPointer>
 #include <QPushButton>
+#include <QScreen>
+#include <QSettings>
 #include <QSignalSpy>
 #include <QStackedWidget>
 #include <QTemporaryDir>
@@ -846,11 +848,44 @@ private slots:
         window->resize(760, 500);
         QTRY_COMPARE(window->size(), QSize(760, 500));
         window->close();
-        QVERIFY(!settings->windowGeometry().isEmpty());
+        // Saved for this monitor setup.
+        QVERIFY(!settings->lastWindowSetup().isEmpty());
+        const auto place = settings->windowPlace(settings->lastWindowSetup());
+        QVERIFY(place);
+        QCOMPARE(place->normalGeometry.size(), QSize(760, 500));
+        QVERIFY(!place->maximized);
         QVERIFY(!settings->splitterState().isEmpty());
 
         MainWindow again(*model, *store, *settings, *kinds);
         QCOMPARE(again.size(), QSize(760, 500));
+    }
+
+    // A place saved for other monitors, on one that is not here, comes to
+    // the screens there are. See decision 0101.
+    void placeFromAnotherSetupKeptOnTheScreens()
+    {
+        settings->setWindowPlace(QStringLiteral("2560x1080-2560+0,3440x1440+0+0"),
+                                 {QRect(-2400, 100, 760, 500), false});
+        MainWindow again(*model, *store, *settings, *kinds);
+        QCOMPARE(again.size(), QSize(760, 500));
+        const QRect screen = QGuiApplication::primaryScreen()->availableGeometry();
+        QVERIFY(screen.contains(again.geometry()));
+    }
+
+    // Version 1.11.1 and earlier saved Qt's saveGeometry() bytes: they are read
+    // when no place is saved, and dropped at the next save.
+    void oldGeometryRead()
+    {
+        QWidget source;
+        source.setGeometry(QRect(20, 40, 740, 490));
+        QSettings(iniFile(), QSettings::IniFormat).setValue(QStringLiteral("window/geometry"), source.saveGeometry());
+        QVERIFY(!settings->oldWindowGeometry().isEmpty());
+
+        MainWindow again(*model, *store, *settings, *kinds);
+        QCOMPARE(again.size(), QSize(740, 490));
+        again.close();
+        QVERIFY(settings->windowPlace(settings->lastWindowSetup()));
+        QVERIFY(settings->oldWindowGeometry().isEmpty());
     }
 
     // View > Sidebar (F4), the toolbar's Sidebar button and the sidebar's «
@@ -1518,7 +1553,7 @@ private slots:
         QVERIFY(!window->isVisible());
         QVERIFY(window->isInTray());
         // Saved on hiding, in case the app ends while hidden.
-        QVERIFY(!settings->windowGeometry().isEmpty());
+        QVERIFY(settings->windowPlace(settings->lastWindowSetup()));
         QCOMPARE(settings->openTabs(sampleDir).current, releaseNotesId);
 
         window->bringToFront();
@@ -1556,6 +1591,33 @@ private slots:
         QVERIFY(other.isVisible());
         QCOMPARE(window->geometry(), place);
         QCOMPARE(other.geometry(), otherPlace);
+    }
+
+    // A quit from the tray saves the place the window was hidden at, not
+    // where the system moved it since.
+    void quitWhileHiddenSavesThePlaceItWasHiddenAt()
+    {
+        QuitInOrder order;
+        qApp->installEventFilter(&order);
+        remakeWindow({});
+        window->setTrayPresent(true);
+        window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(window.get()));
+        window->setGeometry(QRect(120, 90, 900, 640));
+        QTRY_COMPARE(window->geometry(), QRect(120, 90, 900, 640));
+        const QRect place = window->normalGeometry();
+
+        window->hideToTray();
+        // As the system does when the monitor goes.
+        window->move(place.topLeft() + QPoint(60, 40));
+        order.windows = {window.get()};
+        QEvent quit(QEvent::Quit);
+        QCoreApplication::sendEvent(qApp, &quit);
+        qApp->removeEventFilter(&order);
+        QVERIFY(order.seen);
+        const auto saved = settings->windowPlace(settings->lastWindowSetup());
+        QVERIFY(saved);
+        QCOMPARE(saved->normalGeometry, place);
     }
 
     // Without a tray there is nowhere to hide, so the window is minimised.
