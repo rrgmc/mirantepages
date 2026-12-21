@@ -1,0 +1,1 @@
+- The fields of the item editing dialog are no longer squeezed on macOS: the dialog opens tall enough for its Icon and Shortcut rows.

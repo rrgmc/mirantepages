@@ -25,6 +25,7 @@
 #include "ui/FocusGroupDialog.h"
 #include "ui/GroupDialog.h"
 #include "ui/ItemDialog.h"
+#include "ui/ItemIcons.h"
 #include "ui/PluginInstallDialog.h"
 #include "ui/ProfileChooser.h"
 #include "ui/ProjectDialog.h"
@@ -277,6 +278,7 @@ private slots:
     void itemNewerChrome();
     void itemBrowserOnly();
     void itemAdvancedTab();
+    void itemFieldsHaveRoom();
     void itemAutoRefresh();
     void settingsWithoutExtension();
     void settingsHostStates();
@@ -1240,6 +1242,32 @@ void TestDialogs::itemAdvancedTab()
     note.title = QStringLiteral("Notes");
     ItemDialog noteDialog(note, kinds, false);
     QVERIFY(!noteDialog.findChild<QTabWidget *>(QStringLiteral("tabs")));
+}
+
+// Every row of the General tab has the height it asks for as the dialog
+// shows, with the rows added after it was built: Icon, its host's box and
+// Shortcut. macOS keeps the size a window shows with.
+void TestDialogs::itemFieldsHaveRoom()
+{
+    Item page;
+    page.id = QStringLiteral("i-1");
+    page.kind = QStringLiteral("page");
+    page.title = QStringLiteral("Merge request");
+    page.config = QJsonObject{{QStringLiteral("url"), QStringLiteral("https://example.com/mr/1")}};
+
+    ItemIcons icons(model, kinds, nullptr);
+    ItemDialog dialog(page, kinds, false, someProfiles(), QStringLiteral("Same as tab group (Work)"));
+    dialog.setShortcutCheck([](const QKeySequence &) { return QString(); });
+    dialog.setItemIcons(&icons, QJsonObject());
+    // No events run between show() and the check, as none run before macOS
+    // shows the window.
+    dialog.show();
+    for (const char *name : {"title", "titlePrefix", "address", "icon", "iconForHost", "profile", "shortcut"}) {
+        auto *widget = dialog.findChild<QWidget *>(QLatin1String(name));
+        QVERIFY2(widget, name);
+        QVERIFY2(widget->height() >= widget->sizeHint().height(), name);
+    }
+    dialog.close();
 }
 
 // The check box sets or removes config.newerChrome, for kinds that can

@@ -19,6 +19,7 @@
 #include <QKeyEvent>
 #include <QKeySequenceEdit>
 #include <QLabel>
+#include <QLayout>
 #include <QLineEdit>
 #include <QMenu>
 #include <QSignalBlocker>
@@ -73,6 +74,22 @@ protected:
 private:
     QDialog *dialog;
 };
+
+// Brings the sizes of the widgets from `from` up to its window up to date at
+// once, after rows were added to a layout of `from`. Otherwise a window
+// shown next lays out with the sizes it had without those rows, squeezing
+// its fields, and grows only as posted layout requests climb from the tab
+// page to the window, which macOS never shows.
+void updateSizes(QWidget *from)
+{
+    for (QWidget *widget = from; widget; widget = widget->parentWidget()) {
+        if (QLayout *layout = widget->layout())
+            layout->activate();
+        widget->updateGeometry();
+        if (widget->isWindow())
+            break;
+    }
+}
 
 } // namespace
 
@@ -458,6 +475,7 @@ void ItemDialog::setItemIcons(ItemIcons *icons, const QJsonObject &hostIcons)
         d->updateIcon();
     });
     d->updateIcon();
+    updateSizes(d->form->parentWidget());
 }
 
 QJsonObject ItemDialog::hostIcons() const
@@ -553,7 +571,7 @@ void ItemDialog::setShortcutCheck(std::function<QString(const QKeySequence &)> u
     // Cancel stay at their keys.
     d->shortcut->installEventFilter(new DialogKeys(this));
     d->form->addRow(tr("Shortcut:"), d->shortcut);
-    fitHeightToWidth(this);
+    updateSizes(d->form->parentWidget());
 }
 
 bool ItemDialog::hasShortcut() const { return d->shortcut != nullptr; }
