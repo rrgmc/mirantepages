@@ -261,6 +261,16 @@ Favorites are items the user marked, to go to them from one list. See [decision 
 - **Opening.** A double-click or `Enter` on a row shows the item's tab group at its tab, and selects the item's row in the sidebar, with its parents expanded, as the [switcher](#switcher) does.
 - **The right-click menu** holds Open and Show in Sidebar for one row, then Reload, Back to Saved and Rename to Page Title while the item's page is open, Copy Address, Open in Browser, Edit Item… for one row, and Remove from Favorites. Several rows can be selected; the menu acts on all of them.
 - `Delete`, and `Backspace` on macOS, takes the selected rows out of Favorites, without a question. The items stay where they are.
+- **Tabs.** The view has two tabs, **Favorites**, the list above, and **Shortcuts**, the [item shortcuts](#item-shortcuts). It opens at Favorites, and keeps the tab shown while it stays open.
+
+## Item shortcuts
+
+An item of a tab group can have one key combination that opens it, from any window of the app, also while a page has the focus. See [decision 0104](decisions/0104-shortcut-keys-that-open-items.md) and [data model](data-model.md#item).
+
+- **Setting.** The **Shortcut** row of the [item dialog](#item-dialog) records the keys pressed in its field; its clear button takes them away. The keys need Ctrl, Alt or Meta (Command, Option or Control on macOS), unless they are a function key. OK is refused, with a line saying why, for keys the app uses, the global hotkey, a standard key of the system such as copy or find, and keys another item has, which the line names. Items in the Inbox have no Shortcut row.
+- **Pressing** the keys opens the item as [Favorites](#favorites) does: its tab group shows at its tab, its row is selected in the sidebar, and the main window comes to the front. Items whose task or project is in the trash do not open. When two items have the same keys, which edits on two computers can make, the first in the sidebar's order opens.
+- **The Shortcuts tab** of Favorites lists every item with a shortcut, sorted by its keys, with the keys, the item's icon and title, and where it lives. It lists the items of every group, whatever the [group filter](#group-filter) shows, since the keys open them all. Items of done and archived tasks are dimmed, and keys that two items share are marked. A double-click or `Enter` opens the row's item. The right-click menu holds Open and Show in Sidebar for one row, Edit Item… for one row, and Remove Shortcut. `Delete`, and `Backspace` on macOS, takes the shortcuts of the selected rows away.
+- A duplicated item has no shortcut.
 
 ## Group filter
 
@@ -336,9 +346,10 @@ Focus tab groups gather items from anywhere in the workspace, to work on them to
 
 ## Item dialog
 
-Edit Item… and the dialog of a new item edit an item's title, its address, its [icon](#item-icons) and its profile. A kind with advanced settings splits the dialog into two tabs, so the first tab keeps what most items change. See [decision 0088](decisions/0088-advanced-settings-on-their-own-tab.md).
+Edit Item… and the dialog of a new item edit an item's title, its title prefix, its address, its [icon](#item-icons), its profile and its [shortcut](#item-shortcuts). A kind with advanced settings splits the dialog into two tabs, so the first tab keeps what most items change. See [decision 0088](decisions/0088-advanced-settings-on-their-own-tab.md).
 
-- **General** holds the title, the address, the Icon row and the profile.
+- **General** holds the title, the title prefix, the address, the Icon row, the profile and the shortcut.
+- **Title prefix** is text shown before the title, with a space, such as "REVIEW", wherever the item's title shows. Changing it does not rename the item, so a title that follows its page goes on following it. See [decision 0103](decisions/0103-a-title-prefix-on-items.md).
 - **Advanced** holds the settings that few pages need: the [mobile version](web-views.md#mobile-version), the [newer Chrome version](web-views.md#reported-chrome-version), [Open only in the browser](web-views.md#pages-that-open-only-in-the-browser) and the [Reload](item-kinds.md#automatic-reload) row. A new setting of this kind goes here too.
 - The dialog opens on General. A kind without advanced settings, such as a Markdown note, has no tabs.
 

@@ -110,6 +110,8 @@ Each file records one design decision: what was decided, what else was considere
 | [0100](0100-a-window-lists-duplicate-pages.md) | A window lists duplicate pages, to remove the extra copies | Proposed |
 | [0101](0101-the-window-keeps-a-place-per-monitor-setup.md) | The main window keeps a place per monitor setup | Proposed |
 | [0102](0102-a-copy-with-its-own-web-data-says-so.md) | An instance with its own web data folder says so, and leaves the sign-in item alone | Proposed |
+| [0103](0103-a-title-prefix-on-items.md) | An item's title can have a prefix of its own | Proposed |
+| [0104](0104-shortcut-keys-that-open-items.md) | Shortcut keys open items, listed on a tab of Favorites | Proposed |
 
 ## Template
 
