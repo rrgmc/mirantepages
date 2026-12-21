@@ -2,6 +2,13 @@
 
 All notable changes to Mirante Pages are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.13.0] - 2026-12-21
+
+### Added
+
+- An item can have a shortcut key combination that opens it from any window of the app, set in Edit Item…. A new Shortcuts tab in Favorites lists which items have shortcuts, and what they are.
+- An item can have a title prefix, such as "REVIEW" or "TESTING", set in Edit Item… and shown before its title. Changing it does not rename the item, so a title that follows its page goes on following it.
+
 ## [1.12.1] - 2026-12-21
 
 ### Fixed
