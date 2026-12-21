@@ -1,0 +1,1 @@
+- Version 1.12.0 was not released, because its Linux package could not be made. This version makes the Linux package again and carries the changes listed under [1.12.0](CHANGELOG.md#1120---2026-12-21).
