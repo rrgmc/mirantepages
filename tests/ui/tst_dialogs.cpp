@@ -45,6 +45,7 @@
 #include <QGroupBox>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QKeySequenceEdit>
 #include <QLabel>
 #include <QLayout>
 #include <QLineEdit>
@@ -262,6 +263,8 @@ private slots:
     void focusGroupGroup();
     void tabGroupColourChooser();
     void itemExisting();
+    void itemTitlePrefix();
+    void itemShortcut();
     void itemAddress();
     void itemNew();
     void itemWithoutAddress();
@@ -786,6 +789,97 @@ void TestDialogs::itemExisting()
     expected.title = QStringLiteral("My MR");
     expected.titleFromPage = false;
     QCOMPARE(dialog.value(), expected);
+}
+
+// The prefix is kept apart from the title, so a title that follows the page
+// goes on following it (decision 0103).
+void TestDialogs::itemTitlePrefix()
+{
+    Item original;
+    original.id = QStringLiteral("i-1");
+    original.kind = QStringLiteral("page");
+    original.title = QStringLiteral("Merge request");
+    original.titleFromPage = true;
+    original.config = QJsonObject{{QStringLiteral("url"), QStringLiteral("https://example.com/mr/1")}};
+    ItemDialog dialog(original, kinds, false);
+    auto *prefix = dialog.findChild<QLineEdit *>(QStringLiteral("titlePrefix"));
+    QVERIFY(prefix);
+    QVERIFY(prefix->text().isEmpty());
+
+    dialog.setTitlePrefix(QStringLiteral("  REVIEW "));
+    dialog.accept();
+    QCOMPARE(dialog.result(), int(QDialog::Accepted));
+    Item expected = original;
+    expected.titlePrefix = QStringLiteral("REVIEW");
+    QCOMPARE(dialog.value(), expected);
+    QVERIFY(dialog.value().titleFromPage);
+
+    // An item with a prefix shows it, and clearing it removes the field.
+    ItemDialog again(expected, kinds, false);
+    QCOMPARE(again.findChild<QLineEdit *>(QStringLiteral("titlePrefix"))->text(), QStringLiteral("REVIEW"));
+    again.setTitlePrefix(QString());
+    QCOMPARE(again.value(), original);
+}
+
+// The Shortcut row shows only with a check, and refuses keys without a
+// modifier, standard keys and keys the check names a user of (decision 0104).
+void TestDialogs::itemShortcut()
+{
+    Item original;
+    original.id = QStringLiteral("i-1");
+    original.kind = QStringLiteral("page");
+    original.title = QStringLiteral("Jira");
+    original.config = QJsonObject{{QStringLiteral("url"), QStringLiteral("https://example.com/jira")}};
+    {
+        ItemDialog dialog(original, kinds, false);
+        QVERIFY(!dialog.hasShortcut());
+        QVERIFY(!dialog.findChild<QKeySequenceEdit *>(QStringLiteral("shortcut")));
+    }
+
+    const QKeySequence taken(Qt::CTRL | Qt::ALT | Qt::Key_K);
+    ItemDialog dialog(original, kinds, false);
+    dialog.setShortcutCheck([taken](const QKeySequence &keys) {
+        return keys == taken ? QStringLiteral("These keys open Wiki already.") : QString();
+    });
+    QVERIFY(dialog.hasShortcut());
+    QCOMPARE(dialog.value(), original);
+
+    const auto refused = [&dialog](const QKeySequence &keys) {
+        dialog.setResult(QDialog::Rejected);
+        dialog.setShortcut(keys);
+        dialog.accept();
+        return dialog.result() == QDialog::Rejected && !dialog.message().isEmpty();
+    };
+    QVERIFY(refused(QKeySequence(Qt::Key_J)));
+    QVERIFY(refused(QKeySequence(Qt::SHIFT | Qt::Key_J)));
+    QVERIFY(refused(QKeySequence(QKeySequence::Copy)));
+    QVERIFY(refused(taken));
+    QCOMPARE(dialog.message(), QStringLiteral("These keys open Wiki already."));
+
+    const QKeySequence keys(Qt::CTRL | Qt::ALT | Qt::Key_J);
+    QVERIFY(!refused(keys));
+    QCOMPARE(dialog.result(), int(QDialog::Accepted));
+    Item expected = original;
+    expected.shortcut = QStringLiteral("Ctrl+Alt+J");
+    QCOMPARE(dialog.value(), expected);
+    // A function key alone is allowed.
+    QVERIFY(!refused(QKeySequence(Qt::Key_F9)));
+
+    // The keys the item has as it opens are kept, even when the check
+    // names a user, as edits on two computers can make.
+    Item holding = original;
+    holding.shortcut = QStringLiteral("Ctrl+Alt+K");
+    ItemDialog kept(holding, kinds, false);
+    kept.setShortcutCheck([taken](const QKeySequence &keys) {
+        return keys == taken ? QStringLiteral("These keys open Wiki already.") : QString();
+    });
+    QCOMPARE(kept.findChild<QKeySequenceEdit *>(QStringLiteral("shortcut"))->keySequence(), taken);
+    kept.accept();
+    QCOMPARE(kept.result(), int(QDialog::Accepted));
+    QCOMPARE(kept.value(), holding);
+    // Clearing the field removes the keys.
+    kept.setShortcut(QKeySequence());
+    QVERIFY(kept.value().shortcut.isEmpty());
 }
 
 void TestDialogs::itemAddress()

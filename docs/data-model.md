@@ -74,6 +74,7 @@ Moving a tab group to another task moves it from one task file to the other. The
 | `kind` | The [item kind](item-kinds.md) id: `web`, `markdown` or `plugin` |
 | `title` | Display name, shown on the tab and in the sidebar |
 | `titleFromPage` | Optional, written only when true. The title follows the page's own title until the user renames the item. |
+| `titlePrefix` | Optional, written only when set. Text shown before the title, with a space, such as `REVIEW`. Changing it leaves `title` and `titleFromPage` alone. See [decision 0103](decisions/0103-a-title-prefix-on-items.md). |
 | `config` | Object with the kind's fields, such as `url` for a web page, `text` for Markdown, or `plugin` and `data` for a [plugin](#plugin-items) |
 | `profile` | Optional. Replaces the tab group's or group's profile. Offered only for kinds that show web pages. |
 | `addedAt` | When the item was created, as an ISO 8601 UTC string |
@@ -81,8 +82,9 @@ Moving a tab group to another task moves it from one task file to the other. The
 | `source` | Optional. `extension` when the browser extension created it. |
 | `icon` | Optional. The item's own [icon](#icons): `logo:<slug>` or `image:<file>`. |
 | `favorite` | Optional, written only when true. The item is listed in [Favorites](ui.md#favorites). See [decision 0059](decisions/0059-favorites-as-a-flag-on-items.md). |
+| `shortcut` | Optional, written only when set. One key combination in Qt's portable text, such as `Ctrl+Alt+J`, that [opens the item](ui.md#item-shortcuts). See [decision 0104](decisions/0104-shortcut-keys-that-open-items.md). |
 
-**Changed time.** The app sets `changedAt` to the current time when an edit on this computer changes the title, `config`, `icon`, `profile` or `kind` of an item of a tab group, or puts the item in another tab group, from another tab group or from the Inbox. It does not set it for a change of `config.zoom` alone, of `favorite`, of the item's place within its tab group, of a title while `titleFromPage` is set, or of an item while it is in the Inbox. Moving a tab group to another task does not change its items. New items, copies, and items that come back with Undo keep the value they have. A file changed on another computer brings its own `changedAt`, which the app keeps as read. Older versions of the app keep the field as an unknown field, and do not update it. See [decision 0084](decisions/0084-recent-changed-and-opened-items.md).
+**Changed time.** The app sets `changedAt` to the current time when an edit on this computer changes the title, `titlePrefix`, `config`, `icon`, `profile` or `kind` of an item of a tab group, or puts the item in another tab group, from another tab group or from the Inbox. It does not set it for a change of `config.zoom` alone, of `favorite` or `shortcut`, of the item's place within its tab group, of a title while `titleFromPage` is set, or of an item while it is in the Inbox. Moving a tab group to another task does not change its items. New items, copies, and items that come back with Undo keep the value they have. A file changed on another computer brings its own `changedAt`, which the app keeps as read. Older versions of the app keep the field as an unknown field, and do not update it. See [decision 0084](decisions/0084-recent-changed-and-opened-items.md).
 
 An item whose kind is not known to this build of the app is shown as a placeholder tab. Its `kind` and `config` are kept unchanged, as Mirante does with items of missing modules.
 

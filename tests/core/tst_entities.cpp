@@ -468,6 +468,8 @@ private slots:
         QTest::newRow("icon") << QStringLiteral("icon");
         QTest::newRow("favorite") << QStringLiteral("favorite");
         QTest::newRow("changedAt") << QStringLiteral("changedAt");
+        QTest::newRow("titlePrefix") << QStringLiteral("titlePrefix");
+        QTest::newRow("shortcut") << QStringLiteral("shortcut");
     }
 
     void itemOptionalFields()
@@ -475,8 +477,12 @@ private slots:
         QFETCH(QString, key);
         const auto item = Item::fromJson(parse(R"({ "id": "i-1", "kind": "web",
             "titleFromPage": true, "profile": "work", "source": "extension", "icon": "logo:jira",
-            "favorite": true, "changedAt": "2026-12-11T10:00:00Z" })"));
+            "favorite": true, "changedAt": "2026-12-11T10:00:00Z", "titlePrefix": "REVIEW",
+            "shortcut": "Ctrl+Alt+J" })"));
         QVERIFY(item);
+        QCOMPARE(item->titlePrefix, QStringLiteral("REVIEW"));
+        QCOMPARE(item->shortcut, QStringLiteral("Ctrl+Alt+J"));
+        QVERIFY(item->extra.isEmpty());
         QCOMPARE(item->changedAt, QStringLiteral("2026-12-11T10:00:00Z"));
         QCOMPARE(item->icon, QStringLiteral("logo:jira"));
         QVERIFY(item->favorite);
@@ -488,6 +494,8 @@ private slots:
         cleared.icon.clear();
         cleared.favorite = false;
         cleared.changedAt.clear();
+        cleared.titlePrefix.clear();
+        cleared.shortcut.clear();
         QVERIFY(!cleared.toJson().contains(key));
 
         // A titleFromPage of false that was stored is dropped on writing.

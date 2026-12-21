@@ -18,6 +18,7 @@
 #include <memory>
 
 class QDialog;
+class QKeySequence;
 class QMenu;
 class QWidget;
 
@@ -81,6 +82,11 @@ public:
     // changes the workspace's host icons. Null, the default, leaves the row
     // out. It must outlive this object.
     void setItemIcons(ItemIcons *icons);
+    // What of the app uses keys already, such as "Go to Favorites" or "the
+    // global hotkey"; empty when nothing. The item dialog refuses such keys
+    // for an item's shortcut. Unset, the default, nothing. See
+    // docs/ui.md#item-shortcuts.
+    void setAppKeys(std::function<QString(const QKeySequence &keys)> usedBy);
     // Finds the page view of an item in an open tab group, for Reload and
     // Back to Saved in the sidebar; null when it has none. Unset, the
     // default, finds none, and the sidebar menus leave both commands out.
@@ -303,6 +309,16 @@ public:
     // The menu of Recent's lists, after their Open and Show in Sidebar: the
     // items' page actions, Edit Item… for one, and Add to Favorites.
     void fillRecentMenu(QMenu *menu, const QStringList &itemIds);
+
+    // Item shortcuts. See docs/ui.md#item-shortcuts.
+    //
+    // Takes the items' shortcuts away. Only items of tab groups are changed;
+    // Inbox items, unknown ids and items without one are skipped. Nothing
+    // when a task file cannot be changed.
+    void removeShortcuts(const QStringList &itemIds);
+    // The menu of the Shortcuts list, after its Open and Show in Sidebar:
+    // Edit Item… for one, and Remove Shortcut.
+    void fillShortcutsMenu(QMenu *menu, const QStringList &itemIds);
 
     // Items in the sidebar, as the tab's menu does them. Reload and Back to
     // Saved act on the items' page views in open tab groups; Back to Saved

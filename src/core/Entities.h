@@ -95,6 +95,7 @@ struct Item {
     QString kind;               // required
     QString title;
     bool titleFromPage = false; // written only when true
+    QString titlePrefix;        // shown before the title, with a space; written only when set
     QJsonObject config;         // the kind's fields; kept as is for unknown kinds
     QString profile;            // written only when set
     QString addedAt;            // ISO 8601 UTC
@@ -102,6 +103,7 @@ struct Item {
     QString source;             // "extension" or empty; written only when set
     QString icon;               // "logo:<slug>" or "image:<file>"; written only when set
     bool favorite = false;      // listed in Favorites; written only when true
+    QString shortcut;           // keys that open the item, QKeySequence::PortableText; written only when set
     QJsonObject extra;
     static std::optional<Item> fromJson(const QJsonObject &json, QString *error = nullptr);
     QJsonObject toJson() const;

@@ -18,6 +18,7 @@
 #include "ui/FocusGroupDialog.h"
 #include "ui/GroupDialog.h"
 #include "ui/ItemDialog.h"
+#include "ui/ItemShortcuts.h"
 #include "ui/ProjectDialog.h"
 #include "ui/TabGroupDialog.h"
 #include "ui/TaskDialog.h"
@@ -229,6 +230,7 @@ struct EntityActions::Private
     const GroupFilter *filter = nullptr;
     PluginLibrary *plugins = nullptr;
     std::function<ItemView *(const QString &)> itemView;
+    std::function<QString(const QKeySequence &)> appKeys;
     Removal removal;
 
     Private(EntityActions *q, Model &model, DeviceSettings &settings, const KindRegistry &kinds,
@@ -244,6 +246,26 @@ struct EntityActions::Private
     bool shiftHeld() const { return modifiers && (modifiers() & Qt::ShiftModifier); }
 
     QString itemTitle(const Item &item) const { return displaynames::itemTitle(item, kinds.find(item.kind)); }
+
+    // Gives the dialog its Shortcut row, refusing keys that the app or
+    // another item than itemId uses.
+    void addShortcutRow(ItemDialog &dialog, const QString &itemId) const
+    {
+        dialog.setShortcutCheck([this, itemId](const QKeySequence &keys) -> QString {
+            if (appKeys) {
+                const QString user = appKeys(keys);
+                if (!user.isEmpty())
+                    return EntityActions::tr("The app uses these keys for %1.").arg(user);
+            }
+            for (const QString &id : itemshortcuts::itemsWith(model, keys)) {
+                if (id == itemId)
+                    continue;
+                if (const Item *other = model.item(id))
+                    return EntityActions::tr("These keys open %1 already.").arg(itemTitle(*other));
+            }
+            return {};
+        });
+    }
 
     void offerUndo(Removal value, const QString &text)
     {
@@ -839,6 +861,7 @@ QString EntityActions::newItem(const QString &tabGroupId, const QString &kindId)
     } else {
         ItemDialog dialog(edits::newItem(kindId, QString(), config), d->kinds, true, d->model.profiles(),
                           itemInherited(d->model, tabGroupId), d->dialogParent);
+        d->addShortcutRow(dialog, QString());
         const QJsonObject hostIcons = d->model.workspace().hostIcons;
         if (d->itemIcons)
             dialog.setItemIcons(d->itemIcons, hostIcons);
@@ -962,6 +985,9 @@ void EntityActions::editItem(const QString &id)
     const TabGroup *owner = d->model.tabGroupOfItem(id);
     ItemDialog dialog(before, d->kinds, false, d->model.profiles(),
                       itemInherited(d->model, owner ? owner->id : QString()), d->dialogParent);
+    // Items of the Inbox open by no keys until they are filed.
+    if (owner)
+        d->addShortcutRow(dialog, id);
     const QJsonObject hostIcons = d->model.workspace().hostIcons;
     if (d->itemIcons)
         dialog.setItemIcons(d->itemIcons, hostIcons);
@@ -983,6 +1009,10 @@ void EntityActions::editItem(const QString &id)
         changed.title = value.title;
         changed.titleFromPage = value.titleFromPage;
     }
+    if (value.titlePrefix != before.titlePrefix)
+        changed.titlePrefix = value.titlePrefix;
+    if (value.shortcut != before.shortcut)
+        changed.shortcut = value.shortcut;
     for (auto it = value.config.begin(); it != value.config.end(); ++it) {
         if (before.config.value(it.key()) != it.value())
             changed.config.insert(it.key(), it.value());
@@ -2447,6 +2477,8 @@ void EntityActions::setBrowserOpener(BrowserOpener *opener) { d->opener = opener
 
 void EntityActions::setItemIcons(ItemIcons *icons) { d->itemIcons = icons; }
 
+void EntityActions::setAppKeys(std::function<QString(const QKeySequence &)> usedBy) { d->appKeys = std::move(usedBy); }
+
 void EntityActions::setItemViews(std::function<ItemView *(const QString &itemId)> viewOf)
 {
     d->itemView = std::move(viewOf);
@@ -2600,8 +2632,9 @@ QString EntityActions::duplicateItem(const QString &id)
     copy.id = edits::newId();
     copy.addedAt = edits::nowUtc();
     copy.changedAt.clear();
-    // One entry in Favorites per page the user chose.
+    // One entry in Favorites per page the user chose, and keys open one item.
     copy.favorite = false;
+    copy.shortcut.clear();
     return addItem(tabGroup->id, copy, beforeId);
 }
 
@@ -3038,6 +3071,41 @@ void EntityActions::fillFavoritesMenu(QMenu *menu, const QStringList &itemIds)
         menu->addSeparator();
     }
     menu->addAction(tr("Remove from Favorites"), this, [this, itemIds] { setFavorite(itemIds, false); });
+}
+
+// Item shortcuts.
+
+void EntityActions::removeShortcuts(const QStringList &itemIds)
+{
+    std::vector<std::pair<QString, Item>> changes;
+    std::vector<const Task *> tasks;
+    for (const QString &id : itemIds) {
+        const Item *item = d->model.item(id);
+        const TabGroup *tabGroup = d->model.tabGroupOfItem(id);
+        if (!item || !tabGroup || item->shortcut.isEmpty())
+            continue;
+        Item changed = *item;
+        changed.shortcut.clear();
+        changes.emplace_back(tabGroup->id, changed);
+        tasks.push_back(d->model.taskOfTabGroup(tabGroup->id));
+    }
+    if (changes.empty() || !d->canChange(tasks))
+        return;
+    for (const auto &[tabGroupId, item] : changes)
+        d->model.setItem(tabGroupId, item);
+}
+
+void EntityActions::fillShortcutsMenu(QMenu *menu, const QStringList &itemIds)
+{
+    if (!menu || itemIds.isEmpty())
+        return;
+    if (itemIds.size() == 1) {
+        const QString id = itemIds.first();
+        menu->addAction(tr("Edit Item…"), this, [this, id] { editItem(id); });
+        menu->addSeparator();
+    }
+    menu->addAction(itemIds.size() == 1 ? tr("Remove Shortcut") : tr("Remove Shortcuts"), this,
+                    [this, itemIds] { removeShortcuts(itemIds); });
 }
 
 void EntityActions::fillRecentMenu(QMenu *menu, const QStringList &itemIds)

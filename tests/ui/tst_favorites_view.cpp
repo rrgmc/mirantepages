@@ -2,13 +2,16 @@
 // favorite items in the sidebar's order, without those in the trash, with
 // done tasks' dimmed; the columns; the list following model changes;
 // opening a row; and EntityActions::setFavorite(), its menu entries and
-// Remove from Favorites in the list.
+// Remove from Favorites in the list. Then the item shortcuts:
+// itemshortcuts::entries() and refusal(), the Shortcuts tab, ItemShortcutKeys
+// and EntityActions::removeShortcuts().
 #include "core/DeviceSettings.h"
 #include "core/Model.h"
 #include "kinds/KindRegistry.h"
 #include "ui/EntityActions.h"
 #include "ui/Favorites.h"
 #include "ui/FavoritesView.h"
+#include "ui/ItemShortcuts.h"
 
 #include <QAction>
 #include <QMenu>
@@ -17,6 +20,7 @@
 #include <QTest>
 #include <QTreeWidget>
 #include <QTreeWidgetItemIterator>
+#include <QWidget>
 
 #include <memory>
 
@@ -152,6 +156,11 @@ QTreeWidgetItem *rowOf(const FavoritesView &view, const QString &id)
             return *it;
     }
     return nullptr;
+}
+
+QTreeWidget *keysListOf(const FavoritesView &view)
+{
+    return view.findChild<QTreeWidget *>(QStringLiteral("shortcutsList"));
 }
 
 QStringList actionTexts(const QMenu &menu)
@@ -356,6 +365,176 @@ private slots:
             menu.actions().first()->trigger();
             QCOMPARE(open.size(), 1);
         }
+    }
+
+    // Archived 1, MR and Grafana 2, Tiles 10; Pipeline's task is in the
+    // trash, Jira's value is two combinations, and the Inbox item is not
+    // in a tab group.
+    void giveShortcuts()
+    {
+        const auto give = [this](const QString &tabGroupId, const QString &id, const QString &keys) {
+            Item changed = *model.item(id);
+            changed.shortcut = keys;
+            model.setItem(tabGroupId, changed);
+        };
+        give(oldGroupId, archivedId, QStringLiteral("Ctrl+Alt+1"));
+        give(reviewId, mrId, QStringLiteral("Ctrl+Alt+2"));
+        give(logsId, grafanaId, QStringLiteral("Ctrl+Alt+2"));
+        give(roofGroupId, tilesId, QStringLiteral("Ctrl+Alt+0"));
+        give(deployGroupId, pipelineId, QStringLiteral("Ctrl+Alt+3"));
+        give(reviewId, jiraId, QStringLiteral("Ctrl+A, Ctrl+B"));
+        InboxEntry entry = *model.inboxEntries().front();
+        entry.item.shortcut = QStringLiteral("Ctrl+Alt+4");
+        model.setInboxEntry(entry);
+    }
+
+    void shortcutEntries()
+    {
+        giveShortcuts();
+        const std::vector<itemshortcuts::Entry> list = itemshortcuts::entries(model, kinds);
+        QStringList ids;
+        for (const itemshortcuts::Entry &entry : list)
+            ids << entry.itemId;
+        // By keys, then in the sidebar's order.
+        QCOMPARE(ids, (QStringList{tilesId, archivedId, mrId, grafanaId}));
+        QCOMPARE(list.at(1).keys, QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_1));
+        QVERIFY(list.at(1).closed);
+        QVERIFY(!list.at(1).shared);
+        QVERIFY(list.at(2).shared);
+        QVERIFY(list.at(3).shared);
+        QCOMPARE(list.at(2).tabGroupId, reviewId);
+        QCOMPARE(list.at(2).where, QStringLiteral("Work › backend › Fix login › Review"));
+        QCOMPARE(itemshortcuts::allKeys(model).size(), 3);
+        // The first in the sidebar's order opens.
+        QCOMPARE(itemshortcuts::itemsWith(model, QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_2)),
+                 (QStringList{mrId, grafanaId}));
+        QVERIFY(itemshortcuts::itemsWith(model, QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_3)).isEmpty());
+        QVERIFY(itemshortcuts::itemsWith(model, QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_4)).isEmpty());
+    }
+
+    void shortcutRefusal()
+    {
+        QVERIFY(itemshortcuts::refusal(QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_J)).isEmpty());
+        QVERIFY(itemshortcuts::refusal(QKeySequence(Qt::META | Qt::Key_J)).isEmpty());
+        QVERIFY(itemshortcuts::refusal(QKeySequence(Qt::Key_F9)).isEmpty());
+        QVERIFY(!itemshortcuts::refusal(QKeySequence(Qt::Key_J)).isEmpty());
+        QVERIFY(!itemshortcuts::refusal(QKeySequence(Qt::SHIFT | Qt::Key_J)).isEmpty());
+        QVERIFY(!itemshortcuts::refusal(QKeySequence(QKeySequence::Paste)).isEmpty());
+        QVERIFY(!itemshortcuts::refusal(QKeySequence(QKeySequence::Find)).isEmpty());
+        QVERIFY(!itemshortcuts::refusal(QKeySequence::fromString(QStringLiteral("Ctrl+A, Ctrl+B"))).isEmpty());
+        QVERIFY(!itemshortcuts::refusal(QKeySequence()).isEmpty());
+
+        Item item;
+        item.shortcut = QStringLiteral("Ctrl+Alt+J");
+        QCOMPARE(itemshortcuts::keysOf(item), QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_J));
+        QCOMPARE(itemshortcuts::stored(itemshortcuts::keysOf(item)), QStringLiteral("Ctrl+Alt+J"));
+        item.shortcut = QStringLiteral("Ctrl+A, Ctrl+B");
+        QVERIFY(itemshortcuts::keysOf(item).isEmpty());
+        item.shortcut = QStringLiteral("nonsense+++");
+        QVERIFY(itemshortcuts::keysOf(item).isEmpty());
+    }
+
+    void shortcutsTab()
+    {
+        giveShortcuts();
+        FavoritesView view(model, kinds, *actions);
+        QVERIFY(!view.showsShortcuts());
+        QCOMPARE(view.shortcutIds(), (QStringList{tilesId, archivedId, mrId, grafanaId}));
+        QTreeWidget *list = keysListOf(view);
+        QCOMPARE(list->columnCount(), 3);
+        QCOMPARE(list->headerItem()->text(0), QStringLiteral("Shortcut"));
+        QCOMPARE(list->headerItem()->text(1), QStringLiteral("Title"));
+        QCOMPARE(list->headerItem()->text(2), QStringLiteral("Where"));
+        const QString two = QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_2).toString(QKeySequence::NativeText);
+        QCOMPARE(list->topLevelItem(2)->text(0), QStringLiteral("%1 (shared)").arg(two));
+        QCOMPARE(list->topLevelItem(2)->text(1), QStringLiteral("MR"));
+        QCOMPARE(list->topLevelItem(1)->text(0),
+                 QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_1).toString(QKeySequence::NativeText));
+
+        // Selection and opening act on the tab shown.
+        view.showShortcuts(true);
+        QVERIFY(view.showsShortcuts());
+        view.select({archivedId, tilesId});
+        QCOMPARE(view.selectedIds(), (QStringList{tilesId, archivedId}));
+        QSignalSpy opened(&view, &FavoritesView::openRequested);
+        view.open(mrId);
+        QCOMPARE(opened.size(), 1);
+        QCOMPARE(opened.at(0).at(0).toString(), reviewId);
+
+        // Delete takes the selected rows' keys away; the list follows.
+        auto *remove = view.findChild<QAction *>(QStringLiteral("shortcutsRemove"));
+        QVERIFY(remove);
+        remove->trigger();
+        QVERIFY(model.item(tilesId)->shortcut.isEmpty());
+        QVERIFY(model.item(archivedId)->shortcut.isEmpty());
+        QVERIFY(model.item(tilesId)->favorite);
+        QCOMPARE(view.shortcutIds(), (QStringList{mrId, grafanaId}));
+
+        // A title prefix shows in both lists.
+        Item prefixed = *model.item(mrId);
+        prefixed.titlePrefix = QStringLiteral("REVIEW");
+        model.setItem(reviewId, prefixed);
+        QCOMPARE(list->topLevelItem(0)->text(1), QStringLiteral("REVIEW MR"));
+        QCOMPARE(rowOf(view, mrId)->text(0), QStringLiteral("REVIEW MR"));
+    }
+
+    void shortcutKeys()
+    {
+        giveShortcuts();
+        QWidget window;
+        auto *keys = new ItemShortcutKeys(model, &window);
+        QCOMPARE(keys->keys().size(), 3);
+        QSignalSpy opened(keys, &ItemShortcutKeys::openRequested);
+        QVERIFY(keys->press(QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_2)));
+        QCOMPARE(opened.size(), 1);
+        QCOMPARE(opened.at(0).at(0).toString(), reviewId);
+        QCOMPARE(opened.at(0).at(1).toString(), mrId);
+        QVERIFY(!keys->press(QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_3)));
+
+        // The model's changes: the other item with the keys opens.
+        actions->removeShortcuts({mrId});
+        QVERIFY(keys->press(QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_2)));
+        QCOMPARE(opened.at(1).at(1).toString(), grafanaId);
+        actions->removeShortcuts({grafanaId});
+        QCOMPARE(keys->keys().size(), 2);
+
+        // Keys the app uses are left to it.
+        keys->setAppUses([](const QKeySequence &k) { return k == QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_1); });
+        QCOMPARE(keys->keys(), QList<QKeySequence>{QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_0)});
+        const QList<QObject *> children = window.findChildren<QObject *>();
+        int itemShortcuts = 0;
+        for (const QObject *child : children)
+            itemShortcuts += ItemShortcutKeys::isItemShortcut(child) ? 1 : 0;
+        QCOMPARE(itemShortcuts, 1);
+    }
+
+    void removeShortcuts()
+    {
+        giveShortcuts();
+        // The Inbox item and unknown ids are skipped.
+        actions->removeShortcuts({entryItemId, QStringLiteral("nothing")});
+        QCOMPARE(model.anyItem(entryItemId)->shortcut, QStringLiteral("Ctrl+Alt+4"));
+
+        QMenu one;
+        actions->fillShortcutsMenu(&one, {mrId});
+        QCOMPARE(actionTexts(one), (QStringList{QStringLiteral("Edit Item…"), QStringLiteral("Remove Shortcut")}));
+        QMenu two;
+        actions->fillShortcutsMenu(&two, {mrId, grafanaId});
+        QCOMPARE(actionTexts(two), QStringList{QStringLiteral("Remove Shortcuts")});
+        two.actions().last()->trigger();
+        QVERIFY(model.item(mrId)->shortcut.isEmpty());
+        QVERIFY(model.item(grafanaId)->shortcut.isEmpty());
+        // The other fields stay.
+        QVERIFY(model.item(mrId)->favorite);
+    }
+
+    void duplicateHasNoShortcut()
+    {
+        giveShortcuts();
+        const QString copyId = actions->duplicateItem(mrId);
+        QVERIFY(!copyId.isEmpty());
+        QVERIFY(model.item(copyId)->shortcut.isEmpty());
+        QCOMPARE(model.item(mrId)->shortcut, QStringLiteral("Ctrl+Alt+2"));
     }
 
     void favoritesMenu()

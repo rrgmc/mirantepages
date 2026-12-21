@@ -63,6 +63,25 @@ private slots:
         QCOMPARE(displaynames::itemTitle(item, nullptr), QStringLiteral("Untitled"));
     }
 
+    // The title prefix comes first, with a space, as typed (decision 0103).
+    void itemTitlePrefix()
+    {
+        const FakeKind kind(QStringLiteral("Web page"));
+        Item item;
+        item.kind = QStringLiteral("fake");
+        item.title = QStringLiteral("MR 13500");
+        item.titlePrefix = QStringLiteral("REVIEW:");
+        QCOMPARE(displaynames::itemTitle(item, &kind), QStringLiteral("REVIEW: MR 13500"));
+        item.titlePrefix = QStringLiteral("  [TESTING] ");
+        QCOMPARE(displaynames::itemTitle(item, &kind), QStringLiteral("[TESTING] MR 13500"));
+        // Before the fallback too.
+        item.title.clear();
+        QCOMPARE(displaynames::itemTitle(item, &kind), QStringLiteral("[TESTING] Web page"));
+        // Spaces alone are no prefix.
+        item.titlePrefix = QStringLiteral("   ");
+        QCOMPARE(displaynames::itemTitle(item, &kind), QStringLiteral("Web page"));
+    }
+
     void workspaceName()
     {
         WorkspaceInfo workspace;

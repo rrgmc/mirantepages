@@ -27,9 +27,10 @@ Item newItem(const QString &kind, const QString &title, const QJsonObject &confi
 FocusGroup newFocusGroup(const QString &name, const QString &colour = QStringLiteral("grey"));  // no items
 
 // Whether after differs from before by an edit that counts as a change of
-// the item for Recent (docs/ui.md#recent): its kind, profile, icon or config,
-// except config.zoom, or its title, unless the title follows the page
-// (after.titleFromPage). Its favorite flag, changedAt and addedAt do not count.
+// the item for Recent (docs/ui.md#recent): its kind, profile, icon, title
+// prefix or config, except config.zoom, or its title, unless the title follows
+// the page (after.titleFromPage). Its favorite flag, shortcut, changedAt and
+// addedAt do not count.
 bool changesContent(const Item &before, const Item &after);
 
 // The time an item was last changed, for Recent: changedAt, else addedAt.

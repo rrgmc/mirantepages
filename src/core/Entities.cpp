@@ -429,6 +429,7 @@ std::optional<Item> Item::fromJson(const QJsonObject &json, QString *error)
         return std::nullopt;
     r.string(QStringLiteral("title"), &item.title);
     r.boolean(QStringLiteral("titleFromPage"), &item.titleFromPage);
+    r.string(QStringLiteral("titlePrefix"), &item.titlePrefix);
     r.object(QStringLiteral("config"), &item.config);
     r.string(QStringLiteral("profile"), &item.profile);
     r.string(QStringLiteral("addedAt"), &item.addedAt);
@@ -436,6 +437,7 @@ std::optional<Item> Item::fromJson(const QJsonObject &json, QString *error)
     r.string(QStringLiteral("source"), &item.source);
     r.string(QStringLiteral("icon"), &item.icon);
     r.boolean(QStringLiteral("favorite"), &item.favorite);
+    r.string(QStringLiteral("shortcut"), &item.shortcut);
     item.extra = r.extra();
     return item;
 }
@@ -451,6 +453,8 @@ QJsonObject Item::toJson() const
     };
     if (titleFromPage)
         json.insert(QStringLiteral("titleFromPage"), true);
+    if (!titlePrefix.isEmpty())
+        json.insert(QStringLiteral("titlePrefix"), titlePrefix);
     if (!changedAt.isEmpty())
         json.insert(QStringLiteral("changedAt"), changedAt);
     if (!profile.isEmpty())
@@ -461,6 +465,8 @@ QJsonObject Item::toJson() const
         json.insert(QStringLiteral("icon"), icon);
     if (favorite)
         json.insert(QStringLiteral("favorite"), true);
+    if (!shortcut.isEmpty())
+        json.insert(QStringLiteral("shortcut"), shortcut);
     return withExtra(json, extra);
 }
 

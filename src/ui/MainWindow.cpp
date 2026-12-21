@@ -35,6 +35,7 @@
 #include "ui/EntityActions.h"
 #include "ui/ImageIcons.h"
 #include "ui/ItemIcons.h"
+#include "ui/ItemShortcuts.h"
 #include "ui/FavoritesView.h"
 #include "ui/InboxView.h"
 #include "ui/LineIcons.h"
@@ -63,6 +64,7 @@
 
 #include <QAbstractItemView>
 #include <QAction>
+#include <QShortcut>
 #include <QApplication>
 #include <QCloseEvent>
 #include <QComboBox>
@@ -251,6 +253,7 @@ struct MainWindow::Private {
     // The tray and the global hotkey, which main() starts and tests do not.
     // See docs/ui.md#tray-and-global-hotkey.
     platform::GlobalHotkey *hotkey = nullptr;
+    ItemShortcutKeys *itemKeys = nullptr;
     platform::Tray *tray = nullptr;
     // Why the hotkey could not be registered, for Settings…; empty if it was.
     QString hotkeyError;
@@ -560,6 +563,32 @@ struct MainWindow::Private {
                 other.window->show();
             }
         }
+    }
+
+    // What of the app uses the keys, for the item dialog and the keys of
+    // items: the global hotkey, or the name of an action or shortcut of this
+    // window or its children; empty when nothing. See
+    // docs/ui.md#item-shortcuts.
+    QString appKeyUser(const QKeySequence &keys) const
+    {
+        if (keys.isEmpty())
+            return {};
+        const QString standard = platform::defaultGlobalHotkey().toString(QKeySequence::PortableText);
+        if (QKeySequence::fromString(settings.globalHotkey(standard), QKeySequence::PortableText) == keys)
+            return MainWindow::tr("the global hotkey");
+        const QList<QAction *> windowActions = q->findChildren<QAction *>();
+        for (const QAction *action : windowActions) {
+            if (!action->shortcuts().contains(keys))
+                continue;
+            const QString name = action->iconText();
+            return name.isEmpty() ? MainWindow::tr("a command of its own") : name;
+        }
+        const QList<QShortcut *> shortcuts = q->findChildren<QShortcut *>();
+        for (const QShortcut *shortcut : shortcuts) {
+            if (!ItemShortcutKeys::isItemShortcut(shortcut) && shortcut->keys().contains(keys))
+                return MainWindow::tr("a command of its own");
+        }
+        return {};
     }
 
     // Adapted from mirante-core src/ui/MainWindow.cpp, as the functions below.
@@ -1187,6 +1216,9 @@ struct MainWindow::Private {
         registerHotkey();
         if (!hotkeyError.isEmpty())
             QMessageBox::warning(q, MainWindow::tr("Settings"), hotkeyError);
+        // An item's keys that became the global hotkey are left to it.
+        if (itemKeys)
+            itemKeys->refresh();
         if (dialog.offersStartAtSignIn() && dialog.startAtSignIn() != platform::loginitem::isEnabled())
             setStartAtSignIn(dialog.startAtSignIn());
     }
@@ -1725,6 +1757,18 @@ MainWindow::MainWindow(Model &model, Store &store, DeviceSettings &settings, con
 
     d->buildMenus();
     d->followDownloads();
+
+    // Keys that open items, in every window, after the window's own keys,
+    // which they leave alone. See docs/ui.md#item-shortcuts.
+    d->actions->setAppKeys([this](const QKeySequence &keys) { return d->appKeyUser(keys); });
+    d->itemKeys = new ItemShortcutKeys(model, this);
+    d->itemKeys->setAppUses([this](const QKeySequence &keys) { return !d->appKeyUser(keys).isEmpty(); });
+    connect(d->itemKeys, &ItemShortcutKeys::openRequested, this,
+            [this](const QString &tabGroupId, const QString &itemId) {
+                bringToFront();
+                openTabGroup(tabGroupId, itemId);
+                d->sidebar->reveal(itemId);
+            });
 
     connect(d->sidebar, &Sidebar::tabGroupOpenRequested, this,
             [this](const QString &tabGroupId, const QString &itemId) { openTabGroup(tabGroupId, itemId); });
