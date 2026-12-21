@@ -2,6 +2,12 @@
 
 All notable changes to Mirante Pages are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.12.1] - 2026-12-21
+
+### Fixed
+
+- Version 1.12.0 was not released, because its Linux package could not be made. This version makes the Linux package again and carries the changes listed under [1.12.0](CHANGELOG.md#1120---2026-12-21).
+
 ## [1.12.0] - 2026-12-21
 
 ### Changed
