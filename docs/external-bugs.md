@@ -18,6 +18,16 @@ Add a section under [Entries](#entries), newest first, with these parts:
 
 ## Entries
 
+### Qt: the deploy script ignores EXCLUDE_PLUGINS on Linux
+
+- **Found.** 2026-12-21, releasing Mirante Pages 1.12.0, Qt 6.10.3, on the ubuntu-24.04 runner.
+- **Symptom.** The .deb package is not made: a plugin passed to `EXCLUDE_PLUGINS` is still installed, and here it needed a library the system lacks.
+- **Signature.** `dpkg-shlibdeps: error: cannot find library libtiff.so.5 needed by ./opt/mirantepages/plugins/imageformats/libqtiff.so`, with `qt_deploy_runtime_dependencies(... EXCLUDE_PLUGINS qtiff)` in the deploy script.
+- **Cause.** In `Qt6CoreDeploySupport.cmake` (qtbase `src/corelib/Qt6CoreDeploySupport.cmake`), `_qt_internal_get_qt_plugins_to_deploy` parses the keyword `EXCLUDE` but tests `arg_EXCLUDED` when it collects the plugins of a type, so no plugin is ever excluded. `_qt_internal_generic_deployqt`, which Linux uses, passes `EXCLUDE_PLUGINS` there. Windows and macOS hand it to windeployqt and macdeployqt, which honour it.
+- **Upstream.** Not reported.
+- **In the app.** `_mp_install_after_deploy` in `cmake/MpInstall_linux.cmake` removes `libqtiff.so`, as it removes `libqtposition_nmea.so`, after the deploy script runs.
+- **Remove when.** After upgrading Qt, `_qt_internal_get_qt_plugins_to_deploy` tests `arg_EXCLUDE`; then `EXCLUDE_PLUGINS` can replace the removals.
+
 ### Qt WebEngine: the app ends at start when the working folder is System32
 
 - **Found.** 2026-12-11, after installing Mirante Pages 1.6.0, Qt 6.10.3 and Qt WebEngine 6.10.3, on Windows 11. It happened with every version from 1.0.0.
