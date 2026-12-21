@@ -109,6 +109,7 @@ Each file records one design decision: what was decided, what else was considere
 | [0099](0099-add-to-says-where-links-are-saved.md) | "Add to" says where links are saved | Accepted |
 | [0100](0100-a-window-lists-duplicate-pages.md) | A window lists duplicate pages, to remove the extra copies | Proposed |
 | [0101](0101-the-window-keeps-a-place-per-monitor-setup.md) | The main window keeps a place per monitor setup | Proposed |
+| [0102](0102-a-copy-with-its-own-web-data-says-so.md) | An instance with its own web data folder says so, and leaves the sign-in item alone | Proposed |
 
 ## Template
 

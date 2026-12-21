@@ -103,13 +103,13 @@ jobs:
 
       # The default archives include qtsvg. A Qt module is added here in the
       # milestone that first uses it (decision 0024). M3 adds Qt WebEngine,
-      # with the modules it needs.
+      # with the modules it needs; Qt Image Formats reads WebP icons.
       - name: Install Qt
         uses: jurplel/install-qt-action@v4
         with:
           version: ${{ env.QT_VERSION }}
           arch: ${{ runner.os == 'Windows' && 'win64_msvc2022_64' || '' }}
-          modules: qtwebengine qtwebchannel qtpositioning
+          modules: qtwebengine qtwebchannel qtpositioning qtimageformats
           cache: true
 
       # The cache action extracts its Windows ccache download with the unzip

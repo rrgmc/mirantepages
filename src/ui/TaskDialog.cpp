@@ -5,6 +5,7 @@
 #include "core/Model.h"
 #include "core/Sorting.h"
 #include "ui/ColourChooser.h"
+#include "ui/DialogHeight.h"
 
 #include <QComboBox>
 #include <QDialogButtonBox>
@@ -126,6 +127,8 @@ TaskDialog::TaskDialog(const Task &task, const Model &model, QWidget *parent)
     layout->addWidget(buttons);
 
     d->title->setFocus();
+    // Wrapped text, such as the message shown later, keeps its room.
+    fitHeightToWidth(this);
 }
 
 TaskDialog::~TaskDialog() = default;

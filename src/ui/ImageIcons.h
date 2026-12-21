@@ -4,6 +4,7 @@
 #include <QIcon>
 #include <QObject>
 #include <QString>
+#include <QStringList>
 
 class QFileSystemWatcher;
 class QTimer;
@@ -45,6 +46,10 @@ public:
     static QString nameFor(const QByteArray &content, const QString &format);
     // Whether name has that form, so it names no other file.
     static bool isValidName(const QString &name);
+    // The image formats the icon chooser offers, as file suffixes. SVG and
+    // WebP need Qt's qtsvg and qtimageformats, which the Qt setup installs:
+    // without them such files read as null images, with no error.
+    static QStringList fileFormats();
 
 signals:
     // The workspace changed, or a file that was missing may have arrived.

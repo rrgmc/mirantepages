@@ -9,7 +9,7 @@
 $ErrorActionPreference = 'Stop'
 
 $QtVersion = '6.10.3'
-$QtModules = @('qtwebengine', 'qtwebchannel', 'qtpositioning')
+$QtModules = @('qtwebengine', 'qtwebchannel', 'qtpositioning', 'qtimageformats')
 
 if ($env:QT_ROOT) {
     $root = $env:QT_ROOT
@@ -18,8 +18,11 @@ if ($env:QT_ROOT) {
 }
 
 $qt = Join-Path $root "$QtVersion\msvc2022_64"
+# Qt WebEngine, and the WebP plugin of qtimageformats, which older setups left
+# out: without it WebP icons read as null images.
 $marker = Join-Path $qt 'lib\cmake\Qt6WebEngineWidgets\Qt6WebEngineWidgetsConfig.cmake'
-if (Test-Path $marker) {
+$webp = Join-Path $qt 'plugins\imageformats\qwebp.dll'
+if ((Test-Path $marker) -and (Test-Path $webp)) {
     Write-Host "Qt $QtVersion is already in $qt."
 } else {
     if (-not (Get-Command uvx -ErrorAction SilentlyContinue)) {

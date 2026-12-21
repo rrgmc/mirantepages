@@ -20,6 +20,7 @@
 #include <QDir>
 #include <QFile>
 #include <QImage>
+#include <QImageReader>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPixmap>
@@ -115,6 +116,17 @@ private slots:
     void initTestCase() { registerKinds(kinds); }
 
     // ImageIcons
+
+    // Every format the icon chooser offers has its plugin: SVG and WebP
+    // come from qtsvg and qtimageformats, and without them such a file reads
+    // as a null image, with no error.
+    void offeredFormatsCanBeRead()
+    {
+        const QList<QByteArray> supported = QImageReader::supportedImageFormats();
+        const QStringList formats = ImageIcons::fileFormats();
+        for (const QString &format : formats)
+            QVERIFY2(supported.contains(format.toLatin1()), qPrintable(format));
+    }
 
     void imageNames()
     {

@@ -38,7 +38,7 @@ QString localDateTime(const QString &trashedAt)
 
 QString joinPlace(const QString &group, const QString &project)
 {
-    return TrashView::tr("%1 › %2").arg(group, project);
+    return group + QStringLiteral(" › ") + project;
 }
 
 template <typename T, typename Before>

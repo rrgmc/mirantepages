@@ -85,6 +85,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QGroupBox>
+#include <QHash>
 #include <QImage>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -101,6 +102,7 @@
 #include <QPushButton>
 #include <QScreen>
 #include <QSettings>
+#include <QSet>
 #include <QSignalSpy>
 #include <QStackedWidget>
 #include <QTemporaryDir>
@@ -399,6 +401,58 @@ private slots:
         auto *label = qobject_cast<QLabel *>(currentPage());
         QVERIFY(label);
         QCOMPARE(label->text(), emptyText());
+    }
+
+    // No key is on two of the menus' actions or the window's own: Qt then
+    // reports an ambiguous shortcut and runs neither.
+    void noKeyOnTwoActions()
+    {
+        openSample();
+        QList<QAction *> actions = window->actions();
+        QList<QMenu *> menus;
+        for (QAction *action : window->menuBar()->actions()) {
+            if (action->menu())
+                menus << action->menu();
+        }
+        while (!menus.isEmpty()) {
+            QMenu *menu = menus.takeFirst();
+            for (QAction *action : menu->actions()) {
+                if (action->menu())
+                    menus << action->menu();
+                else
+                    actions << action;
+            }
+        }
+        QHash<QKeySequence, QString> owners;
+        QSet<QAction *> seen;
+        for (QAction *action : std::as_const(actions)) {
+            if (seen.contains(action))
+                continue;
+            seen.insert(action);
+            const QList<QKeySequence> keys = action->shortcuts();
+            for (const QKeySequence &key : keys) {
+                if (key.isEmpty())
+                    continue;
+                const QString name = action->text().isEmpty() ? action->objectName() : action->text();
+                QVERIFY2(!owners.contains(key), qPrintable(QStringLiteral("%1 is on %2 and %3")
+                                                               .arg(key.toString(), owners.value(key), name)));
+                owners.insert(key, name);
+            }
+        }
+        QVERIFY(!owners.isEmpty());
+    }
+
+    // An instance started with --web-data names its folder in the title and
+    // the tray, so it is told apart from the usual one. See decision 0102.
+    void ownWebDataFolderInTheTitle()
+    {
+        const QString folder = dir->filePath(QStringLiteral("trial"));
+        const QString shown = QStringLiteral("Mirante Pages (%1)").arg(QDir::toNativeSeparators(folder));
+        window->setOwnWebDataFolder(folder);
+        QCOMPARE(window->shownAppName(), shown);
+        QCOMPARE(window->windowTitle(), shown);
+        openSample();
+        QCOMPARE(window->windowTitle(), QStringLiteral("Sample workspace - ") + shown);
     }
 
     void openSampleSetsTitleAndRecentList()

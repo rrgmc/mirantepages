@@ -1,5 +1,7 @@
 #include "ui/PluginInstallDialog.h"
 
+#include "ui/DialogHeight.h"
+
 #include <QDialogButtonBox>
 #include <QFormLayout>
 #include <QLabel>
@@ -146,6 +148,7 @@ PluginInstallDialog::PluginInstallDialog(const InstallCheck &check, QWidget *par
         connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
         layout->addWidget(buttons);
         resize(440, sizeHint().height());
+        fitHeightToWidth(this);
         return;
     }
 
@@ -191,7 +194,9 @@ PluginInstallDialog::PluginInstallDialog(const InstallCheck &check, QWidget *par
     layout->addWidget(note);
     layout->addWidget(buttons);
     d->fillLists();
+    // sizeHint() ignores the wrapping of the note and of long values.
     resize(480, sizeHint().height());
+    fitHeightToWidth(this);
 }
 
 PluginInstallDialog::~PluginInstallDialog() = default;

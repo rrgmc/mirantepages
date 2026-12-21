@@ -11,7 +11,7 @@
 set -eu
 
 QT_VERSION=6.10.3
-QT_MODULES="qtwebengine qtwebchannel qtpositioning"
+QT_MODULES="qtwebengine qtwebchannel qtpositioning qtimageformats"
 
 root=${QT_ROOT:-$(cd "$(dirname "$0")/.." && pwd)/.qt}
 
@@ -22,7 +22,10 @@ case "$(uname -s)" in
 esac
 
 qt="$root/$QT_VERSION/$folder"
-if [ -f "$qt/lib/cmake/Qt6WebEngineWidgets/Qt6WebEngineWidgetsConfig.cmake" ]; then
+# Qt WebEngine, and the WebP plugin of qtimageformats, which older setups left
+# out: without it WebP icons read as null images.
+if [ -f "$qt/lib/cmake/Qt6WebEngineWidgets/Qt6WebEngineWidgetsConfig.cmake" ] \
+    && ls "$qt"/plugins/imageformats/libqwebp.* > /dev/null 2>&1; then
     echo "Qt $QT_VERSION is already in $qt."
 else
     if ! command -v uvx > /dev/null 2>&1; then

@@ -3,6 +3,7 @@
 
 #include "core/GroupColours.h"
 #include "ui/ColourChooser.h"
+#include "ui/DialogHeight.h"
 #include "ui/ProfileChooser.h"
 
 #include <QDialogButtonBox>
@@ -91,6 +92,8 @@ GroupDialog::GroupDialog(const Group &group, const std::vector<Profile> &profile
     layout->addWidget(buttons);
 
     d->name->setFocus();
+    // Wrapped text, such as the message shown later, keeps its room.
+    fitHeightToWidth(this);
 }
 
 GroupDialog::~GroupDialog() = default;
