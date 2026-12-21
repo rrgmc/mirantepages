@@ -2,6 +2,7 @@
 
 #include "core/Model.h"
 #include "core/Sorting.h"
+#include "ui/DialogHeight.h"
 #include "ui/TabGroupColourChooser.h"
 
 #include <QComboBox>
@@ -82,6 +83,8 @@ FocusGroupDialog::FocusGroupDialog(const FocusGroup &focusGroup, const Model &mo
     layout->addWidget(buttons);
 
     d->name->setFocus();
+    // Wrapped text, such as the message shown later, keeps its room.
+    fitHeightToWidth(this);
 }
 
 FocusGroupDialog::~FocusGroupDialog() = default;

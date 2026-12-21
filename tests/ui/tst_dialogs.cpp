@@ -46,6 +46,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLabel>
+#include <QLayout>
 #include <QLineEdit>
 #include <QLocalSocket>
 #include <QPushButton>
@@ -249,6 +250,7 @@ private slots:
     void initTestCase();
 
     void group();
+    void groupMessageHasRoom();
     void groupColour();
     void colourChooserWithNone();
     void project();
@@ -336,6 +338,21 @@ void TestDialogs::group()
 
     GroupDialog created{Group()};
     QCOMPARE(created.windowTitle(), QStringLiteral("New group"));
+}
+
+// The message, shown under wrapped help text after the dialog was built,
+// keeps its room: the dialog is as tall as its layout needs at its width.
+void TestDialogs::groupMessageHasRoom()
+{
+    GroupDialog dialog(::group(work, QStringLiteral("Work"), 3));
+    dialog.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+    QVERIFY(dialog.height() >= dialog.layout()->totalHeightForWidth(dialog.width()));
+    dialog.setName(QStringLiteral("   "));
+    dialog.accept();
+    QVERIFY(!message(dialog).isEmpty());
+    QTRY_VERIFY(dialog.height() >= dialog.layout()->totalHeightForWidth(dialog.width()));
+    dialog.close();
 }
 
 void TestDialogs::groupColour()

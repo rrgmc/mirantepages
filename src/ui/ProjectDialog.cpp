@@ -3,6 +3,7 @@
 
 #include "core/Model.h"
 #include "core/Sorting.h"
+#include "ui/DialogHeight.h"
 
 #include <QComboBox>
 #include <QDialogButtonBox>
@@ -74,6 +75,8 @@ ProjectDialog::ProjectDialog(const Project &project, const Model &model, QWidget
     layout->addWidget(buttons);
 
     d->name->setFocus();
+    // Wrapped text, such as the message shown later, keeps its room.
+    fitHeightToWidth(this);
 }
 
 ProjectDialog::~ProjectDialog() = default;

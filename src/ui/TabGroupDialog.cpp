@@ -1,5 +1,6 @@
 #include "ui/TabGroupDialog.h"
 
+#include "ui/DialogHeight.h"
 #include "ui/ProfileChooser.h"
 #include "ui/TabGroupColourChooser.h"
 
@@ -64,6 +65,8 @@ TabGroupDialog::TabGroupDialog(const TabGroup &tabGroup, const std::vector<Profi
     layout->addWidget(buttons);
 
     d->name->setFocus();
+    // Wrapped text, such as the message shown later, keeps its room.
+    fitHeightToWidth(this);
 }
 
 TabGroupDialog::~TabGroupDialog() = default;

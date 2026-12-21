@@ -2,6 +2,7 @@
 #include "ui/ProfilesDialog.h"
 
 #include "core/Edits.h"
+#include "ui/DialogHeight.h"
 
 #include <QDialogButtonBox>
 #include <QHBoxLayout>
@@ -196,6 +197,8 @@ ProfilesDialog::ProfilesDialog(const WorkspaceInfo &workspace, QWidget *parent)
         Qt::QueuedConnection);
 
     d->refresh(d->effectiveDefault());
+    // Wrapped text, such as the message shown later, keeps its room.
+    fitHeightToWidth(this);
 }
 
 ProfilesDialog::~ProfilesDialog()

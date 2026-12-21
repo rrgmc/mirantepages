@@ -1,6 +1,7 @@
 #include "ui/ItemDialog.h"
 
 #include "kinds/KindRegistry.h"
+#include "ui/DialogHeight.h"
 #include "ui/ImageIcons.h"
 #include "ui/ItemIcons.h"
 #include "ui/LogoPicker.h"
@@ -333,6 +334,8 @@ ItemDialog::ItemDialog(const Item &item, const KindRegistry &kinds, bool isNew, 
         d->address->setFocus();
     else
         d->title->setFocus();
+    // Wrapped text, such as the message shown later, keeps its room.
+    fitHeightToWidth(this);
 }
 
 ItemDialog::~ItemDialog() = default;
