@@ -2,6 +2,19 @@
 
 All notable changes to Mirante Pages are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.12.0] - 2026-12-21
+
+### Changed
+
+- An instance started with `--web-data`, such as a build being tried, names its web data folder in the window title and the tray, and does not offer to start at sign-in.
+
+### Fixed
+
+- A WebP image chosen as an item's icon shows: the app's packages now carry the reader for WebP images, without which the icon was blank.
+- Dialogs with wrapped text, such as the editing dialogs once they show a message, are tall enough for it and for their buttons, also with the larger controls of macOS.
+- The window opens on the monitor it was closed on, at its size, after a monitor was switched off or taken by a KVM switch and came back, instead of shrunk onto another monitor. It keeps its place for each set of monitors.
+- The window, brought back from the tray, returns to its own monitor after that monitor was switched off or taken by a KVM switch, instead of showing on another one.
+
 ## [1.11.1] - 2026-12-17
 
 ### Changed

@@ -1,2 +1,0 @@
-- A WebP image chosen as an item's icon shows: the app's packages now carry the reader for WebP images, without which the icon was blank.
-- Dialogs with wrapped text, such as the editing dialogs once they show a message, are tall enough for it and for their buttons, also with the larger controls of macOS.
