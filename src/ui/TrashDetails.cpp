@@ -65,7 +65,7 @@ void appendTask(QStringList &lines, const Task &task, const QString &indent)
             const QString detail = itemDetail(item);
             lines << indent + QStringLiteral("    • ")
                          + (detail.isEmpty() || detail == title ? title
-                                                                : TrashDetailsDialog::tr("%1 — %2").arg(title, detail));
+                                                                : title + QStringLiteral(" — ") + detail);
         }
     }
 }
@@ -101,7 +101,7 @@ QString trashDetailsText(const Model &model, const QString &id)
         const Group *group = project ? model.group(project->groupId) : nullptr;
         lines << TrashDetailsDialog::tr("Task: %1").arg(task->title);
         if (project && group)
-            lines << TrashDetailsDialog::tr("Was in: %1 › %2").arg(group->name, project->name);
+            lines << TrashDetailsDialog::tr("Was in: %1").arg(group->name + QStringLiteral(" › ") + project->name);
         else if (project)
             lines << TrashDetailsDialog::tr("Was in: %1").arg(project->name);
         if (task->isTrashed())

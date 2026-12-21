@@ -860,7 +860,7 @@ QVariant SidebarModel::data(const QModelIndex &index, int role) const
             if (focusGroup) {
                 const QString name =
                     focusGroup->name.isEmpty() ? tr("Untitled focus tab group") : focusGroup->name;
-                text += QLatin1Char('\n') + tr("In Focus › %1").arg(name);
+                text += QLatin1Char('\n') + tr("In Focus") + QStringLiteral(" › ") + name;
             }
             return Qt::convertFromPlainText(text);
         }

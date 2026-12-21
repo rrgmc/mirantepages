@@ -185,7 +185,7 @@ struct DestinationPicker::Private
             }
             path << task->title;
         }
-        return DestinationPicker::tr("%1 (%2)").arg(placeName(place), path.join(DestinationPicker::tr(" › ")));
+        return DestinationPicker::tr("%1 (%2)").arg(placeName(place), path.join(QStringLiteral(" › ")));
     }
 
     static QString others(int count)
@@ -294,7 +294,7 @@ struct DestinationPicker::Private
                     searchText += QLatin1Char('\n') + group->name;
             }
             QTreeWidgetItem *item =
-                row(section, DestinationPicker::tr("%1 › %2").arg(task->title, name), Destination, id, searchText);
+                row(section, task->title + QStringLiteral(" › ") + name, Destination, id, searchText);
             item->setIcon(0, tabGroupIcon(*tabGroup));
         }
     }

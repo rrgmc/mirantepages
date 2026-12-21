@@ -76,7 +76,7 @@ struct DuplicatesDialog::Private {
             return {};
         *closed = task->isClosed();
         return QStringList{group->name, project->name, task->title, displaynames::tabGroupName(*tabGroup)}
-            .join(DuplicatesDialog::tr(" › "));
+            .join(QStringLiteral(" › "));
     }
 
     const Item *itemOf(const duplicates::Copy &copy) const
