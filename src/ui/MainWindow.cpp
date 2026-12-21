@@ -576,8 +576,8 @@ struct MainWindow::Private {
         const QString standard = platform::defaultGlobalHotkey().toString(QKeySequence::PortableText);
         if (QKeySequence::fromString(settings.globalHotkey(standard), QKeySequence::PortableText) == keys)
             return MainWindow::tr("the global hotkey");
-        const QList<QAction *> actions = q->findChildren<QAction *>();
-        for (const QAction *action : actions) {
+        const QList<QAction *> windowActions = q->findChildren<QAction *>();
+        for (const QAction *action : windowActions) {
             if (!action->shortcuts().contains(keys))
                 continue;
             const QString name = action->iconText();
