@@ -1,0 +1,1 @@
+- An instance started with `--web-data`, such as a build being tried, names its web data folder in the window title and the tray, and does not offer to start at sign-in.

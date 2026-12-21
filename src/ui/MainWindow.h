@@ -154,6 +154,16 @@ public:
     // set it without a tray icon.
     void setTrayPresent(bool present);
 
+    // Started with --web-data: an instance of its own, beside the usual one,
+    // such as a build being tried. The window title and the tray name its
+    // web data folder, so the two can be told apart, and Settings does not
+    // offer starting at sign-in, which the system keeps once for the app.
+    // main() calls it before startTrayAndHotkey(). See decision 0102.
+    void setOwnWebDataFolder(const QString &folder);
+    // The app's name as the title and the tray show it: with the web data
+    // folder of an instance of its own.
+    QString shownAppName() const;
+
     // Keeps a log of the window's places in that file, from now on. See
     // WindowPlaceLog.
     void setWindowPlaceLog(const QString &path);

@@ -303,6 +303,11 @@ int main(int argc, char *argv[])
     // Where the window goes, to find out why it sometimes shows on another
     // monitor. See docs/ui.md#tray-and-global-hotkey.
     window.setWindowPlaceLog(webDataFolder + QStringLiteral("/window-places.log"));
+    // A copy started with --web-data, such as a build being tried, says so in
+    // its title and tray, and leaves starting at sign-in to the usual one.
+    // See docs/decisions/0102-a-copy-with-its-own-web-data-says-so.md.
+    if (parser.isSet(webDataOption))
+        window.setOwnWebDataFolder(webDataFolder);
     // Pending writes reach the disk before the app quits.
     QObject::connect(&app, &QCoreApplication::aboutToQuit, &store, &mirantepages::Store::flush);
     // The folder given with --workspace, else the last workspace used on this

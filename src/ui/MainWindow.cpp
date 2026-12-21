@@ -261,6 +261,8 @@ struct MainWindow::Private {
     // Started at sign-in, hidden until called.
     bool startedHidden = false;
     bool offersStartAtSignIn = false;
+    // The web data folder given with --web-data; empty for the usual one.
+    QString ownWebDataFolder;
     int trayAttempts = 0;
     // Where a window was when it was hidden to the tray.
     struct WindowPlace
@@ -603,7 +605,7 @@ struct MainWindow::Private {
                 QApplication::quit();
         });
         tray = new platform::Tray(QApplication::windowIcon(), QIcon(QStringLiteral(":/app/mirantepages-tray.svg")),
-                                  QStringLiteral(MP_APP_NAME), menu, q);
+                                  q->shownAppName(), menu, q);
         QObject::connect(tray, &platform::Tray::triggered, q, [this] { toggleFromTray(); });
         QObject::connect(tray, &platform::Tray::reopened, q, [this] {
             if (!q->isVisible())
@@ -1589,12 +1591,13 @@ struct MainWindow::Private {
     void updateTitle()
     {
         const QString name = workspaceName();
+        const QString app = q->shownAppName();
         if (name.isEmpty())
-            q->setWindowTitle(QStringLiteral(MP_APP_NAME));
+            q->setWindowTitle(app);
         else if (!workspace.isEmpty() && store.isReadOnly())
-            q->setWindowTitle(MainWindow::tr("%1 (read-only) - %2").arg(name, QStringLiteral(MP_APP_NAME)));
+            q->setWindowTitle(MainWindow::tr("%1 (read-only) - %2").arg(name, app));
         else
-            q->setWindowTitle(MainWindow::tr("%1 - %2").arg(name, QStringLiteral(MP_APP_NAME)));
+            q->setWindowTitle(MainWindow::tr("%1 - %2").arg(name, app));
     }
 
     // Shows or hides the sidebar, as in Mirante. While it is hidden, the
@@ -2294,9 +2297,26 @@ void MainWindow::bringToFront()
     }
 }
 
+void MainWindow::setOwnWebDataFolder(const QString &folder)
+{
+    d->ownWebDataFolder = folder;
+    d->updateTitle();
+    if (d->tray)
+        d->tray->setToolTip(shownAppName());
+}
+
+QString MainWindow::shownAppName() const
+{
+    if (d->ownWebDataFolder.isEmpty())
+        return QStringLiteral(MP_APP_NAME);
+    return tr("%1 (%2)").arg(QStringLiteral(MP_APP_NAME), QDir::toNativeSeparators(d->ownWebDataFolder));
+}
+
 void MainWindow::startTrayAndHotkey()
 {
-    d->offersStartAtSignIn = platform::loginitem::isSupported();
+    // The system keeps one sign-in item for the app, which starts the usual
+    // instance; one with its own web data folder leaves it alone.
+    d->offersStartAtSignIn = platform::loginitem::isSupported() && d->ownWebDataFolder.isEmpty();
     d->hotkey = new platform::GlobalHotkey(this);
     connect(d->hotkey, &platform::GlobalHotkey::activated, this, &MainWindow::toggleVisible);
     d->registerHotkey();

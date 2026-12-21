@@ -401,6 +401,19 @@ private slots:
         QCOMPARE(label->text(), emptyText());
     }
 
+    // An instance started with --web-data names its folder in the title and
+    // the tray, so it is told apart from the usual one. See decision 0102.
+    void ownWebDataFolderInTheTitle()
+    {
+        const QString folder = dir->filePath(QStringLiteral("trial"));
+        const QString shown = QStringLiteral("Mirante Pages (%1)").arg(QDir::toNativeSeparators(folder));
+        window->setOwnWebDataFolder(folder);
+        QCOMPARE(window->shownAppName(), shown);
+        QCOMPARE(window->windowTitle(), shown);
+        openSample();
+        QCOMPARE(window->windowTitle(), QStringLiteral("Sample workspace - ") + shown);
+    }
+
     void openSampleSetsTitleAndRecentList()
     {
         openSample();
