@@ -300,6 +300,9 @@ int main(int argc, char *argv[])
     window.setExtension(&server, &registration);
     window.setUpdateChecks(&updates);
     window.setPlugins(&pluginLibrary, &pluginSecrets);
+    // Where the window goes, to find out why it sometimes shows on another
+    // monitor. See docs/ui.md#tray-and-global-hotkey.
+    window.setWindowPlaceLog(webDataFolder + QStringLiteral("/window-places.log"));
     // Pending writes reach the disk before the app quits.
     QObject::connect(&app, &QCoreApplication::aboutToQuit, &store, &mirantepages::Store::flush);
     // The folder given with --workspace, else the last workspace used on this

@@ -30,6 +30,7 @@
 #include "ui/ColourDot.h"
 #include "ui/Breadcrumb.h"
 #include "ui/ConflictBar.h"
+#include "ui/WindowPlaceLog.h"
 #include "ui/DisplayNames.h"
 #include "ui/EntityActions.h"
 #include "ui/ImageIcons.h"
@@ -67,11 +68,13 @@
 #include <QDataStream>
 #include <QDesktopServices>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFrame>
 #include <QGuiApplication>
+#include <QMoveEvent>
 #include <QStyleHints>
 #include <QHBoxLayout>
 #include <QHash>
@@ -255,8 +258,31 @@ struct MainWindow::Private {
     bool startedHidden = false;
     bool offersStartAtSignIn = false;
     int trayAttempts = 0;
+    // Where a window was when it was hidden to the tray.
+    struct WindowPlace
+    {
+        QRect normalGeometry;
+        Qt::WindowStates state;
+    };
+    struct HiddenWindow
+    {
+        QPointer<QWidget> window;
+        WindowPlace place;
+    };
+    // The main window's place when it was hidden to the tray.
+    std::optional<WindowPlace> trayPlace;
+    // The log of the window's places, if main() asked for one; and when the
+    // window was last brought to the front, as moves soon after go in it.
+    WindowPlaceLog *placeLog = nullptr;
+    QElapsedTimer broughtToFront;
+
+    void logPlace(const QString &event)
+    {
+        if (placeLog)
+            placeLog->record(event);
+    }
     // The other windows hidden with the main window, shown again with it.
-    QList<QPointer<QWidget>> hiddenWithWindow;
+    QList<HiddenWindow> hiddenWithWindow;
     // The main window closed for good: the quit that follows saves nothing.
     bool closed = false;
 
@@ -380,6 +406,27 @@ struct MainWindow::Private {
             actions->fillAddMenu(menu, sidebar->currentKind(), sidebar->currentId());
     }
 
+    static WindowPlace placeOf(const QWidget *window)
+    {
+        return {window->normalGeometry(), window->windowState() & (Qt::WindowMaximized | Qt::WindowFullScreen)};
+    }
+
+    // Puts a window hidden to the tray back where it was hidden. A monitor
+    // that is switched off, or taken by a KVM switch, leaves the system: it
+    // moves every window to another monitor, and moves back only the shown
+    // ones when the monitor returns. Without its monitor, the window stays
+    // where the system put it. Not restoreGeometry(), which finds the monitor
+    // by its place in the list of screens, and that changes when a monitor
+    // leaves and returns.
+    static void returnToPlace(QWidget *window, const WindowPlace &place)
+    {
+        if (!place.normalGeometry.isValid() || !QGuiApplication::screenAt(place.normalGeometry.center()))
+            return;
+        // Setting the geometry ends the maximised state, so it is set again.
+        window->setGeometry(place.normalGeometry);
+        window->setWindowState((window->windowState() & ~(Qt::WindowMaximized | Qt::WindowFullScreen)) | place.state);
+    }
+
     static void raiseWindow(QWidget *window)
     {
         if (window->isMinimized())
@@ -423,10 +470,12 @@ struct MainWindow::Private {
             tray->setDockIconVisible(true);
         updateFreezing();
         if (!on) {
-            const QList<QPointer<QWidget>> others = std::exchange(hiddenWithWindow, {});
-            for (const QPointer<QWidget> &other : others) {
-                if (other)
-                    other->show();
+            const QList<HiddenWindow> others = std::exchange(hiddenWithWindow, {});
+            for (const HiddenWindow &other : others) {
+                if (!other.window)
+                    continue;
+                returnToPlace(other.window, other.place);
+                other.window->show();
             }
         }
     }
@@ -2132,18 +2181,30 @@ void MainWindow::bringToFront()
     QList<QWidget *> hidden;
     if (!isVisible())
         hidden << this;
-    for (const QPointer<QWidget> &other : std::as_const(d->hiddenWithWindow)) {
-        if (other)
-            hidden << other.data();
+    for (const Private::HiddenWindow &other : std::as_const(d->hiddenWithWindow)) {
+        if (other.window)
+            hidden << other.window.data();
     }
     platform::showOnActiveSpace(hidden);
     // On macOS a window left open on another desktop comes to this one.
     platform::bringToActiveSpace(this);
+    d->logPlace(QStringLiteral("bringing to the front"));
+    if (d->inTray && d->trayPlace) {
+        const QRect before = geometry();
+        Private::returnToPlace(this, *std::exchange(d->trayPlace, std::nullopt));
+        if (geometry() != before)
+            d->logPlace(QStringLiteral("returned to the place it was hidden at"));
+    }
     d->setInTray(false);
     Private::raiseWindow(this);
     // On Windows the window, with its dialogs, comes to the current virtual
     // desktop.
     platform::moveToCurrentDesktop(this);
+    if (d->placeLog) {
+        d->logPlace(QStringLiteral("brought to the front"));
+        d->broughtToFront.start();
+        QTimer::singleShot(2000, this, [this] { d->logPlace(QStringLiteral("2 s after it was brought to the front")); });
+    }
     if (QWidget *modal = QApplication::activeModalWidget()) {
         modal->raise();
         modal->activateWindow();
@@ -2162,6 +2223,8 @@ void MainWindow::startTrayAndHotkey()
 void MainWindow::startHidden()
 {
     d->startedHidden = true;
+    d->trayPlace = Private::placeOf(this);
+    d->logPlace(QStringLiteral("started hidden"));
     d->setInTray(true);
     if (d->tray)
         d->tray->setDockIconVisible(false);
@@ -2186,6 +2249,8 @@ void MainWindow::hideToTray()
     // What a quit would save, in case the app ends while hidden.
     d->savePendingEdits();
     d->store.flush();
+    d->trayPlace = Private::placeOf(this);
+    d->logPlace(QStringLiteral("hiding to the tray"));
     d->settings.setWindowGeometry(saveGeometry());
     d->settings.setSplitterState(d->splitterState());
     d->settings.setSidebarShown(d->sidebar->isVisibleTo(this));
@@ -2195,7 +2260,7 @@ void MainWindow::hideToTray()
     for (QWidget *window : windows) {
         const Qt::WindowType type = window->windowType();
         if (window != this && window->isVisible() && (type == Qt::Window || type == Qt::Dialog)) {
-            d->hiddenWithWindow << window;
+            d->hiddenWithWindow << Private::HiddenWindow{window, Private::placeOf(window)};
             window->hide();
         }
     }
@@ -2245,6 +2310,23 @@ void MainWindow::showEvent(QShowEvent *event)
 {
     QMainWindow::showEvent(event);
     d->setInTray(false);
+    d->logPlace(QStringLiteral("shown"));
+}
+
+// The window-place log records the moves the user does not make: those while
+// the window is hidden, and those soon after it comes to the front.
+void MainWindow::moveEvent(QMoveEvent *event)
+{
+    QMainWindow::moveEvent(event);
+    if (d->placeLog && (!isVisible() || (d->broughtToFront.isValid() && d->broughtToFront.elapsed() < 5000)))
+        d->logPlace(QStringLiteral("moved from (%1,%2)").arg(event->oldPos().x()).arg(event->oldPos().y()));
+}
+
+void MainWindow::setWindowPlaceLog(const QString &path)
+{
+    delete d->placeLog;
+    d->placeLog = new WindowPlaceLog(path, this, 256 * 1024, this);
+    d->logPlace(QStringLiteral("log started"));
 }
 
 // The breadcrumb follows the palette in its TabArea. Minimising the window

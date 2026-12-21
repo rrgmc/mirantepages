@@ -1527,6 +1527,37 @@ private slots:
         QCOMPARE(window->openTabs(), (QStringList{reviewId, releaseNotesId}));
     }
 
+    // A monitor switched off while the app is hidden leaves the system, which
+    // moves the hidden windows to another monitor and does not move them
+    // back. Brought to the front, they return to where they were hidden.
+    void returnFromTrayRestoresPlace()
+    {
+        openSample();
+        window->setTrayPresent(true);
+        window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(window.get()));
+        window->setGeometry(QRect(120, 90, 900, 640));
+        QWidget other(window.get(), Qt::Window);
+        other.setGeometry(QRect(200, 150, 300, 200));
+        other.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&other));
+        const QRect place = window->geometry();
+        const QRect otherPlace = other.geometry();
+
+        window->hideToTray();
+        QVERIFY(window->isInTray());
+        QVERIFY(!other.isVisible());
+        // As the system does when the monitor goes.
+        window->move(place.topLeft() + QPoint(60, 40));
+        other.move(otherPlace.topLeft() + QPoint(60, 40));
+
+        window->bringToFront();
+        QVERIFY(window->isVisible());
+        QVERIFY(other.isVisible());
+        QCOMPARE(window->geometry(), place);
+        QCOMPARE(other.geometry(), otherPlace);
+    }
+
     // Without a tray there is nowhere to hide, so the window is minimised.
     void hideWithoutTrayMinimises()
     {

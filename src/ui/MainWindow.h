@@ -153,6 +153,10 @@ public:
     // with its last window, so it quits through QApplication::quit(). Tests
     // set it without a tray icon.
     void setTrayPresent(bool present);
+
+    // Keeps a log of the window's places in that file, from now on. See
+    // WindowPlaceLog.
+    void setWindowPlaceLog(const QString &path);
     // Hides this window and its other open windows, such as dialogs, to the
     // tray, freezing its pages, or minimises it if there is no tray. The
     // edits, the window's place and what is shown are saved first.
@@ -181,6 +185,7 @@ protected:
     void closeEvent(QCloseEvent *event) override;
     void changeEvent(QEvent *event) override;
     void showEvent(QShowEvent *event) override;
+    void moveEvent(QMoveEvent *event) override;
 
 private:
     struct Private;
