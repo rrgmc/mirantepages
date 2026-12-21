@@ -15,7 +15,8 @@ namespace displaynames {
 
 // The name, else "Untitled tab group".
 QString tabGroupName(const TabGroup &tabGroup);
-// The title, else the kind's address, else the kind's name, else "Untitled".
+// The title, else the kind's address, else the kind's name, else "Untitled",
+// after the item's title prefix and a space when it has one (decision 0103).
 // kind may be nullptr, for a kind this build does not know.
 QString itemTitle(const Item &item, const ItemKind *kind);
 // The name, else "Untitled workspace".

@@ -7,6 +7,7 @@
 #include "ui/EntityActions.h"
 #include "ui/Favorites.h"
 #include "ui/ItemIcons.h"
+#include "ui/ItemShortcuts.h"
 #include "ui/LineIcons.h"
 
 #include <QAction>
@@ -15,18 +16,24 @@
 #include <QPalette>
 #include <QSet>
 #include <QSignalBlocker>
+#include <QTabWidget>
 #include <QTreeWidget>
 #include <QTreeWidgetItemIterator>
 #include <QVBoxLayout>
+
+#include <functional>
 
 namespace mirantepages {
 
 namespace {
 
 enum Column { TitleColumn, WhereColumn, AddressColumn, ColumnCount };
+// The Shortcuts list's columns.
+enum KeysColumn { KeysKeysColumn, KeysTitleColumn, KeysWhereColumn, KeysColumnCount };
 enum Role { ItemIdRole = Qt::UserRole, TabGroupIdRole };
 
-QString itemIdOf(const QTreeWidgetItem *row) { return row->data(TitleColumn, ItemIdRole).toString(); }
+// Both lists keep the ids in their first column.
+QString itemIdOf(const QTreeWidgetItem *row) { return row->data(0, ItemIdRole).toString(); }
 
 } // namespace
 
@@ -42,7 +49,11 @@ struct FavoritesView::Private {
     EntityActions &actions;
     const ItemIcons *icons = nullptr;
     const GroupFilter *filter = nullptr;
-    QTreeWidget *list = nullptr;
+    QTabWidget *tabs = nullptr;
+    QTreeWidget *list = nullptr;       // Favorites
+    QTreeWidget *keysList = nullptr;   // Shortcuts
+
+    QTreeWidget *shownList() const { return tabs->currentWidget() == keysList ? keysList : list; }
 
     QIcon iconOf(const QString &itemId) const
     {
@@ -59,7 +70,7 @@ struct FavoritesView::Private {
     // the selection of the items still listed.
     void fill()
     {
-        const QStringList selected = q->selectedIds();
+        const QStringList selected = selectedIn(list);
         const QTreeWidgetItem *currentRow = list->currentItem();
         const QString current = currentRow ? itemIdOf(currentRow) : QString();
         const QColor dimmed = q->palette().color(QPalette::Disabled, QPalette::Text);
@@ -83,13 +94,66 @@ struct FavoritesView::Private {
                 if (entry.itemId == current)
                     list->setCurrentItem(row, 0, QItemSelectionModel::NoUpdate);
             }
-            q->select(selected);
+            selectIn(list, selected);
         }
+        fillKeys();
     }
 
-    QTreeWidgetItem *find(const QString &itemId) const
+    // The Shortcuts list, made again as fill() makes Favorites.
+    void fillKeys()
     {
-        for (QTreeWidgetItemIterator it(list); *it; ++it) {
+        const QStringList selected = selectedIn(keysList);
+        const QTreeWidgetItem *currentRow = keysList->currentItem();
+        const QString current = currentRow ? itemIdOf(currentRow) : QString();
+        const QColor dimmed = q->palette().color(QPalette::Disabled, QPalette::Text);
+        const QSignalBlocker blocker(keysList);
+        keysList->clear();
+        for (const itemshortcuts::Entry &entry : itemshortcuts::entries(model, kinds)) {
+            auto *row = new QTreeWidgetItem(keysList);
+            row->setData(KeysKeysColumn, ItemIdRole, entry.itemId);
+            row->setData(KeysKeysColumn, TabGroupIdRole, entry.tabGroupId);
+            const QString keys = itemshortcuts::shown(entry.keys);
+            if (entry.shared) {
+                row->setText(KeysKeysColumn, FavoritesView::tr("%1 (shared)").arg(keys));
+                row->setToolTip(KeysKeysColumn, FavoritesView::tr("Another item has these keys too. They open the "
+                                                                  "first in the sidebar's order."));
+            } else {
+                row->setText(KeysKeysColumn, keys);
+            }
+            row->setIcon(KeysTitleColumn, iconOf(entry.itemId));
+            row->setText(KeysTitleColumn, entry.title);
+            row->setToolTip(KeysTitleColumn, entry.title);
+            row->setText(KeysWhereColumn, entry.where);
+            row->setToolTip(KeysWhereColumn, entry.where);
+            if (entry.closed) {
+                for (int column = 0; column < KeysColumnCount; ++column)
+                    row->setForeground(column, dimmed);
+            }
+            if (entry.itemId == current)
+                keysList->setCurrentItem(row, 0, QItemSelectionModel::NoUpdate);
+        }
+        selectIn(keysList, selected);
+    }
+
+    static QStringList selectedIn(const QTreeWidget *tree)
+    {
+        QStringList ids;
+        for (QTreeWidgetItemIterator it(const_cast<QTreeWidget *>(tree), QTreeWidgetItemIterator::Selected); *it;
+             ++it)
+            ids.append(itemIdOf(*it));
+        return ids;
+    }
+
+    static void selectIn(QTreeWidget *tree, const QStringList &itemIds)
+    {
+        const QSet<QString> wanted(itemIds.begin(), itemIds.end());
+        for (QTreeWidgetItemIterator it(tree); *it; ++it)
+            (*it)->setSelected(wanted.contains(itemIdOf(*it)));
+    }
+
+    static QTreeWidgetItem *find(const QTreeWidget *tree, const QString &itemId)
+    {
+        for (QTreeWidgetItemIterator it(const_cast<QTreeWidget *>(tree)); *it; ++it) {
             if (itemIdOf(*it) == itemId)
                 return *it;
         }
@@ -99,7 +163,54 @@ struct FavoritesView::Private {
     void open(const QTreeWidgetItem *row)
     {
         if (row)
-            emit q->openRequested(row->data(TitleColumn, TabGroupIdRole).toString(), itemIdOf(row));
+            emit q->openRequested(row->data(0, TabGroupIdRole).toString(), itemIdOf(row));
+    }
+
+    // Delete, and Backspace on macOS, on the list: remove(selected ids).
+    void addRemoveAction(QTreeWidget *tree, const QString &text, const QString &name,
+                         std::function<void(const QStringList &)> remove)
+    {
+        QList<QKeySequence> removeKeys{QKeySequence(Qt::Key_Delete)};
+        if (platform::backspaceDeletes())
+            removeKeys.append(QKeySequence(Qt::Key_Backspace));
+        auto *action = new QAction(text, tree);
+        action->setObjectName(name);
+        action->setShortcuts(removeKeys);
+        action->setShortcutContext(Qt::WidgetWithChildrenShortcut);
+        QObject::connect(action, &QAction::triggered, q, [tree, remove = std::move(remove)] {
+            const QStringList ids = selectedIn(tree);
+            if (!ids.isEmpty())
+                remove(ids);
+        });
+        tree->addAction(action);
+    }
+
+    // The menu acts on the selected rows; a right click on a row outside the
+    // selection selects that row alone first.
+    void addMenu(QTreeWidget *tree, const QString &name, void (EntityActions::*fill)(QMenu *, const QStringList &))
+    {
+        tree->setContextMenuPolicy(Qt::CustomContextMenu);
+        QObject::connect(tree, &QWidget::customContextMenuRequested, q, [this, tree, name, fill](const QPoint &pos) {
+            QTreeWidgetItem *row = tree->itemAt(pos);
+            if (!row)
+                return;
+            if (!row->isSelected())
+                tree->setCurrentItem(row);
+            const QStringList ids = selectedIn(tree);
+            QMenu menu(q);
+            menu.setObjectName(name);
+            if (ids.size() == 1) {
+                // By id: a refill while the menu is open deletes the row.
+                const QString id = ids.first();
+                const QString tabGroupId = row->data(0, TabGroupIdRole).toString();
+                menu.addAction(FavoritesView::tr("Open"), q,
+                               [this, tabGroupId, id] { emit q->openRequested(tabGroupId, id); });
+                menu.addAction(FavoritesView::tr("Show in Sidebar"), q, [this, id] { emit q->revealRequested(id); });
+                menu.addSeparator();
+            }
+            (actions.*fill)(&menu, ids);
+            menu.exec(tree->viewport()->mapToGlobal(pos));
+        });
     }
 };
 
@@ -114,55 +225,43 @@ FavoritesView::FavoritesView(const Model &model, const KindRegistry &kinds, Enti
     d->list->setUniformRowHeights(true);
     d->list->setSelectionMode(QAbstractItemView::ExtendedSelection);
     d->list->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    d->list->setContextMenuPolicy(Qt::CustomContextMenu);
     d->list->header()->setStretchLastSection(false);
     d->list->header()->setSectionResizeMode(TitleColumn, QHeaderView::Stretch);
     d->list->header()->setSectionResizeMode(WhereColumn, QHeaderView::Stretch);
     d->list->header()->setSectionResizeMode(AddressColumn, QHeaderView::Stretch);
 
-    // A double-click, or Enter, opens the row.
-    connect(d->list, &QTreeWidget::itemActivated, this, [this](QTreeWidgetItem *row) { d->open(row); });
+    d->keysList = new QTreeWidget(this);
+    d->keysList->setObjectName(QStringLiteral("shortcutsList"));
+    d->keysList->setColumnCount(KeysColumnCount);
+    d->keysList->setHeaderLabels({tr("Shortcut"), tr("Title"), tr("Where")});
+    d->keysList->setRootIsDecorated(false);
+    d->keysList->setUniformRowHeights(true);
+    d->keysList->setSelectionMode(QAbstractItemView::ExtendedSelection);
+    d->keysList->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    d->keysList->header()->setStretchLastSection(false);
+    d->keysList->header()->setSectionResizeMode(KeysKeysColumn, QHeaderView::ResizeToContents);
+    d->keysList->header()->setSectionResizeMode(KeysTitleColumn, QHeaderView::Stretch);
+    d->keysList->header()->setSectionResizeMode(KeysWhereColumn, QHeaderView::Stretch);
 
-    // Delete, and Backspace on macOS, takes the selected rows out of Favorites.
-    QList<QKeySequence> removeKeys{QKeySequence(Qt::Key_Delete)};
-    if (platform::backspaceDeletes())
-        removeKeys.append(QKeySequence(Qt::Key_Backspace));
-    auto *remove = new QAction(tr("Remove from Favorites"), this);
-    remove->setObjectName(QStringLiteral("favoritesRemove"));
-    remove->setShortcuts(removeKeys);
-    remove->setShortcutContext(Qt::WidgetWithChildrenShortcut);
-    connect(remove, &QAction::triggered, this, [this] {
-        const QStringList ids = selectedIds();
-        if (!ids.isEmpty())
-            d->actions.setFavorite(ids, false);
-    });
-    d->list->addAction(remove);
+    for (QTreeWidget *tree : {d->list, d->keysList}) {
+        // A double-click, or Enter, opens the row.
+        connect(tree, &QTreeWidget::itemActivated, this, [this](QTreeWidgetItem *row) { d->open(row); });
+    }
+    d->addRemoveAction(d->list, tr("Remove from Favorites"), QStringLiteral("favoritesRemove"),
+                       [this](const QStringList &ids) { d->actions.setFavorite(ids, false); });
+    d->addRemoveAction(d->keysList, tr("Remove Shortcut"), QStringLiteral("shortcutsRemove"),
+                       [this](const QStringList &ids) { d->actions.removeShortcuts(ids); });
+    d->addMenu(d->list, QStringLiteral("favoritesMenu"), &EntityActions::fillFavoritesMenu);
+    d->addMenu(d->keysList, QStringLiteral("shortcutsMenu"), &EntityActions::fillShortcutsMenu);
 
-    // The menu acts on the selected rows; a right click on a row outside the
-    // selection selects that row alone first.
-    connect(d->list, &QWidget::customContextMenuRequested, this, [this](const QPoint &pos) {
-        QTreeWidgetItem *row = d->list->itemAt(pos);
-        if (!row)
-            return;
-        if (!row->isSelected())
-            d->list->setCurrentItem(row);
-        const QStringList ids = selectedIds();
-        QMenu menu(this);
-        menu.setObjectName(QStringLiteral("favoritesMenu"));
-        if (ids.size() == 1) {
-            // By id: a refill while the menu is open deletes the row.
-            const QString id = ids.first();
-            const QString tabGroupId = row->data(TitleColumn, TabGroupIdRole).toString();
-            menu.addAction(tr("Open"), this, [this, tabGroupId, id] { emit openRequested(tabGroupId, id); });
-            menu.addAction(tr("Show in Sidebar"), this, [this, id] { emit revealRequested(id); });
-            menu.addSeparator();
-        }
-        d->actions.fillFavoritesMenu(&menu, ids);
-        menu.exec(d->list->viewport()->mapToGlobal(pos));
-    });
+    d->tabs = new QTabWidget(this);
+    d->tabs->setObjectName(QStringLiteral("favoritesTabs"));
+    d->tabs->setDocumentMode(true);
+    d->tabs->addTab(d->list, tr("Favorites"));
+    d->tabs->addTab(d->keysList, tr("Shortcuts"));
 
     auto *layout = new QVBoxLayout(this);
-    layout->addWidget(d->list, 1);
+    layout->addWidget(d->tabs, 1);
 
     const auto refill = [this] { d->fill(); };
     connect(&model, &Model::modelReset, this, refill);
@@ -208,21 +307,22 @@ QStringList FavoritesView::shownIds() const
     return ids;
 }
 
-QStringList FavoritesView::selectedIds() const
+QStringList FavoritesView::shortcutIds() const
 {
     QStringList ids;
-    for (QTreeWidgetItemIterator it(d->list, QTreeWidgetItemIterator::Selected); *it; ++it)
+    for (QTreeWidgetItemIterator it(d->keysList); *it; ++it)
         ids.append(itemIdOf(*it));
     return ids;
 }
 
-void FavoritesView::select(const QStringList &itemIds)
-{
-    const QSet<QString> wanted(itemIds.begin(), itemIds.end());
-    for (QTreeWidgetItemIterator it(d->list); *it; ++it)
-        (*it)->setSelected(wanted.contains(itemIdOf(*it)));
-}
+QStringList FavoritesView::selectedIds() const { return Private::selectedIn(d->shownList()); }
 
-void FavoritesView::open(const QString &itemId) { d->open(d->find(itemId)); }
+void FavoritesView::select(const QStringList &itemIds) { Private::selectIn(d->shownList(), itemIds); }
+
+void FavoritesView::open(const QString &itemId) { d->open(Private::find(d->shownList(), itemId)); }
+
+void FavoritesView::showShortcuts(bool on) { d->tabs->setCurrentWidget(on ? d->keysList : d->list); }
+
+bool FavoritesView::showsShortcuts() const { return d->tabs->currentWidget() == d->keysList; }
 
 } // namespace mirantepages

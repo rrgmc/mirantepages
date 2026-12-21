@@ -14,7 +14,9 @@ QString tabGroupName(const TabGroup &tabGroup)
     return QCoreApplication::translate("DisplayNames", "Untitled tab group");
 }
 
-QString itemTitle(const Item &item, const ItemKind *kind)
+namespace {
+
+QString bareTitle(const Item &item, const ItemKind *kind)
 {
     if (!item.title.isEmpty())
         return item.title;
@@ -27,6 +29,15 @@ QString itemTitle(const Item &item, const ItemKind *kind)
             return name;
     }
     return QCoreApplication::translate("DisplayNames", "Untitled");
+}
+
+} // namespace
+
+QString itemTitle(const Item &item, const ItemKind *kind)
+{
+    const QString prefix = item.titlePrefix.trimmed();
+    const QString title = bareTitle(item, kind);
+    return prefix.isEmpty() ? title : prefix + QLatin1Char(' ') + title;
 }
 
 QString workspaceName(const WorkspaceInfo &workspace)

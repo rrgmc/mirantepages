@@ -5,6 +5,7 @@
 #include <QDialog>
 
 #include <QJsonObject>
+#include <QKeySequence>
 
 #include <functional>
 #include <memory>
@@ -15,13 +16,15 @@ namespace mirantepages {
 class ItemIcons;
 class KindRegistry;
 
-// Creates or edits an item: its title, and for a kind that accepts addresses,
+// Creates or edits an item: its title, its title prefix (decision 0103), and
+// for a kind that accepts addresses,
 // such as a web page, its address. The address must be one the kind accepts;
 // OK is refused otherwise, with a line saying why. A new item whose title is
 // left empty takes the kind's defaultTitle(); an existing one refuses an
 // empty title. Changing the address changes config through
 // configFromUrl(), keeping the config's other keys. Renaming clears
-// titleFromPage. An item of a kind this build does not know edits its title only.
+// titleFromPage; changing the title prefix does not. An item of a kind this
+// build does not know edits its title and title prefix only.
 // For a kind that usesProfile(), and when profiles are given, the dialog
 // has a profile choice whose first entry is inheritedText, such as "Same as
 // tab group (Work)". For a kind with hasMobileVersion(), a check box sets
@@ -36,6 +39,11 @@ class KindRegistry;
 // With setItemIcons(), it has an Icon row: Default Icon, Logo… and Image
 // File…, and for an address with a host, "Use for every page of <host>",
 // which sets the workspace's host icon instead. See docs/ui.md#item-icons.
+//
+// With setShortcutCheck(), it has a Shortcut row that records one key
+// combination, for the keys that open the item (decision 0104). OK refuses
+// keys that itemshortcuts::refusal() refuses or that the check names a user
+// of, unless they are the item's keys as it opened.
 class ItemDialog : public QDialog {
     Q_OBJECT
 public:
@@ -46,6 +54,7 @@ public:
     Item value() const;
     bool hasAddress() const;                 // whether the address field is shown
     void setTitle(const QString &title);     // for tests
+    void setTitlePrefix(const QString &prefix);   // for tests
     void setAddress(const QString &address); // for tests
     bool hasProfile() const;                 // whether the profile choice is shown
     void setProfile(const QString &id);      // for tests; empty: none of its own
@@ -55,6 +64,14 @@ public:
     void setNewerChrome(bool on);            // for tests
     bool hasAutoRefresh() const;             // whether the Reload row is shown
     void setAutoRefresh(int seconds);        // for tests; 0: off
+
+    // Adds the Shortcut row. usedBy says who uses the keys already, as a
+    // sentence to show, such as "These keys open Jira already."; empty when
+    // no one does.
+    void setShortcutCheck(std::function<QString(const QKeySequence &)> usedBy);
+    bool hasShortcut() const;                    // whether the Shortcut row is shown
+    void setShortcut(const QKeySequence &keys);  // for tests
+    QString message() const;                     // for tests: why OK was refused, if shown
 
     // Adds the Icon row. hostIcons are the workspace's, as they are now.
     void setItemIcons(ItemIcons *icons, const QJsonObject &hostIcons);

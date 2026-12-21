@@ -226,10 +226,17 @@ private slots:
         QVERIFY(changed([](Item &item) { item.kind = QStringLiteral("markdown"); }));
         QVERIFY(changed([](Item &item) { item.profile = QStringLiteral("work"); }));
         QVERIFY(changed([](Item &item) { item.icon = QStringLiteral("logo:jira"); }));
+        QVERIFY(changed([](Item &item) { item.titlePrefix = QStringLiteral("REVIEW"); }));
         QVERIFY(changed([](Item &item) { item.config.insert(QStringLiteral("url"), QStringLiteral("https://b.example/")); }));
         QVERIFY(changed([](Item &item) { item.config.insert(QStringLiteral("text"), QStringLiteral("note")); }));
         QVERIFY(!changed([](Item &item) { item.config.insert(QStringLiteral("zoom"), 1.25); }));
         QVERIFY(!changed([](Item &item) { item.favorite = true; }));
+        QVERIFY(!changed([](Item &item) { item.shortcut = QStringLiteral("Ctrl+Alt+J"); }));
+        // A prefix leaves a title that follows the page alone.
+        QVERIFY(changed([](Item &item) {
+            item.titleFromPage = true;
+            item.titlePrefix = QStringLiteral("TESTING");
+        }));
         QVERIFY(!changed([](Item &item) { item.changedAt = QStringLiteral("2026-12-11T10:00:00Z"); }));
         QVERIFY(!changed([](Item &item) {
             item.titleFromPage = true;

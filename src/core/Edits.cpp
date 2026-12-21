@@ -146,7 +146,8 @@ Item newItem(const QString &kind, const QString &title, const QJsonObject &confi
 
 bool changesContent(const Item &before, const Item &after)
 {
-    if (before.kind != after.kind || before.profile != after.profile || before.icon != after.icon)
+    if (before.kind != after.kind || before.profile != after.profile || before.icon != after.icon
+        || before.titlePrefix != after.titlePrefix)
         return true;
     if (before.title != after.title && !after.titleFromPage)
         return true;

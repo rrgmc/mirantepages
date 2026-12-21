@@ -1,0 +1,2 @@
+- An item can have a shortcut key combination that opens it from any window of the app, set in Edit Item…. A new Shortcuts tab in Favorites lists which items have shortcuts, and what they are.
+- An item can have a title prefix, such as "REVIEW" or "TESTING", set in Edit Item… and shown before its title. Changing it does not rename the item, so a title that follows its page goes on following it.

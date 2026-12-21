@@ -4,6 +4,7 @@
 #include "ui/DialogHeight.h"
 #include "ui/ImageIcons.h"
 #include "ui/ItemIcons.h"
+#include "ui/ItemShortcuts.h"
 #include "ui/LogoPicker.h"
 #include "ui/ProfileChooser.h"
 #include "web/ChromeVersion.h"
@@ -15,6 +16,8 @@
 #include <QFileDialog>
 #include <QFormLayout>
 #include <QHBoxLayout>
+#include <QKeyEvent>
+#include <QKeySequenceEdit>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
@@ -40,6 +43,37 @@ bool kindHasAddress(const ItemKind *kind, const QJsonObject &config)
         || kind->acceptsUrl(QUrl(QStringLiteral("http://example.com/")));
 }
 
+// Return and Enter accept the dialog, and Escape rejects it, before the
+// field it watches records them.
+class DialogKeys : public QObject {
+public:
+    explicit DialogKeys(QDialog *dialog) : QObject(dialog), dialog(dialog) {}
+
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override
+    {
+        if (event->type() != QEvent::KeyPress && event->type() != QEvent::ShortcutOverride)
+            return QObject::eventFilter(watched, event);
+        const auto *key = static_cast<QKeyEvent *>(event);
+        if (key->modifiers() & ~Qt::KeypadModifier)
+            return false;
+        const bool accept = key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter;
+        if (!accept && key->key() != Qt::Key_Escape)
+            return false;
+        if (event->type() == QEvent::KeyPress) {
+            if (accept)
+                dialog->accept();
+            else
+                dialog->reject();
+        }
+        event->accept();
+        return true;
+    }
+
+private:
+    QDialog *dialog;
+};
+
 } // namespace
 
 struct ItemDialog::Private
@@ -50,6 +84,10 @@ struct ItemDialog::Private
     QString originalAddress;
 
     QLineEdit *title = nullptr;
+    QLineEdit *prefix = nullptr;
+    // The Shortcut row, after setShortcutCheck().
+    QKeySequenceEdit *shortcut = nullptr;
+    std::function<QString(const QKeySequence &)> shortcutUsedBy;
     QLineEdit *address = nullptr;   // only for a kind with addresses
     ProfileChooser *profile = nullptr;   // only for a kind that uses a profile, when profiles are given
     QCheckBox *mobile = nullptr;    // only for a kind with a mobile version
@@ -220,6 +258,13 @@ ItemDialog::ItemDialog(const Item &item, const KindRegistry &kinds, bool isNew, 
     d->form = form;
     form->addRow(tr("Title:"), d->title);
 
+    d->prefix = new QLineEdit(item.titlePrefix, this);
+    d->prefix->setObjectName(QStringLiteral("titlePrefix"));
+    d->prefix->setPlaceholderText(tr("None, such as REVIEW"));
+    d->prefix->setToolTip(tr("Shown before the title. Changing it does not rename the item, so a title that "
+                             "follows its page goes on following it."));
+    form->addRow(tr("Title prefix:"), d->prefix);
+
     if (kindHasAddress(d->kind, item.config)) {
         d->originalAddress = d->kind->address(item.config);
         d->address = new QLineEdit(d->originalAddress, this);
@@ -352,6 +397,9 @@ Item ItemDialog::value() const
         item.title = title;
         item.titleFromPage = false;
     }
+    item.titlePrefix = d->prefix->text().trimmed();
+    if (d->shortcut)
+        item.shortcut = itemshortcuts::stored(d->shortcut->keySequence());
     if (d->profile)
         item.profile = d->profile->profile();
     if (d->icons)
@@ -489,6 +537,34 @@ void ItemDialog::setIconForHost(bool on)
 
 bool ItemDialog::hasAddress() const { return d->address != nullptr; }
 void ItemDialog::setTitle(const QString &title) { d->title->setText(title); }
+void ItemDialog::setTitlePrefix(const QString &prefix) { d->prefix->setText(prefix); }
+
+void ItemDialog::setShortcutCheck(std::function<QString(const QKeySequence &)> usedBy)
+{
+    d->shortcutUsedBy = std::move(usedBy);
+    if (d->shortcut)
+        return;
+    d->shortcut = new QKeySequenceEdit(itemshortcuts::keysOf(d->item), this);
+    d->shortcut->setObjectName(QStringLiteral("shortcut"));
+    d->shortcut->setMaximumSequenceLength(1);
+    d->shortcut->setClearButtonEnabled(true);
+    d->shortcut->setToolTip(tr("Keys that open this item from any window of the app."));
+    // Escape and Return alone go to the dialog, not into the field: OK and
+    // Cancel stay at their keys.
+    d->shortcut->installEventFilter(new DialogKeys(this));
+    d->form->addRow(tr("Shortcut:"), d->shortcut);
+    fitHeightToWidth(this);
+}
+
+bool ItemDialog::hasShortcut() const { return d->shortcut != nullptr; }
+
+void ItemDialog::setShortcut(const QKeySequence &keys)
+{
+    if (d->shortcut)
+        d->shortcut->setKeySequence(keys);
+}
+
+QString ItemDialog::message() const { return d->message->isHidden() ? QString() : d->message->text(); }
 
 void ItemDialog::setAddress(const QString &address)
 {
@@ -516,6 +592,18 @@ void ItemDialog::accept()
     if (d->title->text().trimmed().isEmpty() && !(d->isNew && d->kind)) {
         refuse(tr("Enter a title."), d->title);
         return;
+    }
+    if (d->shortcut) {
+        const QKeySequence keys = d->shortcut->keySequence();
+        if (!keys.isEmpty() && keys != itemshortcuts::keysOf(d->item)) {
+            QString why = itemshortcuts::refusal(keys);
+            if (why.isEmpty() && d->shortcutUsedBy)
+                why = d->shortcutUsedBy(keys);
+            if (!why.isEmpty()) {
+                refuse(why, d->shortcut);
+                return;
+            }
+        }
     }
     QDialog::accept();
 }
