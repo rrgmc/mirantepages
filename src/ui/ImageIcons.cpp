@@ -163,4 +163,10 @@ bool ImageIcons::isValidName(const QString &name)
     return pattern.match(name).hasMatch();
 }
 
+QStringList ImageIcons::fileFormats()
+{
+    return {QStringLiteral("png"), QStringLiteral("jpg"), QStringLiteral("jpeg"), QStringLiteral("gif"),
+            QStringLiteral("bmp"), QStringLiteral("svg"), QStringLiteral("ico"), QStringLiteral("webp")};
+}
+
 } // namespace mirantepages

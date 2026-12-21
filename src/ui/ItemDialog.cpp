@@ -367,8 +367,12 @@ void ItemDialog::setItemIcons(ItemIcons *icons, const QJsonObject &hostIcons)
         return picker.exec() == QDialog::Accepted ? picker.slug() : QString();
     };
     d->chooseImage = [this] {
+        QStringList patterns;
+        const QStringList formats = ImageIcons::fileFormats();
+        for (const QString &format : formats)
+            patterns << QStringLiteral("*.") + format;
         return QFileDialog::getOpenFileName(this, tr("Choose Image"), QString(),
-                                            tr("Images (*.png *.jpg *.jpeg *.gif *.bmp *.svg *.ico *.webp)"));
+                                            tr("Images (%1)").arg(patterns.join(QLatin1Char(' '))));
     };
 
     d->iconButton = new QToolButton(this);

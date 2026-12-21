@@ -1,0 +1,1 @@
+- A WebP image chosen as an item's icon shows: the app's packages now carry the reader for WebP images, without which the icon was blank.

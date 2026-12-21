@@ -21,12 +21,12 @@ pwsh -File scripts/setup.ps1       # Windows
 Or install Qt 6.10.3 with the [Qt Maintenance Tool](https://doc.qt.io/qt-6/get-and-install-qt.html), or with [aqtinstall](https://github.com/miurahr/aqtinstall) by hand:
 
 ```sh
-aqt install-qt mac desktop 6.10.3 clang_64 -m qtwebengine qtwebchannel qtpositioning                # macOS
-aqt install-qt windows desktop 6.10.3 win64_msvc2022_64 -m qtwebengine qtwebchannel qtpositioning   # Windows
-aqt install-qt linux desktop 6.10.3 linux_gcc_64 -m qtwebengine qtwebchannel qtpositioning          # Linux
+aqt install-qt mac desktop 6.10.3 clang_64 -m qtwebengine qtwebchannel qtpositioning qtimageformats                # macOS
+aqt install-qt windows desktop 6.10.3 win64_msvc2022_64 -m qtwebengine qtwebchannel qtpositioning qtimageformats   # Windows
+aqt install-qt linux desktop 6.10.3 linux_gcc_64 -m qtwebengine qtwebchannel qtpositioning qtimageformats          # Linux
 ```
 
-With the Qt Maintenance Tool, choose Qt WebEngine, Qt WebChannel and Qt Positioning under Qt 6.10.3.
+With the Qt Maintenance Tool, choose Qt WebEngine, Qt WebChannel, Qt Positioning and Qt Image Formats under Qt 6.10.3. Qt Image Formats reads WebP icons; without it they read as nothing, with no error.
 
 Then set the environment variable `QT_ROOT_DIR` to the Qt folder. The presets pass it to CMake. For example:
 
