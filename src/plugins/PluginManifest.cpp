@@ -22,24 +22,10 @@ QString missing(const QString &field) { return tr("The manifest has no \"%1\".")
 
 QString notValid(const QString &field) { return tr("The manifest's \"%1\" is not valid.").arg(field); }
 
-// ^[a-z0-9.-]+$ with at least one dot: a lower-case host name without a
-// port, scheme, path or wildcard.
-bool isHost(const QString &host)
-{
-    if (host.isEmpty() || !host.contains(u'.'))
-        return false;
-    for (QChar c : host) {
-        const char16_t u = c.unicode();
-        if (!((u >= u'a' && u <= u'z') || (u >= u'0' && u <= u'9') || u == u'.' || u == u'-'))
-            return false;
-    }
-    return true;
-}
-
 bool isKnownPermission(const QString &permission)
 {
     return permission == QLatin1String("fetch") || permission == QLatin1String("secrets")
-        || permission == QLatin1String("tabs");
+        || permission == QLatin1String("tabs") || permission == QLatin1String("accounts");
 }
 
 } // namespace
@@ -130,7 +116,7 @@ ManifestResult parseManifest(const QByteArray &json, const QSet<QString> &files,
         if (!hosts.isArray() || hosts.toArray().size() > kMaxHosts)
             return refuse(notValid(QStringLiteral("hosts")));
         for (const QJsonValue &host : hosts.toArray()) {
-            if (!host.isString() || !isHost(host.toString()))
+            if (!host.isString() || !isPluginHost(host.toString()))
                 return refuse(tr("The manifest's host %1 is not a plain lower-case host name.")
                                   .arg(host.isString() ? host.toString() : QStringLiteral("?")));
             manifest.hosts.append(host.toString());
@@ -151,6 +137,19 @@ ManifestResult parseManifest(const QByteArray &json, const QSet<QString> &files,
     }
 
     return {manifest, {}};
+}
+
+// ^[a-z0-9.-]+$ with at least one dot.
+bool isPluginHost(const QString &host)
+{
+    if (host.isEmpty() || !host.contains(u'.'))
+        return false;
+    for (QChar c : host) {
+        const char16_t u = c.unicode();
+        if (!((u >= u'a' && u <= u'z') || (u >= u'0' && u <= u'9') || u == u'.' || u == u'-'))
+            return false;
+    }
+    return true;
 }
 
 bool isPluginId(const QString &id)

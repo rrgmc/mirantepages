@@ -229,6 +229,7 @@ Settings that belong to one computer are kept with `QSettings`, outside the work
 - whether plugin developer mode is on, `plugins/developerMode`, false when missing ([decision 0079](decisions/0079-plugin-developer-mode.md));
 - the plugins' [debugging folders](plugins.md#debugging-folders), `plugins/debugFolders`, a list of absolute paths in the order added;
 - the names of the plugins' [secrets](plugins.md#secrets), never their values: `plugins/secretNames/<workspace key>/<plugin id>`, a list of names in the order first set, and `plugins/secretsId`, a UUID made on first use. The workspace key is the workspace's id when it holds only letters, digits, `_` and `-`, else `h-` and 16 hexadecimal digits of its SHA-1, as the folders of web logins use.
+- the [accounts](plugins.md#accounts) that plugins share, never their tokens: `plugins/accounts/<workspace key>`, a JSON array of `id`, `name`, `host`, `owners` and `header`.
 
 The values of plugin secrets are in the system's key store, under the service "Mirante Pages plugins", each with the key `<secrets id>/<workspace key>/<plugin id>/<name>`. The secrets id ties them to the settings file that indexes them, so a second instance started with its own `--settings` file has secrets of its own, as a second computer would.
 

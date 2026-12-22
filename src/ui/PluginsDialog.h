@@ -11,6 +11,7 @@
 namespace mirantepages {
 
 class EntityActions;
+class PluginAccounts;
 class PluginLibrary;
 class PluginSecrets;
 
@@ -36,6 +37,10 @@ public:
                   std::function<void(const QUrl &)> openUntrustedUrl, QWidget *parent = nullptr);
     ~PluginsDialog() override;
 
+    // The accounts that plugins share, for Accounts…, which is hidden
+    // without them.
+    void setAccounts(PluginAccounts *accounts);
+
     // Replaceable for tests. Each default shows the system's dialog; an
     // empty answer cancels.
     void setChooseFile(std::function<QString()> choose);                     // Install Plugin…
@@ -56,6 +61,7 @@ public:
     // The commands, for tests. Each acts on the plugin or folder given, as
     // its button does on the selected row.
     void installPlugin();
+    void showAccounts();
     void addDebugFolder();
     void removeDebugFolder(const QString &dir);
     void uninstall(const QString &id);

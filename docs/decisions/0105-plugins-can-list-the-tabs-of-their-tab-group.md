@@ -1,6 +1,6 @@
 # 0105. Plugins can list the tabs of their tab group
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-22
 
 ## Context

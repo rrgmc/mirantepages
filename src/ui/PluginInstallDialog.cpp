@@ -69,6 +69,8 @@ struct PluginInstallDialog::Private {
             return PluginInstallDialog::tr("values kept in this computer's key store");
         if (permission == QLatin1String("tabs"))
             return PluginInstallDialog::tr("the titles and addresses of the tabs in its tab group");
+        if (permission == QLatin1String("accounts"))
+            return PluginInstallDialog::tr("your accounts for the hosts above, without seeing their tokens");
         return {};
     }
 

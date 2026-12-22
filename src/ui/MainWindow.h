@@ -27,7 +27,9 @@ class GroupFilter;
 class KindRegistry;
 class Model;
 class PluginLibrary;
+class PluginAccounts;
 class PluginSecrets;
+struct AccountRequest;
 class Sidebar;
 class Store;
 class TabArea;
@@ -120,7 +122,12 @@ public:
     // tests, Settings has no Plugins group. See docs/plans/m7-plugins.md.
     // secrets, when given, serve the Plugins dialog's Forget Secrets and
     // learn the open workspace's id. See docs/plans/m8-plugins-network.md.
-    void setPlugins(PluginLibrary *library, PluginSecrets *secrets = nullptr);
+    // accounts, when given, serve its Accounts… and requestAccount().
+    void setPlugins(PluginLibrary *library, PluginSecrets *secrets = nullptr, PluginAccounts *accounts = nullptr);
+    // Asks for an account that a plugin page wants, in a dialog over the
+    // window, and calls done with whether one was saved. False, without
+    // calling done, while another such dialog is open.
+    bool requestAccount(const AccountRequest &request, std::function<void(bool saved)> done);
     // Settings…, and the Plugins dialog: one, not modal, raised when open.
     // The plugin kind's placeholders call them through main.cpp. The
     // Plugins dialog opens only while plugins are on.

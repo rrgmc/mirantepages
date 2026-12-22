@@ -1,0 +1,1 @@
+- Plugins can share accounts: enter a token for a host such as GitHub or GitLab once, in **Accounts…** in the Plugins dialog, and every plugin that asks for the new `accounts` permission can use it there without seeing it. A host can have several accounts, each for its own users, organizations or groups.

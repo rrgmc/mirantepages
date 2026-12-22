@@ -10,6 +10,8 @@
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFileInfo>
+#include <QJsonObject>
+#include <QJsonArray>
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QTimeZone>
@@ -726,6 +728,19 @@ private slots:
 
         const QSettings file(iniPath(), QSettings::IniFormat);
         QCOMPARE(file.value(QStringLiteral("plugins/secretNames/work/com.example.later")).toStringList(), three);
+    }
+
+    void pluginAccountsRoundTrip()
+    {
+        const QString ws = QStringLiteral("work");
+        QVERIFY(DeviceSettings(iniPath()).pluginAccounts(ws).isEmpty());
+        const QJsonArray accounts{QJsonObject{{QStringLiteral("name"), QStringLiteral("GitHub, \"wörk\"")}}};
+        DeviceSettings(iniPath()).setPluginAccounts(ws, accounts);
+        QCOMPARE(DeviceSettings(iniPath()).pluginAccounts(ws), accounts);
+        QVERIFY(DeviceSettings(iniPath()).pluginAccounts(QStringLiteral("other")).isEmpty());
+        DeviceSettings(iniPath()).setPluginAccounts(ws, {});
+        const QSettings file(iniPath(), QSettings::IniFormat);
+        QVERIFY(!file.contains(QStringLiteral("plugins/accounts/work")));
     }
 
     // An empty list removes the key, and the workspace's group once no

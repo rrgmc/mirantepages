@@ -1831,11 +1831,12 @@ void TestDialogs::pluginInstallPermissionMeanings()
     PluginInstallDialog dialog(pluginCheck(QStringLiteral("1.0.0"), InstallCheck::Action::Install, {},
                                            {QStringLiteral("api.example.com")},
                                            {QStringLiteral("fetch"), QStringLiteral("secrets"),
-                                            QStringLiteral("tabs")}));
+                                            QStringLiteral("tabs"), QStringLiteral("accounts")}));
     QCOMPARE(dialog.permissionLines(),
              (QStringList{QStringLiteral("fetch: requests to the hosts above, made by the app"),
                           QStringLiteral("secrets: values kept in this computer's key store"),
-                          QStringLiteral("tabs: the titles and addresses of the tabs in its tab group")}));
+                          QStringLiteral("tabs: the titles and addresses of the tabs in its tab group"),
+                          QStringLiteral("accounts: your accounts for the hosts above, without seeing their tokens")}));
     PluginInstallDialog none(pluginCheck(QStringLiteral("1.0.0"), InstallCheck::Action::Install));
     QCOMPARE(none.permissionLines(), QStringList{QStringLiteral("None")});
 }

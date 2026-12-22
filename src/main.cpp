@@ -28,6 +28,7 @@
 #include "web/PageUnloader.h"
 #include "web/PluginNetwork.h"
 #include "web/PluginProfiles.h"
+#include "web/PluginAccounts.h"
 #include "web/PluginSecrets.h"
 #include "web/PluginScheme.h"
 #include "web/DownloadList.h"
@@ -208,6 +209,7 @@ int main(int argc, char *argv[])
     // it is never translated. See docs/plans/m8-plugins-network.md#maincpp.
     mirantepages::KeychainStore keychain(QStringLiteral("Mirante Pages plugins"));
     mirantepages::PluginSecrets pluginSecrets(keychain, settings);
+    mirantepages::PluginAccounts pluginAccounts(pluginSecrets, settings);
     mirantepages::PluginNetwork pluginNetwork(pluginProfiles.userAgent());
 
     // The kinds are made before the window, so the plugin kind's callbacks
@@ -218,6 +220,11 @@ int main(int argc, char *argv[])
     pluginServices.profiles = &pluginProfiles;
     pluginServices.network = &pluginNetwork;
     pluginServices.secrets = &pluginSecrets;
+    pluginServices.accounts = &pluginAccounts;
+    pluginServices.requestAccount = [&mainWindow](const mirantepages::AccountRequest &request,
+                                                  std::function<void(bool)> done) {
+        return mainWindow && mainWindow->requestAccount(request, std::move(done));
+    };
     pluginServices.showPlugins = [&mainWindow] {
         if (mainWindow)
             mainWindow->showPlugins();
@@ -299,7 +306,7 @@ int main(int argc, char *argv[])
     mainWindow = &window;
     window.setExtension(&server, &registration);
     window.setUpdateChecks(&updates);
-    window.setPlugins(&pluginLibrary, &pluginSecrets);
+    window.setPlugins(&pluginLibrary, &pluginSecrets, &pluginAccounts);
     // Where the window goes, to find out why it sometimes shows on another
     // monitor. See docs/ui.md#tray-and-global-hotkey.
     window.setWindowPlaceLog(webDataFolder + QStringLiteral("/window-places.log"));

@@ -274,6 +274,7 @@ struct PluginView::Private {
         page = new PluginPage(services.profiles->profile(id), id, debugging, webView);
         channel = new QWebChannel(page);
         bridge = new PluginBridge(context, snapshot, services, channel);
+        bridge->setShown([view = q] { return view->isVisible() && !view->window()->isMinimized(); });
         channel->registerObject(QStringLiteral("mirante"), bridge);
         page->setWebChannel(channel);
         webView->setPage(page);

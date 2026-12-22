@@ -4,9 +4,11 @@
 #include "plugins/PluginFolder.h"
 #include "plugins/PluginLibrary.h"
 #include "plugins/PluginPacker.h"
+#include "ui/AccountsDialog.h"
 #include "ui/EntityActions.h"
 #include "ui/LineIcons.h"
 #include "ui/PluginInstallDialog.h"
+#include "web/PluginAccounts.h"
 #include "web/PluginSecrets.h"
 
 #include <QCheckBox>
@@ -104,6 +106,7 @@ struct PluginsDialog::Private {
     PluginsDialog *q = nullptr;
     PluginLibrary &library;
     PluginSecrets *secrets = nullptr;
+    PluginAccounts *accounts = nullptr;
     EntityActions *actions = nullptr;
     std::function<void(const QUrl &)> openUntrustedUrl;
 
@@ -123,6 +126,7 @@ struct PluginsDialog::Private {
     QPushButton *forgetSecrets = nullptr;
     QPushButton *showInFolder = nullptr;
     QPushButton *pack = nullptr;
+    QPushButton *accountsButton = nullptr;
     QPushButton *addFolder = nullptr;
     QPushButton *removeFolder = nullptr;
     QTreeWidget *uses = nullptr;
@@ -451,6 +455,10 @@ PluginsDialog::PluginsDialog(PluginLibrary &library, PluginSecrets *secrets, Ent
     folderRow->addWidget(d->addFolder);
     folderRow->addWidget(d->removeFolder);
     folderRow->addStretch(1);
+    d->accountsButton = button(tr("Accounts…"), QStringLiteral("accountsButton"), this);
+    d->accountsButton->setToolTip(tr("Tokens that plugins share"));
+    d->accountsButton->hide();
+    folderRow->addWidget(d->accountsButton);
 
     d->uses = table(QStringLiteral("workspacePlugins"), {tr("Name"), tr("Id"), tr("Version"), tr("On this computer")},
                     this);
@@ -479,6 +487,7 @@ PluginsDialog::PluginsDialog(PluginLibrary &library, PluginSecrets *secrets, Ent
     layout->addWidget(buttons);
 
     connect(installButton, &QPushButton::clicked, this, [this] { installPlugin(); });
+    connect(d->accountsButton, &QPushButton::clicked, this, [this] { showAccounts(); });
     connect(d->addFolder, &QPushButton::clicked, this, [this] { addDebugFolder(); });
     connect(d->removeFolder, &QPushButton::clicked, this, [this] {
         if (const PluginSnapshotPtr shown = d->selectedSnapshot())
@@ -561,6 +570,21 @@ void PluginsDialog::installPlugin()
     if (!error.isEmpty())
         d->inform(error);
     d->refresh();
+}
+
+void PluginsDialog::setAccounts(PluginAccounts *accounts)
+{
+    d->accounts = accounts;
+    d->accountsButton->setVisible(accounts != nullptr);
+}
+
+void PluginsDialog::showAccounts()
+{
+    // Accounts belong to a workspace, so there are none without one.
+    if (!d->accounts || d->accounts->workspace().isEmpty())
+        return;
+    AccountsDialog dialog(*d->accounts, d->library, this);
+    d->exec(dialog);
 }
 
 void PluginsDialog::addDebugFolder()

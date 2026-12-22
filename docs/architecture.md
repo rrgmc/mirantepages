@@ -21,8 +21,8 @@ src/
     web/       the Web page kind
     markdown/  the Markdown kind
     plugin/    the Plugin kind: PluginKind, PluginView, PluginBridge, PluginPlaceholder, PluginServices
-  web/         ProfileManager, DownloadList, ChromeVersion, WebPage, PageIdentity, PageArea, MobileMode, LoginDialog, ViewPool, SingleInstance, IconCache, PageFreezer, PluginScheme, PluginTheme, PluginProfiles, PluginPage, PluginNetwork, PluginSecrets, KeychainStore
-  ui/          AppStyle, SidebarDelegate, MainWindow, MainToolBar, DownloadsWindow, Sidebar, TabArea, Breadcrumb, TabGroupView, TabStrip, InboxView, FavoritesView, ItemShortcuts, RecentView, DuplicatesDialog, TabHistory, dialogs, Switcher, InstallExtensionDialog, OpenedAddresses, ItemIcons, ImageIcons, BrandIcons, LogoPicker, NewItemMenu, PluginsDialog, PluginInstallDialog, PluginNoticeBar
+  web/         ProfileManager, DownloadList, ChromeVersion, WebPage, PageIdentity, PageArea, MobileMode, LoginDialog, ViewPool, SingleInstance, IconCache, PageFreezer, PluginScheme, PluginTheme, PluginProfiles, PluginPage, PluginNetwork, PluginSecrets, PluginAccounts, KeychainStore
+  ui/          AppStyle, SidebarDelegate, MainWindow, MainToolBar, DownloadsWindow, Sidebar, TabArea, Breadcrumb, TabGroupView, TabStrip, InboxView, FavoritesView, ItemShortcuts, RecentView, DuplicatesDialog, TabHistory, dialogs, Switcher, InstallExtensionDialog, OpenedAddresses, ItemIcons, ImageIcons, BrandIcons, LogoPicker, NewItemMenu, PluginsDialog, PluginInstallDialog, AccountsDialog, AccountDialog, PluginNoticeBar
   bridge/      BrowserOpener, ExtensionServer (QLocalServer) and ProtocolHandler
   host/        the native messaging host's code, as a library: framing, HostRelay, StdioChannel
   platform/    code that differs per system: Show in Folder, attached dialogs, dialog screens, the window icon, the tray and whether the Dock keeps the app, the global hotkey, starting at sign-in, the guard against a crash in Qt's macOS accessibility
@@ -104,9 +104,12 @@ docs/
 | `PluginNetwork` | web | Makes the plugins' `fetch` requests with one `QNetworkAccessManager`, without cookies or cache: a queue per plugin, redirects followed through the rules, time and size limits. |
 | `SecretStore`, `KeychainStore` | web | A key store of text values by key, and the system's, through QtKeychain. Tests use `FakeSecretStore`, in `tests/support/`. |
 | `PluginSecrets` | web | The plugins' secrets: checks, the index of names in device settings, and the values in a `SecretStore`, one job at a time. |
+| `plugins::accountFor()`, `accountProblem()`, `accountHeader()` | plugins | `PluginAccountRules`: the accounts that plugins share, as pure functions: which one a request uses, and what one may hold. |
+| `PluginAccounts` | web | Those accounts, per workspace: their fields in device settings, and their tokens through `PluginSecrets`. |
 | `workspaceKey()` | core | A workspace's id as a safe name for folders, settings keys and key store keys. |
 | `PluginPlaceholder` | kinds | What a plugin tab shows when its plugin does not run: name, reason and one button. |
 | `NewItemMenu` | ui | Fills the `+` menus with every kind's new-item choices. |
+| `AccountsDialog`, `AccountDialog` | ui | The list of accounts, and adding or editing one, also when a plugin asks for it. |
 | `PluginsDialog`, `PluginInstallDialog` | ui | The plugins of this computer and of the workspace; installing, updating, reinstalling or downgrading one. |
 | `PluginNoticeBar` | ui | Names the workspace's plugins that are missing or older on this computer, once per opening. |
 

@@ -307,7 +307,12 @@ bool PluginSecrets::hasSecrets(const QString &pluginId) const
     return !d->settings.pluginSecretWorkspaces(pluginId).isEmpty();
 }
 
-QStringList PluginSecrets::pluginsWithSecrets() const { return d->settings.pluginsWithSecretNames(); }
+QStringList PluginSecrets::pluginsWithSecrets() const
+{
+    QStringList ids = d->settings.pluginsWithSecretNames();
+    ids.removeAll(accountsOwner());
+    return ids;
+}
 
 void PluginSecrets::forget(const QString &pluginId, QObject *owner, std::function<void(const QString &error)> done)
 {

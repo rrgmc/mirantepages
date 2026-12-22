@@ -4,7 +4,7 @@ This guide is for people who write plugins for Mirante Pages. A plugin is a web 
 
 Plugins are off by default on each computer: turn them on in Settings, in the Plugins group. A change that would break existing plugins comes with a new `apiVersion` or `manifestVersion`, or, for the [style kit](#the-style-kit), a new file name ([decision 0081](decisions/0081-plugins-are-no-longer-experimental.md)).
 
-This version is phase 2. A plugin can show a page, keep its own data, make HTTPS requests through the app to the hosts its manifest lists, read the titles and addresses of the tabs around it, and keep secrets, such as tokens, in the system's key store. Its page itself still reaches nothing outside.
+This version is phase 2. A plugin can show a page, keep its own data, make HTTPS requests through the app to the hosts its manifest lists, read the titles and addresses of the tabs around it, use the accounts the user keeps in the app, and keep secrets, such as tokens, in the system's key store. Its page itself still reaches nothing outside.
 
 ## The example
 
@@ -54,7 +54,7 @@ A plugin is one zip archive with the extension `.mpplugin`. Its plugin id comes 
 | `entry` | yes | The name of a file of the plugin that ends in `.html`. The page loads it first. |
 | `icon` | no | The name of a file of the plugin that ends in `.svg` or `.png`, at most 256 KB. The app shows it in the `+` menu, the sidebar and the tabs. |
 | `hosts` | no | At most 32 host names, in lower case, with at least one dot, such as `api.example.com`. No ports, schemes, paths or wildcards. The hosts [`fetch`](#fetch) may reach. |
-| `permissions` | no | Values from `fetch`, `secrets` and `tabs`. An unknown value refuses the plugin. `fetch` allows [`app.fetch`](#fetch), `secrets` allows [`app.secrets`](#secrets), and `tabs` allows [`app.tabs`](#tabs); without them, those calls reject with `notPermitted`. |
+| `permissions` | no | Values from `fetch`, `secrets`, `tabs` and `accounts`. An unknown value refuses the plugin. `fetch` allows [`app.fetch`](#fetch), `secrets` allows [`app.secrets`](#secrets), `tabs` allows [`app.tabs`](#tabs), and `accounts` allows [`app.accounts`](#accounts) and `fetch`'s `account`; without them, those calls reject with `notPermitted`. |
 
 Unknown fields are ignored and kept, so a manifest with newer fields still loads in an older app while its `manifestVersion` is the same.
 
@@ -150,6 +150,7 @@ await app.setTitle("Open items (4)");
 | `app.fetch(url, options)` | An HTTPS request to a host the manifest lists, made by the app. Needs the `fetch` permission. See [fetch](#fetch). |
 | `app.secrets.get(name)`, `.set(name, value)`, `.remove(name)` | Values kept in the system's key store on this computer, for this plugin and workspace. Needs the `secrets` permission. See [secrets](#secrets). |
 | `app.tabs.list()`, `app.tabs.onChanged(fn)` | The tabs of the tab group that shows the page, and their changes. Needs the `tabs` permission. See [tabs](#tabs). |
+| `app.accounts.list()`, `.request(host, options)`, `.onChanged(fn)` | The accounts the user keeps in the app for the plugin's hosts, which `fetch` can use. Needs the `accounts` permission. See [accounts](#accounts). |
 
 `app.addItems(target, items)` is defined, but rejects with `unknownMethod` in this version; it may come later, if a plugin needs it.
 
@@ -164,13 +165,14 @@ const res = await app.fetch("https://api.example.com/v1/items?limit=20", {
   body: undefined,                     // a string, an ArrayBuffer, or a typed array or DataView
   responseType: "json",                // "json", "text" or "arrayBuffer"; default "text"
   timeoutMs: 30000,                    // 1 to 30000; default 30000
+  account: undefined,                  // an owner, or true: see accounts
 });
 // res: { status: 200, headers: { "content-type": "…" }, body: …, url: "https://…" }
 ```
 
 - **The app makes the request**, not the page, so CORS does not apply. It sends no cookies and keeps none, uses no cache, and sends the plugin pages' user agent unless `User-Agent` is set.
 - **Where.** `https` only (else `badRequest`), to a host the manifest lists, compared exactly, on the default port (else `hostNotAllowed`). No user name or password in the address.
-- **Redirects** are followed as the browser does, at most 5, each to a listed host over `https`; anywhere else rejects with `hostNotAllowed`. A 303, and a 301 or 302 after `POST`, become a `GET` without a body. `Authorization` is dropped when a redirect leads to another host, even a listed one. `res.url` is the final address.
+- **Redirects** are followed as the browser does, at most 5, each to a listed host over `https`; anywhere else rejects with `hostNotAllowed`. A 303, and a 301 or 302 after `POST`, become a `GET` without a body. `Authorization`, and the header of an [account](#accounts), are dropped when a redirect leads to another host, even a listed one. `res.url` is the final address.
 - **Headers** the page cannot set: `Accept-Encoding`, `Connection`, `Content-Length`, `Cookie`, `Expect`, `Host`, `Keep-Alive`, `Origin`, `Referer`, `TE`, `Trailer`, `Transfer-Encoding`, `Upgrade`, and every `Proxy-*` and `Sec-*`: `badRequest`. At most 64 headers, each value at most 8,192 bytes, without line breaks.
 - **Bodies.** At most 10 MB sent. A string body without a `Content-Type` gets `text/plain;charset=UTF-8`, and an `ArrayBuffer` gets `application/octet-stream`. `GET` and `HEAD` take no body.
 - **Answers.** At most 10 MB, else `tooLarge`. `headers` has names in lower case, and a header given twice is joined with `, `. With `responseType: "json"`, `body` is parsed in the page: an empty body gives `null`, and an answer that is not JSON rejects with `network`. With `"arrayBuffer"`, `body` is an `ArrayBuffer`.
@@ -185,13 +187,49 @@ const token = await app.secrets.get("token");   // the string, or null
 await app.secrets.remove("token");
 ```
 
-- For tokens and keys the plugin needs on this computer. They are kept in the system's key store: Keychain on macOS, Credential Manager on Windows, Secret Service or KWallet on Linux. They are never written in the workspace and never synced, so each computer asks for them once.
+- For tokens and keys that only this plugin needs. For a token that other plugins need too, such as one for GitHub or GitLab, use [accounts](#accounts).
+- They stay on this computer. They are kept in the system's key store: Keychain on macOS, Credential Manager on Windows, Secret Service or KWallet on Linux. They are never written in the workspace and never synced, so each computer asks for them once.
 - **Per workspace and plugin.** Two workspaces can hold two accounts of one service. Two tabs of the plugin in one workspace share them.
 - **Limits.** Names have 1 to 64 letters, digits, `_`, `.` or `-` (else `badRequest`), and are not case-sensitive: `Token` and `token` are one secret, on every system, since Windows' key store compares names without case. A value is a string of at most 16,384 bytes in UTF-8, and a plugin keeps at most 32 names per workspace (else `tooLarge`).
 - **Without a key store**, as on a Linux desktop without Secret Service or KWallet, the calls reject with `unavailable`. Secrets are never kept in plain text instead.
 - **The key store may ask the user**, such as to unlock a Linux keyring, or, on macOS, to let a newly built copy of the app read an item. The calls wait for that answer, and so do the secrets calls of every plugin after them, since they run one at a time. Show the page as waiting, not as failed.
 - **They follow the workspace's id**, which is synced. A workspace copied from another, or shared by someone else, with the same id, reaches the same plugin's secrets on this computer.
 - The user can remove them with **Forget Secrets…** in the Plugins dialog, or when uninstalling. Uninstalling keeps them unless the user asks otherwise, so installing again finds them.
+
+### accounts
+
+An account is a token for a host that the user enters once in the app, on each computer and for each workspace, and that every plugin with the `accounts` permission can use there. The app adds it to the request; no page can read it. The reasons are in [decision 0106](decisions/0106-plugins-share-accounts-that-the-app-keeps.md).
+
+```js
+// The owner's account at this host, here the organization acme's.
+const res = await app.fetch("https://api.github.com/repos/acme/site/pulls/12", { account: "acme", responseType: "json" });
+// The host's default account.
+await app.fetch("https://gitlab.com/api/v4/user", { account: true, responseType: "json" });
+
+const accounts = await app.accounts.list();
+// [{ host: "api.github.com", name: "GitHub (work)", owners: ["acme"] }, …]
+
+// For a click on your Connect button: the app's own dialog.
+const saved = await app.accounts.request("gitlab.com", {
+  owner: "acme",                       // whom it is for; without it, the host's default account
+  name: "GitLab",                      // a suggested name
+  header: "PRIVATE-TOKEN",             // carries the token alone; without it, "Authorization: Bearer <token>"
+  help: "A personal access token with the read_api scope.",   // at most 500 characters
+});
+
+const stop = app.accounts.onChanged((accounts) => reload());
+```
+
+- **The manifest** needs `accounts` and `fetch` in `permissions`, and the host in `hosts`.
+- **Which account.** A host can have several, each for some **owners**: the users, organizations or groups its token is for. `account: "acme"` uses the one that lists `acme`, ignoring case. An owner covers what is below it, as `acme` covers `acme/infra`, and the longest match wins. When none lists it, the host's default account is used, the one without owners. Take the owner from what the page shows, such as the address of a pull request, so one page can use several accounts.
+- **No account fits:** `noAccount`, and nothing is sent. Show a button that calls `accounts.request`.
+- **A token that expired or may not see something** is not a rejection: the answer has `status: 401`, `403` or `404`. The default account may be the wrong one for an owner nobody listed, so name the owner and offer `accounts.request` again; its dialog can replace the token or add another account.
+- **The account sets its header**, so `headers` cannot have it too: `badRequest`.
+- **`accounts.request`** resolves with `true` once an account is saved, and `false` when the user cancels. The dialog names the plugin, and the user can change what it suggests. A host the manifest does not list rejects with `hostNotAllowed`. While the page is hidden, or another dialog is open, it rejects with `unavailable`.
+- **`accounts.list` and `onChanged`** give only the accounts of the manifest's hosts. `onChanged` also calls `fn` when only a token was replaced.
+- **The token may have more rights than the plugin needs**, since plugins share it. Send only the requests the user expects.
+- **Without a key store**, or while it asks the user, requests with an account behave as [secrets](#secrets) do.
+- **Older apps.** Mirante Pages 1.13.0 and older refuse a manifest that asks for `accounts`. Set `minAppVersion` to a newer version.
 
 ### tabs
 
@@ -219,11 +257,12 @@ const stop = app.tabs.onChanged(({ group, tabs }) => render(group, tabs));
 | `badRequest` | A missing or wrongly typed argument, or a bad address or scheme |
 | `unknownMethod` | A call this app does not implement |
 | `notPermitted` | The manifest does not ask for the call's permission |
-| `hostNotAllowed` | `fetch` to a host the manifest does not list, to another port, or a redirect to any of them |
+| `noAccount` | `fetch` with an `account` when none fits the host and the owner |
+| `hostNotAllowed` | `fetch` or `accounts.request` to a host the manifest does not list, to another port, or a redirect to any of them |
 | `tooLarge` | `data`, a secret, a request body or an answer over its limit, or a 33rd secret |
 | `rateLimited` | More than 50 calls per second from one page, or more than 100 requests waiting |
 | `network`, `timeout` | `fetch` failed, or took longer than its `timeoutMs`; also a `json` answer that is not JSON |
-| `unavailable` | The call cannot work here now, such as `data.set` while the workspace cannot be changed, `openHere` or `tabs.list` without a tab group, or secrets without a key store |
+| `unavailable` | The call cannot work here now, such as `data.set` while the workspace cannot be changed, `openHere` or `tabs.list` without a tab group, `accounts.request` while the page is hidden or another dialog is open, or secrets and accounts without a key store |
 
 ### `data` is untrusted input
 

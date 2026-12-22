@@ -23,6 +23,7 @@ inline constexpr int kMaxFetchTimeoutMs = 30000;
 inline constexpr int kMaxFetchHeaders = 64;
 inline constexpr int kMaxFetchHeaderValue = 8192;
 inline constexpr int kMaxFetchUrl = 8192;
+inline constexpr int kMaxFetchAccount = 256;                  // an account's owner
 inline constexpr int kMaxFetchRunning = 4;                    // per plugin
 inline constexpr int kMaxFetchWaiting = 100;                  // per plugin
 
@@ -41,6 +42,10 @@ struct FetchRequest {
     bool hasBody = false;
     bool binaryAnswer = false;                          // responseType "arrayBuffer"
     int timeoutMs = kMaxFetchTimeoutMs;
+    // The account the page asks for: an owner, or empty for the host's
+    // default. PluginBridge finds it and calls addAccountHeader().
+    std::optional<QString> account;
+    QByteArray accountHeader;                           // the header it set, in lower case; empty for none
 };
 
 struct FetchCheck {
@@ -50,9 +55,19 @@ struct FetchCheck {
 };
 
 // The arguments of the bridge's fetch call, checked: url, method, headers,
-// body or bodyBase64, responseType, timeoutMs. request is set when they
+// body or bodyBase64, responseType, timeoutMs, account. request is set when they
 // pass.
 FetchCheck checkFetch(const QJsonObject &args, const QStringList &hosts, const FetchPolicy &policy = {});
+
+// Whether args ask for an account, valid or not.
+bool asksForAccount(const QJsonObject &args);
+
+// Adds the header that carries an account's token. The code is badRequest
+// when the page set that header itself. A redirect to another host drops it.
+FetchCheck addAccountHeader(FetchRequest request, const std::pair<QByteArray, QByteArray> &header);
+
+// Whether name is a header that a page may set.
+bool isAllowedFetchHeader(const QString &name);
 
 // Whether an address may be reached: the scheme and port of the policy, no
 // user name or password, and a host in hosts, compared exactly in its
