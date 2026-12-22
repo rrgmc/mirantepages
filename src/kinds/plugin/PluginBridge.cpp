@@ -4,6 +4,7 @@
 #include "kinds/plugin/PluginServices.h"
 #include "plugins/PluginFetchRules.h"
 #include "plugins/PluginLibrary.h"
+#include "web/PluginAccounts.h"
 #include "web/PluginNetwork.h"
 #include "web/PluginSecrets.h"
 
@@ -35,22 +36,27 @@ constexpr double kBurst = 100;
 // data as compact JSON, and setTitle's text, at most.
 constexpr qsizetype kMaxDataBytes = 256 * 1024;
 constexpr qsizetype kMaxTitleLength = 200;
+// The help text of accounts.request, at most.
+constexpr qsizetype kMaxAccountHelp = 500;
 
 const QString kFetch = QStringLiteral("fetch");
 const QString kSecretsGet = QStringLiteral("secrets.get");
 const QString kSecretsSet = QStringLiteral("secrets.set");
 const QString kSecretsRemove = QStringLiteral("secrets.remove");
+const QString kAccountsList = QStringLiteral("accounts.list");
+const QString kAccountsRequest = QStringLiteral("accounts.request");
+const QString kAccounts = QStringLiteral("accounts");
 const QString kTabsList = QStringLiteral("tabs.list");
 const QString kTabs = QStringLiteral("tabs");
 
-// The calls of phases 1 and 2, and tabs.list. addItems belongs to a later phase, so it is
+// The calls of phases 1 and 2, tabs.list and the accounts. addItems belongs to a later phase, so it is
 // unknown here, as any other name.
 const QSet<QString> &knownMethods()
 {
     static const QSet<QString> methods{
         QStringLiteral("data.get"), QStringLiteral("data.set"), QStringLiteral("setTitle"),
         QStringLiteral("openInBrowser"), QStringLiteral("openHere"), kFetch, kSecretsGet, kSecretsSet,
-        kSecretsRemove, kTabsList};
+        kSecretsRemove, kTabsList, kAccountsList, kAccountsRequest};
     return methods;
 }
 
@@ -64,6 +70,8 @@ const QHash<QString, QString> &neededPermissions()
         {kSecretsSet, QStringLiteral("secrets")},
         {kSecretsRemove, QStringLiteral("secrets")},
         {kTabsList, kTabs},
+        {kAccountsList, kAccounts},
+        {kAccountsRequest, kAccounts},
     };
     return permissions;
 }
@@ -157,6 +165,8 @@ PluginBridge::PluginBridge(ItemContext &context, PluginSnapshotPtr running, cons
       m_library(services.library),
       m_network(services.network),
       m_secrets(services.secrets),
+      m_accounts(services.accounts),
+      m_requestAccount(services.requestAccount),
       m_tabsChanged(new QTimer(this)),
       m_tokens(kBurst)
 {
@@ -182,6 +192,16 @@ PluginBridge::PluginBridge(ItemContext &context, PluginSnapshotPtr running, cons
     // opens later.
     if (m_secrets)
         m_workspace = m_secrets->workspace();
+    else if (m_accounts)
+        m_workspace = m_accounts->workspace();
+    if (m_accounts && hasPermission(kAccounts)) {
+        connect(m_accounts, &PluginAccounts::changed, this, [this](const QString &workspaceId, const QStringList &of) {
+            const QStringList &hosts = m_running->manifest.hosts;
+            const bool ours = std::any_of(of.cbegin(), of.cend(), [&](const QString &h) { return hosts.contains(h); });
+            if (!m_closed && workspaceId == m_workspace && ours)
+                emit pageEvent(QStringLiteral("accountsChanged"), {{kAccounts, accountList()}});
+        });
+    }
     m_clock.start();
 
     if (QTimer *changes = paletteChanges()) {
@@ -244,6 +264,15 @@ void PluginBridge::call(int id, const QString &method, const QJsonObject &args)
     }
     if (method == kSecretsGet || method == kSecretsSet || method == kSecretsRemove) {
         callSecrets(id, method, args);
+        return;
+    }
+    if (method == kAccountsList || method == kAccountsRequest) {
+        if (!m_accounts || m_workspace.isEmpty())
+            emit reply(id, failure(QStringLiteral("unavailable"), tr("This view has no accounts.")));
+        else if (method == kAccountsList)
+            emit reply(id, success(accountList()));
+        else
+            callAccountRequest(id, args);
         return;
     }
     if (method == kTabsList) {
@@ -341,17 +370,72 @@ void PluginBridge::callFetch(int id, const QJsonObject &args)
         return;
     }
     // The permission check passed, so m_running is set.
-    const QStringList &hosts = m_running->manifest.hosts;
-    plugins::FetchCheck check = plugins::checkFetch(args, hosts, m_network->policy());
+    if (plugins::asksForAccount(args) && !hasPermission(kAccounts)) {
+        emit reply(id, failure(QStringLiteral("notPermitted"),
+                               tr("This plugin did not ask for the %1 permission.").arg(kAccounts)));
+        return;
+    }
+    plugins::FetchCheck check = plugins::checkFetch(args, m_running->manifest.hosts, m_network->policy());
     if (!check.request) {
         emit reply(id, failure(check.code, check.message));
         return;
     }
-    const bool binary = check.request->binaryAnswer;
+    if (!check.request->account) {
+        sendFetch(id, std::move(*check.request));
+        return;
+    }
+
+    if (!m_accounts || m_workspace.isEmpty()) {
+        emit reply(id, failure(QStringLiteral("unavailable"), tr("This view has no accounts.")));
+        return;
+    }
+    const std::vector<PluginAccount> accounts = m_accounts->accounts(m_workspace);
+    const QString host = check.request->url.host(QUrl::FullyEncoded).toLower();
+    const PluginAccount *account = plugins::accountFor(accounts, host, *check.request->account);
+    const auto noAccount = [host] {
+        return failure(QStringLiteral("noAccount"), tr("There is no account for %1.").arg(host));
+    };
+    if (!account) {
+        emit reply(id, noAccount());
+        return;
+    }
+    // The token goes from the key store into the request, never to the page.
+    // It is dropped with this bridge, its owner; the guard covers a closed
+    // page.
+    m_accounts->token(m_workspace, account->id, this,
+                      [this, id, noAccount, account = *account,
+                       request = std::move(*check.request)](const SecretAnswer &answer) {
+                          if (m_closed)
+                              return;
+                          if (!answer.code.isEmpty()) {
+                              emit reply(id, failure(answer.code, answer.message));
+                              return;
+                          }
+                          // Gone from the key store by other means.
+                          if (!answer.value) {
+                              emit reply(id, noAccount());
+                              return;
+                          }
+                          plugins::FetchCheck ready = plugins::addAccountHeader(
+                              request, plugins::accountHeader(account, *answer.value));
+                          if (ready.request)
+                              sendFetch(id, std::move(*ready.request));
+                          else
+                              emit reply(id, failure(ready.code, ready.message));
+                      });
+}
+
+void PluginBridge::sendFetch(int id, plugins::FetchRequest request)
+{
+    if (!m_network) {
+        emit reply(id, failure(QStringLiteral("unavailable"), tr("This view cannot make requests.")));
+        return;
+    }
+    const bool binary = request.binaryAnswer;
     // The network drops the answer once this bridge cancels or is
     // destroyed; the guard also covers an answer already on its way.
     QPointer<PluginBridge> self(this);
-    m_network->fetch(m_running->manifest.id, hosts, std::move(*check.request), this,
+    m_network->fetch(m_running->manifest.id, m_running->manifest.hosts, std::move(request), this,
                      [self, id, binary](const FetchAnswer &answer) {
                          if (!self || self->m_closed)
                              return;
@@ -401,6 +485,68 @@ void PluginBridge::callSecrets(int id, const QString &method, const QJsonObject 
         m_secrets->set(m_workspace, pluginId, name.toString(), value.toString(), this, std::move(done));
     else
         m_secrets->remove(m_workspace, pluginId, name.toString(), this, std::move(done));
+}
+
+QJsonArray PluginBridge::accountList() const
+{
+    QJsonArray list;
+    if (!m_accounts)
+        return list;
+    for (const PluginAccount &account : m_accounts->accounts(m_workspace)) {
+        if (!m_running->manifest.hosts.contains(account.host))
+            continue;
+        list.append(QJsonObject{
+            {QStringLiteral("host"), account.host},
+            {QStringLiteral("name"), account.name},
+            {QStringLiteral("owners"), QJsonArray::fromStringList(account.owners)},
+        });
+    }
+    return list;
+}
+
+void PluginBridge::callAccountRequest(int id, const QJsonObject &args)
+{
+    const auto badRequest = [&](const QString &message) {
+        emit reply(id, failure(QStringLiteral("badRequest"), message));
+    };
+    // A text of at most max characters; empty when it is missing.
+    bool valid = true;
+    const auto text = [&](const QString &key, qsizetype max) {
+        const QJsonValue value = args.value(key);
+        if (!value.isUndefined() && !value.isNull() && (!value.isString() || value.toString().size() > max))
+            valid = false;
+        return value.toString().trimmed();
+    };
+    AccountRequest request;
+    request.workspaceId = m_workspace;
+    request.pluginName = m_running->manifest.name;
+    request.host = text(QStringLiteral("host"), 253);
+    request.owner = plugins::accountOwner(text(QStringLiteral("owner"), plugins::kMaxAccountOwner));
+    request.name = text(QStringLiteral("name"), plugins::kMaxAccountName);
+    request.header = text(QStringLiteral("header"), plugins::kMaxAccountName);
+    request.help = text(QStringLiteral("help"), kMaxAccountHelp);
+    if (!valid || request.host.isEmpty()) {
+        badRequest(tr("accounts.request needs a host, and texts that are not too long."));
+        return;
+    }
+    if (!request.header.isEmpty() && !plugins::isAllowedFetchHeader(request.header)) {
+        badRequest(tr("The header %1 cannot be used.").arg(request.header));
+        return;
+    }
+    if (!m_running->manifest.hosts.contains(request.host)) {
+        emit reply(id, failure(QStringLiteral("hostNotAllowed"),
+                               tr("The host %1 is not in the plugin's hosts.").arg(request.host)));
+        return;
+    }
+    // A page the user does not see must not put a dialog over another.
+    QPointer<PluginBridge> self(this);
+    const bool shows = m_requestAccount && (!m_shown || m_shown())
+                       && m_requestAccount(request, [self, id](bool saved) {
+                              if (self && !self->m_closed)
+                                  emit self->reply(id, success(saved));
+                          });
+    if (!shows && self && !m_closed)
+        emit reply(id, failure(QStringLiteral("unavailable"), tr("The account cannot be asked for now.")));
 }
 
 void PluginBridge::configChanged()

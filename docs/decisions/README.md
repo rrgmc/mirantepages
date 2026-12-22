@@ -112,7 +112,8 @@ Each file records one design decision: what was decided, what else was considere
 | [0102](0102-a-copy-with-its-own-web-data-says-so.md) | An instance with its own web data folder says so, and leaves the sign-in item alone | Proposed |
 | [0103](0103-a-title-prefix-on-items.md) | An item's title can have a prefix of its own | Proposed |
 | [0104](0104-shortcut-keys-that-open-items.md) | Shortcut keys open items, listed on a tab of Favorites | Proposed |
-| [0105](0105-plugins-can-list-the-tabs-of-their-tab-group.md) | Plugins can list the tabs of their tab group | Proposed |
+| [0105](0105-plugins-can-list-the-tabs-of-their-tab-group.md) | Plugins can list the tabs of their tab group | Accepted |
+| [0106](0106-plugins-share-accounts-that-the-app-keeps.md) | Plugins share accounts that the app keeps | Accepted |
 
 ## Template
 

@@ -40,4 +40,8 @@ ManifestResult parseManifest(const QByteArray &json, const QSet<QString> &files,
 // ^[a-z0-9][a-z0-9-]{0,63}$.
 bool isPluginId(const QString &id);
 
+// The rule of a manifest's hosts: a host name in lower case with at least
+// one dot, without a port, scheme, path or wildcard.
+bool isPluginHost(const QString &host);
+
 } // namespace mirantepages

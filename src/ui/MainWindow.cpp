@@ -22,11 +22,13 @@
 #include "platform/Tray.h"
 #include "web/PageFreezer.h"
 #include "web/PageUnloader.h"
+#include "web/PluginAccounts.h"
 #include "web/PluginSecrets.h"
 #include "web/ProfileManager.h"
 #include "web/ViewPool.h"
 #include "bridge/BrowserOpener.h"
 #include "plugins/PluginLibrary.h"
+#include "ui/AccountDialog.h"
 #include "ui/ColourDot.h"
 #include "ui/Breadcrumb.h"
 #include "ui/ConflictBar.h"
@@ -207,6 +209,8 @@ struct MainWindow::Private {
     // The plugins of this computer, from main(); null in most tests.
     PluginLibrary *plugins = nullptr;
     PluginSecrets *pluginSecrets = nullptr;
+    PluginAccounts *pluginAccounts = nullptr;
+    QPointer<AccountDialog> accountDialog;
     PluginNoticeBar *pluginNoticeBar = nullptr;
     QPointer<PluginsDialog> pluginsDialog;
     // The Downloads window, made at its first use.
@@ -2187,11 +2191,12 @@ void MainWindow::setExtension(ExtensionServer *server, platform::HostRegistratio
     });
 }
 
-void MainWindow::setPlugins(PluginLibrary *library, PluginSecrets *secrets)
+void MainWindow::setPlugins(PluginLibrary *library, PluginSecrets *secrets, PluginAccounts *accounts)
 {
     Q_ASSERT(!d->plugins);
     d->plugins = library;
     d->pluginSecrets = secrets;
+    d->pluginAccounts = accounts;
     if (secrets && !d->workspace.isEmpty())
         secrets->setWorkspace(d->model.workspace().id);
     d->actions->setPluginLibrary(library);
@@ -2224,11 +2229,26 @@ void MainWindow::showPlugins()
     if (!d->pluginsDialog) {
         d->pluginsDialog = new PluginsDialog(*d->plugins, d->pluginSecrets, d->actions,
                                              [this](const QUrl &url) { openUntrustedUrl(url); }, this);
+        d->pluginsDialog->setAccounts(d->pluginAccounts);
         d->pluginsDialog->setAttribute(Qt::WA_DeleteOnClose);
     }
     d->pluginsDialog->show();
     d->pluginsDialog->raise();
     d->pluginsDialog->activateWindow();
+}
+
+// Not run with exec(): the call came from a page, whose bridge may go while
+// the dialog is open.
+bool MainWindow::requestAccount(const AccountRequest &request, std::function<void(bool)> done)
+{
+    if (!d->pluginAccounts || d->accountDialog || QApplication::activeModalWidget())
+        return false;
+    d->accountDialog = new AccountDialog(*d->pluginAccounts, request, this);
+    d->accountDialog->setAttribute(Qt::WA_DeleteOnClose);
+    connect(d->accountDialog, &QDialog::finished, this,
+            [done = std::move(done)](int result) { done(result == QDialog::Accepted); });
+    d->accountDialog->open();
+    return true;
 }
 
 // One Duplicate Pages window, which does not block this one; a second use

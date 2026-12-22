@@ -4,6 +4,7 @@
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFileInfo>
+#include <QJsonDocument>
 #include <QSet>
 #include <QSettings>
 #include <QUuid>
@@ -68,6 +69,8 @@ const QString pluginsDebugFoldersKey = QStringLiteral("plugins/debugFolders");
 const QString pluginsSecretsIdKey = QStringLiteral("plugins/secretsId");
 // plugins/secretNames/<workspace key>/<plugin id>: a list of names.
 const QString pluginsSecretNamesGroup = QStringLiteral("plugins/secretNames/");
+// plugins/accounts/<workspace key>: a JSON array, as text.
+const QString pluginsAccountsGroup = QStringLiteral("plugins/accounts/");
 
 const QString currentKey = QStringLiteral("current");
 const QString tabGroupKey = QStringLiteral("tabGroup");
@@ -667,6 +670,20 @@ QStringList DeviceSettings::pluginsWithSecretNames() const
     d->settings->endGroup();
     std::sort(result.begin(), result.end());
     return result;
+}
+
+QJsonArray DeviceSettings::pluginAccounts(const QString &wsKey) const
+{
+    return QJsonDocument::fromJson(d->settings->value(pluginsAccountsGroup + wsKey).toString().toUtf8()).array();
+}
+
+void DeviceSettings::setPluginAccounts(const QString &wsKey, const QJsonArray &accounts)
+{
+    if (accounts.isEmpty())
+        d->settings->remove(pluginsAccountsGroup + wsKey);
+    else
+        d->settings->setValue(pluginsAccountsGroup + wsKey,
+                              QString::fromUtf8(QJsonDocument(accounts).toJson(QJsonDocument::Compact)));
 }
 
 } // namespace mirantepages

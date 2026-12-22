@@ -3,7 +3,7 @@
 // then call mirante.connect(). Every call returns a promise; a refused or
 // failed call rejects with an Error whose code is one of: badRequest,
 // unknownMethod, notPermitted, hostNotAllowed, tooLarge, rateLimited,
-// network, timeout, unavailable. See docs/plugins.md.
+// network, timeout, unavailable, noAccount. See docs/plugins.md.
 "use strict";
 
 (function () {
@@ -13,6 +13,7 @@
   const pending = new Map();      // call id -> {resolve, reject}
   const dataListeners = new Set();
   const tabsListeners = new Set();
+  const accountsListeners = new Set();
   let nextId = 1;
   let connecting = null;
   let themeLoads = 0;
@@ -142,6 +143,10 @@
        * - body: a string, an ArrayBuffer, a typed array or a DataView of
        *   at most 10 MB, else
        *   tooLarge; none with GET or HEAD.
+       * - account: the owner, such as an organization, whose account the
+       *   app adds to the request, or true for the host's default account.
+       *   Needs the accounts permission. noAccount when none fits;
+       *   badRequest when headers has the account's header too.
        * - responseType: "text" (default), "json" or "arrayBuffer". With
        *   "json" the body is parsed here: an empty body gives null, and
        *   one that is not JSON rejects with network.
@@ -153,7 +158,7 @@
        *   and the 101st waiting rejects with rateLimited.
        * @param {string} url
        * @param {{method?: string, headers?: (object|Headers), body?: (string|ArrayBuffer|ArrayBufferView),
-       *          responseType?: ("json"|"text"|"arrayBuffer"), timeoutMs?: number}} [options]
+       *          account?: (string|boolean), responseType?: ("json"|"text"|"arrayBuffer"), timeoutMs?: number}} [options]
        * @returns {Promise<{status: number, headers: object, url: string, body: *}>}
        *   headers: names in lower case, a header given twice joined with
        *   ", ". url: the address after redirects.
@@ -173,6 +178,8 @@
           args.headers = o.headers;
         if (o.timeoutMs !== undefined)
           args.timeoutMs = o.timeoutMs;
+        if (o.account !== undefined)
+          args.account = o.account;
         if (o.body instanceof ArrayBuffer)
           args.bodyBase64 = toBase64(o.body);
         else if (ArrayBuffer.isView(o.body))
@@ -245,6 +252,49 @@
         },
       }),
 
+      /**
+       * The accounts that the user keeps in the app, for this plugin's
+       * hosts: tokens that fetch can use and no page can read. Needs the
+       * accounts permission, else notPermitted.
+       */
+      accounts: Object.freeze({
+        /**
+         * An account without owners is its host's default.
+         * @returns {Promise<Array<{host: string, name: string, owners: Array<string>}>>}
+         */
+        list: () => call("accounts.list"),
+        /**
+         * Asks the user for an account, in a dialog of the app. Call it for
+         * a click. hostNotAllowed for a host the manifest does not list;
+         * unavailable while the page is hidden or another dialog asks.
+         * @param {string} host
+         * @param {{owner?: string, name?: string, header?: string, help?: string}} [options] owner: whom the
+         *   account is for, else the default. name and header: suggestions; without header the token is sent as
+         *   "Authorization: Bearer". help: what token to make, at most 500 characters.
+         * @returns {Promise<boolean>} whether an account was saved
+         */
+        request: (host, options) => {
+          const o = options || {};
+          const args = { host: String(host) };
+          for (const key of ["owner", "name", "header", "help"]) {
+            if (o[key] !== undefined)
+              args[key] = o[key];
+          }
+          return call("accounts.request", args);
+        },
+        /**
+         * Calls listener with what list() would give, when an account of
+         * this plugin's hosts is added, changed or removed, or its token
+         * replaced.
+         * @param {function(Array<object>): void} listener
+         * @returns {function(): void} a function that stops the calls
+         */
+        onChanged: (listener) => {
+          accountsListeners.add(listener);
+          return () => accountsListeners.delete(listener);
+        },
+      }),
+
       /** Adds web page items. Not in this version: unknownMethod. @returns {Promise<void>} */
       addItems: (target, items) => call("addItems", { target, items }).then(() => undefined),
     });
@@ -277,6 +327,8 @@
         tell(dataListeners, payload ? payload.data : {});
       else if (name === "tabsChanged")
         tell(tabsListeners, payload);
+      else if (name === "accountsChanged")
+        tell(accountsListeners, payload.accounts);
     });
     return makeApp(bridge);
   }
@@ -285,7 +337,7 @@
     /**
      * Connects to the app, once per page.
      * @returns {Promise<object>} the app: info, data, setTitle,
-     *   openInBrowser, openHere, fetch, secrets, tabs and addItems
+     *   openInBrowser, openHere, fetch, secrets, tabs, accounts and addItems
      */
     connect() {
       if (!connecting)

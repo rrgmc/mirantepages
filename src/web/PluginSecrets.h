@@ -31,6 +31,11 @@ public:
     static constexpr int kMaxValueBytes = 16384;   // UTF-8
     static constexpr int kMaxNames = 32;           // per plugin and workspace
 
+    // The id under which PluginAccounts keeps the tokens of accounts. No
+    // plugin can have it, since a plugin's id starts with a letter or digit,
+    // and pluginsWithSecrets() leaves it out.
+    static QString accountsOwner() { return QStringLiteral("_accounts"); }
+
     PluginSecrets(SecretStore &store, DeviceSettings &settings, QObject *parent = nullptr);
     ~PluginSecrets() override;
 

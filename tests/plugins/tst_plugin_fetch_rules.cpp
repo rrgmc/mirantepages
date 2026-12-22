@@ -521,6 +521,68 @@ private slots:
         QCOMPARE(header(*check.request, "x-kept"), QByteArray("1"));
     }
 
+    void account_data()
+    {
+        QTest::addColumn<QJsonValue>("value");
+        QTest::addColumn<bool>("valid");
+        QTest::addColumn<bool>("asks");
+        QTest::addColumn<QString>("owner");
+        QTest::newRow("none") << QJsonValue(QJsonValue::Undefined) << true << false << QString();
+        QTest::newRow("null") << QJsonValue() << true << false << QString();
+        QTest::newRow("false") << QJsonValue(false) << true << false << QString();
+        QTest::newRow("true") << QJsonValue(true) << true << true << QString();
+        QTest::newRow("owner") << QJsonValue(QStringLiteral("acme")) << true << true << QStringLiteral("acme");
+        QTest::newRow("empty") << QJsonValue(QString()) << false << true << QString();
+        QTest::newRow("number") << QJsonValue(1) << false << true << QString();
+        QTest::newRow("too long") << QJsonValue(QString(kMaxFetchAccount + 1, u'a')) << false << true << QString();
+    }
+
+    void account()
+    {
+        QFETCH(QJsonValue, value);
+        QFETCH(bool, valid);
+        QFETCH(bool, asks);
+        QFETCH(QString, owner);
+        QJsonObject with = args();
+        if (!value.isUndefined())
+            with.insert(QStringLiteral("account"), value);
+        QCOMPARE(asksForAccount(with), asks);
+        const FetchCheck check = checkFetch(with, kHosts);
+        QCOMPARE(check.request.has_value(), valid);
+        if (!valid) {
+            QCOMPARE(check.code, QStringLiteral("badRequest"));
+            return;
+        }
+        QCOMPARE(check.request->account.has_value(), asks);
+        QCOMPARE(check.request->account.value_or(QString()), owner);
+    }
+
+    void accountHeaderAddedOnce()
+    {
+        const FetchRequest from = request("GET", QStringLiteral("https://api.example.com/a"), false);
+        FetchCheck check = addAccountHeader(from, {"PRIVATE-TOKEN", "abc"});
+        QVERIFY(check.request);
+        QCOMPARE(header(*check.request, "private-token"), QByteArray("abc"));
+        // The page set the header itself.
+        check = addAccountHeader(from, {"authorization", "Bearer abc"});
+        QVERIFY(!check.request);
+        QCOMPARE(check.code, QStringLiteral("badRequest"));
+    }
+
+    void redirectDropsTheAccountHeader()
+    {
+        const FetchCheck from = addAccountHeader(
+            request("GET", QStringLiteral("https://api.example.com/a"), false), {"PRIVATE-TOKEN", "abc"});
+        QVERIFY(from.request);
+        FetchCheck check = followRedirect(*from.request, 302, QUrl(QStringLiteral("/b")), kHosts);
+        QVERIFY(check.request);
+        QCOMPARE(header(*check.request, "private-token"), QByteArray("abc"));
+        check = followRedirect(*from.request, 302, QUrl(QStringLiteral("https://other.example.com/b")), kHosts);
+        QVERIFY(check.request);
+        QVERIFY(!hasHeader(*check.request, "private-token"));
+        QCOMPARE(header(*check.request, "x-kept"), QByteArray("1"));
+    }
+
     void redirectTargets_data()
     {
         QTest::addColumn<QString>("location");

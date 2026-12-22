@@ -15,7 +15,9 @@
 // page. The style kit: one themeChanged per change of the application's
 // palette, none once closed, and api.js loading theme-1.css again. The tabs
 // of the tab group: tabs.list, one tabsChanged for several changes and none
-// for the same list, and nothing without the permission or a tab group.
+// for the same list, and nothing without the permission or a tab group. The
+// accounts that plugins share: fetch with an owner's token that the page
+// never sees, noAccount, the list and its event, and asking for an account.
 //
 // Plugins are debugging folders or files packed in a temporary folder, from
 // a copy of tests/data/plugins/bridge-probe.
@@ -27,6 +29,7 @@
 #include "kinds/plugin/PluginView.h"
 #include "plugins/PluginLibrary.h"
 #include "plugins/PluginPacker.h"
+#include "web/PluginAccounts.h"
 #include "web/PluginNetwork.h"
 #include "web/PluginPage.h"
 #include "web/PluginProfiles.h"
@@ -366,6 +369,11 @@ class TestPluginView : public QObject {
                               plugins::FetchPolicy{QStringLiteral("http"), server.port()}};
         FakeSecretStore store;
         PluginSecrets secrets{store, settings};
+        PluginAccounts accounts{secrets, settings};
+        // What accounts.request asked for, and how to answer it.
+        QList<AccountRequest> accountRequests;
+        std::function<void(bool)> answerAccount;
+        bool accountDialogShows = true;
 
         // Without the network and the secrets, as in phase 1.
         PluginServices services()
@@ -379,6 +387,12 @@ class TestPluginView : public QObject {
             PluginServices all = services();
             all.network = &network;
             all.secrets = &secrets;
+            all.accounts = &accounts;
+            all.requestAccount = [this](const AccountRequest &request, std::function<void(bool)> done) {
+                accountRequests << request;
+                answerAccount = std::move(done);
+                return accountDialogShows;
+            };
             return all;
         }
 
@@ -442,6 +456,20 @@ class TestPluginView : public QObject {
     QJsonObject fetchOutcome(PluginPage *page, const QString &path, const QString &options = QStringLiteral("{}"))
     {
         return run(page, path, fetchCall(path, path, options));
+    }
+
+    // Keeps an account for the local server.
+    void addAccount(const QString &name, const QString &token, const QStringList &owners = {},
+                    const QString &header = {}, const QString &host = QStringLiteral("127.0.0.1"))
+    {
+        PluginAccount account;
+        account.name = name;
+        account.host = host;
+        account.owners = owners;
+        account.header = header;
+        QString error = QStringLiteral("none");
+        f->accounts.save(QStringLiteral("ws-1"), account, token, this, [&](const QString &e) { error = e; });
+        QTRY_COMPARE(error, QString());
     }
 
 private slots:
@@ -1151,6 +1179,8 @@ private slots:
             QStringLiteral("run('k', 'secrets.set', 'token', 'x')"),
             QStringLiteral("run('k', 'secrets.remove', 'token')"),
             QStringLiteral("run('k', 'tabs.list')"),
+            QStringLiteral("run('k', 'accounts.list')"),
+            QStringLiteral("run('k', 'accounts.request', '127.0.0.1')"),
         };
         for (const QString &call : calls)
             QCOMPARE(run(page, QStringLiteral("k"), call), failed(QStringLiteral("notPermitted")));
@@ -1211,6 +1241,162 @@ private slots:
         QCOMPARE(run(page, QStringLiteral("k"), QStringLiteral("run('k', 'tabs.list')")),
                  failed(QStringLiteral("unavailable")));
         QCOMPARE(events.count(), 1);
+    }
+
+    void fetchWithAnAccount()
+    {
+        QVERIFY(!addProbe().isEmpty());
+        FakeItemContext context(probeConfig());
+        PluginView view(context, f->fullServices());
+        PluginPage *page = loadPage(view);
+        QVERIFY(page);
+        const QString acme = QStringLiteral("{account: 'acme'}");
+
+        // None yet: refused before anything is sent.
+        QCOMPARE(fetchOutcome(page, QStringLiteral("/a"), acme), failed(QStringLiteral("noAccount")));
+        QVERIFY(f->server.received.isEmpty());
+
+        addAccount(QStringLiteral("Personal"), QStringLiteral("token-one"));
+        addAccount(QStringLiteral("Work"), QStringLiteral("token-two"), {QStringLiteral("acme")},
+                   QStringLiteral("PRIVATE-TOKEN"));
+        const auto sent = [&](const QString &path, const QString &options) {
+            f->server.received.clear();
+            const QJsonObject outcome = fetchOutcome(page, path, options);
+            if (!outcome.value(QStringLiteral("ok")).toBool() || f->server.received.size() != 1)
+                return QStringLiteral("failed");
+            // The answer tells the page nothing of the token.
+            if (QJsonDocument(outcome).toJson().contains("token-"))
+                return QStringLiteral("leaked");
+            const Received &request = f->server.received.first();
+            return QString::fromUtf8(request.header("Authorization") + '|' + request.header("PRIVATE-TOKEN"));
+        };
+        QCOMPARE(sent(QStringLiteral("/b"), QStringLiteral("{account: true}")), QStringLiteral("Bearer token-one|"));
+        QCOMPARE(sent(QStringLiteral("/c"), QStringLiteral("{account: 'Acme/site'}")), QStringLiteral("|token-two"));
+        QCOMPARE(sent(QStringLiteral("/d"), QStringLiteral("{account: 'other'}")), QStringLiteral("Bearer token-one|"));
+        QCOMPARE(sent(QStringLiteral("/e"), QStringLiteral("{}")), QStringLiteral("|"));
+
+        f->server.received.clear();
+        QCOMPARE(fetchOutcome(page, QStringLiteral("/f"),
+                              QStringLiteral("{account: 'acme', headers: {'private-token': 'x'}}")),
+                 failed(QStringLiteral("badRequest")));
+        QCOMPARE(fetchOutcome(page, QStringLiteral("/g"), QStringLiteral("{account: 3}")),
+                 failed(QStringLiteral("badRequest")));
+        QVERIFY(f->server.received.isEmpty());
+
+        // The token went missing from the key store.
+        f->store.values.clear();
+        QCOMPARE(fetchOutcome(page, QStringLiteral("/h"), acme), failed(QStringLiteral("noAccount")));
+    }
+
+    void accountsListAndChanges()
+    {
+        QVERIFY(!addProbe().isEmpty());
+        addAccount(QStringLiteral("Personal"), QStringLiteral("token-one"));
+        addAccount(QStringLiteral("Elsewhere"), QStringLiteral("token-x"), {}, {}, QStringLiteral("example.com"));
+        FakeItemContext context(probeConfig());
+        PluginView view(context, f->fullServices());
+        PluginPage *page = loadPage(view);
+        QVERIFY(page);
+        // Only the manifest's hosts, and no token.
+        const QJsonObject personal{{QStringLiteral("host"), QStringLiteral("127.0.0.1")},
+                                   {QStringLiteral("name"), QStringLiteral("Personal")},
+                                   {QStringLiteral("owners"), QJsonArray()}};
+        QCOMPARE(run(page, QStringLiteral("k"), QStringLiteral("run('k', 'accounts.list')")),
+                 succeeded(QJsonArray{personal}));
+
+        QSignalSpy events(view.findChild<PluginBridge *>(), &PluginBridge::pageEvent);
+        addAccount(QStringLiteral("More"), QStringLiteral("token-y"), {QStringLiteral("o")}, {},
+                   QStringLiteral("example.com"));
+        QCOMPARE(events.count(), 0);
+        addAccount(QStringLiteral("Work"), QStringLiteral("token-two"), {QStringLiteral("acme")});
+        const QJsonObject work{{QStringLiteral("host"), QStringLiteral("127.0.0.1")},
+                               {QStringLiteral("name"), QStringLiteral("Work")},
+                               {QStringLiteral("owners"), QJsonArray{QStringLiteral("acme")}}};
+        const QString got = waitText(page, QStringLiteral("probe.accountEvents[0] || ''"));
+        QCOMPARE(QJsonDocument::fromJson(got.toUtf8()).array(), (QJsonArray{personal, work}));
+        QCOMPARE(events.count(), 1);
+    }
+
+    void accountsRequest()
+    {
+        FakeItemContext context(probeConfig());
+        const QStringList both{QStringLiteral("fetch"), QStringLiteral("accounts")};
+        PluginBridge bridge(context, probeSnapshot(both), f->fullServices());
+        QSignalSpy replies(&bridge, &PluginBridge::reply);
+        const auto last = [&] { return replies.constLast().at(1).toJsonObject(); };
+        const auto code = [&] { return last().value(QStringLiteral("code")).toString(); };
+        const QString method = QStringLiteral("accounts.request");
+        const QString host = QStringLiteral("host");
+        const QJsonObject good{{host, QStringLiteral("127.0.0.1")},
+                               {QStringLiteral("owner"), QStringLiteral("acme")},
+                               {QStringLiteral("header"), QStringLiteral("PRIVATE-TOKEN")},
+                               {QStringLiteral("help"), QStringLiteral("read_api")}};
+
+        bridge.call(1, method, {});
+        QCOMPARE(code(), QStringLiteral("badRequest"));
+        bridge.call(2, method, {{host, QStringLiteral("example.com")}});
+        QCOMPARE(code(), QStringLiteral("hostNotAllowed"));
+        QJsonObject bad = good;
+        bad.insert(QStringLiteral("header"), QStringLiteral("Cookie"));
+        bridge.call(3, method, bad);
+        QCOMPARE(code(), QStringLiteral("badRequest"));
+        bad = good;
+        bad.insert(QStringLiteral("help"), QString(501, u'a'));
+        bridge.call(4, method, bad);
+        QCOMPARE(code(), QStringLiteral("badRequest"));
+        QVERIFY(f->accountRequests.isEmpty());
+
+        // Hidden: no dialog.
+        bool shown = false;
+        bridge.setShown([&] { return shown; });
+        bridge.call(5, method, good);
+        QCOMPARE(code(), QStringLiteral("unavailable"));
+        QVERIFY(f->accountRequests.isEmpty());
+
+        shown = true;
+        bridge.call(6, method, good);
+        QCOMPARE(replies.count(), 5);   // waits for the user
+        QCOMPARE(f->accountRequests.size(), 1);
+        QCOMPARE(f->accountRequests.first().workspaceId, QStringLiteral("ws-1"));
+        QCOMPARE(f->accountRequests.first().owner, QStringLiteral("acme"));
+        QCOMPARE(f->accountRequests.first().header, QStringLiteral("PRIVATE-TOKEN"));
+        f->answerAccount(true);
+        QCOMPARE(last().value(QStringLiteral("value")), QJsonValue(true));
+
+        // Another dialog is open.
+        f->accountDialogShows = false;
+        bridge.call(7, method, good);
+        QCOMPARE(code(), QStringLiteral("unavailable"));
+
+        // Answered after the page went: dropped.
+        f->accountDialogShows = true;
+        bridge.call(8, method, good);
+        bridge.close();
+        const int before = int(replies.count());
+        f->answerAccount(false);
+        QCOMPARE(replies.count(), before);
+    }
+
+    void accountsNeedTheirPermissionAndService()
+    {
+        FakeItemContext context(probeConfig());
+        const auto codeOf = [](PluginBridge &bridge, const QString &method, const QJsonObject &args) {
+            QSignalSpy replies(&bridge, &PluginBridge::reply);
+            bridge.call(1, method, args);
+            return replies.isEmpty() ? QStringLiteral("none")
+                                     : replies.at(0).at(1).toJsonObject().value(QStringLiteral("code")).toString();
+        };
+        const QJsonObject withAccount{{QStringLiteral("url"), f->server.url(QStringLiteral("/"))},
+                                      {QStringLiteral("account"), true}};
+        PluginBridge fetchOnly(context, probeSnapshot({QStringLiteral("fetch")}), f->fullServices());
+        QCOMPARE(codeOf(fetchOnly, QStringLiteral("fetch"), withAccount), QStringLiteral("notPermitted"));
+
+        PluginServices without = f->fullServices();
+        without.accounts = nullptr;
+        PluginBridge bridge(context, probeSnapshot({QStringLiteral("fetch"), QStringLiteral("accounts")}), without);
+        QCOMPARE(codeOf(bridge, QStringLiteral("fetch"), withAccount), QStringLiteral("unavailable"));
+        QCOMPARE(codeOf(bridge, QStringLiteral("accounts.list"), {}), QStringLiteral("unavailable"));
+        QVERIFY(f->server.received.isEmpty());
     }
 
     void tabsChangeOnlyWithThePermissionAndWhileOpen()

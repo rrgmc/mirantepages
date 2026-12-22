@@ -248,8 +248,39 @@ FetchCheck checkFetch(const QJsonObject &args, const QStringList &hosts, const F
         request.timeoutMs = int(ms);
     }
 
+    if (asksForAccount(args)) {
+        const QJsonValue account = args.value(QLatin1String("account"));
+        if (account.isBool()) {
+            request.account = QString();
+        } else {
+            const QString owner = account.toString().trimmed();
+            if (!account.isString() || owner.isEmpty() || owner.size() > kMaxFetchAccount)
+                return refuse(kBadRequest, tr("account must be true or an owner's name."));
+            request.account = owner;
+        }
+    }
+
     return {std::move(request), {}, {}};
 }
+
+bool asksForAccount(const QJsonObject &args)
+{
+    const QJsonValue account = args.value(QLatin1String("account"));
+    return !isAbsent(account) && !(account.isBool() && !account.toBool());
+}
+
+FetchCheck addAccountHeader(FetchRequest request, const std::pair<QByteArray, QByteArray> &header)
+{
+    const QByteArray lowerName = header.first.toLower();
+    if (hasHeader(request.headers, lowerName.constData()))
+        return refuse(kBadRequest, tr("The account sets the header %1; the request cannot.")
+                                       .arg(QString::fromLatin1(header.first)));
+    request.headers.append(header);
+    request.accountHeader = lowerName;
+    return {std::move(request), {}, {}};
+}
+
+bool isAllowedFetchHeader(const QString &name) { return isToken(name) && !isForbiddenHeader(name.toLatin1().toLower()); }
 
 FetchCheck checkTarget(const QUrl &url, const QStringList &hosts, const FetchPolicy &policy)
 {
@@ -304,8 +335,12 @@ FetchCheck followRedirect(const FetchRequest &from, int status, const QUrl &loca
             removeHeader(next.headers, name);
     }
     // A token for one host should not reach another, even a listed one.
-    if (target.host(QUrl::FullyEncoded).toLower() != from.url.host(QUrl::FullyEncoded).toLower())
+    if (target.host(QUrl::FullyEncoded).toLower() != from.url.host(QUrl::FullyEncoded).toLower()) {
         removeHeader(next.headers, "authorization");
+        if (!next.accountHeader.isEmpty())
+            removeHeader(next.headers, next.accountHeader.constData());
+        next.accountHeader.clear();
+    }
     return {std::move(next), {}, {}};
 }
 

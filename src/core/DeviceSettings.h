@@ -3,6 +3,7 @@
 
 #include <QByteArray>
 #include <QDateTime>
+#include <QJsonArray>
 #include <QRect>
 #include <QString>
 #include <QStringList>
@@ -196,6 +197,12 @@ public:
     QStringList pluginSecretWorkspaces(const QString &pluginId) const;
     // The plugin ids that have names in any workspace, sorted.
     QStringList pluginsWithSecretNames() const;
+
+    // The accounts that plugins share, without their tokens, by the
+    // workspaceKey() of their workspace. plugins::accountsFromJson() reads
+    // them. See decision 0106. An empty array removes the key.
+    QJsonArray pluginAccounts(const QString &workspaceKey) const;
+    void setPluginAccounts(const QString &workspaceKey, const QJsonArray &accounts);
 
 private:
     struct Private;

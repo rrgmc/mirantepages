@@ -1,13 +1,16 @@
 #pragma once
 
+#include "plugins/PluginFetchRules.h"
 #include "plugins/PluginSnapshot.h"
 
 #include <QElapsedTimer>
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QObject>
 #include <QPointer>
 #include <QString>
 
+#include <functional>
 #include <optional>
 
 class QTimer;
@@ -15,9 +18,11 @@ class QTimer;
 namespace mirantepages {
 
 class ItemContext;
+class PluginAccounts;
 class PluginLibrary;
 class PluginNetwork;
 class PluginSecrets;
+struct AccountRequest;
 struct PluginServices;
 
 // The object a plugin page reaches through QWebChannel, published as
@@ -56,6 +61,9 @@ public:
     // differs from the one the page last had. PluginView calls it from
     // tabListChanged().
     void tabListChanged();
+    // Whether the user sees the page now, asked before accounts.request
+    // shows a dialog over it. Without it, as in tests, they do.
+    void setShown(std::function<bool()> shown) { m_shown = std::move(shown); }
     // The page is being dropped: later calls, such as ones still queued on
     // the channel, are ignored and get no reply, and so are the answers of
     // calls still running. Its requests are cancelled.
@@ -73,6 +81,11 @@ signals:
 private:
     void callFetch(int id, const QJsonObject &args);
     void callSecrets(int id, const QString &method, const QJsonObject &args);
+    void callAccountRequest(int id, const QJsonObject &args);
+    // Sends a checked request, once its account's header is in it.
+    void sendFetch(int id, plugins::FetchRequest request);
+    // The accounts of the manifest's hosts, without their tokens.
+    QJsonArray accountList() const;
 
     bool hasPermission(const QString &permission) const;
     // The context's list as the page gets it; nothing without a tab group.
@@ -85,7 +98,10 @@ private:
     // Guarded: a page dropped with deleteLater() may outlive them.
     QPointer<PluginNetwork> m_network;
     QPointer<PluginSecrets> m_secrets;
-    QString m_workspace;   // the secrets' workspace when the page loaded
+    QPointer<PluginAccounts> m_accounts;
+    std::function<bool(const AccountRequest &, std::function<void(bool)>)> m_requestAccount;
+    std::function<bool()> m_shown;
+    QString m_workspace;   // the secrets' and accounts' workspace when the page loaded
     QJsonObject m_info;
     // The data the page knows: its own last write, or what it last read or
     // was told. configChanged() tells it only of other data.
