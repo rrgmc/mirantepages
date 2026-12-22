@@ -4,7 +4,7 @@ This guide is for people who write plugins for Mirante Pages. A plugin is a web 
 
 Plugins are off by default on each computer: turn them on in Settings, in the Plugins group. A change that would break existing plugins comes with a new `apiVersion` or `manifestVersion`, or, for the [style kit](#the-style-kit), a new file name ([decision 0081](decisions/0081-plugins-are-no-longer-experimental.md)).
 
-This version is phase 2. A plugin can show a page, keep its own data, make HTTPS requests through the app to the hosts its manifest lists, and keep secrets, such as tokens, in the system's key store. Its page itself still reaches nothing outside.
+This version is phase 2. A plugin can show a page, keep its own data, make HTTPS requests through the app to the hosts its manifest lists, read the titles and addresses of the tabs around it, and keep secrets, such as tokens, in the system's key store. Its page itself still reaches nothing outside.
 
 ## The example
 
@@ -54,7 +54,7 @@ A plugin is one zip archive with the extension `.mpplugin`. Its plugin id comes 
 | `entry` | yes | The name of a file of the plugin that ends in `.html`. The page loads it first. |
 | `icon` | no | The name of a file of the plugin that ends in `.svg` or `.png`, at most 256 KB. The app shows it in the `+` menu, the sidebar and the tabs. |
 | `hosts` | no | At most 32 host names, in lower case, with at least one dot, such as `api.example.com`. No ports, schemes, paths or wildcards. The hosts [`fetch`](#fetch) may reach. |
-| `permissions` | no | Values from `fetch` and `secrets`. An unknown value refuses the plugin. `fetch` allows [`app.fetch`](#fetch), and `secrets` allows [`app.secrets`](#secrets); without them, those calls reject with `notPermitted`. |
+| `permissions` | no | Values from `fetch`, `secrets` and `tabs`. An unknown value refuses the plugin. `fetch` allows [`app.fetch`](#fetch), `secrets` allows [`app.secrets`](#secrets), and `tabs` allows [`app.tabs`](#tabs); without them, those calls reject with `notPermitted`. |
 
 Unknown fields are ignored and kept, so a manifest with newer fields still loads in an older app while its `manifestVersion` is the same.
 
@@ -149,6 +149,7 @@ await app.setTitle("Open items (4)");
 
 | `app.fetch(url, options)` | An HTTPS request to a host the manifest lists, made by the app. Needs the `fetch` permission. See [fetch](#fetch). |
 | `app.secrets.get(name)`, `.set(name, value)`, `.remove(name)` | Values kept in the system's key store on this computer, for this plugin and workspace. Needs the `secrets` permission. See [secrets](#secrets). |
+| `app.tabs.list()`, `app.tabs.onChanged(fn)` | The tabs of the tab group that shows the page, and their changes. Needs the `tabs` permission. See [tabs](#tabs). |
 
 `app.addItems(target, items)` is defined, but rejects with `unknownMethod` in this version; it may come later, if a plugin needs it.
 
@@ -192,6 +193,25 @@ await app.secrets.remove("token");
 - **They follow the workspace's id**, which is synced. A workspace copied from another, or shared by someone else, with the same id, reaches the same plugin's secrets on this computer.
 - The user can remove them with **Forget Secrets…** in the Plugins dialog, or when uninstalling. Uninstalling keeps them unless the user asks otherwise, so installing again finds them.
 
+### tabs
+
+```js
+const { group, tabs } = await app.tabs.list();
+// group: { name: "Reviews", focus: false }
+// tabs:  [{ itemId: "…", kind: "web", titlePrefix: "REVIEW:", title: "Fix the login", url: "https://…" }, …]
+
+const stop = app.tabs.onChanged(({ group, tabs }) => render(group, tabs));
+```
+
+- **Which tabs.** The items of the tab group that shows the page, in tab order, the plugin's own included: its `itemId` is `app.info.itemId`. In a [focus tab group](ui.md#focus), `focus` is `true`, and they are the tabs shown there, whatever tab group they come from. Temporary tabs are left out.
+- **`url`** is the item's saved address, not the page the user has gone to since. It is an `http` or `https` address without a user name or password, or `null` for an item without one, such as a note.
+- **`title` and `titlePrefix`** are the item's own, and either may be `""`, as may the group's `name`.
+- **`onChanged`** calls `fn` with what `list()` would give, when any of it changes, here or on another computer. Several changes at once give one call. It returns a function that stops the calls. The page's own title is part of the list, so `setTitle` can lead to a call too: compare the addresses you use before making requests again.
+- **Read only.** A page cannot add, change, move or show a tab through it.
+- **Where there is no tab group**, `list()` rejects with `unavailable`.
+- **The list is untrusted input**, as [`data`](#data-is-untrusted-input) is: titles come from web pages, and all of it is synced. Show it with `textContent`, and check an address before using it.
+- **Older apps.** Mirante Pages 1.13.0 and older refuse a manifest that asks for `tabs`. Set `minAppVersion` to a newer version, so they say which version the plugin needs.
+
 ### Error codes
 
 | Code | When |
@@ -203,7 +223,7 @@ await app.secrets.remove("token");
 | `tooLarge` | `data`, a secret, a request body or an answer over its limit, or a 33rd secret |
 | `rateLimited` | More than 50 calls per second from one page, or more than 100 requests waiting |
 | `network`, `timeout` | `fetch` failed, or took longer than its `timeoutMs`; also a `json` answer that is not JSON |
-| `unavailable` | The call cannot work here now, such as `data.set` while the workspace cannot be changed, `openHere` without a tab group, or secrets without a key store |
+| `unavailable` | The call cannot work here now, such as `data.set` while the workspace cannot be changed, `openHere` or `tabs.list` without a tab group, or secrets without a key store |
 
 ### `data` is untrusted input
 

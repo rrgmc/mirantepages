@@ -1,10 +1,14 @@
 #pragma once
 
+#include "kinds/TabList.h"
+
 #include <QIcon>
 #include <QJsonObject>
 #include <QList>
 #include <QString>
 #include <QUrl>
+
+#include <optional>
 
 class QWebEngineNewWindowRequest;
 class QWebEngineProfile;
@@ -75,6 +79,12 @@ public:
     // profile, without showing it, where Keep would put a temporary tab that
     // this tab opened.
     virtual void addLink(const QUrl &url) = 0;
+
+    // The tabs of the tab group that shows this view, for a plugin's
+    // app.tabs. The default, for contexts without a tab group such as the
+    // Inbox's previews, is nothing. ItemView::tabListChanged() tells the
+    // view when it may differ.
+    virtual std::optional<TabList> tabList() const { return std::nullopt; }
 };
 
 } // namespace mirantepages

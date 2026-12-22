@@ -30,6 +30,10 @@ public:
     // changes to its kind's viewKeys() reach a view; any other change makes
     // the view again.
     virtual void configChanged() {}
+    // The tab group that shows the view changed: ItemContext::tabList() may
+    // differ. It comes after every change, also one that leaves the list as
+    // it was.
+    virtual void tabListChanged() {}
 
     virtual bool isHeavy() const { return false; }
     virtual bool isLoaded() const { return true; }

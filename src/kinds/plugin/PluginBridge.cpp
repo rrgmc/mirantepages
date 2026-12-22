@@ -10,6 +10,7 @@
 #include <QCoreApplication>
 #include <QEvent>
 #include <QHash>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonValue>
 #include <QPointer>
@@ -39,15 +40,17 @@ const QString kFetch = QStringLiteral("fetch");
 const QString kSecretsGet = QStringLiteral("secrets.get");
 const QString kSecretsSet = QStringLiteral("secrets.set");
 const QString kSecretsRemove = QStringLiteral("secrets.remove");
+const QString kTabsList = QStringLiteral("tabs.list");
+const QString kTabs = QStringLiteral("tabs");
 
-// The calls of phases 1 and 2. addItems belongs to a later phase, so it is
+// The calls of phases 1 and 2, and tabs.list. addItems belongs to a later phase, so it is
 // unknown here, as any other name.
 const QSet<QString> &knownMethods()
 {
     static const QSet<QString> methods{
         QStringLiteral("data.get"), QStringLiteral("data.set"), QStringLiteral("setTitle"),
         QStringLiteral("openInBrowser"), QStringLiteral("openHere"), kFetch, kSecretsGet, kSecretsSet,
-        kSecretsRemove};
+        kSecretsRemove, kTabsList};
     return methods;
 }
 
@@ -60,6 +63,7 @@ const QHash<QString, QString> &neededPermissions()
         {kSecretsGet, QStringLiteral("secrets")},
         {kSecretsSet, QStringLiteral("secrets")},
         {kSecretsRemove, QStringLiteral("secrets")},
+        {kTabsList, kTabs},
     };
     return permissions;
 }
@@ -153,6 +157,7 @@ PluginBridge::PluginBridge(ItemContext &context, PluginSnapshotPtr running, cons
       m_library(services.library),
       m_network(services.network),
       m_secrets(services.secrets),
+      m_tabsChanged(new QTimer(this)),
       m_tokens(kBurst)
 {
     const QJsonObject config = m_context.config();
@@ -168,6 +173,11 @@ PluginBridge::PluginBridge(ItemContext &context, PluginSnapshotPtr running, cons
         {QStringLiteral("apiVersion"), 1},
     };
     m_pageData = dataOf(config);
+    if (hasPermission(kTabs))
+        m_pageTabs = tabList();
+    m_tabsChanged->setSingleShot(true);
+    m_tabsChanged->setInterval(0);
+    connect(m_tabsChanged, &QTimer::timeout, this, &PluginBridge::sendTabList);
     // A page acts for the workspace it was opened in, even when another
     // opens later.
     if (m_secrets)
@@ -221,12 +231,11 @@ void PluginBridge::call(int id, const QString &method, const QJsonObject &args)
 
     // The permission, before the arguments, so a plugin that did not ask
     // learns that first.
-    if (const QString permission = neededPermissions().value(method); !permission.isEmpty()) {
-        if (!m_running || !m_running->manifest.permissions.contains(permission)) {
-            emit reply(id, failure(QStringLiteral("notPermitted"),
-                                   tr("This plugin did not ask for the %1 permission.").arg(permission)));
-            return;
-        }
+    if (const QString permission = neededPermissions().value(method);
+        !permission.isEmpty() && !hasPermission(permission)) {
+        emit reply(id, failure(QStringLiteral("notPermitted"),
+                               tr("This plugin did not ask for the %1 permission.").arg(permission)));
+        return;
     }
 
     if (method == kFetch) {
@@ -235,6 +244,16 @@ void PluginBridge::call(int id, const QString &method, const QJsonObject &args)
     }
     if (method == kSecretsGet || method == kSecretsSet || method == kSecretsRemove) {
         callSecrets(id, method, args);
+        return;
+    }
+    if (method == kTabsList) {
+        const std::optional<QJsonObject> list = tabList();
+        if (!list) {
+            emit reply(id, failure(QStringLiteral("unavailable"), tr("This view is not in a tab group.")));
+            return;
+        }
+        m_pageTabs = list;
+        emit reply(id, success(*list));
         return;
     }
 
@@ -393,6 +412,51 @@ void PluginBridge::configChanged()
         return;
     m_pageData = data;
     emit pageEvent(QStringLiteral("dataChanged"), {{kData, data}});
+}
+
+bool PluginBridge::hasPermission(const QString &permission) const
+{
+    return m_running && m_running->manifest.permissions.contains(permission);
+}
+
+std::optional<QJsonObject> PluginBridge::tabList() const
+{
+    const std::optional<TabList> list = m_context.tabList();
+    if (!list)
+        return std::nullopt;
+    QJsonArray tabs;
+    for (const TabList::Entry &tab : list->tabs) {
+        tabs.append(QJsonObject{
+            {QStringLiteral("itemId"), tab.itemId},
+            {QStringLiteral("kind"), tab.kind},
+            {QStringLiteral("titlePrefix"), tab.titlePrefix},
+            {QStringLiteral("title"), tab.title},
+            {QStringLiteral("url"), tab.url.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(tab.url)},
+        });
+    }
+    return QJsonObject{
+        {QStringLiteral("group"),
+         QJsonObject{{QStringLiteral("name"), list->groupName}, {QStringLiteral("focus"), list->focus}}},
+        {kTabs, tabs},
+    };
+}
+
+void PluginBridge::tabListChanged()
+{
+    if (!m_closed && hasPermission(kTabs))
+        m_tabsChanged->start();
+}
+
+void PluginBridge::sendTabList()
+{
+    if (m_closed)
+        return;
+    // Nothing while the tab group is gone, as before its view closes.
+    const std::optional<QJsonObject> list = tabList();
+    if (!list || list == m_pageTabs)
+        return;
+    m_pageTabs = list;
+    emit pageEvent(QStringLiteral("tabsChanged"), *list);
 }
 
 } // namespace mirantepages

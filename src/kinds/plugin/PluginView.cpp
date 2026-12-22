@@ -507,6 +507,12 @@ void PluginView::configChanged()
         d->bridge->configChanged();
 }
 
+void PluginView::tabListChanged()
+{
+    if (d->bridge)
+        d->bridge->tabListChanged();
+}
+
 void PluginView::fillTabMenu(QMenu *menu)
 {
     if (!d->page || !d->running || d->running->source != PluginSnapshot::Source::Debugging)

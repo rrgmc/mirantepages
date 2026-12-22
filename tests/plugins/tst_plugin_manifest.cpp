@@ -61,7 +61,7 @@ private slots:
         object.insert(QStringLiteral("updateUrl"), QStringLiteral("https://example.com/notes-board/"));
         object.insert(QStringLiteral("icon"), QStringLiteral("icon.svg"));
         object.insert(QStringLiteral("hosts"), strings({QStringLiteral("api.example.com")}));
-        object.insert(QStringLiteral("permissions"), strings({QStringLiteral("fetch"), QStringLiteral("secrets")}));
+        object.insert(QStringLiteral("permissions"), strings({QStringLiteral("fetch"), QStringLiteral("secrets"), QStringLiteral("tabs")}));
         object.insert(QStringLiteral("later"), QJsonObject{{QStringLiteral("x"), 1}});
 
         const ManifestResult result = parse(object);
@@ -78,7 +78,8 @@ private slots:
         QCOMPARE(manifest.entry, QStringLiteral("index.html"));
         QCOMPARE(manifest.icon, QStringLiteral("icon.svg"));
         QCOMPARE(manifest.hosts, QStringList{QStringLiteral("api.example.com")});
-        QCOMPARE(manifest.permissions, (QStringList{QStringLiteral("fetch"), QStringLiteral("secrets")}));
+        QCOMPARE(manifest.permissions,
+                 (QStringList{QStringLiteral("fetch"), QStringLiteral("secrets"), QStringLiteral("tabs")}));
         // Unknown fields are kept.
         QCOMPARE(manifest.raw, object);
     }

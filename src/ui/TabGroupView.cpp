@@ -50,6 +50,8 @@
 
 #include <algorithm>
 #include <functional>
+#include <optional>
+#include <utility>
 
 namespace mirantepages {
 
@@ -65,6 +67,19 @@ QJsonObject withoutKeys(QJsonObject config, const QStringList &keys)
     for (const QString &key : keys)
         config.remove(key);
     return config;
+}
+
+// The item's saved address as a plugin may read it: http or https only, and
+// without the user name and password, which are secrets.
+QString plainAddress(const Item &item, const ItemKind *kind)
+{
+    QUrl url(kind ? kind->address(item.config) : QString());
+    const QString scheme = url.scheme();
+    if (!url.isValid() || url.host().isEmpty()
+        || (scheme != QLatin1String("http") && scheme != QLatin1String("https")))
+        return {};
+    url.setUserInfo({});
+    return url.toString(QUrl::FullyEncoded);
 }
 
 // The addresses on the clipboard, as TabStrip reads a paste.
@@ -214,6 +229,32 @@ struct TabGroupView::Private : TabHost, PageHolder {
         if (strip->indexOfItem(openerId) < 0)
             return;
         addItemFrom(openerItem(openerId), url, {}, tabs.value(openerId).profile, edits::newId());
+    }
+
+    std::optional<TabList> tabList() const override
+    {
+        TabList list;
+        list.focus = focus();
+        const auto add = [&](const Item &item) {
+            list.tabs.push_back({item.id, item.kind, item.titlePrefix.trimmed(), item.title,
+                                 plainAddress(item, kinds.find(item.kind))});
+        };
+        if (focus()) {
+            const FocusGroup *group = model.focusGroup(tabGroupId);
+            if (!group)
+                return std::nullopt;
+            list.groupName = group->name;
+            for (const Item *item : model.focusItems(tabGroupId))
+                add(*item);
+        } else {
+            const TabGroup *group = model.tabGroup(tabGroupId);
+            if (!group)
+                return std::nullopt;
+            list.groupName = group->name;
+            for (const Item &item : group->items)
+                add(item);
+        }
+        return list;
     }
 
     // PageHolder: another view takes the item's page. Tab groups and focus
@@ -830,6 +871,10 @@ struct TabGroupView::Private : TabHost, PageHolder {
             shown = nowShown;
             if (!first)
                 emit q->tabGroupChanged();
+        }
+        for (const Tab &tab : std::as_const(tabs)) {
+            if (tab.view)
+                tab.view->tabListChanged();
         }
     }
 

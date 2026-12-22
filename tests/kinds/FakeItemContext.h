@@ -11,6 +11,7 @@
 #include <QUrl>
 
 #include <functional>
+#include <optional>
 
 namespace mirantepages {
 
@@ -36,6 +37,7 @@ public:
     bool addsLinks = true;
     bool canUpdate = true;
     QList<QUrl> addedLinks;
+    std::optional<TabList> tabs;
     std::function<void(QWebEngineNewWindowRequest &)> onNewWindow;
 
     QString itemId() const override { return id; }
@@ -69,6 +71,7 @@ public:
 
     bool canAddLink() const override { return addsLinks; }
     void addLink(const QUrl &url) override { addedLinks << url; }
+    std::optional<TabList> tabList() const override { return tabs; }
 };
 
 } // namespace mirantepages

@@ -7,5 +7,5 @@
   "entry": "index.html",
   "icon": "icon.png",
   "hosts": ["127.0.0.1"],
-  "permissions": ["fetch", "secrets"]
+  "permissions": ["fetch", "secrets", "tabs"]
 }
