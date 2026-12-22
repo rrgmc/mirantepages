@@ -18,6 +18,16 @@ Add a section under [Entries](#entries), newest first, with these parts:
 
 ## Entries
 
+### AppKit: showing a tooltip unhides a hidden app
+
+- **Found.** 2026-12-22, Mirante Pages 1.13.0, Qt 6.10.3, on macOS 27.3.
+- **Symptom.** The hidden app comes to the front by itself, with no key pressed and no click on its Dock icon. It happens when the app is kept in the Dock and the pointer rests on its menu bar icon for about a second and a half, as after a click on another menu bar icon.
+- **Signature.** In the system's log (`/usr/bin/log show --info --debug`), `PostShowProcess: pid=<the app> processToShow=0x0-0x2 (ourselves)` with no `SETFRONT` or `aevt,rapp` for the app before it. Within 30 ms, WindowServer logs `order window` for a small window of the app, 88 by 21 points at layer 103. Only then does `window-places.log` say "bringing to the front". With the global hotkey, that line comes first.
+- **Cause.** An app hidden with `-[NSApplication hide:]` is unhidden when it orders any window to the front. The tooltip of an `NSStatusItem`'s button is such a window, and the button stays in the menu bar, and shows its tooltip, while the app is hidden. The app takes the unhide for Command-Tab and brings its window back ([decision 0063](decisions/0063-a-pinned-app-stays-in-the-dock-while-hidden.md)). An accessory app is not hidden in this sense, so an app not kept in the Dock should not be affected. Qt's tooltips do the same: in a test program, `QToolTip::showText()` in a hidden app unhid it, as a plain `NSPanel` ordered front did. So nothing in the app may show a tooltip, or any other window, while the app is hidden.
+- **Upstream.** Not reported.
+- **In the app.** `Tray` in `src/platform/Tray_macos.mm` removes the status item's tooltip when the app hides and puts it back when the app is unhidden. This also covers Command-H.
+- **Remove when.** After upgrading macOS, a build without the workaround stays hidden while the pointer rests on its menu bar icon.
+
 ### Qt: the deploy script ignores EXCLUDE_PLUGINS on Linux
 
 - **Found.** 2026-12-21, releasing Mirante Pages 1.12.0, Qt 6.10.3, on the ubuntu-24.04 runner.
