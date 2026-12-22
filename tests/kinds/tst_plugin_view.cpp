@@ -13,7 +13,9 @@
 // FetchPolicy for plain http; secrets over FakeSecretStore; the permission
 // check; unavailable without the services; and requests dropped with the
 // page. The style kit: one themeChanged per change of the application's
-// palette, none once closed, and api.js loading theme-1.css again.
+// palette, none once closed, and api.js loading theme-1.css again. The tabs
+// of the tab group: tabs.list, one tabsChanged for several changes and none
+// for the same list, and nothing without the permission or a tab group.
 //
 // Plugins are debugging folders or files packed in a temporary folder, from
 // a copy of tests/data/plugins/bridge-probe.
@@ -1148,12 +1150,88 @@ private slots:
             QStringLiteral("run('k', 'secrets.get', 'token')"),
             QStringLiteral("run('k', 'secrets.set', 'token', 'x')"),
             QStringLiteral("run('k', 'secrets.remove', 'token')"),
+            QStringLiteral("run('k', 'tabs.list')"),
         };
         for (const QString &call : calls)
             QCOMPARE(run(page, QStringLiteral("k"), call), failed(QStringLiteral("notPermitted")));
         QTest::qWait(100);
         QVERIFY(f->server.received.isEmpty());
         QCOMPARE(f->store.calls, 0);
+    }
+
+    void tabsListAndItsChanges()
+    {
+        QVERIFY(!addProbe().isEmpty());
+        FakeItemContext context(probeConfig());
+        context.tabs = TabList{QStringLiteral("Reviews"), false,
+                               {{QStringLiteral("i1"), QStringLiteral("web"), QStringLiteral("REVIEW:"),
+                                 QStringLiteral("MR"), QStringLiteral("https://gitlab.com/mr/1")},
+                                {QStringLiteral("i2"), QStringLiteral("markdown"), {}, QStringLiteral("Notes"), {}}}};
+        PluginView view(context, f->services());
+        PluginPage *page = loadPage(view);
+        QVERIFY(page);
+        auto *bridge = view.findChild<PluginBridge *>();
+        QVERIFY(bridge);
+        QSignalSpy events(bridge, &PluginBridge::pageEvent);
+
+        // Told of the same list: the page hears nothing.
+        view.tabListChanged();
+        QTest::qWait(100);
+        QCOMPARE(events.count(), 0);
+
+        const QJsonObject first{{QStringLiteral("itemId"), QStringLiteral("i1")},
+                                {QStringLiteral("kind"), QStringLiteral("web")},
+                                {QStringLiteral("titlePrefix"), QStringLiteral("REVIEW:")},
+                                {QStringLiteral("title"), QStringLiteral("MR")},
+                                {QStringLiteral("url"), QStringLiteral("https://gitlab.com/mr/1")}};
+        const QJsonObject note{{QStringLiteral("itemId"), QStringLiteral("i2")},
+                               {QStringLiteral("kind"), QStringLiteral("markdown")},
+                               {QStringLiteral("titlePrefix"), QString()},
+                               {QStringLiteral("title"), QStringLiteral("Notes")},
+                               {QStringLiteral("url"), QJsonValue::Null}};
+        const QJsonObject group{{QStringLiteral("name"), QStringLiteral("Reviews")}, {QStringLiteral("focus"), false}};
+        const QJsonObject list{{QStringLiteral("group"), group}, {QStringLiteral("tabs"), QJsonArray{first, note}}};
+        QCOMPARE(run(page, QStringLiteral("k"), QStringLiteral("run('k', 'tabs.list')")), succeeded(list));
+
+        // Two changes at once give one event, with the last list.
+        context.tabs->groupName = QStringLiteral("Passing");
+        view.tabListChanged();
+        context.tabs->groupName = QStringLiteral("Reviews");
+        context.tabs->tabs.pop_back();
+        view.tabListChanged();
+        const QString got = waitText(page, QStringLiteral("probe.tabEvents[0] || ''"));
+        const QJsonObject shorter{{QStringLiteral("group"), group}, {QStringLiteral("tabs"), QJsonArray{first}}};
+        QCOMPARE(QJsonDocument::fromJson(got.toUtf8()).object(), shorter);
+        QTest::qWait(100);
+        QCOMPARE(events.count(), 1);
+
+        // Without a tab group: unavailable, and no event.
+        context.tabs.reset();
+        view.tabListChanged();
+        QCOMPARE(run(page, QStringLiteral("k"), QStringLiteral("run('k', 'tabs.list')")),
+                 failed(QStringLiteral("unavailable")));
+        QCOMPARE(events.count(), 1);
+    }
+
+    void tabsChangeOnlyWithThePermissionAndWhileOpen()
+    {
+        FakeItemContext context(probeConfig());
+        context.tabs = TabList{QStringLiteral("Reviews"), false, {}};
+        PluginBridge without(context, probeSnapshot({QStringLiteral("fetch")}), f->services());
+        PluginBridge closed(context, probeSnapshot({QStringLiteral("tabs")}), f->services());
+        PluginBridge open(context, probeSnapshot({QStringLiteral("tabs")}), f->services());
+        QSignalSpy withoutEvents(&without, &PluginBridge::pageEvent);
+        QSignalSpy closedEvents(&closed, &PluginBridge::pageEvent);
+        QSignalSpy openEvents(&open, &PluginBridge::pageEvent);
+        context.tabs->groupName = QStringLiteral("Other");
+        without.tabListChanged();
+        closed.tabListChanged();
+        open.tabListChanged();
+        closed.close();   // with its event still waiting
+        QTRY_COMPARE_WITH_TIMEOUT(openEvents.count(), 1, kTimeout);
+        QCOMPARE(openEvents.at(0).at(0).toString(), QStringLiteral("tabsChanged"));
+        QCOMPARE(withoutEvents.count(), 0);
+        QCOMPARE(closedEvents.count(), 0);
     }
 
     void unloadingDropsARequestHeldOpen()

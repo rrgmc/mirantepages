@@ -12,6 +12,7 @@
 
   const pending = new Map();      // call id -> {resolve, reject}
   const dataListeners = new Set();
+  const tabsListeners = new Set();
   let nextId = 1;
   let connecting = null;
   let themeLoads = 0;
@@ -24,6 +25,16 @@
     for (const link of document.querySelectorAll('link[rel~="stylesheet"]')) {
       if (link.href.split("?")[0] === theme)
         link.href = theme + "?load=" + themeLoads;
+    }
+  }
+
+  function tell(listeners, value) {
+    for (const listener of Array.from(listeners)) {
+      try {
+        listener(value);
+      } catch (error) {
+        console.error(error);
+      }
     }
   }
 
@@ -207,6 +218,33 @@
         remove: (name) => call("secrets.remove", { name }).then(() => undefined),
       }),
 
+      /**
+       * The tabs of the tab group, or focus tab group, that shows this
+       * page. Needs the tabs permission, else notPermitted. Synced: check
+       * the values, and never insert them as HTML.
+       */
+      tabs: Object.freeze({
+        /**
+         * The saved tabs in tab order, this page's own included; temporary
+         * tabs are left out. url is the saved address, or null when the
+         * item has none, as a note. unavailable where no tab group shows
+         * the page.
+         * @returns {Promise<{group: {name: string, focus: boolean}, tabs: Array<{itemId: string, kind: string,
+         *   titlePrefix: string, title: string, url: (string|null)}>}>}
+         */
+        list: () => call("tabs.list"),
+        /**
+         * Calls listener with what list() would give, when it changes.
+         * Never called without the tabs permission.
+         * @param {function({group: object, tabs: Array<object>}): void} listener
+         * @returns {function(): void} a function that stops the calls
+         */
+        onChanged: (listener) => {
+          tabsListeners.add(listener);
+          return () => tabsListeners.delete(listener);
+        },
+      }),
+
       /** Adds web page items. Not in this version: unknownMethod. @returns {Promise<void>} */
       addItems: (target, items) => call("addItems", { target, items }).then(() => undefined),
     });
@@ -235,15 +273,10 @@
     bridge.pageEvent.connect((name, payload) => {
       if (name === "themeChanged")
         reloadTheme();
-      if (name !== "dataChanged")
-        return;
-      for (const listener of Array.from(dataListeners)) {
-        try {
-          listener(payload ? payload.data : {});
-        } catch (error) {
-          console.error(error);
-        }
-      }
+      else if (name === "dataChanged")
+        tell(dataListeners, payload ? payload.data : {});
+      else if (name === "tabsChanged")
+        tell(tabsListeners, payload);
     });
     return makeApp(bridge);
   }
@@ -252,7 +285,7 @@
     /**
      * Connects to the app, once per page.
      * @returns {Promise<object>} the app: info, data, setTitle,
-     *   openInBrowser, openHere, fetch, secrets and addItems
+     *   openInBrowser, openHere, fetch, secrets, tabs and addItems
      */
     connect() {
       if (!connecting)

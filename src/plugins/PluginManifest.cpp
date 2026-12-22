@@ -38,7 +38,8 @@ bool isHost(const QString &host)
 
 bool isKnownPermission(const QString &permission)
 {
-    return permission == QLatin1String("fetch") || permission == QLatin1String("secrets");
+    return permission == QLatin1String("fetch") || permission == QLatin1String("secrets")
+        || permission == QLatin1String("tabs");
 }
 
 } // namespace

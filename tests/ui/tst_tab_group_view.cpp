@@ -21,7 +21,8 @@
 //
 // Then the kinds' choices of M7: addChoice() makes the tab current, the +
 // menus list a plugin-like kind's choices, a focus view refuses them, and a
-// view's own actions show in its tab's menu.
+// view's own actions show in its tab's menu. And the list of tabs a plugin
+// may read (decision 0105), in a tab group and in a focus tab group.
 #include "../support/WebTestMain.h"
 
 #include "bridge/BrowserOpener.h"
@@ -209,6 +210,13 @@ public:
 class PluginLikeView : public ItemView {
     Q_OBJECT
 public:
+    explicit PluginLikeView(ItemContext &context)
+        : context(context)
+    {
+    }
+    void tabListChanged() override { ++tabListChanges; }
+    ItemContext &context;
+    int tabListChanges = 0;
     void fillTabMenu(QMenu *menu) override { menu->addAction(QStringLiteral("Inspect"), this, [this] { ++inspected; }); }
     int inspected = 0;
 };
@@ -236,7 +244,7 @@ public:
             return {};
         return {clockChoice()};
     }
-    ItemView *createView(ItemContext &) const override { return new PluginLikeView; }
+    ItemView *createView(ItemContext &context) const override { return new PluginLikeView(context); }
 
     static NewItemChoice clockChoice()
     {
@@ -3072,6 +3080,109 @@ private slots:
         menuTexts(view, index, QStringLiteral("Inspect"));
         QCOMPARE(plugin->inspected, 1);
         QVERIFY(!menuTexts(view, view.strip()->indexOfItem(webId)).contains(QStringLiteral("Inspect")));
+    }
+
+    void tabListOfATabGroup()
+    {
+        TabGroupView view(*services, tabGroupId);
+        view.addChoice(FakePluginKind::clockChoice());
+        const QString clock = view.currentItemId();
+        auto *plugin = qobject_cast<PluginLikeView *>(view.viewOf(clock));
+        QVERIFY(plugin);
+        const auto ids = [plugin] {
+            QStringList result;
+            const std::optional<TabList> now = plugin->context.tabList();
+            if (!now)
+                return result;
+            for (const TabList::Entry &tab : now->tabs)
+                result << tab.itemId;
+            return result;
+        };
+
+        std::optional<TabList> list = plugin->context.tabList();
+        QVERIFY(list);
+        QCOMPARE(list->groupName, QStringLiteral("Review MR 13500"));
+        QVERIFY(!list->focus);
+        QCOMPARE(ids(), itemIds(model.tabGroup(tabGroupId)));
+        QVERIFY(ids().contains(clock));
+        QCOMPARE(list->tabs.at(0).kind, QStringLiteral("web"));
+        QCOMPARE(list->tabs.at(0).title, QStringLiteral("MR !13500"));
+        QCOMPARE(list->tabs.at(0).titlePrefix, QString());
+        QCOMPARE(list->tabs.at(0).url, QStringLiteral("https://gitlab.com/mr/13500"));
+        // A note, and an item of a kind this app does not know.
+        QCOMPARE(list->tabs.at(1).url, QString());
+        QCOMPARE(list->tabs.at(2).kind, QStringLiteral("pdf"));
+        QCOMPARE(list->tabs.at(2).url, QString());
+
+        // A temporary tab is not in it.
+        plugin->context.openTemporaryTab(QUrl(QStringLiteral("https://example.com/temporary")));
+        QCOMPARE(view.strip()->count(), 5);
+        QCOMPARE(ids(), itemIds(model.tabGroup(tabGroupId)));
+
+        // The view hears of a change, and the address loses its password.
+        int before = plugin->tabListChanges;
+        Item item = *model.item(webId);
+        item.titlePrefix = QStringLiteral("REVIEW:");
+        item.config = urlConfig(QStringLiteral("https://user:secret@gitlab.com/mr/1?a=b"));
+        model.setItem(tabGroupId, item);
+        QVERIFY(plugin->tabListChanges > before);
+        list = plugin->context.tabList();
+        QCOMPARE(list->tabs.at(0).titlePrefix, QStringLiteral("REVIEW:"));
+        QCOMPARE(list->tabs.at(0).url, QStringLiteral("https://gitlab.com/mr/1?a=b"));
+
+        // Only http and https addresses.
+        item.config = urlConfig(QStringLiteral("file:///etc/hosts"));
+        model.setItem(tabGroupId, item);
+        QCOMPARE(plugin->context.tabList()->tabs.at(0).url, QString());
+
+        // Removed, moved and renamed.
+        before = plugin->tabListChanges;
+        model.removeItem(noteId);
+        QVERIFY(plugin->tabListChanges > before);
+        QVERIFY(!ids().contains(noteId));
+        model.moveItem(clock, tabGroupId, 0);
+        QCOMPARE(ids().first(), clock);
+        before = plugin->tabListChanges;
+        TabGroup renamed = *model.tabGroup(tabGroupId);
+        renamed.name = QStringLiteral("Renamed");
+        model.setTabGroup(taskId, renamed);
+        QVERIFY(plugin->tabListChanges > before);
+        QCOMPARE(plugin->context.tabList()->groupName, QStringLiteral("Renamed"));
+    }
+
+    // In a focus tab group: its visible references, from any task.
+    void tabListOfAFocusTabGroup()
+    {
+        addOtherPlaces(model);
+        const QString clock = newId;
+        model.setItem(tabGroupId, makeItem(clock, QStringLiteral("plugin"), QStringLiteral("Clock")));
+        model.setFocusGroup(focusGroup(focusId, {farItemId, missingId, clock}));
+        TabGroupView home(*services, tabGroupId);
+        TabGroupView focus(*services, focusId, TabGroupView::Source::Focus);
+        auto *inHome = qobject_cast<PluginLikeView *>(home.viewOf(clock));
+        auto *inFocus = qobject_cast<PluginLikeView *>(focus.viewOf(clock));
+        QVERIFY(inHome && inFocus);
+
+        std::optional<TabList> list = inFocus->context.tabList();
+        QVERIFY(list);
+        QVERIFY(list->focus);
+        QCOMPARE(list->groupName, QStringLiteral("Focus work"));
+        QCOMPARE(list->tabs.size(), size_t(2));
+        QCOMPARE(list->tabs.at(0).itemId, farItemId);
+        QCOMPARE(list->tabs.at(0).url, QStringLiteral("https://shop.example.com/lamps"));
+        QCOMPARE(list->tabs.at(1).itemId, clock);
+
+        // Its page in its home tab group lists that one.
+        list = inHome->context.tabList();
+        QVERIFY(list);
+        QVERIFY(!list->focus);
+        QCOMPARE(list->tabs.size(), size_t(4));
+
+        const int before = inFocus->tabListChanges;
+        model.setFocusGroup(focusGroup(focusId, {clock, farItemId, webId}));
+        QVERIFY(inFocus->tabListChanges > before);
+        QCOMPARE(inFocus->context.tabList()->tabs.size(), size_t(3));
+        QCOMPARE(inFocus->context.tabList()->tabs.at(2).itemId, webId);
     }
 };
 

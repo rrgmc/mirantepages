@@ -159,7 +159,7 @@ A plugin page runs in Chromium's renderer sandbox, as every page does. `PluginPa
 | No service workers | The scheme does not allow them. |
 | WebRTC limited | `WebRTCPublicInterfacesOnly` is on, and a script injected at document creation, in every frame, removes `RTCPeerConnection`, `webkitRTCPeerConnection` and `RTCDataChannel` before the page's own scripts run. This is best effort: the tests record that a new frame's `contentWindow` still has `RTCPeerConnection`. |
 | Content security policy | `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; webrtc 'block'`, on every reply, scripts included. It allows no inline script, no `eval` and no WebAssembly. `webrtc 'block'` is not enforced by the Chromium of Qt 6.10. The interceptor is the real boundary; the policy is a second layer. |
-| Limits on the API | The page reaches the app only through one `QWebChannel` object, `PluginBridge`, which checks the rate, the method, the permission and the arguments of each call, in that order. `fetch` needs the manifest's `fetch` permission and `secrets.*` its `secrets` permission; the other calls need none. |
+| Limits on the API | The page reaches the app only through one `QWebChannel` object, `PluginBridge`, which checks the rate, the method, the permission and the arguments of each call, in that order. `fetch` needs the manifest's `fetch` permission, `secrets.*` its `secrets` permission, and `tabs.list` its `tabs` permission; the other calls need none. |
 
 Console messages reach the app's log, with the plugin's id, only for plugins from debugging folders.
 

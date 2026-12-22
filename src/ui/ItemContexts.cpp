@@ -142,6 +142,8 @@ public:
             host->addLink(view, address);
     }
 
+    std::optional<TabList> tabList() const override { return host->tabList(); }
+
 private:
     PageServices &services;
     TabHost *host;            // never null; see setViewHost()

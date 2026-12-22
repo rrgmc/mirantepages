@@ -28,6 +28,8 @@ public:
     // data or pluginVersion changed: tells the page of data written
     // elsewhere, unless it is the page's own write.
     void configChanged() override;
+    // Tells the page of the new list, when its plugin may read it.
+    void tabListChanged() override;
     QUrl currentUrl() const override { return {}; }   // nothing to Keep, copy or open in a browser
     void fillTabMenu(QMenu *menu) override;
 

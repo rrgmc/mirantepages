@@ -67,6 +67,8 @@ struct PluginInstallDialog::Private {
             return PluginInstallDialog::tr("requests to the hosts above, made by the app");
         if (permission == QLatin1String("secrets"))
             return PluginInstallDialog::tr("values kept in this computer's key store");
+        if (permission == QLatin1String("tabs"))
+            return PluginInstallDialog::tr("the titles and addresses of the tabs in its tab group");
         return {};
     }
 

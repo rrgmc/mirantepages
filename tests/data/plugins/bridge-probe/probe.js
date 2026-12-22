@@ -8,6 +8,7 @@ window.probe = {
   error: "",      // why it did not
   info: "",       // app.info as JSON
   events: [],     // the data of each data.onChanged call, as JSON
+  tabEvents: [],  // the list of each tabs.onChanged call, as JSON
   results: {},    // by key: {"ok": true, "value": …} or {"ok": false, "code": …, "isError": …}
 };
 
@@ -18,6 +19,7 @@ mirante.connect().then(
     app = connected;
     probe.info = JSON.stringify(app.info);
     app.data.onChanged((data) => probe.events.push(JSON.stringify(data)));
+    app.tabs.onChanged((list) => probe.tabEvents.push(JSON.stringify(list)));
     probe.ready = true;
   },
   (error) => {

@@ -1,8 +1,12 @@
 #pragma once
 
+#include "kinds/TabList.h"
+
 #include <QIcon>
 #include <QString>
 #include <QUrl>
+
+#include <optional>
 
 class QWebEngineNewWindowRequest;
 
@@ -27,6 +31,8 @@ public:
     // added, as in the Inbox's previews.
     virtual bool canAddLink() const { return false; }
     virtual void addLink(ItemView * /*opener*/, const QUrl & /*url*/) {}
+    // See ItemContext::tabList(). By default there is no tab group.
+    virtual std::optional<TabList> tabList() const { return std::nullopt; }
 };
 
 // Makes the view of an item of a tab group, through its kind, with an
