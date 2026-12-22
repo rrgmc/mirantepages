@@ -37,6 +37,7 @@ public:
          QObject *parent = nullptr);
     ~Tray() override;
 
+    // On macOS the tooltip shows only while the app is not hidden.
     void setToolTip(const QString &toolTip);
 
     // Shows or removes the Dock icon while the window is shown or hidden in the

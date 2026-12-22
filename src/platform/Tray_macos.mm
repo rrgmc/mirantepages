@@ -176,13 +176,20 @@ struct Tray::Private
     MpTrayMenuDelegate *delegate = nil;
     MpTrayClickHandler *clickHandler = nil;
     MpReopenHandler *reopenHandler = nil;
+    id hideObserver = nil;
     id unhideObserver = nil;
     id activeObserver = nil;
+    NSString *toolTip = nil;
     // When the app last became the active app or was unhidden, in
     // CFAbsoluteTime.
     double becameActiveAt = 0;
     // The last state asked for, which a delayed change checks it still applies.
     bool dockIconVisible = true;
+
+    // While the app is hidden the status item has no tooltip: AppKit unhides
+    // the app to show one, so resting the pointer on the icon would bring the
+    // window back. See docs/external-bugs.md.
+    void updateToolTip(bool hidden) { item.button.toolTip = hidden ? nil : toolTip; }
 };
 
 namespace {
@@ -290,7 +297,8 @@ Tray::Tray(const QIcon &icon, const QIcon &monochromeIcon, const QString &toolTi
 
     d->item = [NSStatusBar.systemStatusBar statusItemWithLength:NSSquareStatusItemLength];
     d->item.button.image = toTemplateImage(monochromeIcon);
-    d->item.button.toolTip = toolTip.toNSString();
+    d->toolTip = toolTip.toNSString();
+    d->updateToolTip(NSApp.isHidden);
     QPointer<Tray> tray(this);
     d->clickHandler = [[MpTrayClickHandler alloc] initWithItem:d->item
                                                                menu:d->menu
@@ -339,6 +347,15 @@ Tray::Tray(const QIcon &icon, const QIcon &monochromeIcon, const QString &toolTi
                              andEventID:kAEReopenApplication];
                 }];
 
+    d->hideObserver = [NSNotificationCenter.defaultCenter
+        addObserverForName:NSApplicationWillHideNotification
+                    object:nil
+                     queue:nil
+                usingBlock:^(NSNotification *) {
+                    if (tray)
+                        tray->d->updateToolTip(true);
+                }];
+
     // Hidden in the Dock, the app is shown again by Command-Tab, which sends
     // no reopen event, or by the Dock. Either brings the window back.
     d->unhideObserver = [NSNotificationCenter.defaultCenter
@@ -346,8 +363,10 @@ Tray::Tray(const QIcon &icon, const QIcon &monochromeIcon, const QString &toolTi
                     object:nil
                      queue:nil
                 usingBlock:^(NSNotification *) {
-                    if (tray)
+                    if (tray) {
                         tray->d->becameActiveAt = CFAbsoluteTimeGetCurrent();
+                        tray->d->updateToolTip(false);
+                    }
                     if (tray && !tray->d->dockIconVisible)
                         QMetaObject::invokeMethod(
                             tray.data(), [tray] { emit tray->reopened(); }, Qt::QueuedConnection);
@@ -356,6 +375,7 @@ Tray::Tray(const QIcon &icon, const QIcon &monochromeIcon, const QString &toolTi
 
 Tray::~Tray()
 {
+    [NSNotificationCenter.defaultCenter removeObserver:d->hideObserver];
     [NSNotificationCenter.defaultCenter removeObserver:d->unhideObserver];
     [NSNotificationCenter.defaultCenter removeObserver:d->activeObserver];
     [NSAppleEventManager.sharedAppleEventManager removeEventHandlerForEventClass:kCoreEventClass
@@ -363,7 +383,11 @@ Tray::~Tray()
     [NSStatusBar.systemStatusBar removeStatusItem:d->item];
 }
 
-void Tray::setToolTip(const QString &toolTip) { d->item.button.toolTip = toolTip.toNSString(); }
+void Tray::setToolTip(const QString &toolTip)
+{
+    d->toolTip = toolTip.toNSString();
+    d->updateToolTip(NSApp.isHidden);
+}
 
 void Tray::setDockIconVisible(bool visible)
 {
