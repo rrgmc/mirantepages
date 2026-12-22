@@ -1,1 +1,0 @@
-- Plugins can list the tabs of their tab group, with each tab's title and saved address, and follow its changes. A plugin must ask for the new `tabs` permission, which the install dialog explains.
