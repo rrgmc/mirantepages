@@ -2,6 +2,17 @@
 
 All notable changes to Mirante Pages are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.14.0] - 2026-12-22
+
+### Added
+
+- Plugins can share accounts: enter a token for a host such as GitHub or GitLab once, in **Accounts…** in the Plugins dialog, and every plugin that asks for the new `accounts` permission can use it there without seeing it. A host can have several accounts, each for its own users, organizations or groups.
+- Plugins can list the tabs of their tab group, with each tab's title and saved address, and follow its changes. A plugin must ask for the new `tabs` permission, which the install dialog explains.
+
+### Fixed
+
+- The fields of the item editing dialog are no longer squeezed on macOS: the dialog opens tall enough for its Icon and Shortcut rows.
+
 ## [1.13.0] - 2026-12-21
 
 ### Added
