@@ -40,7 +40,7 @@ Each file records one design decision: what was decided, what else was considere
 | [0030](0030-packages-from-cmake-install-and-cpack.md) | Packages from `cmake --install` and CPack, as in Mirante | Proposed |
 | [0031](0031-releases-from-a-version-tag.md) | Releases from a version tag, built and signed on GitHub Actions | Proposed |
 | [0032](0032-changelog-fragments.md) | Changelog fragments in `changelog.d` | Proposed; no fragment required by CI by 0077 |
-| [0033](0033-tiered-ci.md) | Tiered CI: Linux on a branch, every system on master | Proposed; branch pushes replaced by pull requests by 0050 |
+| [0033](0033-tiered-ci.md) | Tiered CI: Linux on a branch, every system on master | Proposed; branch pushes replaced by pull requests by 0050, macOS on `master` by the merge queue by 0107 |
 | [0034](0034-tray-global-hotkey-and-start-at-sign-in.md) | A tray icon, a global hotkey and starting at sign-in, as in Mirante | Proposed; the Dock while hidden by 0063 |
 | [0035](0035-app-icon-monte-with-a-bookmark.md) | The app icon is Mirante's "Monte" with a bookmark, in teal | Proposed |
 | [0036](0036-macos-bin-folder-signed-ad-hoc.md) | The macOS copy in the bin folder is signed ad hoc | Proposed |
@@ -114,6 +114,7 @@ Each file records one design decision: what was decided, what else was considere
 | [0104](0104-shortcut-keys-that-open-items.md) | Shortcut keys open items, listed on a tab of Favorites | Proposed |
 | [0105](0105-plugins-can-list-the-tabs-of-their-tab-group.md) | Plugins can list the tabs of their tab group | Accepted |
 | [0106](0106-plugins-share-accounts-that-the-app-keeps.md) | Plugins share accounts that the app keeps | Accepted |
+| [0107](0107-ci-can-be-paused.md) | CI can be paused, and `master` leaves macOS to the merge queue | Accepted |
 
 ## Template
 

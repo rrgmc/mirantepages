@@ -1,7 +1,8 @@
 # Publishes site/, with the screenshots and the icon the repository already
 # holds, to GitHub Pages at https://rrgmc.github.io/mirantepages/. The
 # repository's Pages source must be "GitHub Actions". See BUILDING.md, "The
-# website".
+# website". While CI is paused (the Actions variable CI_PAUSED is "on"), only a
+# run started by hand publishes.
 
 name: Pages
 
@@ -28,6 +29,7 @@ concurrency:
 
 jobs:
   build:
+    if: vars.CI_PAUSED != 'on' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

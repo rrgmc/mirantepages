@@ -175,10 +175,22 @@ Without the secrets, the macOS app is signed ad hoc and not notarised. The Windo
 | Run | Systems |
 |---|---|
 | A pull request | Linux, plus macOS or Windows when a file only that system uses changed (the `platforms` rules in `ci.yml`) |
-| A push to `master`, a run started by hand from the Actions tab, a change to a workflow or `CMakePresets.json`, or the pull request label `ci:full` | macOS, Windows and Linux |
+| The merge queue, a run started by hand from the Actions tab, a change to a workflow or `CMakePresets.json`, or the pull request label `ci:full` | macOS, Windows and Linux |
+| A push to `master` | Windows and Linux; the merge queue has built that commit on macOS |
+| Once a day, when code reached `master` | Linux and macOS, to keep the caches of macOS fresh |
 
 A change to documentation, the website in `site/`, `Taskfile.yml`, the scripts in `scripts/`, or the scripts in `tools/` that only the release or developers run builds nothing, and a change to the extension alone checks only the extension. A push to a branch without a pull request runs nothing. To run every system on a pull request, add the label `ci:full`, or start the workflow by hand: `gh workflow run ci.yml --ref <branch>`. The check `CI result` passes when every job passed or was skipped. When a new folder or job is added, update the path rules of the `changes` job in the same change.
 
+CI can be paused ([decision 0107](docs/decisions/0107-ci-can-be-paused.md)) with the Actions variable `CI_PAUSED`, which `/personal-rules:ci-pause on` and `off` set and delete:
+
+```sh
+gh variable set CI_PAUSED --body on   # pause
+gh variable delete CI_PAUSED          # resume
+gh variable list                      # the state now
+```
+
+While it is `on`, no job starts on pull requests, in the merge queue, on `master` or on the daily run, and `CI result` counts as passed without testing anything, so test each change locally first. The website is not published either. A release still builds and tests every system, and so does a run started by hand. After resuming, `gh workflow run ci.yml --ref master` tests on every system what was merged meanwhile.
+
 ## The website
 
-`site/` holds the project's page, <https://rrgmc.github.io/mirantepages/>, in plain HTML, CSS and JavaScript. `task site` assembles it in `build/site`, with the screenshots of `docs/images/` and the app's icon; open `build/site/index.html` to see it. `.github/workflows/pages.yml` publishes it when a change to it reaches `master`. The page reads the latest release from GitHub, so a release needs no change to it; a change to what the README says about installing does.
+`site/` holds the project's page, <https://rrgmc.github.io/mirantepages/>, in plain HTML, CSS and JavaScript. `task site` assembles it in `build/site`, with the screenshots of `docs/images/` and the app's icon; open `build/site/index.html` to see it. `.github/workflows/pages.yml` publishes it when a change to it reaches `master`; while CI is paused, start it by hand with `gh workflow run pages.yml`. The page reads the latest release from GitHub, so a release needs no change to it; a change to what the README says about installing does.
