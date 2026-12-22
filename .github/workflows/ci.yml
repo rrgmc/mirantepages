@@ -13,10 +13,13 @@
 # docs/decisions/0024-qt-from-qt-root-dir-and-modules-when-used.md.
 #
 # CI is tiered (decision 0033): a pull request builds on Linux only, plus a
-# system whose own files changed; a push to master, a run started by hand, a
-# change to a workflow and the label ci:full build every system. The job
-# "changes" of personal-rules decides, with the path rules below. "CI result"
-# is the one check the ruleset on master requires (decision 0050).
+# system whose own files changed; the merge queue, a run started by hand, a
+# change to a workflow and the label ci:full build every system. A push to
+# master leaves out macOS, which the queue has built for that commit, and a
+# daily run builds it to keep its caches fresh. The job "changes" of
+# personal-rules decides, with the path rules below. "CI result" is the one
+# check the ruleset on master requires (decision 0050). The Actions variable
+# CI_PAUSED, when it is "on", pauses all of it (decision 0107).
 
 name: CI
 
@@ -25,6 +28,7 @@ name: CI
 run-name: >-
   ${{ github.event_name == 'pull_request'
   && format('PR #{0}: {1}', github.event.pull_request.number, github.event.pull_request.title)
+  || (github.event_name == 'schedule' || inputs.refresh) && 'Cache refresh'
   || '' }}
 
 on:
@@ -35,9 +39,19 @@ on:
   # labeled/unlabeled: the label ci:full runs every system.
   pull_request:
     types: [opened, synchronize, reopened, labeled, unlabeled]
-  # The merge queue's runs, if it is turned on; they run every system.
+  # The merge queue's runs; they run every system.
   merge_group:
+  # Once a day: the macOS build that pushes to master leave to the merge queue,
+  # to keep its caches fresh. It builds nothing when no code reached master
+  # since the day before.
+  schedule:
+    - cron: '23 5 * * *'
   workflow_dispatch:
+    inputs:
+      refresh:
+        description: Only refresh the caches of the systems that pushes after the merge queue skip
+        type: boolean
+        default: false
 
 # A new push to a pull request cancels its run that is still going. Every
 # other run has a group of its own, so the runs on master all finish.
@@ -57,9 +71,16 @@ env:
 jobs:
   # Docs, version or code, and which parts changed. Documentation and
   # version-only changes build nothing. See the header of changes.yml.
+  #
+  # The variable CI_PAUSED, "on" for the repository, pauses CI
+  # (/personal-rules:ci-pause): this job is skipped, and with it every other, so
+  # no runner starts, and CI result, skipped too, lets the merge through. A run
+  # by hand tests as always, and so does a release, in release.yml.
   changes:
-    uses: RangelReale/personal-ai-rules/.github/workflows/changes.yml@v0.12.0
+    if: vars.CI_PAUSED != 'on' || github.ref_type == 'tag' || github.event_name == 'workflow_dispatch'
+    uses: RangelReale/personal-ai-rules/.github/workflows/changes.yml@v1.1.0
     with:
+      refresh: ${{ github.event_name == 'schedule' || inputs.refresh == true }}
       version-files: VERSION
       # Read only by the release or by developers. make-brand-icons.mjs writes
       # resources/brands/simple-icons.json, which is committed and is code.
@@ -284,14 +305,15 @@ jobs:
   changelog:
     needs: changes
     if: github.event_name == 'pull_request'
-    uses: RangelReale/personal-ai-rules/.github/workflows/changelog-check.yml@v0.12.0
+    uses: RangelReale/personal-ai-rules/.github/workflows/changelog-check.yml@v1.1.0
 
   # The only check a branch protection needs. Skipped jobs pass, so jobs can
   # be added without touching the protection: list every other job in needs.
+  # Skipped itself only when CI is paused.
   ci-result:
     name: CI result
     needs: [changes, extension, build, changelog]
-    if: always()
+    if: always() && needs.changes.result != 'skipped'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

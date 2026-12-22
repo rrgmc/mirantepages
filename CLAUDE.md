@@ -17,7 +17,7 @@ A personal desktop app that keeps web pages in groups, projects, tasks and tab g
 - Never work on `master`. Each piece of work gets its own branch, named after the work, such as `m1-app-skeleton`.
 - Every session makes its changes in its own Git worktree under `.claude/worktrees/`, never in the main checkout. Create the worktree and its branch before the first change. The main checkout stays on `master`, and is used only to merge finished branches into `master` and push it.
 - Commit as work progresses, one focused commit per finished piece.
-- `master` is protected ([decision 0050](docs/decisions/0050-master-only-through-pull-requests.md)): push the branch, open a pull request, and merge it with `gh pr merge --merge` once `CI result` passes and the branch is up to date with `master`. Never push to `master`. `/personal-rules:mmp` does the whole run.
+- `master` is protected ([decision 0050](docs/decisions/0050-master-only-through-pull-requests.md)): push the branch, open a pull request, and merge it with `gh pr merge --merge` once `CI result` passes, which adds it to the merge queue. While CI is paused ([decision 0107](docs/decisions/0107-ci-can-be-paused.md)), `CI result` passes without testing, so test locally first. Never push to `master`. `/personal-rules:mmp` does the whole run.
 - Parallel agents that write code each work in their own Git worktree under `.claude/worktrees/`, on their own branch, and change separate files. The coordinating session merges their branches into the milestone branch.
 
 ## Documentation
