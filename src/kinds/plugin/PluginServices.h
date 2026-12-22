@@ -38,7 +38,7 @@ struct PluginServices {
     // done once it closes, with whether it saved one. False when it cannot
     // show now, such as while another is open: done is then never called.
     // MainWindow fills it.
-    std::function<bool(const AccountRequest &request, std::function<void(bool saved)> done)> requestAccount;
+    std::function<bool(const AccountRequest &request, std::function<void(bool saved)> done)> requestAccount = nullptr;
 };
 
 } // namespace mirantepages
