@@ -128,16 +128,32 @@ function(mp_add_library name)
     mp_autogen_tracks_sources(${name})
 endfunction()
 
-# mp_add_test(<name> SOURCES <files...> LIBS <targets...> [PCH_FROM <test>])
+# _mp_test_settings(<target> LIBS <targets...>)
+#
+# What the tests of one folder are compiled with. The target that makes their
+# precompiled header gets the same, since a precompiled header works only with
+# the compile definitions and options it was made with.
+#
+# Every test gets the absolute paths of the sample workspace, of the test
+# data and of the extension's sources, so no test depends on __FILE__, which
+# ccache can change. Tests only read these folders.
+function(_mp_test_settings target)
+    cmake_parse_arguments(ARG "" "" "LIBS" ${ARGN})
+    target_link_libraries(${target} PRIVATE Qt6::Test ${ARG_LIBS})
+    target_compile_definitions(${target} PRIVATE
+        MP_SAMPLE_DIR="${PROJECT_SOURCE_DIR}/resources/sample"
+        MP_TEST_DATA_DIR="${PROJECT_SOURCE_DIR}/tests/data"
+        MP_EXTENSION_DIR="${PROJECT_SOURCE_DIR}/extension")
+    mp_set_warnings(${target})
+    _mp_test_options(${target})
+endfunction()
+
+# mp_add_test(<name> SOURCES <files...> LIBS <targets...> [PCH_FROM <target>])
 #
 # Adds one Qt Test executable as a CTest test. Tests run with the offscreen
 # platform, so they need no display and open no windows, also when started by
-# hand. With PCH_FROM, the test uses the precompiled header of that test, which
-# must link the same libraries; otherwise it makes its own.
-#
-# Every test gets the absolute paths of the sample workspace, of the test
-# data and of the extension's sources, so no test depends on __FILE__, which ccache can change. Tests only
-# read these folders.
+# hand. With PCH_FROM, the test uses the precompiled header of that target,
+# which must link the same libraries; otherwise it makes its own.
 function(mp_add_test name)
     cmake_parse_arguments(ARG "" "PCH_FROM" "SOURCES;LIBS" ${ARGN})
     # Every test links the same support files, such as OffscreenByDefault.cpp,
@@ -150,13 +166,7 @@ function(mp_add_test name)
         mp_set_warnings(mp_test_support)
     endif()
     add_executable(${name} ${ARG_SOURCES} $<TARGET_OBJECTS:mp_test_support>)
-    target_link_libraries(${name} PRIVATE Qt6::Test ${ARG_LIBS})
-    target_compile_definitions(${name} PRIVATE
-        MP_SAMPLE_DIR="${PROJECT_SOURCE_DIR}/resources/sample"
-        MP_TEST_DATA_DIR="${PROJECT_SOURCE_DIR}/tests/data"
-        MP_EXTENSION_DIR="${PROJECT_SOURCE_DIR}/extension")
-    mp_set_warnings(${name})
-    _mp_test_options(${name})
+    _mp_test_settings(${name} LIBS ${ARG_LIBS})
     if(ARG_PCH_FROM)
         mp_precompile_headers(${name} REUSE_FROM ${ARG_PCH_FROM})
     else()
@@ -173,23 +183,32 @@ endfunction()
 # mp_add_tests(<folder> LIBS <targets...>)
 #
 # Adds every tst_*.cpp file in <folder> as its own test, named
-# <folder>_tst_<name>. They link the same libraries, so they share the first
-# test's precompiled header. A folder without tests adds nothing.
+# <folder>_tst_<name>. They link the same libraries, so they share one
+# precompiled header, made by the target <folder>_tests_pch. Its name does not
+# depend on the tests, so adding a test leaves no unused header of 30 to 45 MB
+# in the build folder. A folder without tests adds nothing.
 function(mp_add_tests folder)
     cmake_parse_arguments(ARG "" "" "LIBS" ${ARGN})
     file(GLOB tests CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/${folder}/tst_*.cpp")
     mp_select_system_files(tests)
-    list(SORT tests)
+    if(NOT tests)
+        return()
+    endif()
     set(pch_from "")
+    if(MP_PCH)
+        set(pch_target "${folder}_tests_pch")
+        # An executable as the tests are, since compilers can refuse a
+        # precompiled header made for another kind of target: on Linux an
+        # executable may be compiled with -fPIE and a library with -fPIC.
+        add_executable(${pch_target} "${PROJECT_SOURCE_DIR}/cmake/MpPrecompiled.cpp")
+        set_target_properties(${pch_target} PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+        _mp_test_settings(${pch_target} LIBS ${ARG_LIBS})
+        mp_precompile_headers(${pch_target})
+        set(pch_from PCH_FROM ${pch_target})
+    endif()
     foreach(test_source IN LISTS tests)
         get_filename_component(test_name "${test_source}" NAME_WE)
-        if(pch_from)
-            mp_add_test("${folder}_${test_name}" SOURCES "${test_source}" LIBS ${ARG_LIBS}
-                PCH_FROM ${pch_from})
-        else()
-            mp_add_test("${folder}_${test_name}" SOURCES "${test_source}" LIBS ${ARG_LIBS})
-            set(pch_from "${folder}_${test_name}")
-        endif()
+        mp_add_test("${folder}_${test_name}" SOURCES "${test_source}" LIBS ${ARG_LIBS} ${pch_from})
     endforeach()
 endfunction()
 
