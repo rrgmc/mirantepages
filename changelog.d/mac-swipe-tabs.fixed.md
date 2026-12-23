@@ -1,1 +1,0 @@
-- On macOS, a sideways swipe on a touchpad over the tabs scrolls them when they do not fit.

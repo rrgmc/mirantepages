@@ -2,6 +2,17 @@
 
 All notable changes to Mirante Pages are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.15.0] - 2026-12-23
+
+### Changed
+
+- In "Move to…" and "Add to", the recent destinations show their project, before the task and the tab group.
+
+### Fixed
+
+- On macOS, a sideways swipe on a touchpad over the tabs scrolls them when they do not fit.
+- On macOS, resting the pointer on the menu bar icon no longer brings the hidden app to the front.
+
 ## [1.14.0] - 2026-12-22
 
 ### Added
