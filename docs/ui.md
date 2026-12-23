@@ -233,7 +233,7 @@ A Markdown tab has an Edit and Preview switch instead. See [Markdown](item-kinds
 "Move to…" opens a dialog to choose a tab group. The extension's popup offers the same choices; see [the popup](browser-extension.md#the-popup).
 
 - A search field at the top filters by group, project, task and tab group names.
-- Recent destinations come first.
+- Recent destinations come first, each as its project, task and tab group, such as "backend › SW-1234 › Review".
 - The tree below lists active tasks only.
 - "New tab group in this task…" is offered on a task.
 - Moving a tab group with "Move to Task…" opens the same dialog to choose a task. It lists no tab groups and no recent destinations.
