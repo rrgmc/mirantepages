@@ -1,0 +1,2 @@
+- windows: the change to `DestinationPicker.cpp`, which all systems share, was never compiled or tested. Look at `tests/ui/tst_destination_picker.cpp`.
+- linux: the change to `DestinationPicker.cpp` was never compiled or tested, as on Windows.
