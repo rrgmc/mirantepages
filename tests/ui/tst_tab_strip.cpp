@@ -4,8 +4,9 @@
 // and drags with the mouse: a reorder reported once when the tab is let go,
 // and a drag out of the strip that takes the pressed tab's item, or the
 // selected tabs' items. Ctrl+click and Shift+click select several tabs. The
-// separator's gap before the first temporary tab after an item. The wheel
-// scrolls the tabs sideways.
+// separator's gap before the first temporary tab after an item. The wheel,
+// and a sideways swipe on a touchpad, scroll the tabs sideways.
+#include "ui/AppStyle.h"
 #include "ui/TabStrip.h"
 
 #include <QApplication>
@@ -14,8 +15,11 @@
 #include <QDropEvent>
 #include <QMimeData>
 #include <QMouseEvent>
+#include <QPointingDevice>
+#include <QProxyStyle>
 #include <QSignalSpy>
 #include <QStyle>
+#include <QStyleFactory>
 #include <QTest>
 #include <QToolButton>
 #include <QWheelEvent>
@@ -121,6 +125,18 @@ protected:
     void startItemDrag(const QStringList &ids) override { started << ids.join(QLatin1Char(',')); }
 };
 
+// Fusion, with the answer the macOS style gives about the wheel over tabs, so
+// that every system tests it.
+class NoWheelStyle : public QProxyStyle {
+public:
+    NoWheelStyle() : QProxyStyle(QStringLiteral("fusion")) {}
+    int styleHint(StyleHint hint, const QStyleOption *option, const QWidget *widget,
+                  QStyleHintReturn *returnData) const override
+    {
+        return hint == SH_TabBar_AllowWheelScrolling ? 0 : QProxyStyle::styleHint(hint, option, widget, returnData);
+    }
+};
+
 } // namespace
 
 class TestTabStrip : public QObject {
@@ -201,6 +217,75 @@ private slots:
             turn(0, 120);
         QCOMPARE(strip->tabRect(0).x(), before);
         QCOMPARE(strip->currentIndex(), 0);
+    }
+
+    void sidewaysSwipeScrolls_data()
+    {
+        QTest::addColumn<QString>("base");
+        QTest::addColumn<bool>("pixelScroll");
+        for (const char *base : {"fusion", "macos", "no wheel"}) {
+            QTest::addRow("%s, touchpad", base) << QString::fromLatin1(base) << true;
+            // Pixels from a device that does not say it sends them: QTabBar
+            // would take the swipe for a wheel, and change the current tab.
+            QTest::addRow("%s, plain device", base) << QString::fromLatin1(base) << false;
+        }
+    }
+
+    // A sideways swipe on a touchpad scrolls the tabs, under AppStyle on each
+    // system's style, and leaves the current tab as it is.
+    void sidewaysSwipeScrolls()
+    {
+        QFETCH(QString, base);
+        QFETCH(bool, pixelScroll);
+        QStyle *baseStyle = base == QLatin1String("no wheel") ? new NoWheelStyle : QStyleFactory::create(base);
+        if (!baseStyle)
+            QSKIP("This system does not have the style.");
+        AppStyle style;
+        style.setBaseStyle(baseStyle);
+
+        QInputDevice::Capabilities capabilities = QInputDevice::Capability::Position | QInputDevice::Capability::Scroll;
+        capabilities.setFlag(QInputDevice::Capability::PixelScroll, pixelScroll);
+        const QPointingDevice touchpad(QStringLiteral("touchpad"), 1, QInputDevice::DeviceType::TouchPad,
+                                       QPointingDevice::PointerType::Finger, capabilities, 2, 3);
+        const auto send = [&](int pixels, Qt::ScrollPhase phase) {
+            const QPoint pos(strip->width() / 2, strip->height() / 2);
+            // The macOS plugin sends an angle of twice the pixels.
+            QWheelEvent event(QPointF(pos), QPointF(strip->mapToGlobal(pos)), QPoint(pixels, 0), QPoint(2 * pixels, 0),
+                              Qt::NoButton, Qt::NoModifier, phase, false, Qt::MouseEventSynthesizedBySystem, &touchpad);
+            QApplication::sendEvent(strip.get(), &event);
+        };
+        const auto swipe = [&](int pixels) {
+            send(0, Qt::ScrollBegin);
+            for (int i = 0; i < 20; ++i)
+                send(pixels / 20, Qt::ScrollUpdate);
+            send(0, Qt::ScrollEnd);
+        };
+
+        for (int i = 0; i < 20; ++i) {
+            strip->addTab(QStringLiteral("More tab %1").arg(i));
+            strip->setTabData(strip->count() - 1, TabStrip::temporaryId());
+        }
+        strip->setStyle(&style);
+        strip->resize(300, 30);
+        strip->setCurrentIndex(1);
+        strip->show();
+        QVERIFY(QTest::qWaitForWindowExposed(strip.get()));
+
+        const int before = strip->tabRect(0).x();
+        swipe(-200);
+        QVERIFY(strip->tabRect(0).x() < before);
+        QCOMPARE(strip->currentIndex(), 1);
+        swipe(1000);
+        QCOMPARE(strip->tabRect(0).x(), before);
+        QCOMPARE(strip->currentIndex(), 1);
+        // Where a swipe scrolls by the notch, two swipes of less than one do
+        // not add up.
+        if (!pixelScroll || base != QLatin1String("fusion")) {
+            swipe(-40);
+            swipe(-40);
+            QCOMPARE(strip->tabRect(0).x(), before);
+        }
+        strip.reset();   // before its style
     }
 
     void ids()
