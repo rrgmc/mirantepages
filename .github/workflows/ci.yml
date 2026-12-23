@@ -34,9 +34,6 @@ on:
   pull_request:
     branches: [master]
     types: [opened, synchronize, reopened, labeled, unlabeled]
-  # The merge queue, until the ruleset on master is without it. The next change
-  # removes this.
-  merge_group:
   # Every system, whatever changed: gh workflow run ci.yml --ref master.
   workflow_dispatch:
 
@@ -61,12 +58,10 @@ jobs:
   # also fails on a pull request into master that is not a promotion, unless the
   # owner gave it the label hotfix.
   #
-  # The variable CI_PAUSED, "on" for the repository, pauses CI
-  # (/personal-rules:ci-pause): this job is skipped, and with it every other, so
-  # no runner starts, and CI result, skipped too, lets the merge through. A run
-  # by hand tests as always, and so does a release, in release.yml.
+  # Never give this job an `if`: skipped, it would skip the tests with it, and
+  # CI result would let an untested pull request into master. So nothing here
+  # reads the variable CI_PAUSED.
   changes:
-    if: vars.CI_PAUSED != 'on' || github.ref_type == 'tag' || github.event_name == 'workflow_dispatch'
     uses: RangelReale/personal-ai-rules/.github/workflows/changes.yml@v1.8.0
     with:
       version-files: VERSION
@@ -296,11 +291,10 @@ jobs:
 
   # The only check a branch protection needs. Skipped jobs pass, so jobs can
   # be added without touching the protection: list every other job in needs.
-  # Skipped itself only when CI is paused.
   ci-result:
     name: CI result
     needs: [changes, extension, build, changelog]
-    if: always() && needs.changes.result != 'skipped'
+    if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
