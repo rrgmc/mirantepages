@@ -23,6 +23,7 @@
 #include <QPaintEvent>
 #include <QPainter>
 #include <QPointer>
+#include <QPointingDevice>
 #include <QSet>
 #include <QStyle>
 #include <QStyleOptionTab>
@@ -570,16 +571,24 @@ void TabStrip::keyPressEvent(QKeyEvent *event)
 // A vertical wheel, or a sideways one, scrolls the tabs by a tab a notch
 // (120 eighths of a degree), as the scroll buttons do: down or right shows
 // the tabs after. QTabBar's own wheel changes the current tab, which makes
-// a page load. A sideways swipe on a touchpad keeps QTabBar's smooth scroll.
-// With every tab in view, the wheel does nothing.
+// a page load. A sideways swipe on a touchpad keeps QTabBar's smooth scroll
+// where QTabBar has one: it ignores the wheel if the style says so, as the
+// macOS style does, and takes a device without pixel scrolling for a wheel.
+// Elsewhere a swipe scrolls by a tab a notch too. With every tab in view, the
+// wheel does nothing.
 void TabStrip::wheelEvent(QWheelEvent *event)
 {
     const QPoint angle = event->angleDelta();
-    if (!event->pixelDelta().isNull() && std::abs(angle.x()) > std::abs(angle.y())) {
+    if (!event->pixelDelta().isNull() && std::abs(angle.x()) > std::abs(angle.y())
+        && event->device()->capabilities().testFlag(QInputDevice::Capability::PixelScroll)
+        && style()->styleHint(QStyle::SH_TabBar_AllowWheelScrolling, nullptr, this)) {
         QTabBar::wheelEvent(event);
         return;
     }
     event->accept();
+    // A new swipe does not add to what the last one left.
+    if (event->phase() == Qt::ScrollBegin)
+        d->wheelRest = 0;
     const int delta = std::abs(angle.y()) >= std::abs(angle.x()) ? angle.y() : angle.x();
     if (delta == 0)
         return;
