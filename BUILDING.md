@@ -115,7 +115,8 @@ task extension                    # builds extension/dist
 task test PRESET=release          # builds and tests the release preset
 cmake --install build/release --component MirantePages --prefix build/release/install
 python3 tools/check-package.py build/release/install
-cd build/release && cpack
+cd build/release && cpack && cd ../..
+cmake -E rm -rf build/release/_CPack_Packages   # cpack's working folder, over 1 GB on macOS
 ```
 
 `check-package.py` fails, naming each missing file, when the install lacks a part of the app, of Qt, of the extension or of the icons. It also fails when the extension's version differs from `VERSION`, which means `extension/dist` is stale. The install stops when `extension/dist` has no `manifest.json`. The cache variable `MP_EXTENSION_DIST` names another folder of the built extension.

@@ -72,6 +72,9 @@ tasks:
       - cmd: python tools/check-package.py {{.INSTALL}}
         platforms: [windows]
       - cd {{.BUILD}} && cpack
+      # cpack's working folder: another copy of the app and of the package,
+      # over 1 GB on macOS. It stays when cpack fails, to look into.
+      - cmake -E rm -rf {{.BUILD}}/_CPack_Packages
 
   extension-test:
     desc: Check the Chrome extension's types and run its tests
