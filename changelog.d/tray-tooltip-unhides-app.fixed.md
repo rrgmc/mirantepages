@@ -1,1 +1,0 @@
-- On macOS, resting the pointer on the menu bar icon no longer brings the hidden app to the front.
