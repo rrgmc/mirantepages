@@ -184,8 +184,8 @@ void TestDestinationPicker::recentFirst()
     QVERIFY(section);
     QCOMPARE(tree->indexOfTopLevelItem(section), 0);
     QCOMPARE(section->childCount(), 2);
-    QCOMPARE(section->child(0)->text(0), QStringLiteral("Holidays › Flights"));
-    QCOMPARE(section->child(1)->text(0), QStringLiteral("Fix login › Docs"));
+    QCOMPARE(section->child(0)->text(0), QStringLiteral("Home › Holidays › Flights"));
+    QCOMPARE(section->child(1)->text(0), QStringLiteral("Backend › Fix login › Docs"));
     QCOMPARE(picker.chosenId(), flights);
 }
 

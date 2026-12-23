@@ -21,9 +21,9 @@ class Model;
 //
 // A search field at the top, focused, filters rows whose name, or a parent's
 // name, holds each word of the text, ignoring case; parents of a match stay.
-// In TabGroup mode, recent destinations come first, as "Task › Tab group",
-// skipping ids no longer in the model or not in an active task outside the
-// trash. The tree lists groups, projects, active tasks not in the trash, and
+// In TabGroup mode, recent destinations come first, as "Project › Task › Tab
+// group", skipping ids no longer in the model or not in an active task outside
+// the trash. The tree lists groups, projects, active tasks not in the trash, and
 // their tab groups; each task ends with "New tab group in this task…". Task
 // mode has no recent destinations and no tab groups. Enter or a double click
 // chooses the current row when it is a destination; OK is enabled only then.

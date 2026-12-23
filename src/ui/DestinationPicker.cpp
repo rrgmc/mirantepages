@@ -287,14 +287,15 @@ struct DestinationPicker::Private
                 section->setFont(0, font);
             }
             const QString name = displaynames::tabGroupName(*tabGroup);
+            QString text = task->title + QStringLiteral(" › ") + name;
             QString searchText = task->title + QLatin1Char('\n') + name;
             if (const Project *project = model->project(task->projectId)) {
+                text.prepend(project->name + QStringLiteral(" › "));
                 searchText += QLatin1Char('\n') + project->name;
                 if (const Group *group = model->group(project->groupId))
                     searchText += QLatin1Char('\n') + group->name;
             }
-            QTreeWidgetItem *item =
-                row(section, task->title + QStringLiteral(" › ") + name, Destination, id, searchText);
+            QTreeWidgetItem *item = row(section, text, Destination, id, searchText);
             item->setIcon(0, tabGroupIcon(*tabGroup));
         }
     }
