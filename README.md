@@ -62,6 +62,8 @@ Web logins are not synced. They stay on each computer, in login profiles that yo
 - [Design documents](docs/README.md)
 - [Changes in each version](CHANGELOG.md)
 
+Found a problem, or miss something? [Open an issue](https://github.com/rrgmc/mirantepages/issues). For a vulnerability, follow the [security policy](SECURITY.md) instead.
+
 ## License
 
 MIT. See [LICENSE](LICENSE).

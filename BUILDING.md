@@ -186,16 +186,6 @@ Changes go into the branch `next`, through pull requests that start no CI, so th
 
 A promotion of only documentation, the website in `site/`, `Taskfile.yml`, the scripts in `scripts/`, or the scripts in `tools/` that only the release or developers run builds nothing, and one of only the extension checks only the extension. The check `CI result` passes when every job passed or was skipped. When a new folder or job is added, update the path rules of the `changes` job in the same change.
 
-CI can be paused ([decision 0107](docs/decisions/0107-ci-can-be-paused.md)) with the Actions variable `CI_PAUSED`, which `/personal-rules:ci-pause on` and `off` set and delete:
-
-```sh
-gh variable set CI_PAUSED --body on   # pause
-gh variable delete CI_PAUSED          # resume
-gh variable list                      # the state now
-```
-
-While it is `on`, no job starts on pull requests, in the merge queue, on `master` or on the daily run, and `CI result` counts as passed without testing anything, so test each change locally first. The website is not published either. A release still builds and tests every system, and so does a run started by hand. After resuming, `gh workflow run ci.yml --ref master` tests on every system what was merged meanwhile.
-
 ## The website
 
-`site/` holds the project's page, <https://rrgmc.github.io/mirantepages/>, in plain HTML, CSS and JavaScript. `task site` assembles it in `build/site`, with the screenshots of `docs/images/` and the app's icon; open `build/site/index.html` to see it. `.github/workflows/pages.yml` publishes it when a change to it reaches `master`; while CI is paused, start it by hand with `gh workflow run pages.yml`. The page reads the latest release from GitHub, so a release needs no change to it; a change to what the README says about installing does.
+`site/` holds the project's page, <https://rrgmc.github.io/mirantepages/>, in plain HTML, CSS and JavaScript. `task site` assembles it in `build/site`, with the screenshots of `docs/images/` and the app's icon; open `build/site/index.html` to see it. `.github/workflows/pages.yml` publishes it when a promotion brings a change to it to `master`; `gh workflow run pages.yml` publishes it by hand. The page reads the latest release from GitHub, so a release needs no change to it; a change to what the README says about installing does.
