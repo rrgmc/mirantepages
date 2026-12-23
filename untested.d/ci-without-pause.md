@@ -1,0 +1,1 @@
+- linux: `ci.yml` has not run since its triggers, its shared workflows (v1.8.0) and its compiler cache changed. The first promotion is its first run: check that every job starts and that `CI result` waits for them.
