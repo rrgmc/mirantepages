@@ -1,6 +1,6 @@
 # 0033. Tiered CI: Linux on a branch, every system on master
 
-- Status: Proposed
+- Status: Superseded by 0108
 - Date: 2026-12-08
 
 ## Context

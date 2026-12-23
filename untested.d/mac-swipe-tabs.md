@@ -1,0 +1,3 @@
+- windows: the change to `TabStrip.cpp`, which all systems share, was never compiled or tested. Look at `tests/ui/tst_tab_strip.cpp`.
+- linux: the change to `TabStrip.cpp` was never compiled or tested, as on Windows.
+- manual: on a Mac, swipe sideways over the tabs with a touchpad. The tests send synthetic events.

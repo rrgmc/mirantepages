@@ -8,16 +8,18 @@ A personal desktop app that keeps web pages in groups, projects, tasks and tab g
 
 - `scripts/setup.sh` or `scripts/setup.ps1`: install Qt with aqtinstall, and print the `QT_ROOT_DIR` to set.
 - `task build`: build the `dev` preset; `PRESET=<name>` picks another.
-- `task test`: build the `dev` preset and run its tests through `ctest`. Run it before calling a change done; `task test PRESET=ci` is what CI runs.
+- `task test`: build the `dev` preset and run its tests through `ctest`. Run it before calling a change done: no CI runs before a promotion. `task test PRESET=ci` is what CI runs.
 - `task extension-test`: check the extension's types and run its tests; `task extension` builds it into `extension/dist`.
 - `task package`: build, test and package the release preset of this system.
 
 ## Git workflow
 
-- Never work on `master`. Each piece of work gets its own branch, named after the work, such as `m1-app-skeleton`.
-- Every session makes its changes in its own Git worktree under `.claude/worktrees/`, never in the main checkout. Create the worktree and its branch before the first change. The main checkout stays on `master`, and is used only to merge finished branches into `master` and push it.
+- Never work on `master` or `next`. Each piece of work gets its own branch, named after the work, such as `m1-app-skeleton`.
+- Every session makes its changes in its own Git worktree under `.claude/worktrees/`, never in the main checkout. Create the worktree and its branch, from `origin/next`, before the first change. The main checkout stays on `master`.
 - Commit as work progresses, one focused commit per finished piece.
-- `master` is protected ([decision 0050](docs/decisions/0050-master-only-through-pull-requests.md)): push the branch, open a pull request, and merge it with `gh pr merge --merge` once `CI result` passes, which adds it to the merge queue. While CI is paused ([decision 0107](docs/decisions/0107-ci-can-be-paused.md)), `CI result` passes without testing, so test locally first. Never push to `master`. `/personal-rules:mmp` does the whole run.
+- Work goes into the branch `next` ([decision 0108](docs/decisions/0108-an-integration-branch-with-promotions.md)): push the branch, open a pull request with `--base next`, and merge it with `gh pr merge --merge`. No CI runs there, so run the local tests first, and say in the pull request which system you tested on. `/personal-rules:mmp` does the whole run.
+- List in `untested.d/<branch>.md` what you could not test, as its [README](untested.d/README.md) says: `/personal-rules:promote` chooses from it which systems CI tests.
+- `/personal-rules:promote` brings `next` to `master`, only when the user asks. CI refuses any other pull request into `master`. The label `hotfix`, which lets an urgent fix through, is the user's: never add it. Never push to `master` or `next`, and never start a CI run by hand unasked.
 - Parallel agents that write code each work in their own Git worktree under `.claude/worktrees/`, on their own branch, and change separate files. The coordinating session merges their branches into the milestone branch.
 
 ## Documentation

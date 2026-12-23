@@ -1,0 +1,1 @@
+- manual: on Windows and on Linux, build the `dev` preset once. The targets `<folder>_tests_pch`, which make the precompiled headers of the tests, were never built there, and CI does not build them, as the `ci` preset has no precompiled headers.

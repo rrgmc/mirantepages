@@ -171,16 +171,20 @@ Without the secrets, the macOS app is signed ad hoc and not notarised. The Windo
 
 ## CI
 
-`.github/workflows/ci.yml` builds and tests the `ci` preset, and checks the extension. It is tiered ([decision 0033](docs/decisions/0033-tiered-ci.md)), and `master` takes changes only through pull requests whose `CI result` passed ([decision 0050](docs/decisions/0050-master-only-through-pull-requests.md)):
+Changes go into the branch `next`, through pull requests that start no CI, so the tests on your own computer are the only ones there. What you could not test goes into `untested.d/<branch>.md`, as its [README](untested.d/README.md) says. A batch of changes reaches `master` in one pull request, the **promotion**, which `/personal-rules:promote` makes when the owner asks ([decision 0108](docs/decisions/0108-an-integration-branch-with-promotions.md)).
+
+`.github/workflows/ci.yml` builds and tests the `ci` preset, and checks the extension:
 
 | Run | Systems |
 |---|---|
-| A pull request | Linux, plus macOS or Windows when a file only that system uses changed (the `platforms` rules in `ci.yml`) |
-| The merge queue, a run started by hand from the Actions tab, a change to a workflow or `CMakePresets.json`, or the pull request label `ci:full` | macOS, Windows and Linux |
-| A push to `master` | Windows and Linux; the merge queue has built that commit on macOS |
-| Once a day, when code reached `master` | Linux and macOS, to keep the caches of macOS fresh |
+| A pull request into `next`, or a push to any branch | None |
+| A promotion: a pull request from `promote/<date>` into `master` | Linux, plus macOS with the label `ci:macos` and Windows with `ci:windows`, or every system with `ci:full` |
+| Started by hand: `gh workflow run ci.yml --ref <branch>` | macOS, Windows and Linux |
+| A release tag, through `release.yml` | macOS, Windows and Linux |
 
-A change to documentation, the website in `site/`, `Taskfile.yml`, the scripts in `scripts/`, or the scripts in `tools/` that only the release or developers run builds nothing, and a change to the extension alone checks only the extension. A push to a branch without a pull request runs nothing. To run every system on a pull request, add the label `ci:full`, or start the workflow by hand: `gh workflow run ci.yml --ref <branch>`. The check `CI result` passes when every job passed or was skipped. When a new folder or job is added, update the path rules of the `changes` job in the same change.
+`master` takes changes only through pull requests whose `CI result` passed ([decision 0050](docs/decisions/0050-master-only-through-pull-requests.md)), and `CI result` fails on one that is not a promotion. Only the owner lets an urgent fix through, with the label `hotfix`; it is tested like a promotion.
+
+A promotion of only documentation, the website in `site/`, `Taskfile.yml`, the scripts in `scripts/`, or the scripts in `tools/` that only the release or developers run builds nothing, and one of only the extension checks only the extension. The check `CI result` passes when every job passed or was skipped. When a new folder or job is added, update the path rules of the `changes` job in the same change.
 
 CI can be paused ([decision 0107](docs/decisions/0107-ci-can-be-paused.md)) with the Actions variable `CI_PAUSED`, which `/personal-rules:ci-pause on` and `off` set and delete:
 
