@@ -4,7 +4,7 @@
 # and Linux with the ci preset:
 # Release, warnings as errors, and no precompiled headers. Qt comes from
 # jurplel/install-qt-action, which caches it and sets QT_ROOT_DIR for the
-# presets. ccache keeps compiled objects between runs. A push that changes only
+# presets. ccache keeps compiled objects between runs. A promotion of only
 # documentation builds nothing. A first job checks, tests and builds the
 # Chrome extension, and the app's jobs take its build. After the tests they
 # install the app, check what was installed and start the installed host. CI
@@ -12,49 +12,36 @@
 # 1, docs/plans/m5-finishing-and-release.md, part 4, and
 # docs/decisions/0024-qt-from-qt-root-dir-and-modules-when-used.md.
 #
-# CI is tiered (decision 0033): a pull request builds on Linux only, plus a
-# system whose own files changed; the merge queue, a run started by hand, a
-# change to a workflow and the label ci:full build every system. A push to
-# master leaves out macOS, which the queue has built for that commit, and a
-# daily run builds it to keep its caches fresh. The job "changes" of
-# personal-rules decides, with the path rules below. "CI result" is the one
-# check the ruleset on master requires (decision 0050). The Actions variable
-# CI_PAUSED, when it is "on", pauses all of it (decision 0107).
+# It runs only on a pull request into master, which is the promotion of a batch
+# of changes from next, and when started by hand (decision 0108). Pull requests
+# into next, pushes and the clock start nothing. A promotion builds on Linux, and
+# on macOS or Windows with the label ci:macos or ci:windows; the label ci:full and
+# a run by hand build every system. The job "changes" of personal-rules decides,
+# with the path rules below. "CI result" is the one check the ruleset on master
+# requires (decision 0050).
 
 name: CI
 
-# Pull request runs are titled "PR #<number>: <title>"; an empty run-name keeps
-# GitHub's default.
+# Pull request runs are titled "PR #<number>: <title>".
 run-name: >-
   ${{ github.event_name == 'pull_request'
   && format('PR #{0}: {1}', github.event.pull_request.number, github.event.pull_request.title)
-  || (github.event_name == 'schedule' || inputs.refresh) && 'Cache refresh'
-  || '' }}
+  || format('Every system, by hand: {0}', github.ref_name) }}
 
 on:
-  # Only master: other branches reach it through pull requests, which run
-  # below. Not tags, which release.yml builds.
-  push:
-    branches: [master]
-  # labeled/unlabeled: the label ci:full runs every system.
+  # Only into master. labeled/unlabeled: the labels ci:macos and ci:windows each
+  # add a system, and ci:full runs every one. Not tags, which release.yml builds.
   pull_request:
+    branches: [master]
     types: [opened, synchronize, reopened, labeled, unlabeled]
-  # The merge queue's runs; they run every system.
+  # The merge queue, until the ruleset on master is without it. The next change
+  # removes this.
   merge_group:
-  # Once a day: the macOS build that pushes to master leave to the merge queue,
-  # to keep its caches fresh. It builds nothing when no code reached master
-  # since the day before.
-  schedule:
-    - cron: '23 5 * * *'
+  # Every system, whatever changed: gh workflow run ci.yml --ref master.
   workflow_dispatch:
-    inputs:
-      refresh:
-        description: Only refresh the caches of the systems that pushes after the merge queue skip
-        type: boolean
-        default: false
 
 # A new push to a pull request cancels its run that is still going. Every
-# other run has a group of its own, so the runs on master all finish.
+# other run has a group of its own, so it finishes.
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -70,7 +57,9 @@ env:
 
 jobs:
   # Docs, version or code, and which parts changed. Documentation and
-  # version-only changes build nothing. See the header of changes.yml.
+  # version-only changes build nothing. See the header of changes.yml. This job
+  # also fails on a pull request into master that is not a promotion, unless the
+  # owner gave it the label hotfix.
   #
   # The variable CI_PAUSED, "on" for the repository, pauses CI
   # (/personal-rules:ci-pause): this job is skipped, and with it every other, so
@@ -78,9 +67,8 @@ jobs:
   # by hand tests as always, and so does a release, in release.yml.
   changes:
     if: vars.CI_PAUSED != 'on' || github.ref_type == 'tag' || github.event_name == 'workflow_dispatch'
-    uses: RangelReale/personal-ai-rules/.github/workflows/changes.yml@v1.1.0
+    uses: RangelReale/personal-ai-rules/.github/workflows/changes.yml@v1.8.0
     with:
-      refresh: ${{ github.event_name == 'schedule' || inputs.refresh == true }}
       version-files: VERSION
       # Read only by the release or by developers. make-brand-icons.mjs writes
       # resources/brands/simple-icons.json, which is committed and is code.
@@ -90,17 +78,16 @@ jobs:
         tools/sign-macos.sh tools/notarise-macos.sh tools/package-macos.sh
       components: |
         extension: extension
-      # Files only some systems compile or read: changing them also builds
-      # those systems. Code, tests and CMake files named
-      # *_<system>[_<system>].* are built only on the systems their name lists
-      # (mp_select_system_files, mp_include_system_files). Linux is always
-      # built, so it needs no line.
+      # Files only some systems compile or read. A change to them starts no run
+      # of those systems: it tells /personal-rules:promote which labels to
+      # recommend. Code, tests and CMake files named *_<system>[_<system>].* are
+      # built only on the systems their name lists (mp_select_system_files,
+      # mp_include_system_files). Linux is always built, so it needs no line.
       platforms: |
         macos: src/*_macos* host/*_macos* tests/*_macos* cmake/*_macos* resources/macos resources/app/mirantepages.icns
         windows: src/*_windows* host/*_windows* tests/*_windows* cmake/*_windows* resources/app/mirantepages.rc.in resources/app/mirantepages.ico
 
-  # Linux always; macOS and Windows on a full run or when their own files
-  # changed.
+  # Linux always; macOS and Windows on a full run or with their label.
   build:
     name: build (${{ matrix.os }})
     needs: [changes, extension]
@@ -156,14 +143,14 @@ jobs:
 
       # CMakeLists.txt compiles through ccache when it finds it. The action
       # installs ccache where it is missing, which on Windows the step above
-      # has already done. Only runs on master save the cache, so branches read
-      # master's cache and do not push it out of the 10 GB limit.
+      # has already done. Every run saves the cache, so a promotion's next run,
+      # after a fix, reads what its last one compiled. Another promotion reads
+      # only what a run on master saved.
       - name: Cache compiling
         uses: hendrikmuhs/ccache-action@v1.2
         with:
           key: ${{ matrix.os }}-ci-no-pch
           max-size: 500M
-          save: ${{ github.ref == 'refs/heads/master' }}
 
       - name: Install Linux packages
         if: runner.os == 'Linux'
@@ -305,7 +292,7 @@ jobs:
   changelog:
     needs: changes
     if: github.event_name == 'pull_request'
-    uses: RangelReale/personal-ai-rules/.github/workflows/changelog-check.yml@v1.1.0
+    uses: RangelReale/personal-ai-rules/.github/workflows/changelog-check.yml@v1.8.0
 
   # The only check a branch protection needs. Skipped jobs pass, so jobs can
   # be added without touching the protection: list every other job in needs.

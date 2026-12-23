@@ -1,6 +1,6 @@
 # 0107. CI can be paused, and `master` leaves macOS to the merge queue
 
-- Status: Accepted
+- Status: Superseded by 0108
 - Date: 2026-12-22
 
 ## Context

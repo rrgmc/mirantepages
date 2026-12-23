@@ -1,0 +1,1 @@
+- manual: on a Mac, with an installed build, hide the app and rest the pointer on its menu bar icon: the app stays hidden.
