@@ -1,2 +1,1 @@
-- windows: `doubleClickSelectsWholeWords()` and `copyAddress()` in `tests/kinds/tst_web_view.cpp` ran on macOS only. They depend on the system's font and clipboard.
 - manual: a double-click in the address field with a real mouse, moving it a little before the release, and the "Address copied" tooltip of the Copy Address button. The tests send the mouse events themselves.

@@ -547,10 +547,10 @@ void TestSidebarModel::itemToolTipShowsAddress()
     Item page = *f.model.item(mrPage);
     page.config = {{QStringLiteral("url"), address}};
     f.model.setItem(reviewMr, page);
-    const QStringList home = lines(f.at(mrPage));
-    QCOMPARE(home.size(), 3);   // the last line names the focus tab group
-    QCOMPARE(home.at(0), QStringLiteral("MR 13500"));
-    QCOMPARE(home.at(1), address);
+    const QStringList homeLines = lines(f.at(mrPage));
+    QCOMPARE(homeLines.size(), 3);   // the last line names the focus tab group
+    QCOMPARE(homeLines.at(0), QStringLiteral("MR 13500"));
+    QCOMPARE(homeLines.at(1), address);
     QCOMPARE(lines(f.focusAt(today, mrPage)), (QStringList{QStringLiteral("MR 13500"), address}));
 
     page.title = address;
