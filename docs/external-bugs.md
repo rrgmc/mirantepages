@@ -18,6 +18,16 @@ Add a section under [Entries](#entries), newest first, with these parts:
 
 ## Entries
 
+### Qt: a double-click in a QLineEdit selects only part of a word
+
+- **Found.** 2026-12-24, Mirante Pages 1.15.0, Qt 6.10.3, on macOS 27.3.
+- **Symptom.** A double-click on a word of the address field often selects the word only up to the pointer, such as "helmch" of "helmcharts".
+- **Signature.** The selection starts at the word's start and ends at the pointer. It needs a mouse move, of a pixel or more, between the second press and its release.
+- **Cause.** `QLineEdit::mouseDoubleClickEvent` selects the word, but `QLineEdit::mouseMoveEvent` does not know that the drag began with a double-click: it moves the cursor to the pointer and keeps the selection's start. A move after a triple click cuts the selection the same way. Found from the behaviour of the events, not from reading Qt's source.
+- **Upstream.** Not reported. Qt's bug reports were not searched.
+- **In the app.** `WordLineEdit` in `src/kinds/web/` selects by whole words during such a drag. The address fields use it; the app's other line edits keep Qt's behaviour.
+- **Remove when.** `doubleClickSelectsWholeWords()` in `tests/kinds/tst_web_view.cpp` passes with a plain `QLineEdit`.
+
 ### AppKit: showing a tooltip unhides a hidden app
 
 - **Found.** 2026-12-22, Mirante Pages 1.13.0, Qt 6.10.3, on macOS 27.3.

@@ -1,7 +1,7 @@
 // Adapted from mirante-core src/web/AddressField.h.
 #pragma once
 
-#include <QLineEdit>
+#include "kinds/web/WordLineEdit.h"
 
 namespace mirantepages {
 
@@ -10,7 +10,7 @@ namespace mirantepages {
 // whole address, selected. Unlike Mirante's, it can be edited: Enter emits
 // addressEntered() with the text, and Escape puts the current address back.
 // While the user edits, a new current address does not replace the text.
-class AddressField : public QLineEdit {
+class AddressField : public WordLineEdit {
     Q_OBJECT
 public:
     explicit AddressField(QWidget *parent = nullptr);

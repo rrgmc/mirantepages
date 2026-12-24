@@ -296,6 +296,7 @@ private slots:
     void taskSquare();
     void itemRoles();
     void unknownKindIcon();
+    void itemToolTipShowsAddress();
     void duplicateIdsShowTheirOwnRows();
     void indexOfEveryKind();
     void sameShapeChangeRepaints();
@@ -527,6 +528,48 @@ void TestSidebarModel::unknownKindIcon()
         QTextDocumentFragment::fromHtml(f.at(video).data(Qt::ToolTipRole).toString()).toPlainText();
     QVERIFY(tip.startsWith(f.at(video).data(Qt::DisplayRole).toString() + QLatin1Char('\n')));
     QVERIFY(tip.contains(QStringLiteral("video")));
+}
+
+// The tooltip of an item row, in its home and in Focus, shows the saved
+// address on the second line. An item without an address has only its title,
+// and a title that is the address is not repeated.
+void TestSidebarModel::itemToolTipShowsAddress()
+{
+    const QString address = QStringLiteral("https://git.example.com/mr/13500?tab=changes&view=<b>all</b>");
+    Fixture f(focusData());
+    registerKinds(f.kinds);
+    const auto lines = [](const QModelIndex &index) {
+        return QTextDocumentFragment::fromHtml(index.data(Qt::ToolTipRole).toString())
+            .toPlainText()
+            .split(QLatin1Char('\n'));
+    };
+
+    Item page = *f.model.item(mrPage);
+    page.config = {{QStringLiteral("url"), address}};
+    f.model.setItem(reviewMr, page);
+    const QStringList homeLines = lines(f.at(mrPage));
+    QCOMPARE(homeLines.size(), 3);   // the last line names the focus tab group
+    QCOMPARE(homeLines.at(0), QStringLiteral("MR 13500"));
+    QCOMPARE(homeLines.at(1), address);
+    QCOMPARE(lines(f.focusAt(today, mrPage)), (QStringList{QStringLiteral("MR 13500"), address}));
+
+    page.title = address;
+    f.model.setItem(reviewMr, page);
+    QCOMPARE(lines(f.focusAt(today, mrPage)), QStringList{address});
+
+    // A long address is whole, in lines that fit a screen.
+    const QString longAddress = QStringLiteral("https://git.example.com/") + QString(250, QLatin1Char('a'));
+    page.title = QStringLiteral("MR 13500");
+    page.config = {{QStringLiteral("url"), longAddress}};
+    f.model.setItem(reviewMr, page);
+    QStringList broken = lines(f.focusAt(today, mrPage));
+    QCOMPARE(broken.takeFirst(), QStringLiteral("MR 13500"));
+    QCOMPARE(broken.size(), 3);
+    QCOMPARE(broken.join(QString()), longAddress);
+
+    page.config = {};
+    f.model.setItem(reviewMr, page);
+    QCOMPARE(lines(f.focusAt(today, mrPage)), QStringList{QStringLiteral("MR 13500")});
 }
 
 // An id held twice: each row shows its own tab group or item, not the first
