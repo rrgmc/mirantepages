@@ -1,1 +1,0 @@
-- A double-click in the address field selects the whole word, also when the mouse moves a little during the click.

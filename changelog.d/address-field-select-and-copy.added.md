@@ -1,1 +1,0 @@
-- A Copy Address button beside the address field copies the page's address to the clipboard.
