@@ -1,0 +1,1 @@
+- manual: the tooltip was only tested offscreen. Hover a web page in the sidebar, and one with an address over 100 characters: the address shows under the title, and the tooltip fits the screen.
