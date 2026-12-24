@@ -20,7 +20,7 @@ constexpr int kMinimumWidth = 80;
 } // namespace
 
 AddressField::AddressField(QWidget *parent)
-    : QLineEdit(parent)
+    : WordLineEdit(parent)
 {
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     setPlaceholderText(tr("Type an address"));
@@ -37,21 +37,21 @@ QString AddressField::address() const { return m_address; }
 
 QSize AddressField::sizeHint() const
 {
-    QSize size = QLineEdit::sizeHint();
+    QSize size = WordLineEdit::sizeHint();
     size.setWidth(kPreferredWidth);
     return size;
 }
 
 QSize AddressField::minimumSizeHint() const
 {
-    QSize size = QLineEdit::minimumSizeHint();
+    QSize size = WordLineEdit::minimumSizeHint();
     size.setWidth(kMinimumWidth);
     return size;
 }
 
 void AddressField::focusInEvent(QFocusEvent *event)
 {
-    QLineEdit::focusInEvent(event);
+    WordLineEdit::focusInEvent(event);
     // Back from the context menu, the text and its selection stay as they
     // were.
     if (event->reason() == Qt::PopupFocusReason)
@@ -69,7 +69,7 @@ void AddressField::focusInEvent(QFocusEvent *event)
 // menu, or another popup, is open.
 void AddressField::focusOutEvent(QFocusEvent *event)
 {
-    QLineEdit::focusOutEvent(event);
+    WordLineEdit::focusOutEvent(event);
     if (event->reason() == Qt::PopupFocusReason)
         return;
     setModified(false);
@@ -78,7 +78,7 @@ void AddressField::focusOutEvent(QFocusEvent *event)
 
 void AddressField::resizeEvent(QResizeEvent *event)
 {
-    QLineEdit::resizeEvent(event);
+    WordLineEdit::resizeEvent(event);
     updateText();
 }
 
@@ -100,7 +100,7 @@ void AddressField::keyPressEvent(QKeyEvent *event)
         event->accept();
         return;
     default:
-        QLineEdit::keyPressEvent(event);
+        WordLineEdit::keyPressEvent(event);
     }
 }
 

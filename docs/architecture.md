@@ -58,6 +58,8 @@ docs/
 | `IconCache` | web | Pages' icons by page, and one per host for pages not loaded yet, in the app's local data folder. |
 | `WebView`, `MarkdownView` | kinds | The views of the two kinds, made through `ItemKind::createView()`. |
 | `BrowserOnlyView` | kinds | The view of a web page item that opens only in the browser: Open in Browser instead of a page. |
+| `WordLineEdit` | kinds | The line edit under the address fields: a double-click keeps whole words selected when the mouse moves before the release. |
+| `CopyAddressButton` | kinds | The page toolbar's Copy Address button, in both views of a web page item. |
 | `MainWindow` | ui | Sidebar, a `TabArea`, and the warning, conflict, Undo and update bars. Saves and restores what each workspace shows. |
 | `MainToolBar` | ui | The toolbar across the top: Sidebar, Back, Forward, New, Inbox, the group filter's box, the search field that opens the switcher, Downloads with its progress ring, and Settings. |
 | `TabArea` | ui | The breadcrumb and the shown tab group, Inbox or Trash, with the open ones kept out of sight, and the tab shortcuts. |

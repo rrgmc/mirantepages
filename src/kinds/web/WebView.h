@@ -21,10 +21,10 @@ class PageArea;
 // a PageArea in the item's profile. See docs/ui.md#the-page-toolbar,
 // docs/item-kinds.md#web-page and docs/web-views.md.
 //
-// The toolbar holds Back, Forward, Reload, the address field, Save this page
-// and Back to saved (shown only for an item whose current address differs
-// from its saved one, fragments ignored), and Open in Browser. Save this page
-// asks before it replaces the saved address. Typing an
+// The toolbar holds Back, Forward, Reload, the address field, Copy Address,
+// Save this page and Back to saved (shown only for an item whose current
+// address differs from its saved one, fragments ignored), and Open in
+// Browser. Save this page asks before it replaces the saved address. Typing an
 // address and pressing Enter loads it without saving it. Ctrl+F opens a find
 // bar above the page; Ctrl++, Ctrl+- and Ctrl+0 zoom, and the zoom is saved
 // in config.zoom, written only when not 1. Ctrl+Shift+O opens the current

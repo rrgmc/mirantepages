@@ -187,7 +187,7 @@ Only `http` and `https` addresses are sent. The page opens without its state: th
 A web page item can open only in the browser, for a site that does not work in the app, such as a Google page for a personal Google account (see [the known risk](#known-risk-sign-in-in-an-embedded-browser)). It is **Open Only in Browser** in the tab's context menu, or the check box "Open only in the browser" on the item dialog's Advanced tab, kept in the item as `browserOnly`, so it is synced. See [decision 0089](decisions/0089-pages-that-open-only-in-the-browser.md).
 
 - **The tab** loads no page. Its body shows the site's host, the line "This page opens only in the browser.", an **Open in Browser** button, an **Open in Chrome** button while the extension is connected, and how to show the page in the app again. Selecting the item in the sidebar shows this body, as for any item.
-- **The toolbar** holds the saved address, read only, and Open in Browser. `Ctrl+Shift+O` opens the saved address, as in a page's toolbar.
+- **The toolbar** holds the saved address, read only, Copy Address and Open in Browser. `Ctrl+Shift+O` opens the saved address, as in a page's toolbar.
 - **The buttons** open the saved address as the menus' entries do: Open in Browser in the default browser, Open in Chrome through the extension.
 - **No page.** The view is light, like a note's: staged loading and the pool of hidden pages skip it, and the tab's menu has no Reload or Back to Saved. Copy Address, Open in Browser on a tab group, and the other commands use the saved address.
 - **Switching** makes the tab's view again. Turned off, the page loads at its saved address once its tab shows.

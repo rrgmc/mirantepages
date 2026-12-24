@@ -5,6 +5,7 @@
 // Chrome version from the config and its reload; the automatic reload; the
 // title and icon reaching the context; a page's new window request reaching
 // the context; Open in Browser; find; typed text kept while a popup is open;
+// whole words selected by a double-click in the address field; Copy Address;
 // the busy bar and the turning Reload icon while a page loads; and the pure typedAddress() and sameAddress().
 //
 // Pages load files in a temporary folder, in a profile that keeps nothing.
@@ -14,6 +15,7 @@
 #include "kinds/web/BrowserOnlyView.h"
 #include "kinds/web/BusyIndicators.h"
 #include "kinds/web/WebView.h"
+#include "kinds/web/WordLineEdit.h"
 #include "web/ChromeVersion.h"
 #include "web/MobileMode.h"
 #include "web/PageArea.h"
@@ -26,12 +28,14 @@
 #include <QAbstractButton>
 #include <QAction>
 #include <QBuffer>
+#include <QClipboard>
 #include <QDate>
 #include <QFocusEvent>
 #include <QFile>
 #include <QImage>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMouseEvent>
 #include <QMenu>
 #include <QSignalSpy>
 #include <QTcpServer>
@@ -127,6 +131,26 @@ QAction *action(QWidget &view, const char *name)
 }
 
 } // namespace
+
+// The first x of a line edit whose nearest gap between characters is at
+// position, which is about the middle of the character before it.
+int firstXAt(QLineEdit &field, int position)
+{
+    for (int x = 0; x < field.width(); ++x) {
+        if (field.cursorPositionAt(QPoint(x, field.height() / 2)) >= position)
+            return x;
+    }
+    return -1;
+}
+
+void sendMouse(QLineEdit &field, QEvent::Type type, int x)
+{
+    const QPointF pos(x, field.height() / 2);
+    const bool move = type == QEvent::MouseMove;
+    QMouseEvent event(type, pos, field.mapToGlobal(pos), move ? Qt::NoButton : Qt::LeftButton,
+                      type == QEvent::MouseButtonRelease ? Qt::NoButton : Qt::LeftButton, Qt::NoModifier);
+    QCoreApplication::sendEvent(&field, &event);
+}
 
 class TestWebView : public QObject {
     Q_OBJECT
@@ -456,6 +480,97 @@ private slots:
         QCoreApplication::sendEvent(&field, &away);
         QVERIFY(field.text() != QStringLiteral("example.org"));
         QVERIFY(!field.isModified());
+    }
+
+    // A double-click selects the word clicked, and the small moves before
+    // the release do not cut it. A longer move adds whole words.
+    void doubleClickSelectsWholeWords()
+    {
+        const QString text = QStringLiteral("https://example.com/central-helmcharts/-/requests/713");
+        const QString word = QStringLiteral("helmcharts");
+        const int start = int(text.indexOf(word));
+        const int end = start + int(word.size());
+        WordLineEdit field;
+        field.resize(900, field.sizeHint().height());
+        field.setText(text);
+        field.show();
+
+        const auto doubleClick = [&](int x) {
+            sendMouse(field, QEvent::MouseButtonPress, x);
+            sendMouse(field, QEvent::MouseButtonRelease, x);
+            sendMouse(field, QEvent::MouseButtonDblClick, x);
+        };
+
+        const int middle = firstXAt(field, start + 6);
+        QVERIFY(middle > 0);
+        doubleClick(middle);
+        QCOMPARE(field.selectedText(), word);
+        for (const int x : {middle + 1, middle - 1, middle + 20, middle - 20}) {
+            sendMouse(field, QEvent::MouseMove, x);
+            QCOMPARE(field.selectedText(), word);
+        }
+
+        // On to "requests", back to "central", and back to the word.
+        sendMouse(field, QEvent::MouseMove, firstXAt(field, int(text.indexOf(QStringLiteral("requests"))) + 3));
+        QCOMPARE(field.selectedText(), QStringLiteral("helmcharts/-/requests"));
+        sendMouse(field, QEvent::MouseMove, firstXAt(field, int(text.indexOf(QStringLiteral("central"))) + 3));
+        QCOMPARE(field.selectedText(), QStringLiteral("central-helmcharts"));
+        sendMouse(field, QEvent::MouseMove, middle);
+        QCOMPARE(field.selectedText(), word);
+        sendMouse(field, QEvent::MouseButtonRelease, middle);
+        QCOMPARE(field.selectedText(), word);
+
+        // The halves of the word's first and last characters count as the
+        // word too.
+        doubleClick(firstXAt(field, end) + 1);
+        QCOMPARE(field.selectedText(), word);
+        sendMouse(field, QEvent::MouseButtonRelease, middle);
+        doubleClick(firstXAt(field, start + 1) - 1);
+        QCOMPARE(field.selectedText(), word);
+
+        // The third press selects everything, and a small move keeps it.
+        const int x = firstXAt(field, start + 1) - 1;
+        sendMouse(field, QEvent::MouseButtonRelease, x);
+        sendMouse(field, QEvent::MouseButtonPress, x);
+        QCOMPARE(field.selectedText(), text);
+        sendMouse(field, QEvent::MouseMove, x + 1);
+        QCOMPARE(field.selectedText(), text);
+        sendMouse(field, QEvent::MouseButtonRelease, x + 1);
+
+        // A press and a move still select by characters.
+        QTest::qWait(QApplication::doubleClickInterval() + 50);
+        sendMouse(field, QEvent::MouseButtonPress, firstXAt(field, start));
+        sendMouse(field, QEvent::MouseMove, firstXAt(field, start + 4));
+        sendMouse(field, QEvent::MouseButtonRelease, firstXAt(field, start + 4));
+        QCOMPARE(field.selectedText(), QStringLiteral("helm"));
+
+        // An empty field has no word.
+        field.clear();
+        doubleClick(5);
+        sendMouse(field, QEvent::MouseMove, 8);
+        QVERIFY(!field.hasSelectedText());
+    }
+
+    // Copy Address copies the current address, percent-encoded, not a text
+    // typed and not entered. Without an address it is disabled.
+    void copyAddress()
+    {
+        const QUrl saved(QStringLiteral("https://example.com/a%20b?q=%C3%A9#c"));
+        FakeItemContext context(QJsonObject{{QStringLiteral("url"), saved.toString(QUrl::FullyEncoded)}});
+        WebView view(context);
+        auto *button = view.toolbar()->findChild<QAbstractButton *>(QStringLiteral("copyAddressButton"));
+        QVERIFY(button);
+        QVERIFY(button->isEnabled());
+        view.addressField()->setText(QStringLiteral("example.org"));
+        QGuiApplication::clipboard()->setText(QStringLiteral("before"));
+        button->click();
+        QCOMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("https://example.com/a%20b?q=%C3%A9#c"));
+
+        FakeItemContext blank(QJsonObject{});
+        WebView blankView(blank);
+        button = blankView.toolbar()->findChild<QAbstractButton *>(QStringLiteral("copyAddressButton"));
+        QVERIFY(button);
+        QVERIFY(!button->isEnabled());
     }
 
     void itemWithoutAddressLoadsNothing()
@@ -1018,6 +1133,11 @@ private slots:
         open->trigger();
         QCOMPARE(context.browserOpens.size(), 3);
         QCOMPARE(context.browserOpens.last(), QList<QUrl>{saved});
+
+        auto *copy = view.toolbar()->findChild<QAbstractButton *>(QStringLiteral("copyAddressButton"));
+        QVERIFY(copy);
+        copy->click();
+        QCOMPARE(QGuiApplication::clipboard()->text(), saved.toString());
 
         // Open in Chrome shows only while the extension is connected, checked
         // each time the view shows.
