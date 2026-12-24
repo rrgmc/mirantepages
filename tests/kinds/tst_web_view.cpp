@@ -37,6 +37,7 @@
 #include <QLineEdit>
 #include <QMouseEvent>
 #include <QMenu>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QTcpServer>
 #include <QTcpSocket>
@@ -490,6 +491,10 @@ private slots:
         const QString word = QStringLiteral("helmcharts");
         const int start = int(text.indexOf(word));
         const int end = start + int(word.size());
+        // A slow computer must not end the wait for a triple click early.
+        const int interval = QApplication::doubleClickInterval();
+        const auto restore = qScopeGuard([interval] { QApplication::setDoubleClickInterval(interval); });
+        QApplication::setDoubleClickInterval(60000);
         WordLineEdit field;
         field.resize(900, field.sizeHint().height());
         field.setText(text);
@@ -537,12 +542,16 @@ private slots:
         QCOMPARE(field.selectedText(), text);
         sendMouse(field, QEvent::MouseButtonRelease, x + 1);
 
-        // A press and a move still select by characters.
-        QTest::qWait(QApplication::doubleClickInterval() + 50);
-        sendMouse(field, QEvent::MouseButtonPress, firstXAt(field, start));
-        sendMouse(field, QEvent::MouseMove, firstXAt(field, start + 4));
-        sendMouse(field, QEvent::MouseButtonRelease, firstXAt(field, start + 4));
-        QCOMPARE(field.selectedText(), QStringLiteral("helm"));
+        // A press and a move still select by characters. The field is a new
+        // one, as the first still waits for a triple click.
+        WordLineEdit plain;
+        plain.resize(field.size());
+        plain.setText(text);
+        plain.show();
+        sendMouse(plain, QEvent::MouseButtonPress, firstXAt(plain, start));
+        sendMouse(plain, QEvent::MouseMove, firstXAt(plain, start + 4));
+        sendMouse(plain, QEvent::MouseButtonRelease, firstXAt(plain, start + 4));
+        QCOMPARE(plain.selectedText(), QStringLiteral("helm"));
 
         // An empty field has no word.
         field.clear();
