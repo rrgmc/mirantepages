@@ -1,1 +1,0 @@
-- The tooltip of an item in the sidebar shows its full address under its title.

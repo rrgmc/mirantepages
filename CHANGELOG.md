@@ -2,6 +2,20 @@
 
 All notable changes to Mirante Pages are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.16.0] - 2026-12-24
+
+### Added
+
+- A Copy Address button beside the address field copies the page's address to the clipboard.
+
+### Changed
+
+- The tooltip of an item in the sidebar shows its full address under its title.
+
+### Fixed
+
+- A double-click in the address field selects the whole word, also when the mouse moves a little during the click.
+
 ## [1.15.0] - 2026-12-23
 
 ### Changed
