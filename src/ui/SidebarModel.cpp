@@ -228,6 +228,22 @@ void emitFocusChanged(SidebarModel *model)
         emitChanged(model, model->index(row, 0, focus));
 }
 
+// An address broken into lines, so a very long one does not make a tooltip
+// wider than the screen.
+QString inLines(const QString &address)
+{
+    constexpr qsizetype lineLength = 100;
+    QStringList lines;
+    for (qsizetype start = 0; start < address.size();) {
+        qsizetype end = std::min(start + lineLength, address.size());
+        if (end < address.size() && address.at(end).isLowSurrogate())
+            --end;   // keep both halves of a character on one line
+        lines.append(address.sliced(start, end - start));
+        start = end;
+    }
+    return lines.join(QLatin1Char('\n'));
+}
+
 } // namespace
 
 struct SidebarModel::Private {
@@ -848,13 +864,17 @@ QVariant SidebarModel::data(const QModelIndex &index, int role) const
         if (role == FocusMarkerRole)
             return focusGroup ? QVariant(tints::tabGroupColour(focusGroup->colour, QApplication::palette()))
                               : QVariant();
-        // The whole title, which the narrow sidebar may cut short. An item of
+        // The whole title, which the narrow sidebar may cut short, then the
+        // saved address, unless the title is that address already. An item of
         // an unknown kind also says so, and an item in a focus tab group
         // names it.
         // Plain text, since a page or a plugin sets the title, and a tooltip
         // would otherwise guess rich text.
         if (role == Qt::ToolTipRole) {
             QString text = displaynames::itemTitle(*item, kind);
+            const QString address = kind ? kind->address(item->config) : QString();
+            if (!address.isEmpty() && address != text)
+                text += QLatin1Char('\n') + inLines(address);
             if (!kind)
                 text += QLatin1Char('\n') + tr("A kind of item this version does not know: %1").arg(item->kind);
             if (focusGroup) {
@@ -862,7 +882,10 @@ QVariant SidebarModel::data(const QModelIndex &index, int role) const
                     focusGroup->name.isEmpty() ? tr("Untitled focus tab group") : focusGroup->name;
                 text += QLatin1Char('\n') + tr("In Focus") + QStringLiteral(" › ") + name;
             }
-            return Qt::convertFromPlainText(text);
+            // Only the line breaks in the text break a line: a tooltip would
+            // otherwise break even a short address at its punctuation.
+            return QString(QStringLiteral("<p style='white-space:pre'>") + text.toHtmlEscaped()
+                           + QStringLiteral("</p>"));
         }
         return {};
     }

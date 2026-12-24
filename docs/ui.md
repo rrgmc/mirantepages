@@ -408,7 +408,7 @@ Mirante Pages looks like Mirante. Standard controls, such as buttons, menus, lis
   - Task names are in a medium weight, so a task stands out from the tab groups under it.
   - Tab group rows have a dot in their colour and their number of items, dimmed, on the right. The name is in the full text colour; a muted name looked disabled.
   - An expanded tab group has a rail: a 2 pixel line in its colour, from under its dot down the indentation of its items to its last item, as Chrome underlines the tabs of a group. It binds the tab group and its items into one block without another background.
-  - Item rows show the item's [icon](#item-icons), and its whole title in a tooltip, since the sidebar may cut it short.
+  - Item rows show the item's [icon](#item-icons), and its whole title in a tooltip, since the sidebar may cut it short. The tooltip's second line is the item's full saved address, if it has one that is not already its title. An address over 100 characters continues on more lines.
   - Done and archived tasks, when shown, are dimmed.
 - **Icons** are single-colour line drawings, 16 by 16, with a 1.2 pixel stroke in grey (`#4b5563`), as Mirante's. The style redraws them, and any other icon of one colour, in the highlighted text colour on the current tab. Mirante's icons are copied where they fit, such as back, reload, open in browser, filter, expand and collapse. New ones, such as tab group, Inbox, favorites, Markdown, keep and save page, are drawn in the same way. A page's own icon (favicon), a brand logo and an image file are shown in their colours.
 - **The warning bar** and the Undo bar have dark text on amber, with no frame.
