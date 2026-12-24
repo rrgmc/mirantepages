@@ -5,6 +5,7 @@
 #include "kinds/ItemKind.h"
 #include "kinds/web/AddressField.h"
 #include "kinds/web/BusyIndicators.h"
+#include "kinds/web/CopyAddressButton.h"
 #include "kinds/web/FindBar.h"
 #include "web/ChromeVersion.h"
 #include "web/MobileMode.h"
@@ -116,6 +117,7 @@ struct WebView::Private {
     QToolButton *reload = nullptr;
     SpinningIcon *reloadSpinner = nullptr;   // turns the Reload icon while loading
     AddressField *address = nullptr;
+    CopyAddressButton *copyAddress = nullptr;
     QToolButton *savePage = nullptr;
     std::function<bool(const QUrl &)> confirmSave;
     QToolButton *backToSaved = nullptr;
@@ -186,6 +188,7 @@ struct WebView::Private {
 
         address = new AddressField(toolbar);
         address->setObjectName(QStringLiteral("address"));
+        copyAddress = new CopyAddressButton(context, [this] { return currentUrl(); }, toolbar);
 
         savePage = toolButton(toolbar, QStringLiteral("savePageButton"), tr("Save this page"),
                               tr("Make this page the saved address"));
@@ -209,6 +212,7 @@ struct WebView::Private {
         layout->addWidget(forward);
         layout->addWidget(reload);
         layout->addWidget(address, 1);
+        layout->addWidget(copyAddress);
         layout->addWidget(savePage);
         layout->addWidget(backToSaved);
         layout->addWidget(browser);
@@ -482,6 +486,7 @@ struct WebView::Private {
         reload->setToolTip(loading ? tr("Stop") : tr("Reload"));
         const QUrl current = currentUrl();
         address->setAddress(current.toDisplayString());
+        copyAddress->setEnabled(!current.isEmpty());
         browser->setEnabled(!current.isEmpty());
         updateButtons();
     }

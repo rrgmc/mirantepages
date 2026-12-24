@@ -204,7 +204,8 @@ A page can open a new tab, for example with a link that has `target="_blank"`, o
 A web page tab has a toolbar:
 
 - **Back**, **Forward**, **Reload**. While the page loads, the Reload icon turns, and a click on it stops the load.
-- **Address**: the page's current address. Typing a new address and pressing `Enter` loads it, but does not change the saved address.
+- **Address**: the page's current address. Typing a new address and pressing `Enter` loads it, but does not change the saved address. A double-click selects a whole word, and dragging on from it adds whole words; a third click selects the whole address.
+- **Copy Address**: the button beside the address copies the page's current address to the clipboard, and a short tooltip says so. An address typed but not entered is not copied. The toolbar of a page that [opens only in the browser](web-views.md#pages-that-open-only-in-the-browser) has this button too.
 - **Saved address marker.** When the current address differs from the item's [saved address](item-kinds.md#saved-address), the toolbar shows two buttons: **Save this page**, which asks for confirmation and then makes the current address the saved one, and **Back to saved**, which loads the saved address. See [decision 0007](decisions/0007-saved-address-changes-only-on-request.md).
 - **Open in Browser** (`Ctrl+Shift+O`): opens the current address in the browser. See [opening pages in the browser](web-views.md#opening-pages-in-the-browser).
 - **Find in page** (`Ctrl+F`) and **zoom** (`Ctrl++`, `Ctrl+-`, `Ctrl+0`) work as in Chrome.

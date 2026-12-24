@@ -22,8 +22,9 @@ class ItemContext;
 // extension is connected, and how to show the page here again. Open in
 // Browser uses the default browser; Open in Chrome the extension (decision
 // 0087).
-// The toolbar holds the saved address, read only, and Open in Browser.
-// Ctrl+Shift+O opens the saved address in the browser, as in WebView.
+// The toolbar holds the saved address, read only, Copy Address and Open in
+// Browser. Ctrl+Shift+O opens the saved address in the browser, as in
+// WebView.
 // See docs/web-views.md#pages-that-open-only-in-the-browser.
 class BrowserOnlyView : public ItemView {
     Q_OBJECT

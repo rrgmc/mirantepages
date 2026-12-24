@@ -1,6 +1,8 @@
 #include "kinds/web/BrowserOnlyView.h"
 
 #include "kinds/ItemContext.h"
+#include "kinds/web/CopyAddressButton.h"
+#include "kinds/web/WordLineEdit.h"
 
 #include <QAction>
 #include <QFont>
@@ -8,7 +10,6 @@
 #include <QJsonObject>
 #include <QKeySequence>
 #include <QLabel>
-#include <QLineEdit>
 #include <QPointer>
 #include <QPushButton>
 #include <QToolButton>
@@ -47,7 +48,8 @@ struct BrowserOnlyView::Private {
     // The toolbar has no parent until the tab group view takes it, and the
     // view deletes it, wherever it is by then.
     QPointer<QWidget> toolbar;
-    QLineEdit *address = nullptr;
+    WordLineEdit *address = nullptr;
+    CopyAddressButton *copyAddress = nullptr;
     QToolButton *browser = nullptr;
 
     QLabel *host = nullptr;
@@ -106,9 +108,10 @@ struct BrowserOnlyView::Private {
         toolbar = new QWidget;
         toolbar->setObjectName(QStringLiteral("webToolbar"));
 
-        address = new QLineEdit(toolbar);
+        address = new WordLineEdit(toolbar);
         address->setObjectName(QStringLiteral("address"));
         address->setReadOnly(true);
+        copyAddress = new CopyAddressButton(context, [this] { return savedUrl(); }, toolbar);
 
         const QKeySequence keys(Qt::CTRL | Qt::SHIFT | Qt::Key_O);
         browser = new QToolButton(toolbar);
@@ -123,6 +126,7 @@ struct BrowserOnlyView::Private {
         layout->setContentsMargins(0, 0, 0, 0);
         layout->setSpacing(2);
         layout->addWidget(address, 1);
+        layout->addWidget(copyAddress);
         layout->addWidget(browser);
 
         QObject::connect(browser, &QToolButton::clicked, q, [this] { openInBrowser(); });
@@ -149,6 +153,7 @@ struct BrowserOnlyView::Private {
         address->setText(url.toDisplayString());
         open->setEnabled(!url.isEmpty());
         chrome->setEnabled(!url.isEmpty());
+        copyAddress->setEnabled(!url.isEmpty());
         browser->setEnabled(!url.isEmpty());
         updateChrome();
     }
