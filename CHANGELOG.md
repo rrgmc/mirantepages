@@ -2,6 +2,13 @@
 
 All notable changes to Mirante Pages are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.17.0] - 2026-12-25
+
+### Added
+
+- Settings has Markdown text size, for the editor and the preview of Markdown notes.
+- Settings has Window colour, which paints the title bar, the toolbar and the sidebar, so the window is easy to tell from others. It offers soft and muted dark colours, or any other. The sidebar's tree can keep the system's colours.
+
 ## [1.16.0] - 2026-12-24
 
 ### Added
