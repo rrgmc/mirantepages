@@ -154,17 +154,17 @@ struct SettingsDialog::Private {
         appearance->addItem(SettingsDialog::tr("Dark"), int(Qt::ColorScheme::Dark));
         appearance->setCurrentIndex(qMax(0, appearance->findData(int(settings->appearance()))));
 
-        windowColour = new ColourChooser(true, SettingsDialog::tr("Window colour"), framecolour::presets(), box);
+        windowColour = new ColourChooser(true, SettingsDialog::tr("Window color"), framecolour::presets(), box);
         windowColour->setObjectName(QStringLiteral("windowColour"));
         windowColour->setColour(settings->windowColour());
-        windowColour->setToolTip(SettingsDialog::tr("Colours the window's title bar, toolbar and sidebar, to tell "
+        windowColour->setToolTip(SettingsDialog::tr("Colors the window's title bar, toolbar and sidebar, to tell "
                                                     "Mirante Pages from other windows. None keeps the system's "
-                                                    "colour."));
+                                                    "color."));
 
-        windowColourOnTree = new QCheckBox(SettingsDialog::tr("Colour the sidebar's tree too"), box);
+        windowColourOnTree = new QCheckBox(SettingsDialog::tr("Color the sidebar's tree too"), box);
         windowColourOnTree->setObjectName(QStringLiteral("windowColourOnTree"));
         windowColourOnTree->setToolTip(SettingsDialog::tr("Off, the tree of groups, projects and tasks keeps the "
-                                                          "system's colours."));
+                                                          "system's colors."));
         windowColourOnTree->setChecked(settings->windowColourOnTree());
         windowColourOnTree->setEnabled(!windowColour->colour().isEmpty());
         QObject::connect(windowColour, &ColourChooser::colourChosen, windowColourOnTree,
@@ -207,7 +207,7 @@ struct SettingsDialog::Private {
 
         auto *form = new QFormLayout(box);
         form->addRow(SettingsDialog::tr("Appearance:"), appearance);
-        form->addRow(SettingsDialog::tr("Window colour:"), windowColour);
+        form->addRow(SettingsDialog::tr("Window color:"), windowColour);
         form->addRow(QString(), windowColourOnTree);
         form->addRow(SettingsDialog::tr("Global hotkey:"), hotkeyRow);
         form->addRow(QString(), hotkeyError);
@@ -446,7 +446,7 @@ SettingsDialog::SettingsDialog(DeviceSettings &settings, QWidget *parent, platfo
                                  "load this many at a time, in tab order."));
     d->hiddenPageLimit->setToolTip(tr("Pages not on screen stay loaded up to this number. Above it, the page "
                                       "hidden longest is unloaded, and loads again when it is shown."));
-    d->unloadHiddenAfter->setToolTip(tr("When the window stays hidden in the tray, minimised or with the app this "
+    d->unloadHiddenAfter->setToolTip(tr("When the window stays hidden in the tray, minimized or with the app this "
                                         "long, every page is unloaded, those of focus tab groups too, to free "
                                         "memory. They load again when the window shows."));
     d->pageIcons->setToolTip(tr("Off, pages show the app's icon for their kind, unless they have an icon of "

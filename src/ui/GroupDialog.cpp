@@ -53,13 +53,13 @@ GroupDialog::GroupDialog(const Group &group, const std::vector<Profile> &profile
     d->name->setObjectName(QStringLiteral("name"));
 
     // The colour: the palette, a swatch for a colour outside it, and "Other…".
-    d->colours = new ColourChooser(false, tr("Group colour"), this);
+    d->colours = new ColourChooser(false, tr("Group color"), this);
     d->colours->setObjectName(QStringLiteral("colour"));
     d->colours->setColour(d->shownColour());
     connect(d->colours, &ColourChooser::colourChosen, this,
             [this](const QString &colour) { d->chosenColour = colour; });
     auto *colourHelp = new QLabel(tr("The group's projects in the sidebar, and the tab strips of its tab groups, "
-                                     "are tinted with this colour."),
+                                     "are tinted with this color."),
                                   this);
     colourHelp->setWordWrap(true);
 
@@ -70,7 +70,7 @@ GroupDialog::GroupDialog(const Group &group, const std::vector<Profile> &profile
 
     auto *form = new QFormLayout;
     form->addRow(tr("Name:"), d->name);
-    form->addRow(tr("Colour:"), d->colours);
+    form->addRow(tr("Color:"), d->colours);
     form->addRow(QString(), colourHelp);
     if (!profiles.empty()) {
         d->profile = new ProfileChooser(profiles, inheritedText, this);

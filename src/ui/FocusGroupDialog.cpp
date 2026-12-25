@@ -69,7 +69,7 @@ FocusGroupDialog::FocusGroupDialog(const FocusGroup &focusGroup, const Model &mo
 
     auto *form = new QFormLayout;
     form->addRow(tr("Name:"), d->name);
-    form->addRow(tr("Colour:"), d->colours);
+    form->addRow(tr("Color:"), d->colours);
     form->addRow(tr("Group:"), d->group);
 
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);

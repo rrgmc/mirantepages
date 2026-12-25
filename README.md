@@ -1,6 +1,6 @@
 # Mirante Pages
 
-A desktop app that keeps web pages organised by group, project, task and tab group, and opens them as tabs, with a Chrome extension to send pages to it and to open them in the browser.
+A desktop app that keeps web pages organized by group, project, task and tab group, and opens them as tabs, with a Chrome extension to send pages to it and to open them in the browser.
 
 If you keep dozens of Chrome tabs and tab groups open because each belongs to something you are still working on, Mirante Pages gives those pages a home. File them under the task they belong to, close them in Chrome, and open the whole set again, in the app or in Chrome, when you come back to the task.
 
@@ -42,7 +42,7 @@ The app registers the helper that Chrome uses to reach it when it starts. Settin
 ## First steps
 
 1. **Make a workspace.** Choose File > New Workspace…, pick an empty folder, for example one inside your Dropbox or iCloud Drive, and give it a name. The app starts with the read-only sample workspace until you do.
-2. **Organise.** The sidebar holds groups, such as "Work", projects inside them, tasks inside projects, and tab groups inside tasks. Use the `+` button above the sidebar, or the context menus, to make them.
+2. **Organize.** The sidebar holds groups, such as "Work", projects inside them, tasks inside projects, and tab groups inside tasks. Use the `+` button above the sidebar, or the context menus, to make them.
 3. **Add pages.** Open a tab group by clicking it. Each of its pages is a tab. Press `Ctrl+T` (`Cmd+T` on macOS) for a new page, or paste or drop an address on the tab strip. A tab group can also hold Markdown notes.
 4. **Send pages from Chrome.** Click the extension's button to send the current tab, the selected tabs or a whole Chrome tab group to a tab group, or to the Inbox to file later.
 5. **Find anything.** Press `Ctrl+K` (`Cmd+K`) and type part of a tab group's name or a page's title or address.

@@ -1,0 +1,1 @@
+- All text in the app now uses US English spelling, such as "Color" and "Canceled".

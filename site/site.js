@@ -37,7 +37,7 @@ fetch('https://api.github.com/repos/rrgmc/mirantepages/releases/latest')
       const asset = release.assets.find(a => a.name.endsWith(link.dataset.file));
       if (asset) link.href = asset.browser_download_url;
     }
-    const date = new Date(release.published_at).toLocaleDateString('en-GB',
+    const date = new Date(release.published_at).toLocaleDateString('en-US',
       { year: 'numeric', month: 'long', day: 'numeric' });
     const version = element('a', release.tag_name.replace(/^v/, 'Version '));
     version.href = release.html_url;

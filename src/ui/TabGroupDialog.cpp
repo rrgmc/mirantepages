@@ -46,7 +46,7 @@ TabGroupDialog::TabGroupDialog(const TabGroup &tabGroup, const std::vector<Profi
 
     auto *form = new QFormLayout;
     form->addRow(tr("Name:"), d->name);
-    form->addRow(tr("Colour:"), d->colours);
+    form->addRow(tr("Color:"), d->colours);
     if (!profiles.empty()) {
         d->profile = new ProfileChooser(profiles, inheritedText, this);
         d->profile->setObjectName(QStringLiteral("profile"));

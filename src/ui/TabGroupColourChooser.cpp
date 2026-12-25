@@ -24,7 +24,7 @@ namespace {
 QString colourName(const QString &name)
 {
     if (name == QLatin1String("grey"))
-        return TabGroupColourChooser::tr("Grey");
+        return TabGroupColourChooser::tr("Gray");
     if (name == QLatin1String("blue"))
         return TabGroupColourChooser::tr("Blue");
     if (name == QLatin1String("red"))
@@ -157,7 +157,7 @@ TabGroupColourChooser::TabGroupColourChooser(QWidget *parent)
     connect(other, &QToolButton::clicked, this, [this] {
         const QColor initial = tints::tabGroupColour(d->colour, palette());
         platform::showColourPanelOnActiveSpace();
-        const QColor chosen = QColorDialog::getColor(initial, this, tr("Tab group colour"));
+        const QColor chosen = QColorDialog::getColor(initial, this, tr("Tab group color"));
         if (chosen.isValid())
             d->choose(chosen.name());
     });

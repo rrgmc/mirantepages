@@ -97,10 +97,10 @@ TaskDialog::TaskDialog(const Task &task, const Model &model, QWidget *parent)
 
     // The colour: None, the palette, a swatch for a colour outside it, and
     // "Other…". An invalid stored colour shows as None.
-    d->colours = new ColourChooser(true, tr("Task colour"), this);
+    d->colours = new ColourChooser(true, tr("Task color"), this);
     d->colours->setObjectName(QStringLiteral("colour"));
     d->colours->setColour(groupcolours::isValid(task.colour) ? task.colour : QString());
-    auto *colourHelp = new QLabel(tr("A task with a colour shows it as a square in the sidebar and the breadcrumb."),
+    auto *colourHelp = new QLabel(tr("A task with a color shows it as a square in the sidebar and the breadcrumb."),
                                   this);
     colourHelp->setWordWrap(true);
 
@@ -113,7 +113,7 @@ TaskDialog::TaskDialog(const Task &task, const Model &model, QWidget *parent)
     form->addRow(tr("Title:"), d->title);
     form->addRow(tr("Project:"), d->project);
     form->addRow(tr("State:"), d->state);
-    form->addRow(tr("Colour:"), d->colours);
+    form->addRow(tr("Color:"), d->colours);
     form->addRow(QString(), colourHelp);
 
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
