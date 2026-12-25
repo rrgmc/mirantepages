@@ -23,6 +23,13 @@ struct ColourChooser::Private
     QToolButton *none = nullptr;          // only with allowNone
     QToolButton *customSwatch = nullptr;  // a colour outside the palette; hidden without one
 
+    // The group colours stand out by themselves; other palettes may not.
+    QIcon dot(const QString &swatchColour) const
+    {
+        return palette == groupcolours::palette() ? colourDot(QColor(swatchColour))
+                                                  : outlinedColourDot(QColor(swatchColour));
+    }
+
     QToolButton *swatch(const QString &swatchColour, const QString &objectName)
     {
         auto *button = new QToolButton(q);
@@ -30,7 +37,7 @@ struct ColourChooser::Private
         button->setCheckable(true);
         button->setAutoRaise(true);
         button->setIconSize(QSize(20, 20));
-        button->setIcon(colourDot(QColor(swatchColour)));
+        button->setIcon(dot(swatchColour));
         button->setToolTip(swatchColour);
         button->setProperty("colour", swatchColour);
         return button;
@@ -48,7 +55,7 @@ struct ColourChooser::Private
         }
         const bool custom = !palette.contains(colour);
         if (custom) {
-            customSwatch->setIcon(colourDot(QColor(colour)));
+            customSwatch->setIcon(dot(colour));
             customSwatch->setToolTip(colour);
             customSwatch->setProperty("colour", colour);
         }

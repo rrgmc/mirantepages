@@ -419,7 +419,7 @@ Mirante Pages looks like Mirante. Standard controls, such as buttons, menus, lis
 
 ### Window colour
 
-Window colour in [Settings](#settings) paints the main window's frame, so the window is easy to tell from others. The choices are None, eight soft colours, three muted dark ones, and "Other…" for any colour. The group colours are not offered: they are made for dots and pills, and are too strong on so large a part of the window.
+Window colour in [Settings](#settings) paints the main window's frame, so the window is easy to tell from others. The choices are None, eight soft colours, three muted dark ones, and "Other…" for any colour. The group colours are not offered: they are made for dots and pills, and are too strong on so large a part of the window. Each choice is a circle with a darker edge, or a lighter one in the dark appearance, so the pale and the dark ones stand out in the dialog.
 
 - **The frame** is the title bar, the menu bar on Windows and Linux, the toolbar and the sidebar. The breadcrumb, the tabs, the pages and the dialogs keep the system's colours.
 - The sidebar is a little darker than the colour, as it is a little darker than the window without one.
