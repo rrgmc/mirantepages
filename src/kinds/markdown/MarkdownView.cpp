@@ -41,7 +41,6 @@ public:
         : QPlainTextEdit(parent)
     {
         setObjectName(QStringLiteral("markdownEditor"));
-        setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
         setFrameShape(QFrame::NoFrame);
         setTabChangesFocus(false);
     }
@@ -131,6 +130,8 @@ struct MarkdownView::Private {
         layout->setSpacing(0);
         layout->addWidget(stack, 1);
 
+        applyFontSize();
+
         saveTimer.setSingleShot(true);
         saveTimer.setInterval(kSaveDelayMs);
         QObject::connect(&saveTimer, &QTimer::timeout, q, [this] { save(); });
@@ -161,6 +162,21 @@ struct MarkdownView::Private {
         });
 
         showMode(!text.isEmpty());
+    }
+
+    // The text size from Settings, or the system's sizes, which can differ
+    // for the editor's fixed-width font and the preview's.
+    void applyFontSize()
+    {
+        const int points = context.markdownFontSize();
+        QFont fixed = QFontDatabase::systemFont(QFontDatabase::FixedFont);
+        QFont text;   // resolves nothing, so the preview takes its parent's
+        if (points > 0) {
+            fixed.setPointSize(points);
+            text.setPointSize(points);
+        }
+        editor->setFont(fixed);
+        preview->setTextFont(text);
     }
 
     void showMode(bool showPreview)
@@ -243,6 +259,8 @@ MarkdownView::~MarkdownView()
 QWidget *MarkdownView::toolbar() const { return d->toolbar; }
 
 void MarkdownView::configChanged() { d->takeChange(); }
+
+void MarkdownView::settingsChanged() { d->applyFontSize(); }
 
 bool MarkdownView::isEditing() const { return d->stack->currentWidget() == d->editor; }
 

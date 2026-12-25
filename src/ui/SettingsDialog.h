@@ -54,6 +54,8 @@ public:
     void setUnloadHiddenAfter(int minutes);   // for tests
     bool pageIcons() const;                // "Show the pages' own icons"
     void setPageIcons(bool on);            // for tests
+    int markdownFontSize() const;          // points; 0 is Default
+    void setMarkdownFontSize(int points);  // for tests
     // The download folder: empty for the system's. Change… asks with the
     // folder chooser; Use Default empties it.
     QString downloadFolder() const;

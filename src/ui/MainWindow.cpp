@@ -1213,6 +1213,8 @@ struct MainWindow::Private {
             web.profiles->setAskWhereToSave(settings.askWhereToSave());
             web.profiles->setDownloadFolder(settings.downloadFolder());
         }
+        for (ItemView *view : q->findChildren<ItemView *>())
+            view->settingsChanged();
         // Unknown follows the system again.
         QGuiApplication::styleHints()->setColorScheme(settings.appearance());
         // The dialog has closed, so a hotkey that could not be registered is

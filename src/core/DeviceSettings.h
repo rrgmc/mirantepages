@@ -118,6 +118,11 @@ public:
     // See docs/data-model.md#icons.
     bool pageIcons() const;
     void setPageIcons(bool on);
+    // The text size of Markdown notes, in points, in the editor and the
+    // preview: 0, the default, for the system's sizes, else kept between 6
+    // and 72. See docs/item-kinds.md#markdown.
+    int markdownFontSize() const;
+    void setMarkdownFontSize(int points);
 
     // Whether a download asks where to save it: false by default, so
     // downloads go straight to the download folder, as in Chrome. See

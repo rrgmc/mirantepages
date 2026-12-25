@@ -230,6 +230,29 @@ private slots:
         QVERIFY(dialog.offersStartAtSignIn());
     }
 
+    // Default, then sizes in points; a size outside the list shows too.
+    void markdownFontSizeShowsAndOkWritesIt()
+    {
+        DeviceSettings settings(iniPath());
+        {
+            SettingsDialog dialog(settings);
+            auto *box = dialog.findChild<QComboBox *>(QStringLiteral("markdownFontSize"));
+            QVERIFY(box);
+            QCOMPARE(box->currentText(), QStringLiteral("Default"));
+            dialog.setMarkdownFontSize(18);
+            dialog.reject();
+            QCOMPARE(settings.markdownFontSize(), 0);
+            dialog.accept();
+            QCOMPARE(settings.markdownFontSize(), 18);
+        }
+        settings.setMarkdownFontSize(17);
+        SettingsDialog dialog(settings);
+        QCOMPARE(dialog.markdownFontSize(), 17);
+        dialog.setMarkdownFontSize(0);
+        dialog.accept();
+        QCOMPARE(settings.markdownFontSize(), 0);
+    }
+
     void windowSectionDefaults()
     {
         DeviceSettings settings(iniPath());

@@ -22,6 +22,9 @@ public:
     // as before.
     void setMarkdownText(const QString &markdown);
     QString markdownText() const { return m_text; }
+    // Sets the font and shows the text again: Qt gives code the size of the
+    // font at the time it reads the Markdown. The scroll position is kept.
+    void setTextFont(const QFont &font);
 
     // Called with each clicked link that is not an anchor in the note.
     std::function<void(const QUrl &link)> linkClicked;

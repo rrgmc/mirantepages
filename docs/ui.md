@@ -440,6 +440,7 @@ Settings… (Mirante Pages > Settings… on macOS) holds this computer's options
 - the hidden page limit;
 - "Unload pages when hidden after", 5 minutes by default, or Never. See the [memory policy](web-views.md#memory-policy);
 - "Show the pages' own icons", on by default. Off, web pages show the line icon of their kind unless they have an [icon](#item-icons) of their own or of their host;
+- **Markdown text size**: the size of the text of [Markdown notes](item-kinds.md#markdown), in Edit and in Preview, from 9 to 32 points, or "Default" for the system's sizes. Open notes change on OK;
 - **Download folder**: the folder downloads go to, the system's by default, with **Change…**, which asks for a folder, and **Use Default**, which goes back to the system's. See [decision 0094](decisions/0094-a-setting-for-the-download-folder.md);
 - **Downloads**: "Ask where to save each file", off by default, as in Chrome. Off, downloads go straight to the download folder. See [downloads](#downloads);
 - "Check for a newer version once a day", on by default. See [updates](#updates);

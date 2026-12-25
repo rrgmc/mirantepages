@@ -50,6 +50,9 @@ constexpr int minUnloadHiddenAfter = 0;
 constexpr int maxUnloadHiddenAfter = 240;
 
 const QString pageIconsKey = QStringLiteral("pages/pageIcons");
+const QString markdownFontSizeKey = QStringLiteral("markdown/fontSize");
+constexpr int minMarkdownFontSize = 6;
+constexpr int maxMarkdownFontSize = 72;
 const QString askWhereToSaveKey = QStringLiteral("downloads/askWhereToSave");
 const QString downloadFolderKey = QStringLiteral("downloads/folder");
 
@@ -465,6 +468,20 @@ void DeviceSettings::setDownloadFolder(const QString &folder)
         d->settings->remove(downloadFolderKey);
     else
         d->settings->setValue(downloadFolderKey, folder);
+}
+
+int DeviceSettings::markdownFontSize() const
+{
+    const int points = d->settings->value(markdownFontSizeKey).toInt();
+    return points > 0 ? std::clamp(points, minMarkdownFontSize, maxMarkdownFontSize) : 0;
+}
+
+void DeviceSettings::setMarkdownFontSize(int points)
+{
+    if (points > 0)
+        d->settings->setValue(markdownFontSizeKey, std::clamp(points, minMarkdownFontSize, maxMarkdownFontSize));
+    else
+        d->settings->remove(markdownFontSizeKey);
 }
 
 void DeviceSettings::setPageIcons(bool on)

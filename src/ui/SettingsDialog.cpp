@@ -70,6 +70,7 @@ struct SettingsDialog::Private {
     QSpinBox *hiddenPageLimit = nullptr;
     QSpinBox *unloadHiddenAfter = nullptr;
     QCheckBox *pageIcons = nullptr;
+    QComboBox *markdownFontSize = nullptr;
     QCheckBox *checkForUpdates = nullptr;
     QCheckBox *askWhereToSave = nullptr;
     // The chosen download folder; empty for the system's.
@@ -373,6 +374,15 @@ SettingsDialog::SettingsDialog(DeviceSettings &settings, QWidget *parent, platfo
     d->pageIcons->setObjectName(QStringLiteral("pageIcons"));
     d->pageIcons->setChecked(settings.pageIcons());
 
+    // A list and not a number field, whose first step up from Default would
+    // be its smallest size.
+    d->markdownFontSize = new QComboBox(this);
+    d->markdownFontSize->setObjectName(QStringLiteral("markdownFontSize"));
+    d->markdownFontSize->addItem(tr("Default"), 0);
+    for (const int points : {9, 10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 24, 28, 32})
+        d->markdownFontSize->addItem(tr("%1 pt").arg(points), points);
+    setMarkdownFontSize(settings.markdownFontSize());
+
     // The download folder, as Chrome's Location: the path, Change… and Use
     // Default.
     d->downloadFolder = settings.downloadFolder();
@@ -418,6 +428,8 @@ SettingsDialog::SettingsDialog(DeviceSettings &settings, QWidget *parent, platfo
                                         "memory. They load again when the window shows."));
     d->pageIcons->setToolTip(tr("Off, pages show the app's icon for their kind, unless they have an icon of "
                                 "their own or of their host."));
+    d->markdownFontSize->setToolTip(tr("The size of the text of Markdown notes, in Edit and in Preview. Headings in "
+                                       "Preview grow with it."));
     d->askWhereToSave->setToolTip(tr("Off, downloads go straight to the download folder, as in Chrome. "
                                      "View > Downloads lists them."));
     d->downloadFolderField->setToolTip(tr("Downloads are saved here. A folder that cannot be used, such as one "
@@ -432,6 +444,7 @@ SettingsDialog::SettingsDialog(DeviceSettings &settings, QWidget *parent, platfo
     form->addRow(tr("Hidden pages kept loaded:"), d->hiddenPageLimit);
     form->addRow(tr("Unload pages when hidden after:"), d->unloadHiddenAfter);
     form->addRow(tr("Icons:"), d->pageIcons);
+    form->addRow(tr("Markdown text size:"), d->markdownFontSize);
     form->addRow(tr("Download folder:"), folderRow);
     form->addRow(tr("Downloads:"), d->askWhereToSave);
     form->addRow(tr("Updates:"), d->checkForUpdates);
@@ -478,6 +491,16 @@ void SettingsDialog::setUnloadHiddenAfter(int minutes) { d->unloadHiddenAfter->s
 bool SettingsDialog::pageIcons() const { return d->pageIcons->isChecked(); }
 
 void SettingsDialog::setPageIcons(bool on) { d->pageIcons->setChecked(on); }
+
+int SettingsDialog::markdownFontSize() const { return d->markdownFontSize->currentData().toInt(); }
+
+void SettingsDialog::setMarkdownFontSize(int points)
+{
+    // A size written by hand in the settings file may not be in the list.
+    if (d->markdownFontSize->findData(points) < 0)
+        d->markdownFontSize->addItem(tr("%1 pt").arg(points), points);
+    d->markdownFontSize->setCurrentIndex(d->markdownFontSize->findData(points));
+}
 
 QString SettingsDialog::downloadFolder() const { return d->downloadFolder; }
 
@@ -569,6 +592,7 @@ void SettingsDialog::accept()
     d->settings->setHiddenPageLimit(hiddenPageLimit());
     d->settings->setUnloadHiddenAfter(unloadHiddenAfter());
     d->settings->setPageIcons(pageIcons());
+    d->settings->setMarkdownFontSize(markdownFontSize());
     d->settings->setCheckForUpdates(checkForUpdates());
     d->settings->setAskWhereToSave(askWhereToSave());
     d->settings->setDownloadFolder(downloadFolder());

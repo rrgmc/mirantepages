@@ -1,0 +1,1 @@
+- Settings has Markdown text size, for the editor and the preview of Markdown notes.

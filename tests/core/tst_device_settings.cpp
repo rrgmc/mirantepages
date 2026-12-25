@@ -509,6 +509,20 @@ private slots:
         QVERIFY(device.pageIcons());
     }
 
+    // The Markdown text size is the system's, 0, by default; another one is
+    // kept within its limits, and 0 again removes it.
+    void markdownFontSize()
+    {
+        DeviceSettings device(iniPath());
+        QCOMPARE(device.markdownFontSize(), 0);
+        device.setMarkdownFontSize(16);
+        QCOMPARE(DeviceSettings(iniPath()).markdownFontSize(), 16);
+        device.setMarkdownFontSize(500);
+        QCOMPARE(device.markdownFontSize(), 72);
+        device.setMarkdownFontSize(0);
+        QCOMPARE(DeviceSettings(iniPath()).markdownFontSize(), 0);
+    }
+
     void pageCountsLimited()
     {
         DeviceSettings device(iniPath());
