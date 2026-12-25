@@ -129,9 +129,10 @@ public:
     // calling done, while another such dialog is open.
     bool requestAccount(const AccountRequest &request, std::function<void(bool saved)> done);
     // Settings…, and the Plugins dialog: one, not modal, raised when open.
-    // The plugin kind's placeholders call them through main.cpp. The
-    // Plugins dialog opens only while plugins are on.
-    void showSettings();
+    // The plugin kind's placeholders call them through main.cpp, so Settings
+    // opens on its Plugins tab. The Plugins dialog opens only while plugins
+    // are on.
+    void showPluginSettings();
     void showPlugins();
     // The Downloads window: one, raised when open. Nothing without a
     // DownloadList in the web services.

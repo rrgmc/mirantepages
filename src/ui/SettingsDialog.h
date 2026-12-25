@@ -18,34 +18,35 @@ namespace platform {
 class HostRegistration;
 }
 
-// Settings… (Mirante Pages > Settings… on macOS): this computer's options:
-// how many pages load at once when a tab group opens, the hidden page limit,
-// the appearance, the global hotkey, the tray and starting at sign-in, the
-// daily check for updates, and,
-// when given the registration and the server, the browser extension. See docs/ui.md#settings
-// and docs/plans/m4-browser-extension.md#settings. With the plugin library,
-// the plugins (docs/research/plugin-system.md#turning-plugins-on).
+// Settings… (Mirante Pages > Settings… on macOS): this computer's options, on
+// tabs: General, Appearance, Pages, Downloads, and, when given what they
+// need, Extension (docs/plans/m4-browser-extension.md#settings) and Plugins
+// (docs/research/plugin-system.md#turning-plugins-on). See docs/ui.md#settings
+// and decision 0111. OK writes the options of every tab.
 class SettingsDialog : public QDialog {
     Q_OBJECT
 public:
     // registration and server may be null, as in tests of the page counts;
-    // the extension's section is shown only with both. They must outlive
+    // the Extension tab is shown only with both. They must outlive
     // the dialog.
-    // plugins may be null, as in most tests; the Plugins section is shown
+    // plugins may be null, as in most tests; the Plugins tab is shown
     // only with it. It must outlive the dialog.
     explicit SettingsDialog(DeviceSettings &settings, QWidget *parent = nullptr,
                             platform::HostRegistration *registration = nullptr, ExtensionServer *server = nullptr,
                             PluginLibrary *plugins = nullptr);
     ~SettingsDialog() override;
 
-    // The Plugins section. "Turn on plugins" takes effect on OK, as the
+    // Shows the Plugins tab, for a caller that sends the user to turn plugins
+    // on. The dialog opens on General otherwise. Nothing without the tab.
+    void showPluginsTab();
+    // The Plugins tab. "Turn on plugins" takes effect on OK, as the
     // other options do: OK writes the setting and turns the library on or
     // off. File > Plugins… opens the Plugins dialog.
-    bool pluginsEnabled() const;   // the box; false without the section
+    bool pluginsEnabled() const;   // the box; false without the tab
     void setPluginsEnabled(bool on);   // as a click on the box
     // "Plugin developer mode", enabled while "Turn on plugins" is checked.
     // OK hands it to the library, which keeps it. See decision 0079.
-    bool pluginDeveloperMode() const;   // the box; false without the section
+    bool pluginDeveloperMode() const;   // the box; false without the tab
     void setPluginDeveloperMode(bool on);   // as a click on the box
     int loadAtOnce() const;
     int hiddenPageLimit() const;
@@ -68,15 +69,15 @@ public:
     void setAskWhereToSave(bool on);       // for tests
     bool checkForUpdates() const;          // "Check for a newer version once a day"
     void setCheckForUpdates(bool on);      // for tests
-    // The Window section. OK writes the appearance, the window colour, the
-    // hotkey and the tray choice. The caller applies the appearance, the
+    // The Appearance and General tabs. OK writes the appearance, the window
+    // color, the hotkey and the tray choice. The caller applies the appearance, the
     // colour, and starting at sign-in, which the system keeps.
     Qt::ColorScheme appearance() const;
     void setAppearance(Qt::ColorScheme scheme);          // for tests
     // The colour of the window's frame, "#rrggbb"; empty for the system's.
     QString windowColour() const;
     void setWindowColour(const QString &colour);          // for tests
-    // "Colour the sidebar's tree too", enabled while a colour is chosen.
+    // "Color the sidebar's tree too", enabled while a colour is chosen.
     bool windowColourOnTree() const;
     void setWindowColourOnTree(bool on);                  // for tests
     QKeySequence globalHotkey() const;
@@ -101,9 +102,9 @@ public:
     void setDockClickHides(bool on);                     // for tests
     bool offersDockClickHides() const;
 
-    void accept() override;                // writes the counts and the Window section
+    void accept() override;                // writes the options of every tab
 
-    // The extension's section, for tests. Empty without it.
+    // The Extension tab, for tests. Empty without it.
     QString hostStateText() const;
     QString extensionStateText() const;
     // Register and Unregister act at once, not on OK, and update the texts.

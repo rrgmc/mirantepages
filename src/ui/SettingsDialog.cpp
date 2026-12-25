@@ -20,7 +20,6 @@
 #include <QDir>
 #include <QFileDialog>
 #include <QFormLayout>
-#include <QGroupBox>
 #include <QHBoxLayout>
 #include <QKeySequenceEdit>
 #include <QLabel>
@@ -29,6 +28,8 @@
 #include <QResizeEvent>
 #include <QShowEvent>
 #include <QSpinBox>
+#include <QTabBar>
+#include <QTabWidget>
 #include <QVBoxLayout>
 
 namespace mirantepages {
@@ -58,6 +59,16 @@ QLabel *stateLabel(const QString &objectName, QWidget *parent)
     return label;
 }
 
+// The form of a tab's page, at the page's top.
+QFormLayout *formOn(QWidget *page)
+{
+    auto *layout = new QVBoxLayout(page);
+    auto *form = new QFormLayout;
+    layout->addLayout(form);
+    layout->addStretch(1);
+    return form;
+}
+
 } // namespace
 
 // The dialog's width when it opens, and the narrowest it may be.
@@ -69,6 +80,7 @@ struct SettingsDialog::Private {
     DeviceSettings *settings = nullptr;
     platform::HostRegistration *registration = nullptr;
     ExtensionServer *server = nullptr;
+    QTabWidget *tabs = nullptr;
     QSpinBox *loadAtOnce = nullptr;
     QSpinBox *hiddenPageLimit = nullptr;
     QSpinBox *unloadHiddenAfter = nullptr;
@@ -92,7 +104,7 @@ struct SettingsDialog::Private {
         defaultFolder->setEnabled(!downloadFolder.isEmpty());
     }
 
-    // The Window section.
+    // The Appearance and General tabs.
     QComboBox *appearance = nullptr;
     ColourChooser *windowColour = nullptr;
     QCheckBox *windowColourOnTree = nullptr;
@@ -104,7 +116,7 @@ struct SettingsDialog::Private {
     QCheckBox *dockClickHides = nullptr;
     bool offersDockClickHides = false;
 
-    // The extension's section; all null without it.
+    // The Extension tab; all null without it.
     QLabel *hostState = nullptr;
     QPushButton *registerButton = nullptr;
     QPushButton *unregisterButton = nullptr;
@@ -114,7 +126,8 @@ struct SettingsDialog::Private {
     QLabel *otherServer = nullptr;
     QPushButton *installButton = nullptr;
 
-    // The Plugins section; all null without the library.
+    // The Plugins tab; all null without the library.
+    QWidget *pluginsPage = nullptr;
     PluginLibrary *plugins = nullptr;
     QCheckBox *pluginsEnabled = nullptr;
     QCheckBox *developerMode = nullptr;
@@ -125,50 +138,54 @@ struct SettingsDialog::Private {
     bool serves() const { return hasExtension() && server->isListening(); }
 
     // Sets the minimum size to what the layout needs: the width of its
-    // widest word, and the height at the dialog's width. A smaller dialog
-    // grows; a larger one keeps its size. A path can be one long word, as a
-    // Windows path is, whose backslashes allow no line break.
-    void fitSize()
+    // widest word, and the height of the tallest tab at the dialog's width. A
+    // smaller dialog grows; a larger one keeps its size. A path can be one
+    // long word, as a Windows path is, whose backslashes allow no line break.
+    // Returns the height needed at the given width.
+    int fitSize(int dialogWidth)
     {
         QLayout *layout = q->layout();
         if (!layout)
-            return;
-        const int width = qMax(kMinimumWidth, layout->minimumSize().width());
+            return 0;
+        const int layoutWidth = layout->totalMinimumSize().width();
+        const int width = qMax(kMinimumWidth, layoutWidth);
         if (q->minimumWidth() != width)
             q->setMinimumWidth(width);
-        const int needed = layout->totalHeightForWidth(qMax(q->width(), width));
-        if (needed > 0 && q->minimumHeight() != needed)
+        // A tab widget does not count the height that wrapped text needs on a
+        // page that is not shown, so each page is given its height here.
+        int widest = 0;
+        for (int i = 0; i < tabs->count(); ++i)
+            widest = qMax(widest, tabs->widget(i)->minimumSizeHint().width());
+        const int pageWidth = qMax(dialogWidth, width) - (layoutWidth - widest);
+        for (int i = 0; i < tabs->count(); ++i) {
+            QWidget *page = tabs->widget(i);
+            QLayout *form = page->layout();
+            page->setMinimumHeight(form->hasHeightForWidth() ? form->totalHeightForWidth(pageWidth)
+                                                             : form->totalSizeHint().height());
+        }
+        tabs->updateGeometry();
+        const int needed = layout->totalMinimumSize().height();
+        if (q->minimumHeight() != needed)
             q->setMinimumHeight(needed);
+        return needed;
     }
 
-    // Adapted from mirante-core src/ui/SettingsDialog.cpp, its Window section.
-    QGroupBox *buildWindow()
+    void fitSize() { fitSize(q->width()); }
+
+    // A page of the tabs. Its object name is for tests.
+    QWidget *addPage(const QString &objectName, const QString &title)
     {
-        auto *box = new QGroupBox(SettingsDialog::tr("Window"), q);
-        box->setObjectName(QStringLiteral("windowSection"));
+        auto *page = new QWidget;
+        page->setObjectName(objectName);
+        tabs->addTab(page, title);
+        return page;
+    }
 
-        appearance = new QComboBox(box);
-        appearance->setObjectName(QStringLiteral("appearance"));
-        appearance->addItem(SettingsDialog::tr("Same as the system"), int(Qt::ColorScheme::Unknown));
-        appearance->addItem(SettingsDialog::tr("Light"), int(Qt::ColorScheme::Light));
-        appearance->addItem(SettingsDialog::tr("Dark"), int(Qt::ColorScheme::Dark));
-        appearance->setCurrentIndex(qMax(0, appearance->findData(int(settings->appearance()))));
-
-        windowColour = new ColourChooser(true, SettingsDialog::tr("Window color"), framecolour::presets(), box);
-        windowColour->setObjectName(QStringLiteral("windowColour"));
-        windowColour->setColour(settings->windowColour());
-        windowColour->setToolTip(SettingsDialog::tr("Colors the window's title bar, toolbar and sidebar, to tell "
-                                                    "Mirante Pages from other windows. None keeps the system's "
-                                                    "color."));
-
-        windowColourOnTree = new QCheckBox(SettingsDialog::tr("Color the sidebar's tree too"), box);
-        windowColourOnTree->setObjectName(QStringLiteral("windowColourOnTree"));
-        windowColourOnTree->setToolTip(SettingsDialog::tr("Off, the tree of groups, projects and tasks keeps the "
-                                                          "system's colors."));
-        windowColourOnTree->setChecked(settings->windowColourOnTree());
-        windowColourOnTree->setEnabled(!windowColour->colour().isEmpty());
-        QObject::connect(windowColour, &ColourChooser::colourChosen, windowColourOnTree,
-                         [this](const QString &colour) { windowColourOnTree->setEnabled(!colour.isEmpty()); });
+    // The app itself: its hotkey, the tray, starting and updates. Adapted from
+    // mirante-core src/ui/SettingsDialog.cpp, its Window section.
+    void buildGeneral()
+    {
+        QWidget *box = addPage(QStringLiteral("generalPage"), SettingsDialog::tr("General"));
 
         hotkey = new QKeySequenceEdit(box);
         hotkey->setObjectName(QStringLiteral("globalHotkey"));
@@ -205,22 +222,162 @@ struct SettingsDialog::Private {
         dockClickHides->setChecked(settings->dockClickHides());
         dockClickHides->hide();
 
-        auto *form = new QFormLayout(box);
-        form->addRow(SettingsDialog::tr("Appearance:"), appearance);
-        form->addRow(SettingsDialog::tr("Window color:"), windowColour);
-        form->addRow(QString(), windowColourOnTree);
+        checkForUpdates = new QCheckBox(SettingsDialog::tr("Check for a newer version once a day"), box);
+        checkForUpdates->setObjectName(QStringLiteral("checkForUpdates"));
+        checkForUpdates->setChecked(settings->checkForUpdates());
+        checkForUpdates->setToolTip(SettingsDialog::tr("Mirante Pages asks GitHub whether a newer version is out, "
+                                                       "and says so above the tabs. It downloads nothing. Help > "
+                                                       "Check for Updates… asks at once."));
+
+        QFormLayout *form = formOn(box);
         form->addRow(SettingsDialog::tr("Global hotkey:"), hotkeyRow);
         form->addRow(QString(), hotkeyError);
         form->addRow(closeToTray);
         form->addRow(dockClickHides);
         form->addRow(startAtSignIn);
-        return box;
+        form->addRow(checkForUpdates);
     }
 
-    QGroupBox *buildExtension()
+    // How the app looks. The appearance is adapted from mirante-core
+    // src/ui/SettingsDialog.cpp, its Window section.
+    void buildAppearance()
     {
-        auto *box = new QGroupBox(SettingsDialog::tr("Browser extension"), q);
-        box->setObjectName(QStringLiteral("extensionSection"));
+        QWidget *box = addPage(QStringLiteral("appearancePage"), SettingsDialog::tr("Appearance"));
+
+        appearance = new QComboBox(box);
+        appearance->setObjectName(QStringLiteral("appearance"));
+        appearance->addItem(SettingsDialog::tr("Same as the system"), int(Qt::ColorScheme::Unknown));
+        appearance->addItem(SettingsDialog::tr("Light"), int(Qt::ColorScheme::Light));
+        appearance->addItem(SettingsDialog::tr("Dark"), int(Qt::ColorScheme::Dark));
+        appearance->setCurrentIndex(qMax(0, appearance->findData(int(settings->appearance()))));
+
+        windowColour = new ColourChooser(true, SettingsDialog::tr("Window color"), framecolour::presets(), box);
+        windowColour->setObjectName(QStringLiteral("windowColour"));
+        windowColour->setColour(settings->windowColour());
+        windowColour->setToolTip(SettingsDialog::tr("Colors the window's title bar, toolbar and sidebar, to tell "
+                                                    "Mirante Pages from other windows. None keeps the system's "
+                                                    "color."));
+
+        windowColourOnTree = new QCheckBox(SettingsDialog::tr("Color the sidebar's tree too"), box);
+        windowColourOnTree->setObjectName(QStringLiteral("windowColourOnTree"));
+        windowColourOnTree->setToolTip(SettingsDialog::tr("Off, the tree of groups, projects and tasks keeps the "
+                                                          "system's colors."));
+        windowColourOnTree->setChecked(settings->windowColourOnTree());
+        windowColourOnTree->setEnabled(!windowColour->colour().isEmpty());
+        QObject::connect(windowColour, &ColourChooser::colourChosen, windowColourOnTree,
+                         [this](const QString &colour) { windowColourOnTree->setEnabled(!colour.isEmpty()); });
+
+        pageIcons = new QCheckBox(SettingsDialog::tr("Show the pages' own icons"), box);
+        pageIcons->setObjectName(QStringLiteral("pageIcons"));
+        pageIcons->setChecked(settings->pageIcons());
+
+        // A list and not a number field, whose first step up from Default would
+        // be its smallest size.
+        markdownFontSize = new QComboBox(box);
+        markdownFontSize->setObjectName(QStringLiteral("markdownFontSize"));
+        markdownFontSize->addItem(SettingsDialog::tr("Default"), 0);
+        for (const int points : {9, 10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 24, 28, 32})
+            markdownFontSize->addItem(SettingsDialog::tr("%1 pt").arg(points), points);
+        q->setMarkdownFontSize(settings->markdownFontSize());
+        pageIcons->setToolTip(SettingsDialog::tr("Off, pages show the app's icon for their kind, unless they have "
+                                                 "an icon of their own or of their host."));
+        markdownFontSize->setToolTip(SettingsDialog::tr("The size of the text of Markdown notes, in Edit and in "
+                                                        "Preview. Headings in Preview grow with it."));
+
+        QFormLayout *form = formOn(box);
+        form->addRow(SettingsDialog::tr("Appearance:"), appearance);
+        form->addRow(SettingsDialog::tr("Window color:"), windowColour);
+        form->addRow(QString(), windowColourOnTree);
+        form->addRow(SettingsDialog::tr("Icons:"), pageIcons);
+        form->addRow(SettingsDialog::tr("Markdown text size:"), markdownFontSize);
+    }
+
+    // How many pages load and stay loaded.
+    void buildPages()
+    {
+        QWidget *box = addPage(QStringLiteral("pagesPage"), SettingsDialog::tr("Pages"));
+
+        loadAtOnce = new QSpinBox(box);
+        loadAtOnce->setObjectName(QStringLiteral("loadAtOnce"));
+        loadAtOnce->setRange(1, 10);
+        loadAtOnce->setValue(settings->loadAtOnce());
+
+        hiddenPageLimit = new QSpinBox(box);
+        hiddenPageLimit->setObjectName(QStringLiteral("hiddenPageLimit"));
+        hiddenPageLimit->setRange(0, 100);
+        hiddenPageLimit->setValue(settings->hiddenPageLimit());
+
+        unloadHiddenAfter = new QSpinBox(box);
+        unloadHiddenAfter->setObjectName(QStringLiteral("unloadHiddenAfter"));
+        unloadHiddenAfter->setRange(0, 240);
+        unloadHiddenAfter->setSuffix(SettingsDialog::tr(" min"));
+        unloadHiddenAfter->setSpecialValueText(SettingsDialog::tr("Never"));
+        unloadHiddenAfter->setValue(settings->unloadHiddenAfter());
+        loadAtOnce->setToolTip(SettingsDialog::tr("When a tab group opens, its current page loads first. The other "
+                                                  "pages then load this many at a time, in tab order."));
+        hiddenPageLimit->setToolTip(SettingsDialog::tr("Pages not on screen stay loaded up to this number. Above "
+                                                       "it, the page hidden longest is unloaded, and loads again "
+                                                       "when it is shown."));
+        unloadHiddenAfter->setToolTip(SettingsDialog::tr("When the window stays hidden in the tray, minimized or "
+                                                         "with the app this long, every page is unloaded, those of "
+                                                         "focus tab groups too, to free memory. They load again "
+                                                         "when the window shows."));
+
+        QFormLayout *form = formOn(box);
+        form->addRow(SettingsDialog::tr("Pages that load at once:"), loadAtOnce);
+        form->addRow(SettingsDialog::tr("Hidden pages kept loaded:"), hiddenPageLimit);
+        form->addRow(SettingsDialog::tr("Unload pages when hidden after:"), unloadHiddenAfter);
+    }
+
+    // Where downloads go, and whether each asks.
+    void buildDownloads()
+    {
+        QWidget *box = addPage(QStringLiteral("downloadsPage"), SettingsDialog::tr("Downloads"));
+
+        // The download folder, as Chrome's Location: the path, Change… and Use
+        // Default.
+        downloadFolder = settings->downloadFolder();
+        downloadFolderField = new QLineEdit(box);
+        downloadFolderField->setObjectName(QStringLiteral("downloadFolder"));
+        downloadFolderField->setReadOnly(true);
+        auto *changeFolder = new QPushButton(SettingsDialog::tr("Change…"), box);
+        changeFolder->setObjectName(QStringLiteral("changeDownloadFolder"));
+        defaultFolder = new QPushButton(SettingsDialog::tr("Use Default"), box);
+        defaultFolder->setObjectName(QStringLiteral("defaultDownloadFolder"));
+        defaultFolder->setToolTip(SettingsDialog::tr("Save downloads in the system's download folder."));
+        chooseFolder = [this](const QString &start) {
+            return QFileDialog::getExistingDirectory(q, SettingsDialog::tr("Download Folder"), start);
+        };
+        QObject::connect(changeFolder, &QPushButton::clicked, q, [this] {
+            const QString start = downloadFolder.isEmpty() ? systemDownloadFolder() : downloadFolder;
+            const QString chosen = chooseFolder ? chooseFolder(start) : QString();
+            if (!chosen.isEmpty())
+                q->setDownloadFolder(chosen);
+        });
+        QObject::connect(defaultFolder, &QPushButton::clicked, q, [this] { q->setDownloadFolder(QString()); });
+        showDownloadFolder();
+        auto *folderRow = new QHBoxLayout;
+        folderRow->addWidget(downloadFolderField, 1);
+        folderRow->addWidget(changeFolder);
+        folderRow->addWidget(defaultFolder);
+
+        askWhereToSave = new QCheckBox(SettingsDialog::tr("Ask where to save each file"), box);
+        askWhereToSave->setObjectName(QStringLiteral("askWhereToSave"));
+        askWhereToSave->setChecked(settings->askWhereToSave());
+        askWhereToSave->setToolTip(SettingsDialog::tr("Off, downloads go straight to the download folder, as in "
+                                                      "Chrome. View > Downloads lists them."));
+        downloadFolderField->setToolTip(SettingsDialog::tr("Downloads are saved here. A folder that cannot be "
+                                                           "used, such as one on a disk that is not there, gives "
+                                                           "way to the system's download folder."));
+
+        QFormLayout *form = formOn(box);
+        form->addRow(SettingsDialog::tr("Download folder:"), folderRow);
+        form->addRow(QString(), askWhereToSave);
+    }
+
+    void buildExtension()
+    {
+        QWidget *box = addPage(QStringLiteral("extensionPage"), SettingsDialog::tr("Extension"));
 
         hostState = stateLabel(QStringLiteral("hostState"), box);
         hostState->setToolTip(SettingsDialog::tr("Chrome starts the helper program mirantepages-host to reach "
@@ -257,7 +414,7 @@ struct SettingsDialog::Private {
         buttons->addWidget(unregisterButton);
         buttons->addStretch(1);
 
-        auto *form = new QFormLayout(box);
+        QFormLayout *form = formOn(box);
         form->addRow(SettingsDialog::tr("Host:"), hostState);
         form->addRow(QString(), buttons);
         form->addRow(QString(), hostError);
@@ -270,24 +427,14 @@ struct SettingsDialog::Private {
         QObject::connect(server, &ExtensionServer::extensionVersionChanged, q, [this] { updateExtension(); });
         updateHost();
         updateExtension();
-        return box;
     }
 
     // The plugins. The box takes effect on OK, as the other
     // options do; File > Plugins… opens the Plugins dialog.
-    QGroupBox *buildPlugins()
+    void buildPlugins()
     {
-        auto *box = new QGroupBox(q);
-        box->setObjectName(QStringLiteral("pluginsSection"));
-
-        auto *title = new QLabel(SettingsDialog::tr("Plugins"), box);
-        title->setObjectName(QStringLiteral("pluginsTitle"));
-        QFont bold = title->font();
-        bold.setBold(true);
-        title->setFont(bold);
-        auto *titleRow = new QHBoxLayout;
-        titleRow->addWidget(title);
-        titleRow->addStretch(1);
+        QWidget *box = addPage(QStringLiteral("pluginsPage"), SettingsDialog::tr("Plugins"));
+        pluginsPage = box;
 
         pluginsEnabled = new QCheckBox(SettingsDialog::tr("Turn on plugins"), box);
         pluginsEnabled->setObjectName(QStringLiteral("pluginsEnabled"));
@@ -307,10 +454,9 @@ struct SettingsDialog::Private {
         QObject::connect(pluginsEnabled, &QCheckBox::toggled, developerMode, &QWidget::setEnabled);
 
         auto *layout = new QVBoxLayout(box);
-        layout->addLayout(titleRow);
         layout->addWidget(pluginsEnabled);
         layout->addWidget(developerMode);
-        return box;
+        layout->addStretch(1);
     }
 
     void updateHost()
@@ -376,123 +522,36 @@ SettingsDialog::SettingsDialog(DeviceSettings &settings, QWidget *parent, platfo
     d->plugins = plugins;
     setWindowTitle(tr("Settings"));
 
-    d->loadAtOnce = new QSpinBox(this);
-    d->loadAtOnce->setObjectName(QStringLiteral("loadAtOnce"));
-    d->loadAtOnce->setRange(1, 10);
-    d->loadAtOnce->setValue(settings.loadAtOnce());
-
-    d->hiddenPageLimit = new QSpinBox(this);
-    d->hiddenPageLimit->setObjectName(QStringLiteral("hiddenPageLimit"));
-    d->hiddenPageLimit->setRange(0, 100);
-    d->hiddenPageLimit->setValue(settings.hiddenPageLimit());
-
-    d->unloadHiddenAfter = new QSpinBox(this);
-    d->unloadHiddenAfter->setObjectName(QStringLiteral("unloadHiddenAfter"));
-    d->unloadHiddenAfter->setRange(0, 240);
-    d->unloadHiddenAfter->setSuffix(tr(" min"));
-    d->unloadHiddenAfter->setSpecialValueText(tr("Never"));
-    d->unloadHiddenAfter->setValue(settings.unloadHiddenAfter());
-
-    d->pageIcons = new QCheckBox(tr("Show the pages' own icons"), this);
-    d->pageIcons->setObjectName(QStringLiteral("pageIcons"));
-    d->pageIcons->setChecked(settings.pageIcons());
-
-    // A list and not a number field, whose first step up from Default would
-    // be its smallest size.
-    d->markdownFontSize = new QComboBox(this);
-    d->markdownFontSize->setObjectName(QStringLiteral("markdownFontSize"));
-    d->markdownFontSize->addItem(tr("Default"), 0);
-    for (const int points : {9, 10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 24, 28, 32})
-        d->markdownFontSize->addItem(tr("%1 pt").arg(points), points);
-    setMarkdownFontSize(settings.markdownFontSize());
-
-    // The download folder, as Chrome's Location: the path, Change… and Use
-    // Default.
-    d->downloadFolder = settings.downloadFolder();
-    d->downloadFolderField = new QLineEdit(this);
-    d->downloadFolderField->setObjectName(QStringLiteral("downloadFolder"));
-    d->downloadFolderField->setReadOnly(true);
-    auto *changeFolder = new QPushButton(tr("Change…"), this);
-    changeFolder->setObjectName(QStringLiteral("changeDownloadFolder"));
-    d->defaultFolder = new QPushButton(tr("Use Default"), this);
-    d->defaultFolder->setObjectName(QStringLiteral("defaultDownloadFolder"));
-    d->defaultFolder->setToolTip(tr("Save downloads in the system's download folder."));
-    d->chooseFolder = [this](const QString &start) {
-        return QFileDialog::getExistingDirectory(this, tr("Download Folder"), start);
-    };
-    connect(changeFolder, &QPushButton::clicked, this, [this] {
-        const QString start = d->downloadFolder.isEmpty() ? systemDownloadFolder() : d->downloadFolder;
-        const QString chosen = d->chooseFolder ? d->chooseFolder(start) : QString();
-        if (!chosen.isEmpty())
-            setDownloadFolder(chosen);
-    });
-    connect(d->defaultFolder, &QPushButton::clicked, this, [this] { setDownloadFolder(QString()); });
-    d->showDownloadFolder();
-    auto *folderRow = new QHBoxLayout;
-    folderRow->addWidget(d->downloadFolderField, 1);
-    folderRow->addWidget(changeFolder);
-    folderRow->addWidget(d->defaultFolder);
-
-    d->askWhereToSave = new QCheckBox(tr("Ask where to save each file"), this);
-    d->askWhereToSave->setObjectName(QStringLiteral("askWhereToSave"));
-    d->askWhereToSave->setChecked(settings.askWhereToSave());
-
-    d->checkForUpdates = new QCheckBox(tr("Check for a newer version once a day"), this);
-    d->checkForUpdates->setObjectName(QStringLiteral("checkForUpdates"));
-    d->checkForUpdates->setChecked(settings.checkForUpdates());
-
-    // The explanations are tooltips, so the dialog stays short.
-    d->loadAtOnce->setToolTip(tr("When a tab group opens, its current page loads first. The other pages then "
-                                 "load this many at a time, in tab order."));
-    d->hiddenPageLimit->setToolTip(tr("Pages not on screen stay loaded up to this number. Above it, the page "
-                                      "hidden longest is unloaded, and loads again when it is shown."));
-    d->unloadHiddenAfter->setToolTip(tr("When the window stays hidden in the tray, minimized or with the app this "
-                                        "long, every page is unloaded, those of focus tab groups too, to free "
-                                        "memory. They load again when the window shows."));
-    d->pageIcons->setToolTip(tr("Off, pages show the app's icon for their kind, unless they have an icon of "
-                                "their own or of their host."));
-    d->markdownFontSize->setToolTip(tr("The size of the text of Markdown notes, in Edit and in Preview. Headings in "
-                                       "Preview grow with it."));
-    d->askWhereToSave->setToolTip(tr("Off, downloads go straight to the download folder, as in Chrome. "
-                                     "View > Downloads lists them."));
-    d->downloadFolderField->setToolTip(tr("Downloads are saved here. A folder that cannot be used, such as one "
-                                          "on a disk that is not there, gives way to the system's download "
-                                          "folder."));
-    d->checkForUpdates->setToolTip(tr("Mirante Pages asks GitHub whether a newer version is out, and says so "
-                                      "above the tabs. It downloads nothing. Help > Check for Updates… asks at "
-                                      "once."));
-
-    auto *form = new QFormLayout;
-    form->addRow(tr("Pages that load at once:"), d->loadAtOnce);
-    form->addRow(tr("Hidden pages kept loaded:"), d->hiddenPageLimit);
-    form->addRow(tr("Unload pages when hidden after:"), d->unloadHiddenAfter);
-    form->addRow(tr("Icons:"), d->pageIcons);
-    form->addRow(tr("Markdown text size:"), d->markdownFontSize);
-    form->addRow(tr("Download folder:"), folderRow);
-    form->addRow(tr("Downloads:"), d->askWhereToSave);
-    form->addRow(tr("Updates:"), d->checkForUpdates);
+    // The explanations are tooltips, so the tabs stay short.
+    d->tabs = new QTabWidget(this);
+    d->tabs->setObjectName(QStringLiteral("tabs"));
+    d->buildGeneral();
+    d->buildAppearance();
+    d->buildPages();
+    d->buildDownloads();
+    if (d->hasExtension())
+        d->buildExtension();
+    if (d->plugins)
+        d->buildPlugins();
 
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
     connect(buttons, &QDialogButtonBox::accepted, this, &SettingsDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
 
     auto *layout = new QVBoxLayout(this);
-    // The wrapped state and help lines need more height in a narrower dialog, which a
-    // layout's minimum size does not count. So the dialog sets its own
-    // minimum height from its width, when it is resized and when a text
+    // The wrapped state and help lines need more height in a narrower dialog,
+    // which a layout's minimum size does not count. So the dialog sets its
+    // own minimum height from its width, when it is resized and when a text
     // changes (Private::fitSize()).
     layout->setSizeConstraint(QLayout::SetNoConstraint);
-    layout->addLayout(form);
-    layout->addWidget(d->buildWindow());
-    if (d->hasExtension())
-        layout->addWidget(d->buildExtension());
-    if (d->plugins)
-        layout->addWidget(d->buildPlugins());
-    layout->addStretch(1);
+    layout->addWidget(d->tabs);
     layout->addWidget(buttons);
+    // Not in the hotkey's field, the first one, which would take the next
+    // key pressed as the new hotkey.
+    d->tabs->tabBar()->setFocus();
 
-    setMinimumWidth(qMax(kMinimumWidth, layout->minimumSize().width()));
-    resize(kDefaultWidth, layout->totalHeightForWidth(kDefaultWidth));
+    const int height = d->fitSize(kDefaultWidth);
+    resize(kDefaultWidth, height);
 }
 
 void SettingsDialog::resizeEvent(QResizeEvent *event)
@@ -659,6 +718,12 @@ void SettingsDialog::accept()
             d->plugins->setEnabled(pluginsEnabled());
     }
     QDialog::accept();
+}
+
+void SettingsDialog::showPluginsTab()
+{
+    if (d->pluginsPage)
+        d->tabs->setCurrentWidget(d->pluginsPage);
 }
 
 bool SettingsDialog::pluginsEnabled() const { return d->pluginsEnabled && d->pluginsEnabled->isChecked(); }
