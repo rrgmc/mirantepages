@@ -30,6 +30,8 @@ public:
 
     QWidget *toolbar() const override;
     void configChanged() override;
+    // Takes the text size again, in the editor and the preview.
+    void settingsChanged() override;
     // Saves an unsaved change now, and stops the wait for it.
     void savePending() override;
     // The editor or the preview, whichever shows.

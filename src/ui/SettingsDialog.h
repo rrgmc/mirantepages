@@ -4,6 +4,7 @@
 
 class QKeySequence;
 class QResizeEvent;
+class QShowEvent;
 
 #include <functional>
 #include <memory>
@@ -54,6 +55,8 @@ public:
     void setUnloadHiddenAfter(int minutes);   // for tests
     bool pageIcons() const;                // "Show the pages' own icons"
     void setPageIcons(bool on);            // for tests
+    int markdownFontSize() const;          // points; 0 is Default
+    void setMarkdownFontSize(int points);  // for tests
     // The download folder: empty for the system's. Change… asks with the
     // folder chooser; Use Default empties it.
     QString downloadFolder() const;
@@ -65,11 +68,17 @@ public:
     void setAskWhereToSave(bool on);       // for tests
     bool checkForUpdates() const;          // "Check for a newer version once a day"
     void setCheckForUpdates(bool on);      // for tests
-    // The Window section. OK writes the appearance, the hotkey and the tray
-    // choice. The caller applies the appearance, and starting at sign-in,
-    // which the system keeps.
+    // The Window section. OK writes the appearance, the window colour, the
+    // hotkey and the tray choice. The caller applies the appearance, the
+    // colour, and starting at sign-in, which the system keeps.
     Qt::ColorScheme appearance() const;
     void setAppearance(Qt::ColorScheme scheme);          // for tests
+    // The colour of the window's frame, "#rrggbb"; empty for the system's.
+    QString windowColour() const;
+    void setWindowColour(const QString &colour);          // for tests
+    // "Colour the sidebar's tree too", enabled while a colour is chosen.
+    bool windowColourOnTree() const;
+    void setWindowColourOnTree(bool on);                  // for tests
     QKeySequence globalHotkey() const;
     void setGlobalHotkey(const QKeySequence &sequence);   // for tests
     bool closeToTray() const;
@@ -106,6 +115,7 @@ public:
 protected:
     // Keeps the dialog tall enough for its wrapped text at its width.
     void resizeEvent(QResizeEvent *event) override;
+    void showEvent(QShowEvent *event) override;
 
 private:
     struct Private;

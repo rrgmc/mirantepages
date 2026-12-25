@@ -116,6 +116,7 @@ Each file records one design decision: what was decided, what else was considere
 | [0106](0106-plugins-share-accounts-that-the-app-keeps.md) | Plugins share accounts that the app keeps | Accepted |
 | [0107](0107-ci-can-be-paused.md) | CI can be paused, and `master` leaves macOS to the merge queue | Superseded by 0108 |
 | [0108](0108-an-integration-branch-with-promotions.md) | Changes gather in `next`, and CI tests them when they are promoted to `master` | Accepted |
+| [0109](0109-a-colour-for-the-window-frame.md) | Settings can give the window's frame a colour | Accepted |
 
 ## Template
 

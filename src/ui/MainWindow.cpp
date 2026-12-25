@@ -19,6 +19,7 @@
 #include "platform/GlobalHotkey.h"
 #include "platform/LoginItem.h"
 #include "platform/Shortcuts.h"
+#include "platform/TitleBarColour.h"
 #include "platform/Tray.h"
 #include "web/PageFreezer.h"
 #include "web/PageUnloader.h"
@@ -50,6 +51,7 @@
 #include "ui/ProfilesDialog.h"
 #include "ui/Recent.h"
 #include "ui/RecentView.h"
+#include "ui/FrameColour.h"
 #include "ui/SettingsDialog.h"
 #include "ui/Sidebar.h"
 #include "ui/SidebarModel.h"
@@ -1213,8 +1215,11 @@ struct MainWindow::Private {
             web.profiles->setAskWhereToSave(settings.askWhereToSave());
             web.profiles->setDownloadFolder(settings.downloadFolder());
         }
+        for (ItemView *view : q->findChildren<ItemView *>())
+            view->settingsChanged();
         // Unknown follows the system again.
         QGuiApplication::styleHints()->setColorScheme(settings.appearance());
+        applyWindowColour();
         // The dialog has closed, so a hotkey that could not be registered is
         // told here.
         registerHotkey();
@@ -1225,6 +1230,20 @@ struct MainWindow::Private {
             itemKeys->refresh();
         if (dialog.offersStartAtSignIn() && dialog.startAtSignIn() != platform::loginitem::isEnabled())
             setStartAtSignIn(dialog.startAtSignIn());
+    }
+
+    // The window colour of Settings, on the window's frame. See
+    // docs/ui.md#window-colour.
+    void applyWindowColour()
+    {
+        const QColor colour(settings.windowColour());   // invalid when empty
+        toolBar->setFrameColour(colour);
+        sidebar->setFrameColour(colour, settings.windowColourOnTree());
+        // Within the window on Windows and Linux; on macOS it is the system's.
+        QMenuBar *bar = q->menuBar();
+        bar->setAutoFillBackground(colour.isValid());
+        bar->setPalette(colour.isValid() ? framecolour::palette(QApplication::palette(), colour) : QPalette());
+        platform::setTitleBarColour(q, colour, colour.isValid() ? framecolour::textOn(colour) : QColor());
     }
 
     // Before the main window goes: its views, while the services they use
@@ -1760,6 +1779,7 @@ MainWindow::MainWindow(Model &model, Store &store, DeviceSettings &settings, con
     }
 
     d->buildMenus();
+    d->applyWindowColour();
     d->followDownloads();
 
     // Keys that open items, in every window, after the window's own keys,
@@ -2477,6 +2497,7 @@ void MainWindow::showEvent(QShowEvent *event)
 {
     QMainWindow::showEvent(event);
     d->setInTray(false);
+    d->applyWindowColour();
     d->logPlace(QStringLiteral("shown"));
 }
 
@@ -2503,6 +2524,8 @@ void MainWindow::changeEvent(QEvent *event)
     QMainWindow::changeEvent(event);
     if (event->type() == QEvent::WindowStateChange)
         d->updateFreezing();
+    if (event->type() == QEvent::ApplicationPaletteChange && d->toolBar)
+        d->applyWindowColour();
 }
 
 } // namespace mirantepages

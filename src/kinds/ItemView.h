@@ -34,6 +34,8 @@ public:
     // differ. It comes after every change, also one that leaves the list as
     // it was.
     virtual void tabListChanged() {}
+    // Settings closed with OK: ItemContext::markdownFontSize() may differ.
+    virtual void settingsChanged() {}
 
     virtual bool isHeavy() const { return false; }
     virtual bool isLoaded() const { return true; }

@@ -2,6 +2,7 @@
 #include "ui/SidebarDelegate.h"
 
 #include "ui/ColourDot.h"
+#include "ui/FrameColour.h"
 #include "ui/PaintedIconEngine.h"
 #include "ui/SidebarModel.h"
 #include "ui/SidebarTree.h"
@@ -56,6 +57,10 @@ private:
     QColor m_colour;
     bool m_square;
 };
+
+// The markers' strength on a window colour, in its text colour: the faint
+// blue would not show on every colour.
+constexpr float framedMarkerAlpha = 0.45f;
 
 // How far the Focus heading's text goes from the background towards the text
 // colour: muted, as the places above the shown one in the breadcrumb.
@@ -272,6 +277,14 @@ void SidebarDelegate::initStyleOption(QStyleOptionViewItem *option, const QModel
     if (kind == SidebarModel::Kind::Project || (kind == SidebarModel::Kind::Task && !taskSquare)) {
         option->icon = kind == SidebarModel::Kind::Project ? m_projectMarker : m_taskMarker;
         option->features |= QStyleOptionViewItem::HasDecoration;
+        if (framecolour::isFramed(option->widget)) {
+            QColor colour = option->palette.color(QPalette::Active, QPalette::Text);
+            colour.setAlphaF(framedMarkerAlpha);
+            option->icon = QIcon(new MarkerIconEngine(colour, kind == SidebarModel::Kind::Project));
+        }
+    } else if (!(option->state & QStyle::State_Selected) && framecolour::isFramed(option->widget)) {
+        option->icon = framecolour::readableIcon(option->icon, option->decorationSize,
+                                                 option->widget->devicePixelRatioF(), option->palette);
     }
 }
 

@@ -7,6 +7,7 @@
 #include "platform/Shortcuts.h"
 #include "platform/base/HostRegistration.h"
 #include "plugins/PluginLibrary.h"
+#include "ui/ColourChooser.h"
 #include "ui/InstallExtensionDialog.h"
 #include "web/ProfileManager.h"
 
@@ -25,6 +26,7 @@
 #include <QLineEdit>
 #include <QPushButton>
 #include <QResizeEvent>
+#include <QShowEvent>
 #include <QSpinBox>
 #include <QVBoxLayout>
 
@@ -70,6 +72,7 @@ struct SettingsDialog::Private {
     QSpinBox *hiddenPageLimit = nullptr;
     QSpinBox *unloadHiddenAfter = nullptr;
     QCheckBox *pageIcons = nullptr;
+    QComboBox *markdownFontSize = nullptr;
     QCheckBox *checkForUpdates = nullptr;
     QCheckBox *askWhereToSave = nullptr;
     // The chosen download folder; empty for the system's.
@@ -90,6 +93,8 @@ struct SettingsDialog::Private {
 
     // The Window section.
     QComboBox *appearance = nullptr;
+    ColourChooser *windowColour = nullptr;
+    QCheckBox *windowColourOnTree = nullptr;
     QKeySequenceEdit *hotkey = nullptr;
     QLabel *hotkeyError = nullptr;
     QCheckBox *closeToTray = nullptr;
@@ -148,6 +153,22 @@ struct SettingsDialog::Private {
         appearance->addItem(SettingsDialog::tr("Dark"), int(Qt::ColorScheme::Dark));
         appearance->setCurrentIndex(qMax(0, appearance->findData(int(settings->appearance()))));
 
+        windowColour = new ColourChooser(true, SettingsDialog::tr("Window colour"), box);
+        windowColour->setObjectName(QStringLiteral("windowColour"));
+        windowColour->setColour(settings->windowColour());
+        windowColour->setToolTip(SettingsDialog::tr("Colours the window's title bar, toolbar and sidebar, to tell "
+                                                    "Mirante Pages from other windows. None keeps the system's "
+                                                    "colour."));
+
+        windowColourOnTree = new QCheckBox(SettingsDialog::tr("Colour the sidebar's tree too"), box);
+        windowColourOnTree->setObjectName(QStringLiteral("windowColourOnTree"));
+        windowColourOnTree->setToolTip(SettingsDialog::tr("Off, the tree of groups, projects and tasks keeps the "
+                                                          "system's colours."));
+        windowColourOnTree->setChecked(settings->windowColourOnTree());
+        windowColourOnTree->setEnabled(!windowColour->colour().isEmpty());
+        QObject::connect(windowColour, &ColourChooser::colourChosen, windowColourOnTree,
+                         [this](const QString &colour) { windowColourOnTree->setEnabled(!colour.isEmpty()); });
+
         hotkey = new QKeySequenceEdit(box);
         hotkey->setObjectName(QStringLiteral("globalHotkey"));
         hotkey->setMaximumSequenceLength(1);
@@ -185,6 +206,8 @@ struct SettingsDialog::Private {
 
         auto *form = new QFormLayout(box);
         form->addRow(SettingsDialog::tr("Appearance:"), appearance);
+        form->addRow(SettingsDialog::tr("Window colour:"), windowColour);
+        form->addRow(QString(), windowColourOnTree);
         form->addRow(SettingsDialog::tr("Global hotkey:"), hotkeyRow);
         form->addRow(QString(), hotkeyError);
         form->addRow(closeToTray);
@@ -373,6 +396,15 @@ SettingsDialog::SettingsDialog(DeviceSettings &settings, QWidget *parent, platfo
     d->pageIcons->setObjectName(QStringLiteral("pageIcons"));
     d->pageIcons->setChecked(settings.pageIcons());
 
+    // A list and not a number field, whose first step up from Default would
+    // be its smallest size.
+    d->markdownFontSize = new QComboBox(this);
+    d->markdownFontSize->setObjectName(QStringLiteral("markdownFontSize"));
+    d->markdownFontSize->addItem(tr("Default"), 0);
+    for (const int points : {9, 10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 24, 28, 32})
+        d->markdownFontSize->addItem(tr("%1 pt").arg(points), points);
+    setMarkdownFontSize(settings.markdownFontSize());
+
     // The download folder, as Chrome's Location: the path, Change… and Use
     // Default.
     d->downloadFolder = settings.downloadFolder();
@@ -418,6 +450,8 @@ SettingsDialog::SettingsDialog(DeviceSettings &settings, QWidget *parent, platfo
                                         "memory. They load again when the window shows."));
     d->pageIcons->setToolTip(tr("Off, pages show the app's icon for their kind, unless they have an icon of "
                                 "their own or of their host."));
+    d->markdownFontSize->setToolTip(tr("The size of the text of Markdown notes, in Edit and in Preview. Headings in "
+                                       "Preview grow with it."));
     d->askWhereToSave->setToolTip(tr("Off, downloads go straight to the download folder, as in Chrome. "
                                      "View > Downloads lists them."));
     d->downloadFolderField->setToolTip(tr("Downloads are saved here. A folder that cannot be used, such as one "
@@ -432,6 +466,7 @@ SettingsDialog::SettingsDialog(DeviceSettings &settings, QWidget *parent, platfo
     form->addRow(tr("Hidden pages kept loaded:"), d->hiddenPageLimit);
     form->addRow(tr("Unload pages when hidden after:"), d->unloadHiddenAfter);
     form->addRow(tr("Icons:"), d->pageIcons);
+    form->addRow(tr("Markdown text size:"), d->markdownFontSize);
     form->addRow(tr("Download folder:"), folderRow);
     form->addRow(tr("Downloads:"), d->askWhereToSave);
     form->addRow(tr("Updates:"), d->checkForUpdates);
@@ -465,6 +500,14 @@ void SettingsDialog::resizeEvent(QResizeEvent *event)
     d->fitSize();
 }
 
+// Some fields are taller once the style has polished them, which happens as
+// the dialog shows.
+void SettingsDialog::showEvent(QShowEvent *event)
+{
+    QDialog::showEvent(event);
+    d->fitSize();
+}
+
 SettingsDialog::~SettingsDialog() = default;
 
 int SettingsDialog::loadAtOnce() const { return d->loadAtOnce->value(); }
@@ -478,6 +521,16 @@ void SettingsDialog::setUnloadHiddenAfter(int minutes) { d->unloadHiddenAfter->s
 bool SettingsDialog::pageIcons() const { return d->pageIcons->isChecked(); }
 
 void SettingsDialog::setPageIcons(bool on) { d->pageIcons->setChecked(on); }
+
+int SettingsDialog::markdownFontSize() const { return d->markdownFontSize->currentData().toInt(); }
+
+void SettingsDialog::setMarkdownFontSize(int points)
+{
+    // A size written by hand in the settings file may not be in the list.
+    if (d->markdownFontSize->findData(points) < 0)
+        d->markdownFontSize->addItem(tr("%1 pt").arg(points), points);
+    d->markdownFontSize->setCurrentIndex(d->markdownFontSize->findData(points));
+}
 
 QString SettingsDialog::downloadFolder() const { return d->downloadFolder; }
 
@@ -516,6 +569,18 @@ void SettingsDialog::setAppearance(Qt::ColorScheme scheme)
 {
     d->appearance->setCurrentIndex(qMax(0, d->appearance->findData(int(scheme))));
 }
+
+QString SettingsDialog::windowColour() const { return d->windowColour->colour(); }
+
+void SettingsDialog::setWindowColour(const QString &colour) 
+{
+    d->windowColour->setColour(colour);
+    d->windowColourOnTree->setEnabled(!windowColour().isEmpty());
+}
+
+bool SettingsDialog::windowColourOnTree() const { return d->windowColourOnTree->isChecked(); }
+
+void SettingsDialog::setWindowColourOnTree(bool on) { d->windowColourOnTree->setChecked(on); }
 
 QKeySequence SettingsDialog::globalHotkey() const { return d->hotkey->keySequence(); }
 
@@ -569,10 +634,13 @@ void SettingsDialog::accept()
     d->settings->setHiddenPageLimit(hiddenPageLimit());
     d->settings->setUnloadHiddenAfter(unloadHiddenAfter());
     d->settings->setPageIcons(pageIcons());
+    d->settings->setMarkdownFontSize(markdownFontSize());
     d->settings->setCheckForUpdates(checkForUpdates());
     d->settings->setAskWhereToSave(askWhereToSave());
     d->settings->setDownloadFolder(downloadFolder());
     d->settings->setAppearance(appearance());
+    d->settings->setWindowColour(windowColour());
+    d->settings->setWindowColourOnTree(windowColourOnTree());
     d->settings->setGlobalHotkey(globalHotkey().toString(QKeySequence::PortableText));
     // Without a tray the box is off and disabled; the stored choice stays.
     if (d->closeToTray->isEnabled())

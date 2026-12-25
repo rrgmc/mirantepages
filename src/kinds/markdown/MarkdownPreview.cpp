@@ -165,6 +165,13 @@ void MarkdownPreview::setMarkdownText(const QString &markdown)
         verticalScrollBar()->setValue(0);
 }
 
+void MarkdownPreview::setTextFont(const QFont &font)
+{
+    setFont(font);
+    if (!m_text.isEmpty())
+        render();
+}
+
 void MarkdownPreview::render()
 {
     const int scroll = verticalScrollBar()->value();

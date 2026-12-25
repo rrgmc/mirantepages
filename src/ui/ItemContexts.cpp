@@ -1,6 +1,7 @@
 #include "ui/ItemContexts.h"
 
 #include "bridge/BrowserOpener.h"
+#include "core/DeviceSettings.h"
 #include "core/Model.h"
 #include "core/Profiles.h"
 #include "kinds/ItemContext.h"
@@ -74,6 +75,8 @@ public:
         const QString id = itemId();
         return !id.isEmpty() && services.actions.canSetItemConfig(id);
     }
+
+    int markdownFontSize() const override { return services.settings.markdownFontSize(); }
 
     void setPageTitle(const QString &title) override
     {
