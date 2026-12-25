@@ -2,6 +2,7 @@
 #include "ui/ColourDot.h"
 
 #include "ui/PaintedIconEngine.h"
+#include "ui/Tints.h"
 
 #include <QApplication>
 #include <QColor>
@@ -18,6 +19,10 @@ constexpr const char *colourDotName = "mirantepages-colour-dot";
 // Corner radius of a square swatch, as a share of its side, as the sidebar's
 // project marker.
 constexpr qreal squareRadius = 0.25;
+
+// How far the edge of an outlined swatch goes from its colour towards the
+// text colour.
+constexpr qreal edgeStrength = 0.45;
 
 // A colour swatch: a filled circle or rounded square, with a ring in the text
 // colour around it while chosen.
@@ -70,7 +75,36 @@ private:
     bool m_square;
 };
 
+// The swatch of outlinedColourDot().
+class OutlinedIconEngine : public PaintedIconEngine
+{
+public:
+    explicit OutlinedIconEngine(const QColor &colour) : m_colour(colour) {}
+
+    void paint(QPainter *painter, const QRect &rect, QIcon::Mode, QIcon::State) override
+    {
+        const qreal side = qMin(rect.width(), rect.height()) - 3.0;
+        QRectF dot(0, 0, side, side);
+        dot.moveCenter(QRectF(rect).center());
+        painter->save();
+        painter->setRenderHint(QPainter::Antialiasing);
+        painter->setPen(QPen(tints::mix(m_colour, QApplication::palette().color(QPalette::WindowText), edgeStrength), 1.25));
+        painter->setBrush(m_colour);
+        painter->drawEllipse(dot);
+        painter->restore();
+    }
+
+    QIconEngine *clone() const override { return new OutlinedIconEngine(m_colour); }
+
+    QString iconName() override { return QString::fromLatin1(colourDotName); }
+
+private:
+    QColor m_colour;
+};
+
 } // namespace
+
+QIcon outlinedColourDot(const QColor &colour) { return QIcon(new OutlinedIconEngine(colour)); }
 
 QIcon colourDot(const QColor &colour) { return QIcon(new SwatchIconEngine(colour, false)); }
 

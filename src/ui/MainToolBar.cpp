@@ -6,9 +6,11 @@
 #include "core/Sorting.h"
 #include "ui/ColourDot.h"
 #include "platform/Shortcuts.h"
+#include "ui/FrameColour.h"
 #include "ui/LineIcons.h"
 
 #include <QAction>
+#include <QApplication>
 #include <QColor>
 #include <QComboBox>
 #include <QEvent>
@@ -17,6 +19,7 @@
 #include <QMenu>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QPalette>
 #include <QPen>
 #include <QSignalBlocker>
 #include <QSizePolicy>
@@ -100,7 +103,36 @@ struct MainToolBar::Private {
     QToolButton *settings = nullptr;
     DownloadsButton *downloads = nullptr;
     QLineEdit *search = nullptr;
+    QAction *searchIcon = nullptr;
     std::function<void(QMenu *)> newMenuFiller;
+    QColor frameColour;   // invalid for the system's
+
+    // AppStyle draws the group box and the search field on the frame. The
+    // list of the group box has the frame's colour too, and the field a
+    // shade of it.
+    void applyFrameColour(MainToolBar *bar)
+    {
+        const QPalette app = QApplication::palette();
+        const QIcon icon = lineIcon(QStringLiteral("search"));
+        const bool framed = frameColour.isValid();
+        QPalette field;
+        QPalette box;
+        if (framed) {
+            box = framecolour::palette(app, frameColour);
+            box.setColor(QPalette::Base, frameColour);
+            box.setColor(QPalette::Button, frameColour);
+            const QColor shade = framecolour::fieldColour(frameColour);
+            field = framecolour::palette(app, shade);
+            field.setColor(QPalette::Base, shade);
+        }
+        framecolour::setFramed(bar, framed);
+        bar->setAutoFillBackground(framed);
+        bar->setPalette(framed ? framecolour::palette(app, frameColour) : QPalette());
+        groups->setPalette(box);
+        search->setPalette(field);
+        searchIcon->setIcon(framed ? framecolour::readableIcon(icon, QSize(16, 16), search->devicePixelRatioF(), field)
+                                   : icon);
+    }
 
     Private(const Model &model, const GroupFilter &filter) : model(model), filter(filter) {}
 
@@ -215,8 +247,8 @@ MainToolBar::MainToolBar(const Model &model, const GroupFilter &filter, QWidget 
     d->search->setPlaceholderText(withShortcut(tr("Search tasks, tab groups and pages"), QKeySequence(Qt::CTRL | Qt::Key_K)));
     d->search->setToolTip(withShortcut(tr("Go To…"), QKeySequence(Qt::CTRL | Qt::Key_K)));
     // The icon is a button of its own, which the event filter does not see.
-    QAction *searchIcon = d->search->addAction(lineIcon(QStringLiteral("search")), QLineEdit::LeadingPosition);
-    connect(searchIcon, &QAction::triggered, this, &MainToolBar::goToRequested);
+    d->searchIcon = d->search->addAction(lineIcon(QStringLiteral("search")), QLineEdit::LeadingPosition);
+    connect(d->searchIcon, &QAction::triggered, this, &MainToolBar::goToRequested);
     d->search->setMinimumWidth(200);
     d->search->setMaximumWidth(520);
     d->search->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
@@ -269,6 +301,21 @@ void MainToolBar::setSidebarShown(bool shown)
 {
     const QSignalBlocker blocker(d->sidebar);
     d->sidebar->setChecked(shown);
+}
+
+void MainToolBar::setFrameColour(const QColor &colour)
+{
+    if (colour == d->frameColour)
+        return;
+    d->frameColour = colour;
+    d->applyFrameColour(this);
+}
+
+void MainToolBar::changeEvent(QEvent *event)
+{
+    QToolBar::changeEvent(event);
+    if (event->type() == QEvent::ApplicationPaletteChange && d && d->frameColour.isValid())
+        d->applyFrameColour(this);
 }
 
 void MainToolBar::setHistory(bool canGoBack, bool canGoForward)

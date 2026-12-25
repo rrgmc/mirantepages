@@ -2,19 +2,23 @@
 #pragma once
 
 #include <QString>
+#include <QStringList>
 #include <QWidget>
 
 #include <memory>
 
 namespace mirantepages {
 
-// A row of colour swatches: the group colour palette, a swatch for a colour
+// A row of colour swatches: a palette, the group colours by default, a swatch for a colour
 // outside it, and "Other…", which opens QColorDialog. With allowNone it also
-// offers "None" first, for no colour. Used by GroupDialog.
+// offers "None" first, for no colour. Used by GroupDialog, TaskDialog and
+// SettingsDialog.
 class ColourChooser : public QWidget {
     Q_OBJECT
 public:
     ColourChooser(bool allowNone, const QString &dialogTitle, QWidget *parent = nullptr);
+    // palette holds at least one "#rrggbb" in lower case.
+    ColourChooser(bool allowNone, const QString &dialogTitle, const QStringList &palette, QWidget *parent = nullptr);
     ~ColourChooser() override;
     // The chosen colour as "#rrggbb" in lower case, or empty for none.
     QString colour() const;

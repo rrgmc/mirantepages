@@ -417,6 +417,19 @@ Mirante Pages looks like Mirante. Standard controls, such as buttons, menus, lis
 - **Dialogs on macOS** are attached to the window they belong to, as child windows, so they stay directly above it. A dialog that shows a native panel instead, such as the save panel of a download, is left alone: its own Qt window is off screen, and attaching it would show it. The code is Mirante's `AttachedDialogs`, in `src/platform/`. The system's colour picker, which "Other…" opens, is one panel that macOS keeps for the whole app; it opens on the current desktop (`platform::showColourPanelOnActiveSpace`), not on the desktop where it was last shown.
 - **Light and dark.** Every colour is taken from the palette or mixed into it, so the look works in light and dark modes. The app follows the system's mode unless Appearance in [Settings](#settings) chooses one. See [decision 0043](decisions/0043-appearance-setting.md).
 
+### Window colour
+
+Window colour in [Settings](#settings) paints the main window's frame, so the window is easy to tell from others. The choices are None, eight soft colours, three muted dark ones, and "Other…" for any colour. The group colours are not offered: they are made for dots and pills, and are too strong on so large a part of the window. Each choice is a circle with a darker edge, or a lighter one in the dark appearance, so the pale and the dark ones stand out in the dialog.
+
+- **The frame** is the title bar, the menu bar on Windows and Linux, the toolbar and the sidebar. The breadcrumb, the tabs, the pages and the dialogs keep the system's colours.
+- The sidebar is a little darker than the colour, as it is a little darker than the window without one.
+- Text on the frame is black or white, whichever reads better. A line icon, or another icon of one colour, takes the text colour when its own does not stand out, and the tree's arrows always do. Where the highlight colour does not stand out, the selected row and the text colour swap colours.
+- "Colour the sidebar's tree too", on by default and enabled while a colour is chosen, includes the sidebar's tree. Off, only the sidebar's header has the colour, and the tree keeps the system's.
+- The toolbar's group box is a flat rounded shape on the colour, and its list has the colour too. The search field has a shade of the colour: darker on a light colour, lighter on a dark one.
+- The title bar takes the colour on macOS and on Windows 11. On Windows 10 and Linux it stays as the system draws it.
+
+It is a setting of this computer, and applies on OK. See [decision 0109](decisions/0109-a-colour-for-the-window-frame.md).
+
 ## Downloads
 
 Downloads go straight to the download folder, the system's unless [Settings](#settings) chose another, as in Chrome; a file name that is taken gets a number, such as "report (1).pdf". "Ask where to save each file" in [Settings](#settings) asks instead. See [decision 0093](decisions/0093-downloads-save-straight-to-the-folder.md).
@@ -440,10 +453,11 @@ Settings… (Mirante Pages > Settings… on macOS) holds this computer's options
 - the hidden page limit;
 - "Unload pages when hidden after", 5 minutes by default, or Never. See the [memory policy](web-views.md#memory-policy);
 - "Show the pages' own icons", on by default. Off, web pages show the line icon of their kind unless they have an [icon](#item-icons) of their own or of their host;
+- **Markdown text size**: the size of the text of [Markdown notes](item-kinds.md#markdown), in Edit and in Preview, from 9 to 32 points, or "Default" for the system's sizes. Open notes change on OK;
 - **Download folder**: the folder downloads go to, the system's by default, with **Change…**, which asks for a folder, and **Use Default**, which goes back to the system's. See [decision 0094](decisions/0094-a-setting-for-the-download-folder.md);
 - **Downloads**: "Ask where to save each file", off by default, as in Chrome. Off, downloads go straight to the download folder. See [downloads](#downloads);
 - "Check for a newer version once a day", on by default. See [updates](#updates);
-- **Window**: Appearance, which is "Same as the system", "Light" or "Dark"; the global hotkey, with Clear; "Closing the window keeps Mirante Pages running in the tray"; on macOS with a tray, "Clicking the Dock icon hides Mirante Pages when it is in front"; and "Start Mirante Pages when I sign in". See [tray and global hotkey](#tray-and-global-hotkey);
+- **Window**: Appearance, which is "Same as the system", "Light" or "Dark"; the [window colour](#window-colour), "None" by default, with "Colour the sidebar's tree too"; the global hotkey, with Clear; "Closing the window keeps Mirante Pages running in the tray"; on macOS with a tray, "Clicking the Dock icon hides Mirante Pages when it is in front"; and "Start Mirante Pages when I sign in". See [tray and global hotkey](#tray-and-global-hotkey);
 - the browser extension: whether the native messaging host is registered, with Register and Unregister buttons, whether the extension is connected, and **Install the Extension…**, which shows the steps. See [browser extension](browser-extension.md#installing-the-extension);
 - **Plugins**, after the browser extension, under its bold title: the check box "Turn on plugins", off by default, whose tooltip says "Plugins are web pages in zip files, installed on each computer. Install only plugins you trust.". The box takes effect on OK, as the other options do, without a restart; Cancel leaves plugins as they were. Under it, the check box "Plugin developer mode", off by default and enabled only while "Turn on plugins" is checked, whose tooltip says "For writing plugins: runs plugins from debugging folders, and offers Pack and Inspect. Leave it off to use plugins."; it also takes effect on OK. File > Plugins… opens the [Plugins dialog](#plugins). See decisions [0078](decisions/0078-plugins-are-experimental-and-off-by-default.md), [0079](decisions/0079-plugin-developer-mode.md) and [0081](decisions/0081-plugins-are-no-longer-experimental.md).
 

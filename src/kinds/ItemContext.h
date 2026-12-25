@@ -42,6 +42,11 @@ public:
     // workspace. A plugin's data.set replies "unavailable" then.
     virtual bool canUpdateConfig() const { return true; }
 
+    // The text size of Markdown notes from Settings, in points; 0 for the
+    // system's sizes. ItemView::settingsChanged() tells the view when it may
+    // differ.
+    virtual int markdownFontSize() const { return 0; }
+
     // The page's own title, after a load. The item takes it while its
     // titleFromPage is set; a temporary tab shows it.
     virtual void setPageTitle(const QString &title) = 0;

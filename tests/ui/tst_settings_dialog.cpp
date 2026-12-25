@@ -10,6 +10,8 @@
 #include "core/Model.h"
 #include "platform/base/HostRegistration.h"
 #include "platform/Shortcuts.h"
+#include "ui/BrandColour.h"
+#include "ui/FrameColour.h"
 #include "ui/SettingsDialog.h"
 #include "web/ProfileManager.h"
 
@@ -24,6 +26,7 @@
 #include <QSpinBox>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QToolButton>
 
 #include <memory>
 
@@ -228,6 +231,72 @@ private slots:
         QVERIFY(!startAtSignIn->isHidden());
         QVERIFY(dialog.startAtSignIn());
         QVERIFY(dialog.offersStartAtSignIn());
+    }
+
+    // Default, then sizes in points; a size outside the list shows too.
+    void markdownFontSizeShowsAndOkWritesIt()
+    {
+        DeviceSettings settings(iniPath());
+        {
+            SettingsDialog dialog(settings);
+            auto *box = dialog.findChild<QComboBox *>(QStringLiteral("markdownFontSize"));
+            QVERIFY(box);
+            QCOMPARE(box->currentText(), QStringLiteral("Default"));
+            dialog.setMarkdownFontSize(18);
+            dialog.reject();
+            QCOMPARE(settings.markdownFontSize(), 0);
+            dialog.accept();
+            QCOMPARE(settings.markdownFontSize(), 18);
+        }
+        settings.setMarkdownFontSize(17);
+        SettingsDialog dialog(settings);
+        QCOMPARE(dialog.markdownFontSize(), 17);
+        dialog.setMarkdownFontSize(0);
+        dialog.accept();
+        QCOMPARE(settings.markdownFontSize(), 0);
+    }
+
+    void windowColourShowsAndOkWritesIt()
+    {
+        DeviceSettings settings(iniPath());
+        settings.setWindowColour(QStringLiteral("#123456"));
+        SettingsDialog dialog(settings);
+        QCOMPARE(dialog.windowColour(), QStringLiteral("#123456"));
+        auto *onTree = dialog.findChild<QCheckBox *>(QStringLiteral("windowColourOnTree"));
+        QVERIFY(onTree);
+        QVERIFY(onTree->isChecked());
+        dialog.setWindowColour(QString());
+        QVERIFY(!onTree->isEnabled());
+        dialog.setWindowColour(QStringLiteral("#f2b83a"));
+        QVERIFY(onTree->isEnabled());
+        dialog.setWindowColourOnTree(false);
+        QCOMPARE(settings.windowColour(), QStringLiteral("#123456"));
+        dialog.accept();
+        QCOMPARE(settings.windowColour(), QStringLiteral("#f2b83a"));
+        QVERIFY(!settings.windowColourOnTree());
+        SettingsDialog none(settings);
+        none.setWindowColour(QString());
+        none.accept();
+        QVERIFY(settings.windowColour().isEmpty());
+    }
+
+    // The window has colours of its own, not the strong ones of the groups.
+    void windowColourOffersItsPresets()
+    {
+        DeviceSettings settings(iniPath());
+        SettingsDialog dialog(settings);
+        auto *chooser = dialog.findChild<QWidget *>(QStringLiteral("windowColour"));
+        QVERIFY(chooser);
+        const QStringList &presets = framecolour::presets();
+        for (int i = 0; i < int(presets.size()); ++i) {
+            auto *swatch = chooser->findChild<QToolButton *>(QStringLiteral("colourSwatch%1").arg(i));
+            QVERIFY(swatch);
+            swatch->click();
+            QCOMPARE(dialog.windowColour(), presets.at(i));
+            QVERIFY(contrastRatio(QColor(presets.at(i)), framecolour::textOn(QColor(presets.at(i)))) >= 7.0);
+        }
+        QVERIFY(!chooser->findChild<QToolButton *>(QStringLiteral("colourSwatch%1").arg(presets.size())));
+        QVERIFY(chooser->findChild<QToolButton *>(QStringLiteral("customColour"))->isHidden());
     }
 
     void windowSectionDefaults()

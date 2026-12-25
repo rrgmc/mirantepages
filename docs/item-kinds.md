@@ -93,6 +93,7 @@ The view is the one of Mirante's Notes item, copied:
 
 - An **Edit** and a **Preview** button. The tab opens in Preview when the note has text, else in Edit. `Ctrl+E` switches.
 - Edit is a plain text editor with a fixed-width font.
+- The text size of Edit and Preview is the system's, unless Markdown text size in [Settings](ui.md#settings) chooses one. It is a setting of this computer, not of the note.
 - Preview renders the Markdown. It loads nothing remote. A click on a link opens it in a temporary tab of the same tab group.
 - The text is saved 800 ms after the last change, when the editor loses focus, when switching to Preview, when the view closes, and when the window asks for pending edits: before it saves or leaves the workspace, and before a tab closes. `text` is a view key, so a save does not rebuild the view.
 - A change from another computer replaces the text only when the view has no unsaved change.

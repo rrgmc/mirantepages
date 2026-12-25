@@ -1,8 +1,11 @@
 // Adapted from mirante-core src/ui/SidebarTree.h.
 #pragma once
 
+#include <QPalette>
 #include <QPersistentModelIndex>
 #include <QTreeView>
+
+#include <optional>
 
 class QContextMenuEvent;
 class QDragLeaveEvent;
@@ -41,6 +44,11 @@ public:
     QModelIndex openRow() const { return open; }
     // Sets the model, and the selection model that keeps one kind.
     void setModel(QAbstractItemModel *model) override;
+    // Gives the tree the application's colours on background's window colour,
+    // whatever the sidebar's are; without one, the sidebar's colours again.
+    // Call it again when the application's palette changes.
+    void setOwnBackground(const std::optional<QPalette> &background);
+
 signals:
     void enterPressed(const QModelIndex &index);   // Enter or Return, on every platform
     // A double-click on a row without Ctrl, Shift or Meta, once the button is
@@ -49,6 +57,7 @@ signals:
     // The context menu of a row, at a global position: the row under the
     // mouse, or the current row for the Menu key and Shift+F10.
     void menuRequested(const QModelIndex &index, const QPoint &globalPos);
+
 protected:
     QItemSelectionModel::SelectionFlags selectionCommand(const QModelIndex &index,
                                                          const QEvent *event = nullptr) const override;
@@ -63,6 +72,7 @@ protected:
     void keyPressEvent(QKeyEvent *event) override;
     void changeEvent(QEvent *event) override;
 private:
+    bool m_ownBackground = false;
     void requestMenuOfCurrent();
     void drawTabGroupRail(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const;
     QRectF dotRect(const QModelIndex &tabGroup) const;

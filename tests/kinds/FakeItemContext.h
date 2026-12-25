@@ -38,6 +38,9 @@ public:
     bool canUpdate = true;
     QList<QUrl> addedLinks;
     std::optional<TabList> tabs;
+    int fontSize = 0;   // markdownFontSize()
+
+    int markdownFontSize() const override { return fontSize; }
     std::function<void(QWebEngineNewWindowRequest &)> onNewWindow;
 
     QString itemId() const override { return id; }

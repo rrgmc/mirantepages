@@ -12,8 +12,10 @@
 #include <QFontDatabase>
 #include <QLineEdit>
 #include <QPlainTextEdit>
+#include <QSet>
 #include <QSignalSpy>
 #include <QTest>
+#include <QTextBlock>
 #include <QTextBrowser>
 #include <QVBoxLayout>
 
@@ -68,6 +70,40 @@ private slots:
         QVERIFY(view.editor()->toPlainText().isEmpty());
         // The editor uses a fixed-width font.
         QCOMPARE(view.editor()->font().family(), QFontDatabase::systemFont(QFontDatabase::FixedFont).family());
+    }
+
+    // The text size reaches the editor, and the preview's text and code,
+    // when the view is made and when Settings changes it; 0 is the system's.
+    void fontSizeFromSettings()
+    {
+        const auto previewSizes = [](const MarkdownView &view) {
+            QSet<int> sizes;
+            const QTextDocument *document = view.preview()->document();
+            for (QTextBlock block = document->begin(); block.isValid(); block = block.next()) {
+                for (auto it = block.begin(); !it.atEnd(); ++it)
+                    sizes << it.fragment().charFormat().font().resolve(document->defaultFont()).pointSize();
+            }
+            return sizes;
+        };
+        FakeItemContext context(QJsonObject{{kText, QStringLiteral("Text and `code`.\n\n```\nblock\n```\n")}});
+        context.fontSize = 20;
+        MarkdownView view(context);
+        QCOMPARE(view.editor()->font().pointSize(), 20);
+        QCOMPARE(view.editor()->font().family(), QFontDatabase::systemFont(QFontDatabase::FixedFont).family());
+        QCOMPARE(view.preview()->document()->defaultFont().pointSize(), 20);
+        QCOMPARE(previewSizes(view), QSet<int>{20});
+
+        context.fontSize = 28;
+        view.settingsChanged();
+        QCOMPARE(view.editor()->font().pointSize(), 28);
+        QCOMPARE(previewSizes(view), QSet<int>{28});
+        QVERIFY(context.updates.isEmpty());
+
+        context.fontSize = 0;
+        view.settingsChanged();
+        QCOMPARE(view.editor()->font().pointSize(),
+                 QFontDatabase::systemFont(QFontDatabase::FixedFont).pointSize());
+        QCOMPARE(view.preview()->document()->defaultFont().pointSize(), view.font().pointSize());
     }
 
     void editPreviewAndShortcut()

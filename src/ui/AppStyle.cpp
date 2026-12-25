@@ -2,6 +2,8 @@
 #include "ui/AppStyle.h"
 
 #include "ui/ColourDot.h"
+#include "ui/FrameColour.h"
+#include "ui/IconTint.h"
 #include "ui/TabBars.h"
 
 #include <QAbstractButton>
@@ -9,17 +11,15 @@
 #include <QEvent>
 #include <QFormLayout>
 #include <QIcon>
-#include <QImage>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPixmap>
+#include <QPolygonF>
 #include <QStyleOption>
 #include <QPushButton>
 #include <QTabBar>
 #include <QToolBar>
 #include <QToolButton>
-
-#include <optional>
 
 namespace mirantepages {
 
@@ -63,43 +63,6 @@ QColor fillOn(const QPalette &palette, bool onSelectedTab, int alpha)
     return color;
 }
 
-// Whether every visible pixel of the icon has the same colour, as a line icon
-// or a logo drawn in the text colour. Edges only differ in their opacity.
-bool isSingleColour(const QPixmap &pixmap)
-{
-    const QImage image = pixmap.toImage().convertToFormat(QImage::Format_ARGB32);
-    constexpr int minimumAlpha = 96;
-    constexpr int tolerance = 24;
-    std::optional<QRgb> first;
-    for (int y = 0; y < image.height(); ++y) {
-        const auto *line = reinterpret_cast<const QRgb *>(image.constScanLine(y));
-        for (int x = 0; x < image.width(); ++x) {
-            const QRgb pixel = line[x];
-            if (qAlpha(pixel) < minimumAlpha)
-                continue;
-            if (!first) {
-                first = pixel;
-                continue;
-            }
-            if (qAbs(qRed(pixel) - qRed(*first)) > tolerance || qAbs(qGreen(pixel) - qGreen(*first)) > tolerance
-                || qAbs(qBlue(pixel) - qBlue(*first)) > tolerance)
-                return false;
-        }
-    }
-    return true;
-}
-
-// The icon's shape in one colour.
-QIcon tinted(const QIcon &icon, const QSize &size, qreal dpr, const QColor &colour)
-{
-    QPixmap pixmap = icon.pixmap(size, dpr);
-    QPainter painter(&pixmap);
-    painter.setCompositionMode(QPainter::CompositionMode_SourceIn);
-    painter.fillRect(QRect(QPoint(), pixmap.size()), colour);
-    painter.end();
-    return QIcon(pixmap);
-}
-
 void fillRounded(QPainter *painter, const QRectF &rect, const QColor &color)
 {
     painter->save();
@@ -140,6 +103,18 @@ AppStyle::AppStyle()
 void AppStyle::drawComplexControl(ComplexControl control, const QStyleOptionComplex *option, QPainter *painter,
                                   const QWidget *widget) const
 {
+    // The toolbar's group box on a window colour, whose platform look would
+    // be hard to see on it, or its text on the platform's fill.
+    if (control == CC_ComboBox && framecolour::isFramed(widget)) {
+        const bool strong = option->state & (State_MouseOver | State_On);
+        fillRounded(painter, QRectF(option->rect).adjusted(1, 2, -1, -2),
+                    fill(option->palette, strong ? strongAlpha * 3 / 2 : strongAlpha));
+        QStyleOption arrow = *option;
+        const int size = 8;
+        arrow.rect = QRect(option->rect.right() - size - 8, option->rect.center().y() - size / 2 + 1, size, size);
+        drawPrimitive(PE_IndicatorArrowDown, &arrow, painter, widget);
+        return;
+    }
     const auto *button = qstyleoption_cast<const QStyleOptionToolButton *>(option);
     if (control != CC_ToolButton || !button || !isFlatToolButton(option, widget)) {
         QProxyStyle::drawComplexControl(control, option, painter, widget);
@@ -213,10 +188,32 @@ void AppStyle::drawControl(ControlElement element, const QStyleOption *option, Q
                 // in the text colour that sets it off from the fill.
                 if (isColourDot(tab->icon))
                     label.icon = QIcon(tab->icon.pixmap(size, dpr, QIcon::Selected, QIcon::Off));
-                else if (isSingleColour(tab->icon.pixmap(size, dpr)))
+                else if (singleColour(tab->icon.pixmap(size, dpr)))
                     label.icon = tinted(tab->icon, size, dpr, text);
             }
         }
+        QProxyStyle::drawControl(element, &label, painter, widget);
+        return;
+    }
+    // A toolbar in the window colour is filled with it, which some platform
+    // styles would draw over.
+    if (element == CE_ToolBar && framecolour::isFramed(widget)) {
+        painter->fillRect(option->rect, option->palette.color(QPalette::Window));
+        return;
+    }
+    const auto *box = qstyleoption_cast<const QStyleOptionComboBox *>(option);
+    if (element == CE_ComboBoxLabel && box && !box->currentIcon.isNull() && framecolour::isFramed(widget)) {
+        QStyleOptionComboBox label = *box;
+        label.currentIcon = framecolour::readableIcon(box->currentIcon, box->iconSize,
+                                                      painter->device()->devicePixelRatioF(), box->palette);
+        QProxyStyle::drawControl(element, &label, painter, widget);
+        return;
+    }
+    const auto *button = qstyleoption_cast<const QStyleOptionToolButton *>(option);
+    if (element == CE_ToolButtonLabel && button && !button->icon.isNull() && framecolour::isFramed(widget)) {
+        QStyleOptionToolButton label = *button;
+        label.icon = framecolour::readableIcon(button->icon, button->iconSize, painter->device()->devicePixelRatioF(),
+                                               button->palette);
         QProxyStyle::drawControl(element, &label, painter, widget);
         return;
     }
@@ -265,6 +262,32 @@ void AppStyle::drawPrimitive(PrimitiveElement element, const QStyleOption *optio
         const QRectF cross = QRectF(0, 0, 7, 7).translated(QRectF(option->rect).center() - QPointF(3.5, 3.5));
         painter->drawLine(cross.topLeft(), cross.bottomRight());
         painter->drawLine(cross.topRight(), cross.bottomLeft());
+        painter->restore();
+        return;
+    }
+    case PE_PanelLineEdit:
+        // The toolbar's search field on a window colour, in its shade.
+        if (!framecolour::isFramed(widget))
+            break;
+        fillRounded(painter, option->rect, option->palette.color(QPalette::Base));
+        return;
+    case PE_IndicatorBranch: {
+        // The sidebar's arrows on a window colour, in its text colour: the
+        // macOS style draws them for the system's light or dark mode.
+        if (!framecolour::isFramed(widget))
+            break;
+        if (!(option->state & State_Children))
+            return;
+        const QPointF centre = QRectF(option->rect).center();
+        painter->save();
+        painter->setRenderHint(QPainter::Antialiasing);
+        painter->translate(centre);
+        if (!(option->state & State_Open))
+            painter->rotate(option->direction == Qt::RightToLeft ? 90 : -90);
+        QColor line = option->palette.color(QPalette::Active, QPalette::WindowText);
+        line.setAlpha(170);
+        painter->setPen(QPen(line, 1.5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        painter->drawPolyline(QPolygonF{QPointF(-3.5, -1.75), QPointF(0, 1.75), QPointF(3.5, -1.75)});
         painter->restore();
         return;
     }

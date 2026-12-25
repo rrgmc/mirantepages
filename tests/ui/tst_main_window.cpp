@@ -51,6 +51,7 @@
 #include "ui/DestinationPicker.h"
 #include "ui/DragData.h"
 #include "ui/EntityActions.h"
+#include "ui/FrameColour.h"
 #include "ui/GroupDialog.h"
 #include "ui/InboxView.h"
 #include "ui/MainToolBar.h"
@@ -1977,6 +1978,83 @@ private slots:
         QCOMPARE(settings->loadAtOnce(), 2);
         QCOMPARE(pool.limit(), 5);
         window.reset();
+    }
+
+    // The window colour reaches the toolbar and the sidebar, at start and on
+    // OK in Settings, and nothing else; the toolbar's search field
+    // gets a shade of it. None gives the system's colours back.
+    void windowColourPaintsTheFrame()
+    {
+        const QPalette app = QApplication::palette();
+        const auto windowOf = [](const QWidget *widget) { return widget->palette().color(QPalette::Window); };
+        const QColor plainSidebar = windowOf(window->findChild<Sidebar *>());
+
+        const QColor navy(QStringLiteral("#14213d"));
+        settings->setWindowColour(navy.name());
+        remakeWindow({});
+        auto *bar = window->findChild<MainToolBar *>();
+        auto *sidebar = window->findChild<Sidebar *>();
+        QCOMPARE(windowOf(bar), navy);
+        QCOMPARE(bar->newButton()->palette().color(QPalette::ButtonText), QColor(Qt::white));
+        QCOMPARE(sidebar->tree()->palette().color(QPalette::Text), QColor(Qt::white));
+        QCOMPARE(sidebar->tree()->palette().color(QPalette::Base), windowOf(sidebar));
+        QCOMPARE(bar->searchField()->palette().color(QPalette::Text), QColor(Qt::white));
+        QCOMPARE(bar->searchField()->palette().color(QPalette::Base), framecolour::fieldColour(navy));
+        QVERIFY(framecolour::fieldColour(navy) != navy);
+        QCOMPARE(bar->groupBox()->palette().color(QPalette::ButtonText), QColor(Qt::white));
+        auto *hide = sidebar->findChild<QToolButton *>(QStringLiteral("hideSidebar"));
+        QCOMPARE(hide->palette().color(QPalette::ButtonText), QColor(Qt::white));
+        QCOMPARE(sidebar->tree()->viewport()->palette().color(QPalette::Base), windowOf(sidebar));
+        QCOMPARE(windowOf(window->tabArea()), app.color(QPalette::Window));
+        QCOMPARE(QApplication::palette().color(QPalette::Window), app.color(QPalette::Window));
+
+        auto *action = window->findChild<QAction *>(QStringLiteral("settingsAction"));
+        answerNext<SettingsDialog>([](SettingsDialog &dialog) { dialog.setWindowColour(QStringLiteral("#ffd54a")); });
+        action->trigger();
+        QCOMPARE(windowOf(bar), QColor(QStringLiteral("#ffd54a")));
+        QCOMPARE(sidebar->tree()->palette().color(QPalette::Text), QColor(Qt::black));
+        QCOMPARE(hide->palette().color(QPalette::ButtonText), QColor(Qt::black));
+        QCOMPARE(sidebar->tree()->viewport()->palette().color(QPalette::Base), windowOf(sidebar));
+
+        // Off the tree, only the sidebar's header has the colour.
+        answerNext<SettingsDialog>([&](SettingsDialog &dialog) {
+            dialog.setWindowColour(navy.name());
+            dialog.setWindowColourOnTree(false);
+        });
+        action->trigger();
+        QCOMPARE(hide->palette().color(QPalette::ButtonText), QColor(Qt::white));
+        QCOMPARE(sidebar->tree()->palette().color(QPalette::Base), plainSidebar);
+        QCOMPARE(sidebar->tree()->viewport()->palette().color(QPalette::Base), plainSidebar);
+        QCOMPARE(sidebar->tree()->palette().color(QPalette::Text), app.color(QPalette::Text));
+        answerNext<SettingsDialog>([](SettingsDialog &dialog) { dialog.setWindowColourOnTree(true); });
+        action->trigger();
+        QCOMPARE(sidebar->tree()->palette().color(QPalette::Text), QColor(Qt::white));
+        QCOMPARE(sidebar->tree()->viewport()->palette().color(QPalette::Base), windowOf(sidebar));
+
+        answerNext<SettingsDialog>([](SettingsDialog &dialog) { dialog.setWindowColour(QString()); });
+        action->trigger();
+        QCOMPARE(windowOf(bar), app.color(QPalette::Window));
+        QCOMPARE(bar->searchField()->palette().color(QPalette::Base), app.color(QPalette::Base));
+        QCOMPARE(windowOf(sidebar), plainSidebar);
+        QCOMPARE(sidebar->tree()->palette().color(QPalette::Base), plainSidebar);
+        QCOMPARE(sidebar->tree()->palette().color(QPalette::Text), app.color(QPalette::Text));
+    }
+
+    // An open note takes a new Markdown text size on OK.
+    void markdownFontSizeReachesViews()
+    {
+        class View : public ItemView {
+        public:
+            using ItemView::ItemView;
+            int changes = 0;
+            void settingsChanged() override { ++changes; }
+        };
+        auto *view = new View(window->tabArea());
+        answerNext<SettingsDialog>([](SettingsDialog &dialog) { dialog.setMarkdownFontSize(18); });
+        window->findChild<QAction *>(QStringLiteral("settingsAction"))->trigger();
+        QCOMPARE(settings->markdownFontSize(), 18);
+        QCOMPARE(view->changes, 1);
+        delete view;
     }
 
     // Help > Check for Updates… is disabled until the window has update

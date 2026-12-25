@@ -1,0 +1,2 @@
+- manual: on Windows 11, choose a Window colour in Settings and look at the title bar, the menu bar, the toolbar with its group box, list and search field, and the sidebar, then choose None.
+- manual: on Linux, the same for the menu bar, the toolbar with its group box, list and search field, and the sidebar.

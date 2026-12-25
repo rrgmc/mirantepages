@@ -18,7 +18,12 @@ QIcon colourDot(const QColor &colour);
 // a tab group's.
 QIcon colourSquare(const QColor &colour);
 
-// Whether icon was made by colourDot() or colourSquare(). AppStyle keeps the
+// A larger circle in colour, with an edge a step from it towards the text
+// colour. For a choice of pale or dark colours, which would hardly show on
+// the dialog's background without one.
+QIcon outlinedColourDot(const QColor &colour);
+
+// Whether icon was made by one of the functions above. AppStyle keeps the
 // colour of such icons on the current tab instead of tinting them.
 bool isColourDot(const QIcon &icon);
 

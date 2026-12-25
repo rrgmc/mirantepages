@@ -509,6 +509,35 @@ private slots:
         QVERIFY(device.pageIcons());
     }
 
+    // The Markdown text size is the system's, 0, by default; another one is
+    // kept within its limits, and 0 again removes it.
+    void markdownFontSize()
+    {
+        DeviceSettings device(iniPath());
+        QCOMPARE(device.markdownFontSize(), 0);
+        device.setMarkdownFontSize(16);
+        QCOMPARE(DeviceSettings(iniPath()).markdownFontSize(), 16);
+        device.setMarkdownFontSize(500);
+        QCOMPARE(device.markdownFontSize(), 72);
+        device.setMarkdownFontSize(0);
+        QCOMPARE(DeviceSettings(iniPath()).markdownFontSize(), 0);
+    }
+
+    // The window colour is the system's, empty, by default; "#rrggbb" is
+    // kept in lower case, and anything else removes it.
+    void windowColour()
+    {
+        DeviceSettings device(iniPath());
+        QVERIFY(device.windowColour().isEmpty());
+        device.setWindowColour(QStringLiteral("#F2B83A"));
+        QCOMPARE(DeviceSettings(iniPath()).windowColour(), QStringLiteral("#f2b83a"));
+        device.setWindowColour(QStringLiteral("yellow"));
+        QVERIFY(device.windowColour().isEmpty());
+        QVERIFY(device.windowColourOnTree());
+        device.setWindowColourOnTree(false);
+        QVERIFY(!DeviceSettings(iniPath()).windowColourOnTree());
+    }
+
     void pageCountsLimited()
     {
         DeviceSettings device(iniPath());

@@ -6,6 +6,8 @@
 #include "core/GroupColours.h"
 #include "ui/AppStyle.h"
 #include "ui/ColourDot.h"
+#include "ui/FrameColour.h"
+#include "ui/IconTint.h"
 #include "ui/LineIcons.h"
 #include "ui/SidebarTree.h"
 #include "ui/TabBars.h"
@@ -107,6 +109,44 @@ private:
     QPalette m_palette;
 
 private slots:
+    // Text on the window colour reads, and a selection that would not stand
+    // out from it takes the text colour.
+    void framePaletteReads()
+    {
+        QPalette app;
+        app.setColor(QPalette::Highlight, QColor(QStringLiteral("#0a60ff")));
+        app.setColor(QPalette::HighlightedText, Qt::white);
+        QCOMPARE(framecolour::palette(app, QColor()), app);
+
+        const QColor yellow(QStringLiteral("#ffd54a"));
+        const QPalette onYellow = framecolour::palette(app, yellow);
+        QCOMPARE(onYellow.color(QPalette::Window), yellow);
+        QCOMPARE(onYellow.color(QPalette::WindowText), QColor(Qt::black));
+        QCOMPARE(onYellow.color(QPalette::Highlight), app.color(QPalette::Highlight));
+
+        const QColor blue(QStringLiteral("#0b5cf0"));
+        const QPalette onBlue = framecolour::palette(app, blue);
+        QCOMPARE(onBlue.color(QPalette::ButtonText), QColor(Qt::white));
+        QCOMPARE(onBlue.color(QPalette::Highlight), QColor(Qt::white));
+        QCOMPARE(onBlue.color(QPalette::HighlightedText), blue);
+    }
+
+    // A grey line icon keeps its colour on yellow and turns white on navy; a
+    // colour dot never changes.
+    void frameIconsRead()
+    {
+        const QSize size(16, 16);
+        const QIcon line = lineIcon(QStringLiteral("inbox"));
+        const QPalette yellow = framecolour::palette(QPalette(), QColor(QStringLiteral("#ffd54a")));
+        const QPalette navy = framecolour::palette(QPalette(), QColor(QStringLiteral("#14213d")));
+        QCOMPARE(framecolour::readableIcon(line, size, 1, yellow).cacheKey(), line.cacheKey());
+        const auto colour = singleColour(framecolour::readableIcon(line, size, 1, navy).pixmap(size, 1));
+        QVERIFY(colour);
+        QVERIFY(near(*colour, Qt::white));
+        const QIcon dot = colourDot(QColor(QStringLiteral("#14213d")));
+        QCOMPARE(framecolour::readableIcon(dot, size, 1, navy).cacheKey(), dot.cacheKey());
+    }
+
     void initTestCase()
     {
         QApplication::setStyle(new AppStyle);
