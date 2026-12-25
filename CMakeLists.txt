@@ -20,7 +20,7 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_
 
 project(mirantepages
     VERSION ${MP_VERSION}
-    DESCRIPTION "Keeps web pages organised by work, and opens them as tabs"
+    DESCRIPTION "Keeps web pages organized by work, and opens them as tabs"
     HOMEPAGE_URL "https://github.com/rrgmc/mirantepages"
     # C for miniz, in third_party/miniz.
     LANGUAGES C CXX)

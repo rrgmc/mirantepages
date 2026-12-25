@@ -43,7 +43,6 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
-#include <QGroupBox>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QKeySequenceEdit>
@@ -1411,8 +1410,7 @@ void TestDialogs::itemAutoRefresh()
     QVERIFY(!noteDialog.findChild<QSpinBox *>(QStringLiteral("autoRefreshCount")));
 }
 
-// Without both the registration and the server, there is no extension
-// section.
+// Without both the registration and the server, there is no Extension tab.
 void TestDialogs::settingsWithoutExtension()
 {
     ExtensionFixture fixture;
@@ -1421,21 +1419,19 @@ void TestDialogs::settingsWithoutExtension()
     ExtensionServer server(model, fixture.settings);
 
     SettingsDialog none(fixture.settings);
-    QVERIFY(!none.findChild<QGroupBox *>(QStringLiteral("extensionSection")));
+    QVERIFY(!none.findChild<QWidget *>(QStringLiteral("extensionPage")));
     QVERIFY(none.hostStateText().isEmpty());
     QVERIFY(none.extensionStateText().isEmpty());
     none.registerHost();
     QVERIFY(!QFileInfo::exists(registration->manifestPath()));
 
     SettingsDialog onlyRegistration(fixture.settings, nullptr, registration.get(), nullptr);
-    QVERIFY(!onlyRegistration.findChild<QGroupBox *>(QStringLiteral("extensionSection")));
+    QVERIFY(!onlyRegistration.findChild<QWidget *>(QStringLiteral("extensionPage")));
     SettingsDialog onlyServer(fixture.settings, nullptr, nullptr, &server);
-    QVERIFY(!onlyServer.findChild<QGroupBox *>(QStringLiteral("extensionSection")));
+    QVERIFY(!onlyServer.findChild<QWidget *>(QStringLiteral("extensionPage")));
 
     SettingsDialog both(fixture.settings, nullptr, registration.get(), &server);
-    QVERIFY(both.findChild<QGroupBox *>(QStringLiteral("extensionSection")));
-    QCOMPARE(both.findChild<QGroupBox *>(QStringLiteral("extensionSection"))->title(),
-             QStringLiteral("Browser extension"));
+    QVERIFY(both.findChild<QWidget *>(QStringLiteral("extensionPage")));
 }
 
 void TestDialogs::settingsHostStates()
@@ -1677,6 +1673,8 @@ void TestDialogs::settingsTextsFit()
     ExtensionServer server(model, fixture.settings);
     QVERIFY(server.listen(testServerName()));
     SettingsDialog dialog(fixture.settings, nullptr, registration.get(), &server);
+    auto *tabs = dialog.findChild<QTabWidget *>(QStringLiteral("tabs"));
+    QVERIFY(tabs);
     dialog.show();
     QVERIFY(QTest::qWaitForWindowExposed(&dialog));
 
@@ -1705,13 +1703,22 @@ void TestDialogs::settingsTextsFit()
                                     .arg(label->heightForWidth(label->width()))));
         }
     };
-    verifyFits("opened");
+    const auto verifyEveryTab = [&](const char *when) {
+        for (int i = 0; i < tabs->count(); ++i) {
+            tabs->setCurrentIndex(i);
+            verifyFits(when);
+            if (QTest::currentTestFailed())
+                return;
+        }
+    };
+    verifyEveryTab("opened");
 
     dialog.resize(dialog.minimumWidth(), 50);
-    verifyFits("narrow");
+    verifyEveryTab("narrow");
     QVERIFY(dialog.height() > 50);
 
     // The error under the buttons.
+    tabs->setCurrentWidget(dialog.findChild<QWidget *>(QStringLiteral("extensionPage")));
     dialog.registerHost();
     QVERIFY(!dialog.findChild<QLabel *>(QStringLiteral("hostError"))->isHidden());
     verifyFits("error");
@@ -1887,19 +1894,21 @@ void TestDialogs::settingsPlugins()
                           *PluginVersion::parse(QStringLiteral("1.0.0")));
 
     SettingsDialog without(settings);
-    QVERIFY(!without.findChild<QGroupBox *>(QStringLiteral("pluginsSection")));
+    QVERIFY(!without.findChild<QWidget *>(QStringLiteral("pluginsPage")));
     QVERIFY(!without.pluginsEnabled());
 
     SettingsDialog dialog(settings, nullptr, nullptr, nullptr, &library);
-    auto *section = dialog.findChild<QGroupBox *>(QStringLiteral("pluginsSection"));
+    auto *section = dialog.findChild<QWidget *>(QStringLiteral("pluginsPage"));
     QVERIFY(section);
-    auto *title = section->findChild<QLabel *>(QStringLiteral("pluginsTitle"));
-    QVERIFY(title);
-    QCOMPARE(title->text(), QStringLiteral("Plugins"));
-    QVERIFY(title->font().bold());
-    // Not marked Experimental since decision 0081: the title is the group's
-    // only label beside the boxes.
-    QCOMPARE(section->findChildren<QLabel *>().size(), 1);
+    // Not marked Experimental since decision 0081: the tab holds only the
+    // boxes.
+    QVERIFY(section->findChildren<QLabel *>().isEmpty());
+    auto *tabs = dialog.findChild<QTabWidget *>(QStringLiteral("tabs"));
+    QVERIFY(tabs);
+    QCOMPARE(tabs->tabText(tabs->indexOf(section)), QStringLiteral("Plugins"));
+    QCOMPARE(tabs->currentIndex(), 0);
+    dialog.showPluginsTab();
+    QCOMPARE(tabs->currentWidget(), section);
     QCOMPARE(section->findChild<QCheckBox *>(QStringLiteral("pluginsEnabled"))->toolTip(),
              QStringLiteral("Plugins are web pages in zip files, installed on each computer. Install only plugins "
                             "you trust."));
@@ -1936,7 +1945,7 @@ void TestDialogs::settingsPlugins()
     // checked, and handed to the library on OK (decision 0079).
     SettingsDialog developer(settings, nullptr, nullptr, nullptr, &library);
     auto *developerBox =
-        developer.findChild<QGroupBox *>(QStringLiteral("pluginsSection"))->findChild<QCheckBox *>(
+        developer.findChild<QWidget *>(QStringLiteral("pluginsPage"))->findChild<QCheckBox *>(
             QStringLiteral("pluginDeveloperMode"));
     QVERIFY(developerBox);
     QCOMPARE(developerBox->text(), QStringLiteral("Plugin developer mode"));

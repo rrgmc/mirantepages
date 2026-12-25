@@ -85,7 +85,6 @@
 #include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
-#include <QGroupBox>
 #include <QHash>
 #include <QImage>
 #include <QJsonArray>
@@ -2155,7 +2154,7 @@ private slots:
         window.reset();
     }
 
-    // Settings… shows the extension's section with the window's server and
+    // Settings… shows the Extension tab with the window's server and
     // registration.
     void settingsShowsTheExtension()
     {
@@ -2170,7 +2169,7 @@ private slots:
         QString hostState;
         bool section = false;
         answerNext<SettingsDialog>([&](SettingsDialog &dialog) {
-            section = dialog.findChild<QGroupBox *>(QStringLiteral("extensionSection")) != nullptr;
+            section = dialog.findChild<QWidget *>(QStringLiteral("extensionPage")) != nullptr;
             hostState = dialog.hostStateText();
         });
         action->trigger();

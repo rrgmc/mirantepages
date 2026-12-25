@@ -1,9 +1,9 @@
 // Tests SettingsDialog: it shows the two page counts of DeviceSettings,
 // keeps them within their limits, and writes them only on OK, as it does the
-// daily check for updates. The Window
-// section shows the global hotkey and the tray choice, writes them on OK,
-// and shows starting at sign-in only when offered. The extension's section
-// has Install the Extension…; tst_dialogs tests the rest of that section.
+// daily check for updates. The General
+// tab shows the global hotkey and the tray choice, writes them on OK,
+// and shows starting at sign-in only when offered. The Extension tab
+// has Install the Extension…; tst_dialogs tests the rest of that tab.
 #include "../support/TestRegistry.h"
 #include "bridge/ExtensionServer.h"
 #include "core/DeviceSettings.h"
@@ -18,17 +18,20 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDir>
-#include <QGroupBox>
 #include <QKeySequenceEdit>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
 #include <QSpinBox>
+#include <QTabBar>
+#include <QTabWidget>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QToolButton>
 
 #include <memory>
+#include <utility>
+#include <vector>
 
 using namespace mirantepages;
 
@@ -211,15 +214,49 @@ private slots:
         QVERIFY(settings.downloadFolder().isEmpty());
     }
 
-    void windowSectionShowsTheSettings()
+    // Each option is on its tab, and the dialog opens on General, with no
+    // focus in the hotkey's field, which would take the next key.
+    void tabsHoldTheOptions()
+    {
+        DeviceSettings settings(iniPath());
+        SettingsDialog dialog(settings);
+        auto *tabs = dialog.findChild<QTabWidget *>(QStringLiteral("tabs"));
+        QVERIFY(tabs);
+        // Extension and Plugins need what the constructor was not given.
+        QCOMPARE(tabs->count(), 4);
+        QCOMPARE(tabs->currentIndex(), 0);
+        const std::vector<std::pair<QString, QStringList>> expected = {
+            {QStringLiteral("General"),
+             {QStringLiteral("globalHotkey"), QStringLiteral("closeToTray"), QStringLiteral("dockClickHides"),
+              QStringLiteral("startAtSignIn"), QStringLiteral("checkForUpdates")}},
+            {QStringLiteral("Appearance"),
+             {QStringLiteral("appearance"), QStringLiteral("windowColour"), QStringLiteral("windowColourOnTree"),
+              QStringLiteral("pageIcons"), QStringLiteral("markdownFontSize")}},
+            {QStringLiteral("Pages"),
+             {QStringLiteral("loadAtOnce"), QStringLiteral("hiddenPageLimit"), QStringLiteral("unloadHiddenAfter")}},
+            {QStringLiteral("Downloads"), {QStringLiteral("downloadFolder"), QStringLiteral("askWhereToSave")}},
+        };
+        for (int i = 0; i < int(expected.size()); ++i) {
+            QCOMPARE(tabs->tabText(i), expected[i].first);
+            for (const QString &name : expected[i].second) {
+                auto *widget = dialog.findChild<QWidget *>(name);
+                QVERIFY2(widget, qPrintable(name));
+                QVERIFY2(tabs->widget(i)->isAncestorOf(widget), qPrintable(name));
+            }
+        }
+        dialog.showPluginsTab();   // no such tab
+        QCOMPARE(tabs->currentIndex(), 0);
+        QCOMPARE(dialog.focusWidget(), tabs->tabBar());
+    }
+
+    void generalTabShowsTheSettings()
     {
         DeviceSettings settings(iniPath());
         settings.setGlobalHotkey(QStringLiteral("Ctrl+Alt+P"));
         settings.setCloseToTray(true);
         SettingsDialog dialog(settings);
-        auto *section = dialog.findChild<QGroupBox *>(QStringLiteral("windowSection"));
+        auto *section = dialog.findChild<QWidget *>(QStringLiteral("generalPage"));
         QVERIFY(section);
-        QCOMPARE(section->title(), QStringLiteral("Window"));
         QCOMPARE(dialog.globalHotkey(), QKeySequence(QStringLiteral("Ctrl+Alt+P")));
         QVERIFY(dialog.closeToTray());
         auto *startAtSignIn = section->findChild<QCheckBox *>(QStringLiteral("startAtSignIn"));
@@ -299,7 +336,7 @@ private slots:
         QVERIFY(chooser->findChild<QToolButton *>(QStringLiteral("customColour"))->isHidden());
     }
 
-    void windowSectionDefaults()
+    void windowOptionsDefaults()
     {
         DeviceSettings settings(iniPath());
         SettingsDialog dialog(settings);
@@ -430,7 +467,7 @@ private slots:
         registration.setRegistryKey(test::testRegistryKey(QStringLiteral("settings-dialog")));
 
         SettingsDialog dialog(settings, nullptr, &registration, &server);
-        auto *section = dialog.findChild<QGroupBox *>(QStringLiteral("extensionSection"));
+        auto *section = dialog.findChild<QWidget *>(QStringLiteral("extensionPage"));
         QVERIFY(section);
         auto *install = section->findChild<QPushButton *>(QStringLiteral("installExtension"));
         QVERIFY(install);
@@ -439,7 +476,7 @@ private slots:
         QVERIFY(!server.isListening());
         QVERIFY(install->isEnabled());
 
-        // Without the extension's section there is no button.
+        // Without the Extension tab there is no button.
         SettingsDialog none(settings);
         QVERIFY(!none.findChild<QPushButton *>(QStringLiteral("installExtension")));
     }

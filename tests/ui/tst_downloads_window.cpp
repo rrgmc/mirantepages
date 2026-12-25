@@ -101,7 +101,7 @@ private slots:
     {
         QCOMPARE(DownloadsWindow::statusText(entryOf(State::Completed, 10, 10), true), QString());
         QCOMPARE(DownloadsWindow::statusText(entryOf(State::Completed, 10, 10), false), QStringLiteral("Deleted"));
-        QCOMPARE(DownloadsWindow::statusText(entryOf(State::Cancelled, 1, 10), true), QStringLiteral("Cancelled"));
+        QCOMPARE(DownloadsWindow::statusText(entryOf(State::Cancelled, 1, 10), true), QStringLiteral("Canceled"));
         DownloadList::Entry failed = entryOf(State::Failed, 1, 10);
         QCOMPARE(DownloadsWindow::statusText(failed, true), QStringLiteral("Failed"));
         failed.failure = QStringLiteral("Network error");
@@ -169,7 +169,7 @@ private slots:
         QVERIFY(gone->findChild<QLabel *>(QStringLiteral("name"))->text().contains(QLatin1String("<s>")));
 
         QWidget *cancelled = window.rowOf(entries.at(2).id);
-        QCOMPARE(cancelled->findChild<QLabel *>(QStringLiteral("status"))->text(), QStringLiteral("Cancelled"));
+        QCOMPARE(cancelled->findChild<QLabel *>(QStringLiteral("status"))->text(), QStringLiteral("Canceled"));
         QVERIFY(button(cancelled, "showInFolder")->isHidden());
 
         QWidget *failed = window.rowOf(entries.at(3).id);
