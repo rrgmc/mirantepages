@@ -1,2 +1,0 @@
-- windows: `doubleClickSelectsWholeWords()` in `tests/kinds/tst_web_view.cpp` was changed and ran on macOS only.
-- macos: the same test failed once on a slow CI runner, before the change. The change ran only on a fast Mac.
