@@ -523,6 +523,18 @@ private slots:
         QCOMPARE(DeviceSettings(iniPath()).markdownFontSize(), 0);
     }
 
+    // The window colour is the system's, empty, by default; "#rrggbb" is
+    // kept in lower case, and anything else removes it.
+    void windowColour()
+    {
+        DeviceSettings device(iniPath());
+        QVERIFY(device.windowColour().isEmpty());
+        device.setWindowColour(QStringLiteral("#F2B83A"));
+        QCOMPARE(DeviceSettings(iniPath()).windowColour(), QStringLiteral("#f2b83a"));
+        device.setWindowColour(QStringLiteral("yellow"));
+        QVERIFY(device.windowColour().isEmpty());
+    }
+
     void pageCountsLimited()
     {
         DeviceSettings device(iniPath());

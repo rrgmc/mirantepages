@@ -67,11 +67,14 @@ public:
     void setAskWhereToSave(bool on);       // for tests
     bool checkForUpdates() const;          // "Check for a newer version once a day"
     void setCheckForUpdates(bool on);      // for tests
-    // The Window section. OK writes the appearance, the hotkey and the tray
-    // choice. The caller applies the appearance, and starting at sign-in,
-    // which the system keeps.
+    // The Window section. OK writes the appearance, the window colour, the
+    // hotkey and the tray choice. The caller applies the appearance, the
+    // colour, and starting at sign-in, which the system keeps.
     Qt::ColorScheme appearance() const;
     void setAppearance(Qt::ColorScheme scheme);          // for tests
+    // The colour of the window's frame, "#rrggbb"; empty for the system's.
+    QString windowColour() const;
+    void setWindowColour(const QString &colour);          // for tests
     QKeySequence globalHotkey() const;
     void setGlobalHotkey(const QKeySequence &sequence);   // for tests
     bool closeToTray() const;

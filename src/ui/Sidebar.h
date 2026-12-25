@@ -4,6 +4,7 @@
 #include "core/DeviceSettings.h"
 #include "ui/SidebarModel.h"
 
+#include <QColor>
 #include <QString>
 #include <QStringList>
 #include <QWidget>
@@ -69,6 +70,9 @@ public:
     // expands the task, so that its tab groups show; collapsing leaves the
     // task as it is.
     void setTabGroupsExpanded(const QString &taskId, bool expanded);
+    // The window colour of Settings, behind the whole sidebar; invalid for
+    // the system's.
+    void setFrameColour(const QColor &colour);
     SidebarState state() const;
     void setState(const SidebarState &state);
     void reveal(const QString &id);   // expands its parents and selects it

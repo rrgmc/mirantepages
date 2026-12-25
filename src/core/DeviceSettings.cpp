@@ -1,6 +1,8 @@
 // Adapted from mirante-core src/core/DeviceSettings.cpp.
 #include "core/DeviceSettings.h"
 
+#include "core/GroupColours.h"
+
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFileInfo>
@@ -63,6 +65,7 @@ const QString closeToTrayKey = QStringLiteral("window/closeToTray");
 const QString dockClickHidesKey = QStringLiteral("window/dockClickHides");
 // "light" or "dark"; anything else follows the system.
 const QString appearanceKey = QStringLiteral("window/appearance");
+const QString windowColourKey = QStringLiteral("window/colour");
 const QString updatesEnabledKey = QStringLiteral("updates/enabled");
 const QString updatesLastCheckKey = QStringLiteral("updates/lastCheck");
 const QString updatesSkippedKey = QStringLiteral("updates/skippedVersion");
@@ -560,6 +563,20 @@ void DeviceSettings::setAppearance(Qt::ColorScheme scheme)
         d->settings->remove(appearanceKey);
         break;
     }
+}
+
+QString DeviceSettings::windowColour() const
+{
+    const QString colour = d->settings->value(windowColourKey).toString();
+    return groupcolours::isValid(colour) ? colour.toLower() : QString();
+}
+
+void DeviceSettings::setWindowColour(const QString &colour)
+{
+    if (groupcolours::isValid(colour))
+        d->settings->setValue(windowColourKey, colour.toLower());
+    else
+        d->settings->remove(windowColourKey);
 }
 
 bool DeviceSettings::checkForUpdates() const { return d->settings->value(updatesEnabledKey, true).toBool(); }

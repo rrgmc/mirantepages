@@ -160,6 +160,11 @@ public:
     // the default. See docs/decisions/0043-appearance-setting.md.
     Qt::ColorScheme appearance() const;
     void setAppearance(Qt::ColorScheme scheme);
+    // The colour of the main window's frame, as "#rrggbb" in lower case;
+    // empty, the default, for the system's. See
+    // docs/decisions/0109-a-colour-for-the-window-frame.md.
+    QString windowColour() const;
+    void setWindowColour(const QString &colour);
 
     // Update checks. See
     // docs/decisions/0052-check-for-updates-with-personal-ai-shared.md.

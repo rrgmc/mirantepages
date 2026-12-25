@@ -253,6 +253,22 @@ private slots:
         QCOMPARE(settings.markdownFontSize(), 0);
     }
 
+    void windowColourShowsAndOkWritesIt()
+    {
+        DeviceSettings settings(iniPath());
+        settings.setWindowColour(QStringLiteral("#123456"));
+        SettingsDialog dialog(settings);
+        QCOMPARE(dialog.windowColour(), QStringLiteral("#123456"));
+        dialog.setWindowColour(QStringLiteral("#f2b83a"));
+        QCOMPARE(settings.windowColour(), QStringLiteral("#123456"));
+        dialog.accept();
+        QCOMPARE(settings.windowColour(), QStringLiteral("#f2b83a"));
+        SettingsDialog none(settings);
+        none.setWindowColour(QString());
+        none.accept();
+        QVERIFY(settings.windowColour().isEmpty());
+    }
+
     void windowSectionDefaults()
     {
         DeviceSettings settings(iniPath());

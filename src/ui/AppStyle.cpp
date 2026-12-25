@@ -2,6 +2,8 @@
 #include "ui/AppStyle.h"
 
 #include "ui/ColourDot.h"
+#include "ui/FrameColour.h"
+#include "ui/IconTint.h"
 #include "ui/TabBars.h"
 
 #include <QAbstractButton>
@@ -9,7 +11,6 @@
 #include <QEvent>
 #include <QFormLayout>
 #include <QIcon>
-#include <QImage>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPixmap>
@@ -18,8 +19,6 @@
 #include <QTabBar>
 #include <QToolBar>
 #include <QToolButton>
-
-#include <optional>
 
 namespace mirantepages {
 
@@ -61,43 +60,6 @@ QColor fillOn(const QPalette &palette, bool onSelectedTab, int alpha)
     QColor color = selectedTabText(palette);
     color.setAlpha(alpha * 2);
     return color;
-}
-
-// Whether every visible pixel of the icon has the same colour, as a line icon
-// or a logo drawn in the text colour. Edges only differ in their opacity.
-bool isSingleColour(const QPixmap &pixmap)
-{
-    const QImage image = pixmap.toImage().convertToFormat(QImage::Format_ARGB32);
-    constexpr int minimumAlpha = 96;
-    constexpr int tolerance = 24;
-    std::optional<QRgb> first;
-    for (int y = 0; y < image.height(); ++y) {
-        const auto *line = reinterpret_cast<const QRgb *>(image.constScanLine(y));
-        for (int x = 0; x < image.width(); ++x) {
-            const QRgb pixel = line[x];
-            if (qAlpha(pixel) < minimumAlpha)
-                continue;
-            if (!first) {
-                first = pixel;
-                continue;
-            }
-            if (qAbs(qRed(pixel) - qRed(*first)) > tolerance || qAbs(qGreen(pixel) - qGreen(*first)) > tolerance
-                || qAbs(qBlue(pixel) - qBlue(*first)) > tolerance)
-                return false;
-        }
-    }
-    return true;
-}
-
-// The icon's shape in one colour.
-QIcon tinted(const QIcon &icon, const QSize &size, qreal dpr, const QColor &colour)
-{
-    QPixmap pixmap = icon.pixmap(size, dpr);
-    QPainter painter(&pixmap);
-    painter.setCompositionMode(QPainter::CompositionMode_SourceIn);
-    painter.fillRect(QRect(QPoint(), pixmap.size()), colour);
-    painter.end();
-    return QIcon(pixmap);
 }
 
 void fillRounded(QPainter *painter, const QRectF &rect, const QColor &color)
@@ -213,10 +175,24 @@ void AppStyle::drawControl(ControlElement element, const QStyleOption *option, Q
                 // in the text colour that sets it off from the fill.
                 if (isColourDot(tab->icon))
                     label.icon = QIcon(tab->icon.pixmap(size, dpr, QIcon::Selected, QIcon::Off));
-                else if (isSingleColour(tab->icon.pixmap(size, dpr)))
+                else if (singleColour(tab->icon.pixmap(size, dpr)))
                     label.icon = tinted(tab->icon, size, dpr, text);
             }
         }
+        QProxyStyle::drawControl(element, &label, painter, widget);
+        return;
+    }
+    // A toolbar in the window colour is filled with it, which some platform
+    // styles would draw over.
+    if (element == CE_ToolBar && framecolour::isFramed(widget)) {
+        painter->fillRect(option->rect, option->palette.color(QPalette::Window));
+        return;
+    }
+    const auto *button = qstyleoption_cast<const QStyleOptionToolButton *>(option);
+    if (element == CE_ToolButtonLabel && button && !button->icon.isNull() && framecolour::isFramed(widget)) {
+        QStyleOptionToolButton label = *button;
+        label.icon = framecolour::readableIcon(button->icon, button->iconSize, painter->device()->devicePixelRatioF(),
+                                               button->palette);
         QProxyStyle::drawControl(element, &label, painter, widget);
         return;
     }

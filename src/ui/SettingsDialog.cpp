@@ -7,6 +7,7 @@
 #include "platform/Shortcuts.h"
 #include "platform/base/HostRegistration.h"
 #include "plugins/PluginLibrary.h"
+#include "ui/ColourChooser.h"
 #include "ui/InstallExtensionDialog.h"
 #include "web/ProfileManager.h"
 
@@ -91,6 +92,7 @@ struct SettingsDialog::Private {
 
     // The Window section.
     QComboBox *appearance = nullptr;
+    ColourChooser *windowColour = nullptr;
     QKeySequenceEdit *hotkey = nullptr;
     QLabel *hotkeyError = nullptr;
     QCheckBox *closeToTray = nullptr;
@@ -149,6 +151,13 @@ struct SettingsDialog::Private {
         appearance->addItem(SettingsDialog::tr("Dark"), int(Qt::ColorScheme::Dark));
         appearance->setCurrentIndex(qMax(0, appearance->findData(int(settings->appearance()))));
 
+        windowColour = new ColourChooser(true, SettingsDialog::tr("Window colour"), box);
+        windowColour->setObjectName(QStringLiteral("windowColour"));
+        windowColour->setColour(settings->windowColour());
+        windowColour->setToolTip(SettingsDialog::tr("Colours the window's title bar, toolbar and sidebar, to tell "
+                                                    "Mirante Pages from other windows. None keeps the system's "
+                                                    "colour."));
+
         hotkey = new QKeySequenceEdit(box);
         hotkey->setObjectName(QStringLiteral("globalHotkey"));
         hotkey->setMaximumSequenceLength(1);
@@ -186,6 +195,7 @@ struct SettingsDialog::Private {
 
         auto *form = new QFormLayout(box);
         form->addRow(SettingsDialog::tr("Appearance:"), appearance);
+        form->addRow(SettingsDialog::tr("Window colour:"), windowColour);
         form->addRow(SettingsDialog::tr("Global hotkey:"), hotkeyRow);
         form->addRow(QString(), hotkeyError);
         form->addRow(closeToTray);
@@ -540,6 +550,10 @@ void SettingsDialog::setAppearance(Qt::ColorScheme scheme)
     d->appearance->setCurrentIndex(qMax(0, d->appearance->findData(int(scheme))));
 }
 
+QString SettingsDialog::windowColour() const { return d->windowColour->colour(); }
+
+void SettingsDialog::setWindowColour(const QString &colour) { d->windowColour->setColour(colour); }
+
 QKeySequence SettingsDialog::globalHotkey() const { return d->hotkey->keySequence(); }
 
 void SettingsDialog::setGlobalHotkey(const QKeySequence &sequence) { d->hotkey->setKeySequence(sequence); }
@@ -597,6 +611,7 @@ void SettingsDialog::accept()
     d->settings->setAskWhereToSave(askWhereToSave());
     d->settings->setDownloadFolder(downloadFolder());
     d->settings->setAppearance(appearance());
+    d->settings->setWindowColour(windowColour());
     d->settings->setGlobalHotkey(globalHotkey().toString(QKeySequence::PortableText));
     // Without a tray the box is off and disabled; the stored choice stays.
     if (d->closeToTray->isEnabled())

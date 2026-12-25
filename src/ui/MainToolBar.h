@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QColor>
 #include <QToolBar>
 
 #include <functional>
@@ -36,6 +37,9 @@ public:
     // active downloads draw a ring around its icon: progress from 0 to 1,
     // or -1 when their sizes are unknown.
     void setDownloads(bool shown, int active, double progress);
+    // The window colour of Settings, behind the toolbar; invalid for the
+    // system's. The group box and the search field keep the system's look.
+    void setFrameColour(const QColor &colour);
     // Enables Back and Forward, which move through what the page area
     // showed. See docs/ui.md#back-and-forward.
     void setHistory(bool canGoBack, bool canGoForward);
@@ -64,6 +68,7 @@ signals:
 
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
+    void changeEvent(QEvent *event) override;
 
 private:
     struct Private;

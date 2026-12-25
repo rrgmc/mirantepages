@@ -6,9 +6,11 @@
 #include "core/Sorting.h"
 #include "ui/ColourDot.h"
 #include "platform/Shortcuts.h"
+#include "ui/FrameColour.h"
 #include "ui/LineIcons.h"
 
 #include <QAction>
+#include <QApplication>
 #include <QColor>
 #include <QComboBox>
 #include <QEvent>
@@ -17,6 +19,7 @@
 #include <QMenu>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QPalette>
 #include <QPen>
 #include <QSignalBlocker>
 #include <QSizePolicy>
@@ -101,6 +104,27 @@ struct MainToolBar::Private {
     DownloadsButton *downloads = nullptr;
     QLineEdit *search = nullptr;
     std::function<void(QMenu *)> newMenuFiller;
+    QColor frameColour;   // invalid for the system's
+
+    // The fields are drawn by the platform on a fill of its own, so they take
+    // the application's colours, every role of them set, and not the frame's.
+    void applyFrameColour(MainToolBar *bar)
+    {
+        const QPalette app = QApplication::palette();
+        const bool framed = frameColour.isValid();
+        QPalette field;
+        if (framed) {
+            for (const auto group : {QPalette::Active, QPalette::Inactive, QPalette::Disabled}) {
+                for (int role = 0; role < QPalette::NColorRoles; ++role)
+                    field.setBrush(group, QPalette::ColorRole(role), app.brush(group, QPalette::ColorRole(role)));
+            }
+        }
+        framecolour::setFramed(bar, framed);
+        bar->setAutoFillBackground(framed);
+        bar->setPalette(framed ? framecolour::palette(app, frameColour) : QPalette());
+        groups->setPalette(field);
+        search->setPalette(field);
+    }
 
     Private(const Model &model, const GroupFilter &filter) : model(model), filter(filter) {}
 
@@ -269,6 +293,21 @@ void MainToolBar::setSidebarShown(bool shown)
 {
     const QSignalBlocker blocker(d->sidebar);
     d->sidebar->setChecked(shown);
+}
+
+void MainToolBar::setFrameColour(const QColor &colour)
+{
+    if (colour == d->frameColour)
+        return;
+    d->frameColour = colour;
+    d->applyFrameColour(this);
+}
+
+void MainToolBar::changeEvent(QEvent *event)
+{
+    QToolBar::changeEvent(event);
+    if (event->type() == QEvent::ApplicationPaletteChange && d && d->frameColour.isValid())
+        d->applyFrameColour(this);
 }
 
 void MainToolBar::setHistory(bool canGoBack, bool canGoForward)

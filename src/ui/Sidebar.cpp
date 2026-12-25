@@ -3,6 +3,7 @@
 
 #include "core/Model.h"
 #include "platform/Shortcuts.h"
+#include "ui/FrameColour.h"
 #include "ui/LineIcons.h"
 #include "ui/SidebarDelegate.h"
 #include "ui/SidebarModel.h"
@@ -38,13 +39,13 @@ constexpr qreal backgroundStrength = 0.04;
 constexpr int treeIndentation = 16;
 
 // A light grey behind the whole sidebar, a little darker than the window, as
-// in macOS sidebars. It is mixed from the application's palette, so calling
-// this again when that palette changes replaces it instead of adding to it.
-// The palette is set only when the colour changes, since setting it sends
-// another PaletteChange.
-void applyBackground(QWidget *sidebar)
+// in macOS sidebars, or the window colour of Settings a little darker. It is
+// mixed from the application's palette, so calling this again when that
+// palette changes replaces it instead of adding to it. The palette is set
+// only when the colour changes, since setting it sends another PaletteChange.
+void applyBackground(QWidget *sidebar, const QColor &frame)
 {
-    const QPalette base = QApplication::palette();
+    const QPalette base = framecolour::palette(QApplication::palette(), frame);
     QPalette palette = sidebar->palette();
     bool changed = false;
     for (const auto group : {QPalette::Active, QPalette::Inactive, QPalette::Disabled}) {
@@ -53,6 +54,15 @@ void applyBackground(QWidget *sidebar)
         if (palette.color(group, QPalette::Window) != grey) {
             palette.setColor(group, QPalette::Window, grey);
             changed = true;
+        }
+        if (!frame.isValid())
+            continue;
+        for (const auto role : {QPalette::WindowText, QPalette::Text, QPalette::ButtonText, QPalette::PlaceholderText,
+                                QPalette::Highlight, QPalette::HighlightedText}) {
+            if (palette.color(group, role) != base.color(group, role)) {
+                palette.setColor(group, role, base.color(group, role));
+                changed = true;
+            }
         }
     }
     if (changed)
@@ -136,6 +146,7 @@ struct Sidebar::Private {
     const Model &model;
     SidebarModel *sidebarModel = nullptr;
     SidebarTree *tree = nullptr;
+    QColor frameColour;   // invalid for the system's
     QToolButton *filter = nullptr;
     QToolButton *add = nullptr;
     QObject *keyFilter = nullptr;
@@ -483,7 +494,7 @@ Sidebar::Sidebar(const Model &model, const KindRegistry &kinds, QWidget *parent)
 {
     // The tree takes the sidebar's grey as its background.
     setAutoFillBackground(true);
-    applyBackground(this);
+    applyBackground(this, QColor());
 
     d->sidebarModel = new SidebarModel(model, kinds, this);
 
@@ -926,11 +937,22 @@ QString Sidebar::openRowId() const { return d->id(d->tree->openRow()); }
 // tells of it with a PaletteChange, since the inherited colours change. The
 // tree's colours follow it in SidebarTree::changeEvent(), and the tab group
 // dots, which the model mixes from the application's palette, on repaint.
+void Sidebar::setFrameColour(const QColor &colour)
+{
+    if (colour == d->frameColour)
+        return;
+    d->frameColour = colour;
+    framecolour::setFramed(this, colour.isValid());
+    // The roles that only a window colour sets go back to the application's.
+    setPalette(QPalette());
+    applyBackground(this, colour);
+}
+
 void Sidebar::changeEvent(QEvent *event)
 {
     QWidget::changeEvent(event);
     if (event->type() == QEvent::ApplicationPaletteChange || event->type() == QEvent::PaletteChange) {
-        applyBackground(this);
+        applyBackground(this, d ? d->frameColour : QColor());
         if (d && d->tree)
             d->tree->viewport()->update();
     }
