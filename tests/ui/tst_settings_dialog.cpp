@@ -10,6 +10,8 @@
 #include "core/Model.h"
 #include "platform/base/HostRegistration.h"
 #include "platform/Shortcuts.h"
+#include "ui/BrandColour.h"
+#include "ui/FrameColour.h"
 #include "ui/SettingsDialog.h"
 #include "web/ProfileManager.h"
 
@@ -24,6 +26,7 @@
 #include <QSpinBox>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QToolButton>
 
 #include <memory>
 
@@ -275,6 +278,25 @@ private slots:
         none.setWindowColour(QString());
         none.accept();
         QVERIFY(settings.windowColour().isEmpty());
+    }
+
+    // The window has colours of its own, not the strong ones of the groups.
+    void windowColourOffersItsPresets()
+    {
+        DeviceSettings settings(iniPath());
+        SettingsDialog dialog(settings);
+        auto *chooser = dialog.findChild<QWidget *>(QStringLiteral("windowColour"));
+        QVERIFY(chooser);
+        const QStringList &presets = framecolour::presets();
+        for (int i = 0; i < int(presets.size()); ++i) {
+            auto *swatch = chooser->findChild<QToolButton *>(QStringLiteral("colourSwatch%1").arg(i));
+            QVERIFY(swatch);
+            swatch->click();
+            QCOMPARE(dialog.windowColour(), presets.at(i));
+            QVERIFY(contrastRatio(QColor(presets.at(i)), framecolour::textOn(QColor(presets.at(i)))) >= 7.0);
+        }
+        QVERIFY(!chooser->findChild<QToolButton *>(QStringLiteral("colourSwatch%1").arg(presets.size())));
+        QVERIFY(chooser->findChild<QToolButton *>(QStringLiteral("customColour"))->isHidden());
     }
 
     void windowSectionDefaults()

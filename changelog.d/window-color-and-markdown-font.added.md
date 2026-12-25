@@ -1,2 +1,2 @@
 - Settings has Markdown text size, for the editor and the preview of Markdown notes.
-- Settings has Window colour, which paints the title bar, the toolbar and the sidebar, so the window is easy to tell from others. The sidebar's tree can keep the system's colours.
+- Settings has Window colour, which paints the title bar, the toolbar and the sidebar, so the window is easy to tell from others. It offers soft and muted dark colours, or any other. The sidebar's tree can keep the system's colours.

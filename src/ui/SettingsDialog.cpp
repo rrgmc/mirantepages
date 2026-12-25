@@ -8,6 +8,7 @@
 #include "platform/base/HostRegistration.h"
 #include "plugins/PluginLibrary.h"
 #include "ui/ColourChooser.h"
+#include "ui/FrameColour.h"
 #include "ui/InstallExtensionDialog.h"
 #include "web/ProfileManager.h"
 
@@ -153,7 +154,7 @@ struct SettingsDialog::Private {
         appearance->addItem(SettingsDialog::tr("Dark"), int(Qt::ColorScheme::Dark));
         appearance->setCurrentIndex(qMax(0, appearance->findData(int(settings->appearance()))));
 
-        windowColour = new ColourChooser(true, SettingsDialog::tr("Window colour"), box);
+        windowColour = new ColourChooser(true, SettingsDialog::tr("Window colour"), framecolour::presets(), box);
         windowColour->setObjectName(QStringLiteral("windowColour"));
         windowColour->setColour(settings->windowColour());
         windowColour->setToolTip(SettingsDialog::tr("Colours the window's title bar, toolbar and sidebar, to tell "

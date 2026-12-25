@@ -17,6 +17,7 @@ namespace mirantepages {
 struct ColourChooser::Private
 {
     ColourChooser *q = nullptr;
+    QStringList palette;
     QString colour;                       // empty for none
     QButtonGroup *swatches = nullptr;     // "None", the palette, then the custom swatch
     QToolButton *none = nullptr;          // only with allowNone
@@ -45,7 +46,7 @@ struct ColourChooser::Private
                 none->setChecked(true);
             return;
         }
-        const bool custom = !groupcolours::palette().contains(colour);
+        const bool custom = !palette.contains(colour);
         if (custom) {
             customSwatch->setIcon(colourDot(QColor(colour)));
             customSwatch->setToolTip(colour);
@@ -71,10 +72,16 @@ struct ColourChooser::Private
 };
 
 ColourChooser::ColourChooser(bool allowNone, const QString &dialogTitle, QWidget *parent)
+    : ColourChooser(allowNone, dialogTitle, groupcolours::palette(), parent)
+{
+}
+
+ColourChooser::ColourChooser(bool allowNone, const QString &dialogTitle, const QStringList &palette, QWidget *parent)
     : QWidget(parent)
     , d(std::make_unique<Private>())
 {
     d->q = this;
+    d->palette = palette;
     auto *row = new QHBoxLayout(this);
     row->setContentsMargins(0, 0, 0, 0);
     row->setSpacing(2);
@@ -89,7 +96,6 @@ ColourChooser::ColourChooser(bool allowNone, const QString &dialogTitle, QWidget
         d->swatches->addButton(d->none);
         row->addWidget(d->none);
     }
-    const QStringList &palette = groupcolours::palette();
     for (int i = 0; i < int(palette.size()); ++i) {
         QToolButton *button = d->swatch(palette.at(i), QStringLiteral("colourSwatch%1").arg(i));
         d->swatches->addButton(button);
@@ -109,7 +115,7 @@ ColourChooser::ColourChooser(bool allowNone, const QString &dialogTitle, QWidget
         d->choose(button == d->none ? QString() : button->property("colour").toString());
     });
     connect(other, &QToolButton::clicked, this, [this, dialogTitle] {
-        const QColor initial(d->colour.isEmpty() ? groupcolours::palette().front() : d->colour);
+        const QColor initial(d->colour.isEmpty() ? d->palette.front() : d->colour);
         platform::showColourPanelOnActiveSpace();
         const QColor chosen = QColorDialog::getColor(initial, this, dialogTitle);
         if (chosen.isValid())

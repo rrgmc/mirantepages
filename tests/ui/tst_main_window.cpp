@@ -51,6 +51,7 @@
 #include "ui/DestinationPicker.h"
 #include "ui/DragData.h"
 #include "ui/EntityActions.h"
+#include "ui/FrameColour.h"
 #include "ui/GroupDialog.h"
 #include "ui/InboxView.h"
 #include "ui/MainToolBar.h"
@@ -1981,7 +1982,7 @@ private slots:
 
     // The window colour reaches the toolbar and the sidebar, at start and on
     // OK in Settings, and nothing else; the toolbar's search field
-    // keeps the application's colours. None gives the system's colours back.
+    // gets a shade of it. None gives the system's colours back.
     void windowColourPaintsTheFrame()
     {
         const QPalette app = QApplication::palette();
@@ -1997,7 +1998,9 @@ private slots:
         QCOMPARE(bar->newButton()->palette().color(QPalette::ButtonText), QColor(Qt::white));
         QCOMPARE(sidebar->tree()->palette().color(QPalette::Text), QColor(Qt::white));
         QCOMPARE(sidebar->tree()->palette().color(QPalette::Base), windowOf(sidebar));
-        QCOMPARE(bar->searchField()->palette().color(QPalette::Text), app.color(QPalette::Text));
+        QCOMPARE(bar->searchField()->palette().color(QPalette::Text), QColor(Qt::white));
+        QCOMPARE(bar->searchField()->palette().color(QPalette::Base), framecolour::fieldColour(navy));
+        QVERIFY(framecolour::fieldColour(navy) != navy);
         QCOMPARE(bar->groupBox()->palette().color(QPalette::ButtonText), QColor(Qt::white));
         auto *hide = sidebar->findChild<QToolButton *>(QStringLiteral("hideSidebar"));
         QCOMPARE(hide->palette().color(QPalette::ButtonText), QColor(Qt::white));
@@ -2031,6 +2034,7 @@ private slots:
         answerNext<SettingsDialog>([](SettingsDialog &dialog) { dialog.setWindowColour(QString()); });
         action->trigger();
         QCOMPARE(windowOf(bar), app.color(QPalette::Window));
+        QCOMPARE(bar->searchField()->palette().color(QPalette::Base), app.color(QPalette::Base));
         QCOMPARE(windowOf(sidebar), plainSidebar);
         QCOMPARE(sidebar->tree()->palette().color(QPalette::Base), plainSidebar);
         QCOMPARE(sidebar->tree()->palette().color(QPalette::Text), app.color(QPalette::Text));
