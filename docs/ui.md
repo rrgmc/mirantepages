@@ -419,13 +419,13 @@ Mirante Pages looks like Mirante. Standard controls, such as buttons, menus, lis
 
 ### Window colour
 
-Window colour in [Settings](#settings) paints the main window's frame, so the window is easy to tell from others. The choices are None, the group colours, and "Other…" for any colour.
+Window colour in [Settings](#settings) paints the main window's frame, so the window is easy to tell from others. The choices are None, eight soft colours, three muted dark ones, and "Other…" for any colour. The group colours are not offered: they are made for dots and pills, and are too strong on so large a part of the window. Each choice is a circle with a darker edge, or a lighter one in the dark appearance, so the pale and the dark ones stand out in the dialog.
 
 - **The frame** is the title bar, the menu bar on Windows and Linux, the toolbar and the sidebar. The breadcrumb, the tabs, the pages and the dialogs keep the system's colours.
 - The sidebar is a little darker than the colour, as it is a little darker than the window without one.
 - Text on the frame is black or white, whichever reads better. A line icon, or another icon of one colour, takes the text colour when its own does not stand out, and the tree's arrows always do. Where the highlight colour does not stand out, the selected row and the text colour swap colours.
 - "Colour the sidebar's tree too", on by default and enabled while a colour is chosen, includes the sidebar's tree. Off, only the sidebar's header has the colour, and the tree keeps the system's.
-- The toolbar's group box is a flat rounded shape on the colour, and its list has the colour too. The search field keeps the system's look.
+- The toolbar's group box is a flat rounded shape on the colour, and its list has the colour too. The search field has a shade of the colour: darker on a light colour, lighter on a dark one.
 - The title bar takes the colour on macOS and on Windows 11. On Windows 10 and Linux it stays as the system draws it.
 
 It is a setting of this computer, and applies on OK. See [decision 0109](decisions/0109-a-colour-for-the-window-frame.md).

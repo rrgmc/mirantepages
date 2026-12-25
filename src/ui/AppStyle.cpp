@@ -265,6 +265,12 @@ void AppStyle::drawPrimitive(PrimitiveElement element, const QStyleOption *optio
         painter->restore();
         return;
     }
+    case PE_PanelLineEdit:
+        // The toolbar's search field on a window colour, in its shade.
+        if (!framecolour::isFramed(widget))
+            break;
+        fillRounded(painter, option->rect, option->palette.color(QPalette::Base));
+        return;
     case PE_IndicatorBranch: {
         // The sidebar's arrows on a window colour, in its text colour: the
         // macOS style draws them for the system's light or dark mode.

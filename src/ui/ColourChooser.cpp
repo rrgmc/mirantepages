@@ -17,10 +17,18 @@ namespace mirantepages {
 struct ColourChooser::Private
 {
     ColourChooser *q = nullptr;
+    QStringList palette;
     QString colour;                       // empty for none
     QButtonGroup *swatches = nullptr;     // "None", the palette, then the custom swatch
     QToolButton *none = nullptr;          // only with allowNone
     QToolButton *customSwatch = nullptr;  // a colour outside the palette; hidden without one
+
+    // The group colours stand out by themselves; other palettes may not.
+    QIcon dot(const QString &swatchColour) const
+    {
+        return palette == groupcolours::palette() ? colourDot(QColor(swatchColour))
+                                                  : outlinedColourDot(QColor(swatchColour));
+    }
 
     QToolButton *swatch(const QString &swatchColour, const QString &objectName)
     {
@@ -29,7 +37,7 @@ struct ColourChooser::Private
         button->setCheckable(true);
         button->setAutoRaise(true);
         button->setIconSize(QSize(20, 20));
-        button->setIcon(colourDot(QColor(swatchColour)));
+        button->setIcon(dot(swatchColour));
         button->setToolTip(swatchColour);
         button->setProperty("colour", swatchColour);
         return button;
@@ -45,9 +53,9 @@ struct ColourChooser::Private
                 none->setChecked(true);
             return;
         }
-        const bool custom = !groupcolours::palette().contains(colour);
+        const bool custom = !palette.contains(colour);
         if (custom) {
-            customSwatch->setIcon(colourDot(QColor(colour)));
+            customSwatch->setIcon(dot(colour));
             customSwatch->setToolTip(colour);
             customSwatch->setProperty("colour", colour);
         }
@@ -71,10 +79,16 @@ struct ColourChooser::Private
 };
 
 ColourChooser::ColourChooser(bool allowNone, const QString &dialogTitle, QWidget *parent)
+    : ColourChooser(allowNone, dialogTitle, groupcolours::palette(), parent)
+{
+}
+
+ColourChooser::ColourChooser(bool allowNone, const QString &dialogTitle, const QStringList &palette, QWidget *parent)
     : QWidget(parent)
     , d(std::make_unique<Private>())
 {
     d->q = this;
+    d->palette = palette;
     auto *row = new QHBoxLayout(this);
     row->setContentsMargins(0, 0, 0, 0);
     row->setSpacing(2);
@@ -89,7 +103,6 @@ ColourChooser::ColourChooser(bool allowNone, const QString &dialogTitle, QWidget
         d->swatches->addButton(d->none);
         row->addWidget(d->none);
     }
-    const QStringList &palette = groupcolours::palette();
     for (int i = 0; i < int(palette.size()); ++i) {
         QToolButton *button = d->swatch(palette.at(i), QStringLiteral("colourSwatch%1").arg(i));
         d->swatches->addButton(button);
@@ -109,7 +122,7 @@ ColourChooser::ColourChooser(bool allowNone, const QString &dialogTitle, QWidget
         d->choose(button == d->none ? QString() : button->property("colour").toString());
     });
     connect(other, &QToolButton::clicked, this, [this, dialogTitle] {
-        const QColor initial(d->colour.isEmpty() ? groupcolours::palette().front() : d->colour);
+        const QColor initial(d->colour.isEmpty() ? d->palette.front() : d->colour);
         platform::showColourPanelOnActiveSpace();
         const QColor chosen = QColorDialog::getColor(initial, this, dialogTitle);
         if (chosen.isValid())

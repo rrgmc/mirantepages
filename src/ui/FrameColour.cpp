@@ -23,12 +23,35 @@ constexpr double minimumIconContrast = 3.0;
 constexpr qreal placeholderStrength = 0.65;
 constexpr qreal disabledStrength = 0.45;
 
+// How far a field goes from the frame's colour towards its text colour.
+constexpr qreal fieldStrength = 0.14;
+
 } // namespace
+
+const QStringList &presets()
+{
+    static const QStringList colours = {
+        QStringLiteral("#fae59a"),   // yellow
+        QStringLiteral("#fbdfc4"),   // peach
+        QStringLiteral("#f8d8da"),   // rose
+        QStringLiteral("#e4dbf5"),   // lavender
+        QStringLiteral("#d0e2f7"),   // blue
+        QStringLiteral("#cbe8e3"),   // teal
+        QStringLiteral("#d8eaca"),   // green
+        QStringLiteral("#e5e2d8"),   // sand
+        QStringLiteral("#2c3b57"),   // navy
+        QStringLiteral("#2e4a41"),   // forest
+        QStringLiteral("#4a3551"),   // plum
+    };
+    return colours;
+}
 
 QColor textOn(const QColor &colour)
 {
     return contrastRatio(colour, Qt::white) > contrastRatio(colour, Qt::black) ? QColor(Qt::white) : QColor(Qt::black);
 }
+
+QColor fieldColour(const QColor &colour) { return tints::mix(colour, textOn(colour), fieldStrength); }
 
 QPalette palette(const QPalette &app, const QColor &colour)
 {
