@@ -1238,7 +1238,7 @@ struct MainWindow::Private {
     {
         const QColor colour(settings.windowColour());   // invalid when empty
         toolBar->setFrameColour(colour);
-        sidebar->setFrameColour(colour);
+        sidebar->setFrameColour(colour, settings.windowColourOnTree());
         // Within the window on Windows and Linux; on macOS it is the system's.
         QMenuBar *bar = q->menuBar();
         bar->setAutoFillBackground(colour.isValid());

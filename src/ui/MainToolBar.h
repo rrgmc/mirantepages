@@ -38,7 +38,7 @@ public:
     // or -1 when their sizes are unknown.
     void setDownloads(bool shown, int active, double progress);
     // The window colour of Settings, behind the toolbar; invalid for the
-    // system's. The group box and the search field keep the system's look.
+    // system's. The search field keeps the system's look.
     void setFrameColour(const QColor &colour);
     // Enables Back and Forward, which move through what the page area
     // showed. See docs/ui.md#back-and-forward.

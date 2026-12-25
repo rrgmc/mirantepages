@@ -5,6 +5,7 @@
 #include "ui/SidebarModel.h"
 #include "ui/Tints.h"
 
+#include <QApplication>
 #include <QContextMenuEvent>
 #include <QDragMoveEvent>
 #include <QEvent>
@@ -367,10 +368,37 @@ void SidebarTree::changeEvent(QEvent *event)
 {
     QTreeView::changeEvent(event);
     if (event->type() == QEvent::ApplicationPaletteChange || event->type() == QEvent::PaletteChange) {
+        if (m_ownBackground)
+            return;   // Sidebar gives the tree its colours again
         QPalette palette = this->palette();
         if (deriveColours(palette))
             setPalette(palette);
     }
+}
+
+void SidebarTree::setOwnBackground(const std::optional<QPalette> &background)
+{
+    if (!background && !m_ownBackground)
+        return;
+    // While this is set, changeEvent() leaves the palette alone.
+    m_ownBackground = true;
+    QPalette palette;
+    if (background) {
+        // Every role is set, so nothing comes from the sidebar.
+        const QPalette app = QApplication::palette(this);
+        for (const auto group : {QPalette::Active, QPalette::Inactive, QPalette::Disabled}) {
+            for (int role = 0; role < QPalette::NColorRoles; ++role)
+                palette.setBrush(group, QPalette::ColorRole(role), app.brush(group, QPalette::ColorRole(role)));
+            palette.setColor(group, QPalette::Window, background->color(group, QPalette::Window));
+        }
+    } else {
+        setPalette(QPalette());
+        palette = this->palette();
+    }
+    deriveColours(palette);
+    if (palette.resolveMask() != this->palette().resolveMask() || palette != this->palette())
+        setPalette(palette);
+    m_ownBackground = background.has_value();
 }
 
 } // namespace mirantepages

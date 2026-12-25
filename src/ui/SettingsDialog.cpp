@@ -26,6 +26,7 @@
 #include <QLineEdit>
 #include <QPushButton>
 #include <QResizeEvent>
+#include <QShowEvent>
 #include <QSpinBox>
 #include <QVBoxLayout>
 
@@ -93,6 +94,7 @@ struct SettingsDialog::Private {
     // The Window section.
     QComboBox *appearance = nullptr;
     ColourChooser *windowColour = nullptr;
+    QCheckBox *windowColourOnTree = nullptr;
     QKeySequenceEdit *hotkey = nullptr;
     QLabel *hotkeyError = nullptr;
     QCheckBox *closeToTray = nullptr;
@@ -158,6 +160,15 @@ struct SettingsDialog::Private {
                                                     "Mirante Pages from other windows. None keeps the system's "
                                                     "colour."));
 
+        windowColourOnTree = new QCheckBox(SettingsDialog::tr("Colour the sidebar's tree too"), box);
+        windowColourOnTree->setObjectName(QStringLiteral("windowColourOnTree"));
+        windowColourOnTree->setToolTip(SettingsDialog::tr("Off, the tree of groups, projects and tasks keeps the "
+                                                          "system's colours."));
+        windowColourOnTree->setChecked(settings->windowColourOnTree());
+        windowColourOnTree->setEnabled(!windowColour->colour().isEmpty());
+        QObject::connect(windowColour, &ColourChooser::colourChosen, windowColourOnTree,
+                         [this](const QString &colour) { windowColourOnTree->setEnabled(!colour.isEmpty()); });
+
         hotkey = new QKeySequenceEdit(box);
         hotkey->setObjectName(QStringLiteral("globalHotkey"));
         hotkey->setMaximumSequenceLength(1);
@@ -196,6 +207,7 @@ struct SettingsDialog::Private {
         auto *form = new QFormLayout(box);
         form->addRow(SettingsDialog::tr("Appearance:"), appearance);
         form->addRow(SettingsDialog::tr("Window colour:"), windowColour);
+        form->addRow(QString(), windowColourOnTree);
         form->addRow(SettingsDialog::tr("Global hotkey:"), hotkeyRow);
         form->addRow(QString(), hotkeyError);
         form->addRow(closeToTray);
@@ -488,6 +500,14 @@ void SettingsDialog::resizeEvent(QResizeEvent *event)
     d->fitSize();
 }
 
+// Some fields are taller once the style has polished them, which happens as
+// the dialog shows.
+void SettingsDialog::showEvent(QShowEvent *event)
+{
+    QDialog::showEvent(event);
+    d->fitSize();
+}
+
 SettingsDialog::~SettingsDialog() = default;
 
 int SettingsDialog::loadAtOnce() const { return d->loadAtOnce->value(); }
@@ -552,7 +572,15 @@ void SettingsDialog::setAppearance(Qt::ColorScheme scheme)
 
 QString SettingsDialog::windowColour() const { return d->windowColour->colour(); }
 
-void SettingsDialog::setWindowColour(const QString &colour) { d->windowColour->setColour(colour); }
+void SettingsDialog::setWindowColour(const QString &colour) 
+{
+    d->windowColour->setColour(colour);
+    d->windowColourOnTree->setEnabled(!windowColour().isEmpty());
+}
+
+bool SettingsDialog::windowColourOnTree() const { return d->windowColourOnTree->isChecked(); }
+
+void SettingsDialog::setWindowColourOnTree(bool on) { d->windowColourOnTree->setChecked(on); }
 
 QKeySequence SettingsDialog::globalHotkey() const { return d->hotkey->keySequence(); }
 
@@ -612,6 +640,7 @@ void SettingsDialog::accept()
     d->settings->setDownloadFolder(downloadFolder());
     d->settings->setAppearance(appearance());
     d->settings->setWindowColour(windowColour());
+    d->settings->setWindowColourOnTree(windowColourOnTree());
     d->settings->setGlobalHotkey(globalHotkey().toString(QKeySequence::PortableText));
     // Without a tray the box is off and disabled; the stored choice stays.
     if (d->closeToTray->isEnabled())

@@ -14,6 +14,7 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QPixmap>
+#include <QPolygonF>
 #include <QStyleOption>
 #include <QPushButton>
 #include <QTabBar>
@@ -102,6 +103,18 @@ AppStyle::AppStyle()
 void AppStyle::drawComplexControl(ComplexControl control, const QStyleOptionComplex *option, QPainter *painter,
                                   const QWidget *widget) const
 {
+    // The toolbar's group box on a window colour, whose platform look would
+    // be hard to see on it, or its text on the platform's fill.
+    if (control == CC_ComboBox && framecolour::isFramed(widget)) {
+        const bool strong = option->state & (State_MouseOver | State_On);
+        fillRounded(painter, QRectF(option->rect).adjusted(1, 2, -1, -2),
+                    fill(option->palette, strong ? strongAlpha * 3 / 2 : strongAlpha));
+        QStyleOption arrow = *option;
+        const int size = 8;
+        arrow.rect = QRect(option->rect.right() - size - 8, option->rect.center().y() - size / 2 + 1, size, size);
+        drawPrimitive(PE_IndicatorArrowDown, &arrow, painter, widget);
+        return;
+    }
     const auto *button = qstyleoption_cast<const QStyleOptionToolButton *>(option);
     if (control != CC_ToolButton || !button || !isFlatToolButton(option, widget)) {
         QProxyStyle::drawComplexControl(control, option, painter, widget);
@@ -188,6 +201,14 @@ void AppStyle::drawControl(ControlElement element, const QStyleOption *option, Q
         painter->fillRect(option->rect, option->palette.color(QPalette::Window));
         return;
     }
+    const auto *box = qstyleoption_cast<const QStyleOptionComboBox *>(option);
+    if (element == CE_ComboBoxLabel && box && !box->currentIcon.isNull() && framecolour::isFramed(widget)) {
+        QStyleOptionComboBox label = *box;
+        label.currentIcon = framecolour::readableIcon(box->currentIcon, box->iconSize,
+                                                      painter->device()->devicePixelRatioF(), box->palette);
+        QProxyStyle::drawControl(element, &label, painter, widget);
+        return;
+    }
     const auto *button = qstyleoption_cast<const QStyleOptionToolButton *>(option);
     if (element == CE_ToolButtonLabel && button && !button->icon.isNull() && framecolour::isFramed(widget)) {
         QStyleOptionToolButton label = *button;
@@ -241,6 +262,26 @@ void AppStyle::drawPrimitive(PrimitiveElement element, const QStyleOption *optio
         const QRectF cross = QRectF(0, 0, 7, 7).translated(QRectF(option->rect).center() - QPointF(3.5, 3.5));
         painter->drawLine(cross.topLeft(), cross.bottomRight());
         painter->drawLine(cross.topRight(), cross.bottomLeft());
+        painter->restore();
+        return;
+    }
+    case PE_IndicatorBranch: {
+        // The sidebar's arrows on a window colour, in its text colour: the
+        // macOS style draws them for the system's light or dark mode.
+        if (!framecolour::isFramed(widget))
+            break;
+        if (!(option->state & State_Children))
+            return;
+        const QPointF centre = QRectF(option->rect).center();
+        painter->save();
+        painter->setRenderHint(QPainter::Antialiasing);
+        painter->translate(centre);
+        if (!(option->state & State_Open))
+            painter->rotate(option->direction == Qt::RightToLeft ? 90 : -90);
+        QColor line = option->palette.color(QPalette::Active, QPalette::WindowText);
+        line.setAlpha(170);
+        painter->setPen(QPen(line, 1.5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        painter->drawPolyline(QPolygonF{QPointF(-3.5, -1.75), QPointF(0, 1.75), QPointF(3.5, -1.75)});
         painter->restore();
         return;
     }

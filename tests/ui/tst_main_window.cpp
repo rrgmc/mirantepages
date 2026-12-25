@@ -1980,8 +1980,8 @@ private slots:
     }
 
     // The window colour reaches the toolbar and the sidebar, at start and on
-    // OK in Settings, and nothing else; the toolbar's fields keep the
-    // application's colours. None gives the system's colours back.
+    // OK in Settings, and nothing else; the toolbar's search field
+    // keeps the application's colours. None gives the system's colours back.
     void windowColourPaintsTheFrame()
     {
         const QPalette app = QApplication::palette();
@@ -1998,7 +1998,10 @@ private slots:
         QCOMPARE(sidebar->tree()->palette().color(QPalette::Text), QColor(Qt::white));
         QCOMPARE(sidebar->tree()->palette().color(QPalette::Base), windowOf(sidebar));
         QCOMPARE(bar->searchField()->palette().color(QPalette::Text), app.color(QPalette::Text));
-        QCOMPARE(bar->groupBox()->palette().color(QPalette::ButtonText), app.color(QPalette::ButtonText));
+        QCOMPARE(bar->groupBox()->palette().color(QPalette::ButtonText), QColor(Qt::white));
+        auto *hide = sidebar->findChild<QToolButton *>(QStringLiteral("hideSidebar"));
+        QCOMPARE(hide->palette().color(QPalette::ButtonText), QColor(Qt::white));
+        QCOMPARE(sidebar->tree()->viewport()->palette().color(QPalette::Base), windowOf(sidebar));
         QCOMPARE(windowOf(window->tabArea()), app.color(QPalette::Window));
         QCOMPARE(QApplication::palette().color(QPalette::Window), app.color(QPalette::Window));
 
@@ -2007,6 +2010,23 @@ private slots:
         action->trigger();
         QCOMPARE(windowOf(bar), QColor(QStringLiteral("#ffd54a")));
         QCOMPARE(sidebar->tree()->palette().color(QPalette::Text), QColor(Qt::black));
+        QCOMPARE(hide->palette().color(QPalette::ButtonText), QColor(Qt::black));
+        QCOMPARE(sidebar->tree()->viewport()->palette().color(QPalette::Base), windowOf(sidebar));
+
+        // Off the tree, only the sidebar's header has the colour.
+        answerNext<SettingsDialog>([&](SettingsDialog &dialog) {
+            dialog.setWindowColour(navy.name());
+            dialog.setWindowColourOnTree(false);
+        });
+        action->trigger();
+        QCOMPARE(hide->palette().color(QPalette::ButtonText), QColor(Qt::white));
+        QCOMPARE(sidebar->tree()->palette().color(QPalette::Base), plainSidebar);
+        QCOMPARE(sidebar->tree()->viewport()->palette().color(QPalette::Base), plainSidebar);
+        QCOMPARE(sidebar->tree()->palette().color(QPalette::Text), app.color(QPalette::Text));
+        answerNext<SettingsDialog>([](SettingsDialog &dialog) { dialog.setWindowColourOnTree(true); });
+        action->trigger();
+        QCOMPARE(sidebar->tree()->palette().color(QPalette::Text), QColor(Qt::white));
+        QCOMPARE(sidebar->tree()->viewport()->palette().color(QPalette::Base), windowOf(sidebar));
 
         answerNext<SettingsDialog>([](SettingsDialog &dialog) { dialog.setWindowColour(QString()); });
         action->trigger();

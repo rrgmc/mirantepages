@@ -23,6 +23,7 @@
 
 #include <algorithm>
 #include <functional>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -40,30 +41,39 @@ constexpr int treeIndentation = 16;
 
 // A light grey behind the whole sidebar, a little darker than the window, as
 // in macOS sidebars, or the window colour of Settings a little darker. It is
-// mixed from the application's palette, so calling this again when that
-// palette changes replaces it instead of adding to it. The palette is set
-// only when the colour changes, since setting it sends another PaletteChange.
-void applyBackground(QWidget *sidebar, const QColor &frame)
+// mixed from the application's palette, so making it again when that palette
+// changes replaces it instead of adding to it. Only the roles it sets are
+// resolved, so the children inherit those.
+QPalette sidebarPalette(const QColor &frame)
 {
     const QPalette base = framecolour::palette(QApplication::palette(), frame);
-    QPalette palette = sidebar->palette();
-    bool changed = false;
+    QPalette palette;
     for (const auto group : {QPalette::Active, QPalette::Inactive, QPalette::Disabled}) {
-        const QColor grey = tints::mix(base.color(group, QPalette::Window), base.color(group, QPalette::WindowText),
-                                       backgroundStrength);
-        if (palette.color(group, QPalette::Window) != grey) {
-            palette.setColor(group, QPalette::Window, grey);
-            changed = true;
-        }
+        palette.setColor(group, QPalette::Window,
+                         tints::mix(base.color(group, QPalette::Window), base.color(group, QPalette::WindowText),
+                                    backgroundStrength));
         if (!frame.isValid())
             continue;
         for (const auto role : {QPalette::WindowText, QPalette::Text, QPalette::ButtonText, QPalette::PlaceholderText,
-                                QPalette::Highlight, QPalette::HighlightedText}) {
-            if (palette.color(group, role) != base.color(group, role)) {
-                palette.setColor(group, role, base.color(group, role));
-                changed = true;
-            }
-        }
+                                QPalette::Highlight, QPalette::HighlightedText})
+            palette.setColor(group, role, base.color(group, role));
+    }
+    return palette;
+}
+
+// Sets the palette in one call, and only when it differs, since setting it
+// sends another PaletteChange. Clearing it first would not do: Qt sends that
+// event before it tells the children, so they would end up with the cleared
+// palette and not with the one set in answer to the event.
+void applyBackground(QWidget *sidebar, const QColor &frame)
+{
+    const QPalette palette = sidebarPalette(frame);
+    const QPalette now = sidebar->palette();
+    bool changed = now.resolveMask() != palette.resolveMask();
+    for (const auto group : {QPalette::Active, QPalette::Inactive, QPalette::Disabled}) {
+        for (const auto role : {QPalette::Window, QPalette::WindowText, QPalette::Text, QPalette::ButtonText,
+                                QPalette::PlaceholderText, QPalette::Highlight, QPalette::HighlightedText})
+            changed = changed || (palette.isBrushSet(group, role) && now.color(group, role) != palette.color(group, role));
     }
     if (changed)
         sidebar->setPalette(palette);
@@ -147,6 +157,17 @@ struct Sidebar::Private {
     SidebarModel *sidebarModel = nullptr;
     SidebarTree *tree = nullptr;
     QColor frameColour;   // invalid for the system's
+    bool frameOnTree = true;
+
+    // The tree takes the sidebar's colours, unless Settings leaves the
+    // window colour off it: then the ones it has without a window colour.
+    void applyTreeColours()
+    {
+        if (frameColour.isValid() && !frameOnTree)
+            tree->setOwnBackground(sidebarPalette(QColor()));
+        else
+            tree->setOwnBackground(std::nullopt);
+    }
     QToolButton *filter = nullptr;
     QToolButton *add = nullptr;
     QObject *keyFilter = nullptr;
@@ -937,15 +958,14 @@ QString Sidebar::openRowId() const { return d->id(d->tree->openRow()); }
 // tells of it with a PaletteChange, since the inherited colours change. The
 // tree's colours follow it in SidebarTree::changeEvent(), and the tab group
 // dots, which the model mixes from the application's palette, on repaint.
-void Sidebar::setFrameColour(const QColor &colour)
+void Sidebar::setFrameColour(const QColor &colour, bool onTree)
 {
-    if (colour == d->frameColour)
-        return;
     d->frameColour = colour;
+    d->frameOnTree = onTree;
     framecolour::setFramed(this, colour.isValid());
-    // The roles that only a window colour sets go back to the application's.
-    setPalette(QPalette());
+    framecolour::setFramed(d->tree, colour.isValid() && onTree);
     applyBackground(this, colour);
+    d->applyTreeColours();
 }
 
 void Sidebar::changeEvent(QEvent *event)
@@ -953,8 +973,10 @@ void Sidebar::changeEvent(QEvent *event)
     QWidget::changeEvent(event);
     if (event->type() == QEvent::ApplicationPaletteChange || event->type() == QEvent::PaletteChange) {
         applyBackground(this, d ? d->frameColour : QColor());
-        if (d && d->tree)
+        if (d && d->tree) {
+            d->applyTreeColours();
             d->tree->viewport()->update();
+        }
     }
 }
 

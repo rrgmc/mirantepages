@@ -4,6 +4,7 @@
 
 class QKeySequence;
 class QResizeEvent;
+class QShowEvent;
 
 #include <functional>
 #include <memory>
@@ -75,6 +76,9 @@ public:
     // The colour of the window's frame, "#rrggbb"; empty for the system's.
     QString windowColour() const;
     void setWindowColour(const QString &colour);          // for tests
+    // "Colour the sidebar's tree too", enabled while a colour is chosen.
+    bool windowColourOnTree() const;
+    void setWindowColourOnTree(bool on);                  // for tests
     QKeySequence globalHotkey() const;
     void setGlobalHotkey(const QKeySequence &sequence);   // for tests
     bool closeToTray() const;
@@ -111,6 +115,7 @@ public:
 protected:
     // Keeps the dialog tall enough for its wrapped text at its width.
     void resizeEvent(QResizeEvent *event) override;
+    void showEvent(QShowEvent *event) override;
 
 private:
     struct Private;

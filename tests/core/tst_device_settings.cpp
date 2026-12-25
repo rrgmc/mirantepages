@@ -533,6 +533,9 @@ private slots:
         QCOMPARE(DeviceSettings(iniPath()).windowColour(), QStringLiteral("#f2b83a"));
         device.setWindowColour(QStringLiteral("yellow"));
         QVERIFY(device.windowColour().isEmpty());
+        QVERIFY(device.windowColourOnTree());
+        device.setWindowColourOnTree(false);
+        QVERIFY(!DeviceSettings(iniPath()).windowColourOnTree());
     }
 
     void pageCountsLimited()

@@ -66,6 +66,7 @@ const QString dockClickHidesKey = QStringLiteral("window/dockClickHides");
 // "light" or "dark"; anything else follows the system.
 const QString appearanceKey = QStringLiteral("window/appearance");
 const QString windowColourKey = QStringLiteral("window/colour");
+const QString windowColourOnTreeKey = QStringLiteral("window/colourOnTree");
 const QString updatesEnabledKey = QStringLiteral("updates/enabled");
 const QString updatesLastCheckKey = QStringLiteral("updates/lastCheck");
 const QString updatesSkippedKey = QStringLiteral("updates/skippedVersion");
@@ -578,6 +579,10 @@ void DeviceSettings::setWindowColour(const QString &colour)
     else
         d->settings->remove(windowColourKey);
 }
+
+bool DeviceSettings::windowColourOnTree() const { return d->settings->value(windowColourOnTreeKey, true).toBool(); }
+
+void DeviceSettings::setWindowColourOnTree(bool on) { d->settings->setValue(windowColourOnTreeKey, on); }
 
 bool DeviceSettings::checkForUpdates() const { return d->settings->value(updatesEnabledKey, true).toBool(); }
 

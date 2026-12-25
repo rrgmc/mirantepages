@@ -165,6 +165,10 @@ public:
     // docs/decisions/0109-a-colour-for-the-window-frame.md.
     QString windowColour() const;
     void setWindowColour(const QString &colour);
+    // Whether the sidebar's tree takes the window colour too, and not only
+    // the sidebar's header: true by default.
+    bool windowColourOnTree() const;
+    void setWindowColourOnTree(bool on);
 
     // Update checks. See
     // docs/decisions/0052-check-for-updates-with-personal-ai-shared.md.

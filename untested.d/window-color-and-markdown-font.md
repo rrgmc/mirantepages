@@ -1,3 +1,3 @@
 - windows: `src/platform/TitleBarColour_windows.cpp` was never compiled or run.
-- manual: on Windows 11, choose a Window colour in Settings and look at the title bar, the menu bar, the toolbar and the sidebar, then choose None.
-- manual: on Linux, the same for the menu bar, the toolbar and the sidebar.
+- manual: on Windows 11, choose a Window colour in Settings and look at the title bar, the menu bar, the toolbar with its group box and list, and the sidebar, then choose None.
+- manual: on Linux, the same for the menu bar, the toolbar with its group box and list, and the sidebar.

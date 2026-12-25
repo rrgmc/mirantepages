@@ -106,23 +106,29 @@ struct MainToolBar::Private {
     std::function<void(QMenu *)> newMenuFiller;
     QColor frameColour;   // invalid for the system's
 
-    // The fields are drawn by the platform on a fill of its own, so they take
-    // the application's colours, every role of them set, and not the frame's.
+    // The platform draws the search field on a fill of its own, so it takes
+    // the application's colours, every role of them set, and not the
+    // frame's. AppStyle draws the group box on the frame; its list has the
+    // frame's colour too.
     void applyFrameColour(MainToolBar *bar)
     {
         const QPalette app = QApplication::palette();
         const bool framed = frameColour.isValid();
         QPalette field;
+        QPalette box;
+        for (const auto group : {QPalette::Active, QPalette::Inactive, QPalette::Disabled}) {
+            for (int role = 0; framed && role < QPalette::NColorRoles; ++role)
+                field.setBrush(group, QPalette::ColorRole(role), app.brush(group, QPalette::ColorRole(role)));
+        }
         if (framed) {
-            for (const auto group : {QPalette::Active, QPalette::Inactive, QPalette::Disabled}) {
-                for (int role = 0; role < QPalette::NColorRoles; ++role)
-                    field.setBrush(group, QPalette::ColorRole(role), app.brush(group, QPalette::ColorRole(role)));
-            }
+            box = framecolour::palette(app, frameColour);
+            box.setColor(QPalette::Base, frameColour);
+            box.setColor(QPalette::Button, frameColour);
         }
         framecolour::setFramed(bar, framed);
         bar->setAutoFillBackground(framed);
         bar->setPalette(framed ? framecolour::palette(app, frameColour) : QPalette());
-        groups->setPalette(field);
+        groups->setPalette(box);
         search->setPalette(field);
     }
 

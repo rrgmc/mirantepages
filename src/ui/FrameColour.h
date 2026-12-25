@@ -25,7 +25,7 @@ QPalette palette(const QPalette &app, const QColor &colour);
 // Marks a widget as part of a frame with a colour, or not. AppStyle and
 // SidebarDelegate then keep the icons in it readable.
 void setFramed(QWidget *widget, bool framed);
-// Whether the widget is in a marked one.
+// The mark of the widget, else of the nearest parent that has one.
 bool isFramed(const QWidget *widget);
 
 // The icon as it is, or in the text colour if it is of one colour that does

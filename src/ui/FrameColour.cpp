@@ -50,13 +50,13 @@ QPalette palette(const QPalette &app, const QColor &colour)
     return result;
 }
 
-void setFramed(QWidget *widget, bool framed) { widget->setProperty(framedProperty, framed ? QVariant(true) : QVariant()); }
+void setFramed(QWidget *widget, bool framed) { widget->setProperty(framedProperty, framed); }
 
 bool isFramed(const QWidget *widget)
 {
     for (; widget; widget = widget->isWindow() ? nullptr : widget->parentWidget()) {
-        if (widget->property(framedProperty).toBool())
-            return true;
+        if (const QVariant framed = widget->property(framedProperty); framed.isValid())
+            return framed.toBool();
     }
     return false;
 }

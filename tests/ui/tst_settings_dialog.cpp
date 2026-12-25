@@ -259,10 +259,18 @@ private slots:
         settings.setWindowColour(QStringLiteral("#123456"));
         SettingsDialog dialog(settings);
         QCOMPARE(dialog.windowColour(), QStringLiteral("#123456"));
+        auto *onTree = dialog.findChild<QCheckBox *>(QStringLiteral("windowColourOnTree"));
+        QVERIFY(onTree);
+        QVERIFY(onTree->isChecked());
+        dialog.setWindowColour(QString());
+        QVERIFY(!onTree->isEnabled());
         dialog.setWindowColour(QStringLiteral("#f2b83a"));
+        QVERIFY(onTree->isEnabled());
+        dialog.setWindowColourOnTree(false);
         QCOMPARE(settings.windowColour(), QStringLiteral("#123456"));
         dialog.accept();
         QCOMPARE(settings.windowColour(), QStringLiteral("#f2b83a"));
+        QVERIFY(!settings.windowColourOnTree());
         SettingsDialog none(settings);
         none.setWindowColour(QString());
         none.accept();
