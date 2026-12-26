@@ -1,1 +1,0 @@
-- The settings window has tabs: General, Appearance, Pages, Downloads, Extension and Plugins.
