@@ -1,2 +1,1 @@
-- windows: the settings window has tabs, and sets its own height from them (`SettingsDialog::fitSize`). Look at `ui_tst_dialogs` and `ui_tst_settings_dialog`.
 - manual: on Windows and Linux, open Settings and look at each tab, and make the window as narrow as it goes.
