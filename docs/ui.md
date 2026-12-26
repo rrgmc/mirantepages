@@ -447,19 +447,42 @@ One Downloads window lists every download of the app, from every window and prof
 
 ## Settings
 
-Settings… (Mirante Pages > Settings… on macOS) holds this computer's options:
+Settings… (Mirante Pages > Settings… on macOS) holds this computer's options, on tabs. It opens on General. OK writes the options of every tab, and Cancel drops them, except for Register and Unregister, which act at once. A new option goes on the tab it belongs to. See [decision 0111](decisions/0111-settings-on-tabs.md).
+
+**General**
+
+- the global hotkey, with Clear;
+- "Closing the window keeps Mirante Pages running in the tray";
+- on macOS with a tray, "Clicking the Dock icon hides Mirante Pages when it is in front";
+- "Start Mirante Pages when I sign in". For these four, see [tray and global hotkey](#tray-and-global-hotkey);
+- "Check for a newer version once a day", on by default. See [updates](#updates).
+
+**Appearance**
+
+- Appearance, which is "Same as the system", "Light" or "Dark";
+- the [window color](#window-colour), "None" by default, with "Color the sidebar's tree too";
+- "Show the pages' own icons", on by default. Off, web pages show the line icon of their kind unless they have an [icon](#item-icons) of their own or of their host;
+- **Markdown text size**: the size of the text of [Markdown notes](item-kinds.md#markdown), in Edit and in Preview, from 9 to 32 points, or "Default" for the system's sizes. Open notes change on OK.
+
+**Pages**
 
 - how many pages load at once when a tab group opens;
 - the hidden page limit;
-- "Unload pages when hidden after", 5 minutes by default, or Never. See the [memory policy](web-views.md#memory-policy);
-- "Show the pages' own icons", on by default. Off, web pages show the line icon of their kind unless they have an [icon](#item-icons) of their own or of their host;
-- **Markdown text size**: the size of the text of [Markdown notes](item-kinds.md#markdown), in Edit and in Preview, from 9 to 32 points, or "Default" for the system's sizes. Open notes change on OK;
+- "Unload pages when hidden after", 5 minutes by default, or Never. See the [memory policy](web-views.md#memory-policy).
+
+**Downloads**
+
 - **Download folder**: the folder downloads go to, the system's by default, with **Change…**, which asks for a folder, and **Use Default**, which goes back to the system's. See [decision 0094](decisions/0094-a-setting-for-the-download-folder.md);
-- **Downloads**: "Ask where to save each file", off by default, as in Chrome. Off, downloads go straight to the download folder. See [downloads](#downloads);
-- "Check for a newer version once a day", on by default. See [updates](#updates);
-- **Window**: Appearance, which is "Same as the system", "Light" or "Dark"; the [window colour](#window-colour), "None" by default, with "Colour the sidebar's tree too"; the global hotkey, with Clear; "Closing the window keeps Mirante Pages running in the tray"; on macOS with a tray, "Clicking the Dock icon hides Mirante Pages when it is in front"; and "Start Mirante Pages when I sign in". See [tray and global hotkey](#tray-and-global-hotkey);
-- the browser extension: whether the native messaging host is registered, with Register and Unregister buttons, whether the extension is connected, and **Install the Extension…**, which shows the steps. See [browser extension](browser-extension.md#installing-the-extension);
-- **Plugins**, after the browser extension, under its bold title: the check box "Turn on plugins", off by default, whose tooltip says "Plugins are web pages in zip files, installed on each computer. Install only plugins you trust.". The box takes effect on OK, as the other options do, without a restart; Cancel leaves plugins as they were. Under it, the check box "Plugin developer mode", off by default and enabled only while "Turn on plugins" is checked, whose tooltip says "For writing plugins: runs plugins from debugging folders, and offers Pack and Inspect. Leave it off to use plugins."; it also takes effect on OK. File > Plugins… opens the [Plugins dialog](#plugins). See decisions [0078](decisions/0078-plugins-are-experimental-and-off-by-default.md), [0079](decisions/0079-plugin-developer-mode.md) and [0081](decisions/0081-plugins-are-no-longer-experimental.md).
+- "Ask where to save each file", off by default, as in Chrome. Off, downloads go straight to the download folder. See [downloads](#downloads).
+
+**Extension** holds the browser extension: whether the native messaging host is registered, with Register and Unregister buttons, whether the extension is connected, and **Install the Extension…**, which shows the steps. See [browser extension](browser-extension.md#installing-the-extension).
+
+**Plugins**. **Settings…** in the tab of a plugin item opens on this tab.
+
+- "Turn on plugins", off by default, whose tooltip says "Plugins are web pages in zip files, installed on each computer. Install only plugins you trust.". The box takes effect on OK, as the other options do, without a restart; Cancel leaves plugins as they were.
+- "Plugin developer mode", off by default and enabled only while "Turn on plugins" is checked, whose tooltip says "For writing plugins: runs plugins from debugging folders, and offers Pack and Inspect. Leave it off to use plugins."; it also takes effect on OK.
+
+File > Plugins… opens the [Plugins dialog](#plugins). See decisions [0078](decisions/0078-plugins-are-experimental-and-off-by-default.md), [0079](decisions/0079-plugin-developer-mode.md) and [0081](decisions/0081-plugins-are-no-longer-experimental.md).
 
 ## Plugins
 

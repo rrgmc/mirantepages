@@ -231,7 +231,7 @@ int main(int argc, char *argv[])
     };
     pluginServices.showSettings = [&mainWindow] {
         if (mainWindow)
-            mainWindow->showSettings();
+            mainWindow->showPluginSettings();
     };
     pluginServices.openUntrustedUrl = [&mainWindow](const QUrl &url) {
         if (mainWindow)

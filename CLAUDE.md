@@ -39,6 +39,6 @@ A personal desktop app that keeps web pages in groups, projects, tasks and tab g
 
 ## Code
 
-- Every text the user sees goes through `tr()`, in English. There are no translation files yet.
+- Every text the user sees goes through `tr()`, in US English ("color", "gray", "canceled"), as do the README, the website and the changelog. There are no translation files yet. Existing names in code, stored fields and the protocol, such as `colour` and `grey`, keep their spelling: renaming them would break saved data and the extension.
 - Code that differs per platform lives in `src/platform/`, in files named for the systems that build them, such as `AppLauncher_windows.cpp` or `BinaryStdio_macos_linux.cpp`, never under `#ifdef Q_OS_*` in a shared file, so CI's `platforms` rules can tell which system a change affects. The same goes for tests (`tst_app_launcher_macos.cpp`, helpers in `tests/support/*_<system>.cpp`) and CMake (`cmake/MpInstall_<system>.cmake`, `src/App_macos.cmake`), never under `if(WIN32)` or `if(APPLE)`: `MP_SYSTEM` in `cmake/MpTargets.cmake` is the build's only test of the system. `mp_select_system_files` and `mp_include_system_files` pick the files by name; shared code asks a platform function such as `platform::backspaceDeletes()` instead of testing the system. It must build on macOS, Windows and Linux; CI checks all three.
 - Tests use Qt Test, one executable per area, as `docs/architecture.md` lists.

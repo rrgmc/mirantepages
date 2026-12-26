@@ -458,7 +458,7 @@ QString DownloadsWindow::statusText(const DownloadList::Entry &entry, bool fileE
     case State::Completed:
         return fileExists ? QString() : tr("Deleted");
     case State::Cancelled:
-        return tr("Cancelled");
+        return tr("Canceled");
     case State::Failed:
         return entry.failure.isEmpty() ? tr("Failed") : tr("Failed: %1").arg(entry.failure);
     case State::Paused:

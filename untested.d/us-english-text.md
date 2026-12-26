@@ -1,0 +1,1 @@
+- manual: on Windows and Linux, open Settings and look at each tab, and make the window as narrow as it goes.

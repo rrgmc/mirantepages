@@ -90,7 +90,7 @@ WriteRegStr SHCTX "Software\Clients\StartMenuInternet\MirantePages" "" "Mirante 
 WriteRegStr SHCTX "Software\Clients\StartMenuInternet\MirantePages\DefaultIcon" "" "$INSTDIR\bin\mirantepages.exe,0"
 WriteRegStr SHCTX "Software\Clients\StartMenuInternet\MirantePages\shell\open\command" "" '"$INSTDIR\bin\mirantepages.exe"'
 WriteRegStr SHCTX "Software\Clients\StartMenuInternet\MirantePages\Capabilities" "ApplicationName" "Mirante Pages"
-WriteRegStr SHCTX "Software\Clients\StartMenuInternet\MirantePages\Capabilities" "ApplicationDescription" "Keeps web pages organised by work, and opens them as tabs"
+WriteRegStr SHCTX "Software\Clients\StartMenuInternet\MirantePages\Capabilities" "ApplicationDescription" "Keeps web pages organized by work, and opens them as tabs"
 WriteRegStr SHCTX "Software\Clients\StartMenuInternet\MirantePages\Capabilities" "ApplicationIcon" "$INSTDIR\bin\mirantepages.exe,0"
 WriteRegStr SHCTX "Software\Clients\StartMenuInternet\MirantePages\Capabilities\StartMenu" "StartMenuInternet" "MirantePages"
 WriteRegStr SHCTX "Software\Clients\StartMenuInternet\MirantePages\Capabilities\URLAssociations" "http" "MirantePages.URL"

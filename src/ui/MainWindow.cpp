@@ -1190,14 +1190,16 @@ struct MainWindow::Private {
         pluginNoticeBar->showFor(plugins->workspaceUses());
     }
 
-    // Settings…: the two page counts, the Window section, and the browser
-    // extension when the window has its server and registration. The pool
+    // Settings…, on its General tab or on Plugins. The Extension tab shows
+    // when the window has its server and registration. The pool
     // takes its limit at once, and the unloader its delay; tab groups read the other count when they
     // start loading. The hotkey is registered again, and starting at
     // sign-in changes in the system only when it was changed.
-    void showSettings()
+    void showSettings(bool onPlugins = false)
     {
         SettingsDialog dialog(settings, q, hostRegistration, extensionServer, plugins);
+        if (onPlugins)
+            dialog.showPluginsTab();
         dialog.setHotkeyError(hotkeyError);
         dialog.setTrayAvailable(trayPresent);
         if (offersStartAtSignIn)
@@ -2240,7 +2242,7 @@ void MainWindow::setPlugins(PluginLibrary *library, PluginSecrets *secrets, Plug
     d->showPluginNoticeWhenRead();
 }
 
-void MainWindow::showSettings() { d->showSettings(); }
+void MainWindow::showPluginSettings() { d->showSettings(true); }
 
 void MainWindow::showPlugins()
 {

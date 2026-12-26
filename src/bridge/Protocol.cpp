@@ -280,7 +280,7 @@ struct ProtocolHandler::Private {
                 return badRequest(request.id, ProtocolHandler::tr("newTabGroup needs a taskId."));
             taskId = newTabGroup.value(QStringLiteral("taskId")).toString();
             if (!optionalString(newTabGroup, kName, &name) || !optionalString(newTabGroup, kColour, &colour))
-                return badRequest(request.id, ProtocolHandler::tr("The name and colour must be text."));
+                return badRequest(request.id, ProtocolHandler::tr("The name and color must be text."));
         } else {
             return badRequest(request.id, ProtocolHandler::tr("The target is not one the app knows."));
         }
