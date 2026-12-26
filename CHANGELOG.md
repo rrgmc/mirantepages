@@ -2,6 +2,13 @@
 
 All notable changes to Mirante Pages are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.18.0] - 2026-12-26
+
+### Changed
+
+- The settings window has tabs: General, Appearance, Pages, Downloads, Extension and Plugins.
+- All text in the app now uses US English spelling, such as "Color" and "Canceled".
+
 ## [1.17.0] - 2026-12-25
 
 ### Added
