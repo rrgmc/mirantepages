@@ -2432,9 +2432,10 @@ private slots:
         QVERIFY(!second->loaded);
         QVERIFY(!temporary->loaded);
 
-        unloader.setHidden(false);
-        QVERIFY(!first->loaded);
+        // The window shows first, then the shown page loads.
         view.show();
+        QVERIFY(!first->loaded);
+        unloader.setHidden(false);
         QVERIFY(first->loaded);
         QVERIFY(!second->loaded);
         QVERIFY(!temporary->loaded);

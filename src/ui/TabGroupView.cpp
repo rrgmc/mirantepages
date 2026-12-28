@@ -969,7 +969,9 @@ struct TabGroupView::Private : TabHost, PageHolder {
         if (remaking || !view->isHeavy())
             return;
         if (visible && !view->isLoaded()) {
-            view->load();
+            // While the pages are unloaded, resumed() loads the shown one.
+            if (!services.web.unloader || !services.web.unloader->hasUnloaded())
+                view->load();
             return;
         }
         if (pool() && view->isLoaded())

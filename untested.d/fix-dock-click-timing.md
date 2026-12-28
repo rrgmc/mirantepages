@@ -1,0 +1,1 @@
+- windows: the window shows before its unloaded pages load again (`MainWindow::Private::tellUnloader`); built and tested on macOS only. Look at `windowShowsBeforeItsPagesLoad` in `tst_main_window`.
