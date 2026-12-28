@@ -1,6 +1,6 @@
 # 0096. An unhide counts as becoming active for a Dock click
 
-- Status: Accepted
+- Status: Superseded by 0112
 - Date: 2026-12-14
 
 ## Context

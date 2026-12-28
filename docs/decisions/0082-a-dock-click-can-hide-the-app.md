@@ -1,6 +1,6 @@
 # 0082. A click on the Dock icon can hide the app
 
-- Status: Accepted
+- Status: Superseded in part by 0112
 - Date: 2026-12-11
 
 ## Context

@@ -299,7 +299,9 @@ struct InboxView::Private : TabHost {
         const int index = tabs->currentIndex();
         if (index > 0) {
             const Preview &preview = previews[std::size_t(index - 1)];
-            if (preview.view->isHeavy() && !preview.view->isLoaded())
+            // While the pages are unloaded, resumed() loads the shown one.
+            const bool waits = services && services->web.unloader && services->web.unloader->hasUnloaded();
+            if (preview.view->isHeavy() && !preview.view->isLoaded() && !waits)
                 preview.view->load();
         }
         stack->setCurrentWidget(index > 0 ? previews[std::size_t(index - 1)].page : entriesPage);

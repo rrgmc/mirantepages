@@ -89,7 +89,7 @@ Each file records one design decision: what was decided, what else was considere
 | [0079](0079-plugin-developer-mode.md) | Debugging folders need plugin developer mode | Accepted |
 | [0080](0080-a-style-kit-for-plugin-pages.md) | The app serves an optional style kit to plugin pages | Accepted |
 | [0081](0081-plugins-are-no-longer-experimental.md) | Plugins are no longer experimental, and stay off by default | Accepted |
-| [0082](0082-a-dock-click-can-hide-the-app.md) | A click on the Dock icon can hide the app | Accepted |
+| [0082](0082-a-dock-click-can-hide-the-app.md) | A click on the Dock icon can hide the app | Superseded in part by 0112 |
 | [0083](0083-an-item-in-focus-keeps-its-home-page.md) | An item in focus keeps its page in its home tab group | Proposed |
 | [0084](0084-recent-changed-and-opened-items.md) | Recent lists changed and opened items in two tabs | Proposed |
 | [0085](0085-a-group-filter-in-the-toolbar.md) | A group filter in the toolbar | Proposed |
@@ -103,7 +103,7 @@ Each file records one design decision: what was decided, what else was considere
 | [0093](0093-downloads-save-straight-to-the-folder.md) | Downloads save straight to the download folder, as in Chrome | Proposed; a chosen folder by 0094 |
 | [0094](0094-a-setting-for-the-download-folder.md) | A setting chooses the download folder, as Chrome's Location | Proposed |
 | [0095](0095-a-focus-tab-group-chooses-its-group.md) | A focus tab group's group is chosen in its dialog | Proposed |
-| [0096](0096-an-unhide-counts-as-becoming-active.md) | An unhide counts as becoming active for a Dock click | Accepted |
+| [0096](0096-an-unhide-counts-as-becoming-active.md) | An unhide counts as becoming active for a Dock click | Superseded by 0112 |
 | [0097](0097-a-history-menu-and-back-and-forward.md) | A History menu, and Back and Forward through what was shown | Accepted |
 | [0098](0098-show-a-saved-page-in-the-app.md) | The popup shows a saved page in the app | Accepted |
 | [0099](0099-add-to-says-where-links-are-saved.md) | "Add to" says where links are saved | Accepted |
@@ -119,6 +119,8 @@ Each file records one design decision: what was decided, what else was considere
 | [0109](0109-a-colour-for-the-window-frame.md) | Settings can give the window's frame a colour | Accepted |
 | [0110](0110-window-colours-of-their-own.md) | The window colour has presets of its own | Accepted |
 | [0111](0111-settings-on-tabs.md) | The settings window has tabs | Accepted |
+| [0112](0112-dock-clicks-are-told-apart-by-idle-time.md) | Dock clicks are told apart by the app's idle time | Accepted |
+| [0113](0113-the-window-shows-before-its-unloaded-pages-load.md) | The window shows before its unloaded pages load | Accepted |
 
 ## Template
 
