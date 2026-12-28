@@ -73,6 +73,7 @@
 #include "ui/UpdateBar.h"
 #include "ui/UpdateChecks.h"
 #include "web/DownloadList.h"
+#include "web/PageUnloader.h"
 #include "web/ProfileManager.h"
 #include "web/ViewPool.h"
 
@@ -1614,6 +1615,37 @@ private slots:
         QVERIFY(window->isVisible());
         QVERIFY(!window->isInTray());
         QCOMPARE(window->openTabs(), (QStringList{reviewId, releaseNotesId}));
+    }
+
+    // Back from the tray, the window shows before its unloaded pages load
+    // again. Hidden once more before that, they stay unloaded.
+    void windowShowsBeforeItsPagesLoad()
+    {
+        PageUnloader unloader;
+        WebServices web;
+        web.unloader = &unloader;
+        remakeWindow(web);
+        QSignalSpy resumes(&unloader, &PageUnloader::resumed);
+        window->setTrayPresent(true);
+        window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(window.get()));
+        unloader.setDelay(1);
+        window->hideToTray();
+        QTRY_VERIFY(unloader.hasUnloaded());
+
+        window->bringToFront();
+        QVERIFY(window->isVisible());
+        QCOMPARE(resumes.size(), 0);
+        window->hideToTray();
+        QTest::qWait(150);
+        QCOMPARE(resumes.size(), 0);
+        QVERIFY(unloader.isHidden());
+
+        window->bringToFront();
+        QCOMPARE(resumes.size(), 0);
+        QTRY_COMPARE(resumes.size(), 1);
+        QVERIFY(!unloader.isHidden());
+        window.reset();
     }
 
     // A monitor switched off while the app is hidden leaves the system, which

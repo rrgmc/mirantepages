@@ -12,9 +12,9 @@ namespace mirantepages {
 // or hidden with the app (Hide on macOS). Once it has stayed hidden for the
 // delay, unloadRequested() asks the views to drop every page, focus tab
 // groups' and pages that play sound included. It asks again at each further
-// delay, for a page that loaded meanwhile. When the window shows again,
-// resumed() lets focus tab groups load their pages again; the others load as
-// they are shown. See
+// delay, for a page that loaded meanwhile. Once the window shows again, the
+// main window calls setHidden(false), and resumed() lets focus tab groups load
+// their pages again; the others load as they are shown. See
 // docs/web-views.md#memory-policy and decision 0064.
 class PageUnloader : public QObject {
     Q_OBJECT
@@ -29,8 +29,8 @@ public:
 
     void setHidden(bool hidden);
     bool isHidden() const;
-    // Whether the pages were unloaded since the window was hidden. Until it
-    // shows, staged loading does not start.
+    // Whether the pages were unloaded since the window was hidden. Until
+    // resumed(), no page loads.
     bool hasUnloaded() const;
 
 signals:

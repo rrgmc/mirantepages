@@ -436,9 +436,10 @@ private slots:
         QTRY_VERIFY(unloader.hasUnloaded());
         QVERIFY(!first->isLoaded());
         QVERIFY(!second->isLoaded());
-        unloader.setHidden(false);
-        QVERIFY(!second->isLoaded());
+        // The window shows first, then the shown preview loads.
         view.show();
+        QVERIFY(!second->isLoaded());
+        unloader.setHidden(false);
         QVERIFY(second->isLoaded());
         QVERIFY(!first->isLoaded());
         tabsOf(view)->setCurrentIndex(1);

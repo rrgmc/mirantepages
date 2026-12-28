@@ -120,6 +120,7 @@ Each file records one design decision: what was decided, what else was considere
 | [0110](0110-window-colours-of-their-own.md) | The window colour has presets of its own | Accepted |
 | [0111](0111-settings-on-tabs.md) | The settings window has tabs | Accepted |
 | [0112](0112-dock-clicks-are-told-apart-by-idle-time.md) | Dock clicks are told apart by the app's idle time | Accepted |
+| [0113](0113-the-window-shows-before-its-unloaded-pages-load.md) | The window shows before its unloaded pages load | Accepted |
 
 ## Template
 

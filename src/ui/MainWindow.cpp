@@ -128,6 +128,10 @@ int splitterFirstSize(const QByteArray &state)
     return stream.status() == QDataStream::Ok && marker == 0xff ? sizes.value(0) : 0;
 }
 
+// How long after the window shows its unloaded pages start to load, in
+// milliseconds: enough for macOS to draw the window first.
+constexpr int resumeDelay = 50;
+
 // The sample workspace, compiled into the app.
 const QString sampleWorkspace = QStringLiteral(":/sample");
 
@@ -269,6 +273,8 @@ struct MainWindow::Private {
     bool inTray = false;
     // Started at sign-in, hidden until called.
     bool startedHidden = false;
+    // Runs from the window showing again to its unloaded pages loading.
+    QTimer resumeTimer;
     bool offersStartAtSignIn = false;
     // The web data folder given with --web-data; empty for the usual one.
     QString ownWebDataFolder;
@@ -539,7 +545,18 @@ struct MainWindow::Private {
         else
             freezer->thaw(q);
         if (web.unloader)
+            tellUnloader(hidden);
+    }
+
+    // Loading a page can take longer than showing the window. So unloaded
+    // pages load again only once the window is on the screen (decision 0113).
+    void tellUnloader(bool hidden)
+    {
+        resumeTimer.stop();
+        if (hidden || !web.unloader->hasUnloaded())
             web.unloader->setHidden(hidden);
+        else
+            resumeTimer.start(resumeDelay);
     }
 
     void setAppHidden(bool hidden)
@@ -1886,6 +1903,9 @@ MainWindow::MainWindow(Model &model, Store &store, DeviceSettings &settings, con
         d->saveOpenTabs();
     });
 #endif
+
+    d->resumeTimer.setSingleShot(true);
+    connect(&d->resumeTimer, &QTimer::timeout, this, [this] { d->web.unloader->setHidden(false); });
 
     // Hide on macOS hides every window without minimising it.
     connect(qApp, &QGuiApplication::applicationStateChanged, this,
