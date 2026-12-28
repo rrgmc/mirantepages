@@ -2,13 +2,6 @@
 
 All notable changes to Mirante Pages are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.18.1] - 2026-12-28
-
-### Fixed
-
-- On macOS, a click on the Dock icon no longer hides the window it has just shown, or hides the app when another app was in front.
-- After a long time hidden, the window shows at once, and its pages load after it.
-
 ## [1.18.0] - 2026-12-26
 
 ### Changed

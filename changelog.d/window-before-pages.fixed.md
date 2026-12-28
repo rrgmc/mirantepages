@@ -1,0 +1,1 @@
+- After a long time hidden, the window shows at once, and its pages load after it.
