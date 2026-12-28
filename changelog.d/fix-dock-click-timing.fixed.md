@@ -1,1 +1,0 @@
-- On macOS, a click on the Dock icon no longer hides the window it has just shown, or hides the app when another app was in front.
