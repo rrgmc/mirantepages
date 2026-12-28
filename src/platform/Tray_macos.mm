@@ -2,6 +2,7 @@
 // The macOS part of Tray: a native NSStatusItem. Built with ARC. See Tray.h.
 #include "platform/Tray.h"
 
+#include "platform/DockClicks.h"
 #include "platform/DockPins.h"
 
 #include <QAction>
@@ -179,10 +180,10 @@ struct Tray::Private
     id hideObserver = nil;
     id unhideObserver = nil;
     id activeObserver = nil;
+    id resignObserver = nil;
+    CFRunLoopObserverRef waitObserver = nullptr;
     NSString *toolTip = nil;
-    // When the app last became the active app or was unhidden, in
-    // CFAbsoluteTime.
-    double becameActiveAt = 0;
+    DockClicks dockClicks;
     // The last state asked for, which a delayed change checks it still applies.
     bool dockIconVisible = true;
 
@@ -269,13 +270,6 @@ void hideFromDock()
 
 } // namespace
 
-// A Dock click on an app that is not active makes it active, then sends the
-// reopen event. The two come within one pass of the event loop, so an app that
-// became active this recently was not active before the click. A click on a
-// hidden app unhides it, and the reopen event can come before the app is told
-// it became active, so an unhide counts as becoming active (decision 0096).
-constexpr double activationGrace = 0.5;
-
 bool Tray::reportsDockClicks() { return true; }
 
 bool Tray::isAvailable()
@@ -313,20 +307,41 @@ Tray::Tray(const QIcon &icon, const QIcon &monochromeIcon, const QString &toolTi
     d->item.button.action = @selector(clicked:);
     [d->item.button sendActionOn:NSEventMaskLeftMouseUp | NSEventMaskRightMouseUp];
 
-    d->becameActiveAt = NSApp.isActive ? CFAbsoluteTimeGetCurrent() : 0;
+    // A Dock click makes the app active, then sends the reopen event. That
+    // event can come before macOS tells the app that it is active, when
+    // NSApp.isActive is already YES, so only the notices count (decision 0112).
+    if (NSApp.isActive)
+        d->dockClicks.cameToFront();
     d->activeObserver = [NSNotificationCenter.defaultCenter
         addObserverForName:NSApplicationDidBecomeActiveNotification
                     object:nil
                      queue:nil
                 usingBlock:^(NSNotification *) {
                     if (tray)
-                        tray->d->becameActiveAt = CFAbsoluteTimeGetCurrent();
+                        tray->d->dockClicks.cameToFront();
                 }];
+    d->resignObserver = [NSNotificationCenter.defaultCenter
+        addObserverForName:NSApplicationDidResignActiveNotification
+                    object:nil
+                     queue:nil
+                usingBlock:^(NSNotification *) {
+                    if (tray)
+                        tray->d->dockClicks.leftFront();
+                }];
+    // The tray removes the observer before it goes, so the block can use it.
+    Private *state = d.get();
+    d->waitObserver = CFRunLoopObserverCreateWithHandler(
+        kCFAllocatorDefault, kCFRunLoopBeforeWaiting | kCFRunLoopAfterWaiting, true, 0,
+        ^(CFRunLoopObserverRef, CFRunLoopActivity activity) {
+            if (activity == kCFRunLoopBeforeWaiting)
+                state->dockClicks.waitStarted(NSProcessInfo.processInfo.systemUptime);
+            else
+                state->dockClicks.waitEnded(NSProcessInfo.processInfo.systemUptime);
+        });
+    CFRunLoopAddObserver(CFRunLoopGetMain(), d->waitObserver, kCFRunLoopCommonModes);
 
     MpReopenHandler *handler = [[MpReopenHandler alloc] initWithCallback:[this] {
-        const bool wasActive = NSApp.isActive && !NSApp.isHidden
-                               && CFAbsoluteTimeGetCurrent() - d->becameActiveAt > activationGrace;
-        if (wasActive)
+        if (d->dockClicks.clickIsInFront())
             emit dockClickedInFront();
         else
             emit reopened();
@@ -352,8 +367,10 @@ Tray::Tray(const QIcon &icon, const QIcon &monochromeIcon, const QString &toolTi
                     object:nil
                      queue:nil
                 usingBlock:^(NSNotification *) {
-                    if (tray)
+                    if (tray) {
+                        tray->d->dockClicks.leftFront();
                         tray->d->updateToolTip(true);
+                    }
                 }];
 
     // Hidden in the Dock, the app is shown again by Command-Tab, which sends
@@ -364,7 +381,7 @@ Tray::Tray(const QIcon &icon, const QIcon &monochromeIcon, const QString &toolTi
                      queue:nil
                 usingBlock:^(NSNotification *) {
                     if (tray) {
-                        tray->d->becameActiveAt = CFAbsoluteTimeGetCurrent();
+                        tray->d->dockClicks.cameToFront();
                         tray->d->updateToolTip(false);
                     }
                     if (tray && !tray->d->dockIconVisible)
@@ -378,6 +395,9 @@ Tray::~Tray()
     [NSNotificationCenter.defaultCenter removeObserver:d->hideObserver];
     [NSNotificationCenter.defaultCenter removeObserver:d->unhideObserver];
     [NSNotificationCenter.defaultCenter removeObserver:d->activeObserver];
+    [NSNotificationCenter.defaultCenter removeObserver:d->resignObserver];
+    CFRunLoopObserverInvalidate(d->waitObserver);
+    CFRelease(d->waitObserver);
     [NSAppleEventManager.sharedAppleEventManager removeEventHandlerForEventClass:kCoreEventClass
                                                                       andEventID:kAEReopenApplication];
     [NSStatusBar.systemStatusBar removeStatusItem:d->item];
