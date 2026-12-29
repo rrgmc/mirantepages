@@ -1,0 +1,1 @@
+- manual: only tested offscreen, with test data. Open several tab groups in two tasks, close one of the tasks, press `F8`, then open both tasks: their tab groups are closed.
