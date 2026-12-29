@@ -1,0 +1,1 @@
+- manual: only tested offscreen, with test data. Select an item in the sidebar, close its tab group and its task, then drag another task to a new place: the closed rows stay closed.

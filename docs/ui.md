@@ -94,7 +94,7 @@ The History menu, after View, goes back to what was shown, and to the items of [
 ## Sidebar
 
 - **Hide and show** the sidebar with View > Sidebar (`F4`), the toolbar's Sidebar button, or the `«` button at the right of its header. The sidebar comes back with the width it had. Whether it shows is kept on this computer.
-- Each level can be collapsed. The state is kept on this computer.
+- Each level can be collapsed. The state is kept on this computer. A change of the workspace, here or from another computer, does not reopen a closed row, even when the selected row is under it.
 - **Expand and collapse from the keyboard**, with [View menu](#the-view-menu) commands that work from anywhere in the main window:
   - **Expand All** (`F7`) and **Collapse All** (`F8`) do what the header's buttons do, in two steps each. Expanding opens the projects, then the tasks. Collapsing closes the tasks, then the projects.
   - **Collapse All but Selected** (`F6`) collapses in the same two steps, but keeps the selected row and its parents open. The first press closes the other tasks and the other tab groups of the selected row's task. The second press closes the other projects. With no selected row, it keeps the row of what the page area shows.
