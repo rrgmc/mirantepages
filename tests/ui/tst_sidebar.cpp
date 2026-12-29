@@ -1442,6 +1442,39 @@ private slots:
         QVERIFY(f.expanded(home));
     }
 
+    // Closing the parents of the current row leaves it current, out of sight.
+    // A later reset, such as a change from another computer, keeps them closed.
+    void closedParentsOfCurrentRowStayClosed()
+    {
+        Fixture f;
+        QVERIFY(QTest::qWaitForWindowExposed(f.sidebar.get()));
+        f.show(pipeline);
+        f.click(pipeline);
+        f.tree()->collapse(f.at(reviewMr));
+        QSignalSpy reset(f.sidebar->model(), &QAbstractItemModel::modelReset);
+
+        f.model.moveTabGroup(flights, fixLogin, 0);
+        QVERIFY(reset.count() > 0);
+        QVERIFY(!f.expanded(reviewMr));
+        QVERIFY(f.expanded(fixLogin));
+        QCOMPARE(f.sidebar->currentId(), pipeline);
+
+        f.tree()->collapse(f.at(fixLogin));
+        f.tree()->collapse(f.at(backend));
+        f.model.reset(sampleData());
+        QVERIFY(!f.expanded(reviewMr));
+        QVERIFY(!f.expanded(fixLogin));
+        QVERIFY(!f.expanded(backend));
+        QVERIFY(f.sidebar->state().expanded.isEmpty());
+        QCOMPARE(f.sidebar->currentId(), pipeline);
+        QCoreApplication::processEvents();
+        QVERIFY(!f.expanded(backend));
+
+        // A command that shows the row still opens its parents.
+        f.sidebar->revealFocused();
+        QVERIFY(f.expanded(reviewMr));
+    }
+
     // A click on a focus tab group opens it; on a FocusItem row, opens it at
     // that tab. Enter does the same. Neither opens the item's home.
     void focusRowsOpen()

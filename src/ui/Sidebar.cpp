@@ -16,6 +16,7 @@
 #include <QItemSelectionModel>
 #include <QKeyEvent>
 #include <QMenu>
+#include <QScopeGuard>
 #include <QSet>
 #include <QSignalBlocker>
 #include <QToolButton>
@@ -190,6 +191,8 @@ struct Sidebar::Private {
     // The current and the selected rows survive a reset of the model too.
     RowKey current;
     std::vector<RowKey> selected;
+    // Whether every parent of the current row was expanded before the reset.
+    bool currentShown = true;
     // What the page area shows: see Sidebar::setOpen().
     QString openId;
     QString openItemId;
@@ -276,8 +279,14 @@ struct Sidebar::Private {
 
     // Puts the current row and the selection back after a reset, by id. The
     // tree's selection model leaves out the rows that are no longer shown.
+    // The view scrolls to a new current row, and QTreeView::scrollTo() expands
+    // the row's parents. A current row that was hidden before the reset must
+    // not reopen the parents the user closed, so it is set without scrolling.
     void restoreSelection()
     {
+        const bool autoScroll = tree->hasAutoScroll();
+        tree->setAutoScroll(autoScroll && currentShown);
+        const auto restoreAutoScroll = qScopeGuard([this, autoScroll] { tree->setAutoScroll(autoScroll); });
         const QModelIndex currentIndex = find(current);
         QItemSelection selection;
         for (const RowKey &row : std::as_const(selected)) {
@@ -624,6 +633,7 @@ Sidebar::Sidebar(const Model &model, const KindRegistry &kinds, QWidget *parent)
     });
     connect(d->sidebarModel, &QAbstractItemModel::modelAboutToBeReset, this, [this] {
         d->current = d->key(d->tree->currentIndex());
+        d->currentShown = d->tree->isShown(d->tree->currentIndex());
         d->selected.clear();
         for (const QModelIndex &index : d->selectedRows())
             d->selected.push_back(d->key(index));
