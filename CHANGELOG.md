@@ -2,6 +2,20 @@
 
 All notable changes to Mirante Pages are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.20.0] - 2026-12-29
+
+### Added
+
+- The right-click menu of a group, a project and the Focus heading in the sidebar has "Expand All Children" and "Collapse All Children", which open or close every row under it, at all levels.
+
+### Changed
+
+- Collapse All (`F8`) also closes the tab groups of the tasks, so a task opened again shows them closed.
+
+### Fixed
+
+- A tab group, task or project closed in the sidebar no longer opens again by itself after a change elsewhere in the workspace, when it holds the last selected row.
+
 ## [1.19.0] - 2026-12-29
 
 ### Fixed
