@@ -799,10 +799,13 @@ void Sidebar::expandAll()
 }
 
 // Collapsing works in two steps: while a task is open, the first press closes
-// the tasks; once they are all closed, it closes the projects.
+// the tasks; once they are all closed, it closes the projects. Both presses
+// also close every tab group of a task, seen or not, so a task opened later
+// shows its tab groups closed.
 void Sidebar::collapseAll()
 {
     using Kind = SidebarModel::Kind;
+    d->forEach(Kind::TabGroup, {}, [this](const QModelIndex &tabGroup) { d->tree->collapse(tabGroup); });
     if (d->anyExpanded(Kind::Task)) {
         d->forEach(Kind::Task, {}, [this](const QModelIndex &task) { d->tree->collapse(task); });
         return;

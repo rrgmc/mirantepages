@@ -1,0 +1,1 @@
+- Collapse All (`F8`) also closes the tab groups of the tasks, so a task opened again shows them closed.

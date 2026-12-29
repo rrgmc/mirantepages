@@ -445,7 +445,8 @@ private slots:
     }
 
     // Expanding opens the projects first, then the tasks; collapsing closes
-    // the tasks first, then the projects. Groups are left as they are.
+    // the tasks and their tab groups first, then the projects. Groups are
+    // left as they are.
     void expandAndCollapseAll()
     {
         Fixture f;
@@ -465,13 +466,28 @@ private slots:
         QVERIFY(f.expanded(holidays));
         QVERIFY(!f.expanded(reviewMr));
 
+        f.tree()->expand(f.at(reviewMr));
+        f.tree()->expand(f.at(flights));
+        f.tree()->collapse(f.at(holidays));
         collapse->click();
         QVERIFY(!f.expanded(fixLogin));
         QVERIFY(!f.expanded(holidays));
         QVERIFY(f.expanded(backend));
+        // The tab groups too, also in a task that was closed already.
+        QVERIFY(!f.expanded(reviewMr));
+        QVERIFY(!f.expanded(flights));
+        QVERIFY(f.sidebar->state().expanded.isEmpty());
+        f.tree()->expand(f.at(fixLogin));
+        QVERIFY(!f.expanded(reviewMr));
+        f.tree()->collapse(f.at(fixLogin));
+
+        // With the tasks closed, a tab group left open in one closes with
+        // the projects.
+        f.tree()->expand(f.at(reviewMr));
         collapse->click();
         QVERIFY(!f.expanded(backend));
         QVERIFY(!f.expanded(home));
+        QVERIFY(!f.expanded(reviewMr));
         QVERIFY(f.expanded(work));
     }
 
