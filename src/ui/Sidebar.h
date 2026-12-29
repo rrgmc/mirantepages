@@ -70,6 +70,10 @@ public:
     // expands the task, so that its tab groups show; collapsing leaves the
     // task as it is.
     void setTabGroupsExpanded(const QString &taskId, bool expanded);
+    // Expands or collapses every row under the row with this id, at all
+    // levels. Expanding also expands the row itself; collapsing leaves it as
+    // it is, so that its direct children still show.
+    void setChildrenExpanded(const QString &id, bool expanded);
     // The window colour of Settings, behind the sidebar; invalid for the
     // system's. Without onTree only the header takes it.
     void setFrameColour(const QColor &colour, bool onTree = true);

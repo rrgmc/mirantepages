@@ -117,16 +117,16 @@ The History menu, after View, goes back to what was shown, and to the items of [
   | Favorites | Open |
   | Recent | Open |
   | Trash | Open, Empty Trash… |
-  | Focus | New Focus Tab Group… |
+  | Focus | New Focus Tab Group…, Expand All Children, Collapse All Children |
   | Focus tab group | Open, Open in Browser, Copy All Addresses, Edit Focus Tab Group…, Delete Focus Tab Group… |
   | Item of a focus tab group | Open, Reload, Back to Saved, Copy Address, Open in Browser, Show in Sidebar, Add to Favorites, Edit Item…, Move to Focus ▸, Remove from Focus |
-  | Group | New Project…, Edit Group…, Delete Group… |
-  | Project | New Task…, Edit Project…, Move to Group ▸, Delete Project… |
+  | Group | New Project…, Expand All Children, Collapse All Children, Edit Group…, Delete Group… |
+  | Project | New Task…, Expand All Children, Collapse All Children, Edit Project…, Move to Group ▸, Delete Project… |
   | Task | New Tab Group…, Collapse Other Tasks, Expand Tab Groups, Collapse Tab Groups, Edit Task…, State ▸ (Active, Done, Archived), Delete Task… |
   | Tab group | Open, Open in Browser, Copy All Addresses, New Web Page…, New Markdown Note, Edit Tab Group…, Move to Task…, Remove Tab Group… |
   | Item | Open, Reload, Back to Saved, Rename to Page Title, Copy Address, Open in Browser, Add to Focus ▸ or Move to Focus ▸ and Remove from Focus, Add to Favorites, Edit Item…, Move to…, Remove Item… |
 
-  The Edit dialogs rename, recolour, and move a project to another group or a task to another project. A group, a task and a tab group each choose a colour from a row of swatches, or any colour with "Other…", which opens the system's colour picker. A task's colour is optional: None is first. A tab group's swatches are Chrome's nine colours. "New Markdown Note" adds a note named "Notes" without a dialog. "Collapse Other Tasks" collapses every other task in the task's group, in all its projects; the task itself, the projects and the other groups stay as they are. "Expand Tab Groups" opens the task and every one of its tab groups, to show their items; "Collapse Tab Groups" closes its tab groups and leaves the task open. Both are disabled for a task without tab groups. An item's Reload, Back to Saved and Rename to Page Title show while its tab group is open with a web page for it, and act on that tab as the tab's menu does.
+  The Edit dialogs rename, recolour, and move a project to another group or a task to another project. A group, a task and a tab group each choose a colour from a row of swatches, or any colour with "Other…", which opens the system's colour picker. A task's colour is optional: None is first. A tab group's swatches are Chrome's nine colours. "New Markdown Note" adds a note named "Notes" without a dialog. "Expand All Children" opens the row and every row under it, at all levels; "Collapse All Children" closes every row under it, at all levels, and leaves the row itself as it is. Both are disabled for a row without children. "Collapse Other Tasks" collapses every other task in the task's group, in all its projects; the task itself, the projects and the other groups stay as they are. "Expand Tab Groups" opens the task and every one of its tab groups, to show their items; "Collapse Tab Groups" closes its tab groups and leaves the task open. Both are disabled for a task without tab groups. An item's Reload, Back to Saved and Rename to Page Title show while its tab group is open with a web page for it, and act on that tab as the tab's menu does.
 
 - **The menu of a selected row acts on all the selected rows**; the menu of a row outside the selection acts on that row alone. With several rows, it holds the commands they share:
 

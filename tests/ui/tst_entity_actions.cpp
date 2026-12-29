@@ -1854,14 +1854,17 @@ private slots:
         QMenu group;
         actions->fillMenu(&group, SidebarModel::Kind::Group, workId);
         QCOMPARE(texts(group), (QStringList{QStringLiteral("New Project…"), QStringLiteral("-"),
+                                            QStringLiteral("Expand All Children"),
+                                            QStringLiteral("Collapse All Children"), QStringLiteral("-"),
                                             QStringLiteral("Edit Group…"), QStringLiteral("-"),
                                             QStringLiteral("Delete Group…")}));
 
         QMenu project;
         actions->fillMenu(&project, SidebarModel::Kind::Project, backendId);
         QCOMPARE(texts(project),
-                 (QStringList{QStringLiteral("New Task…"), QStringLiteral("-"), QStringLiteral("Edit Project…"),
-                              QStringLiteral("Move to Group ▸"), QStringLiteral("-"),
+                 (QStringList{QStringLiteral("New Task…"), QStringLiteral("-"), QStringLiteral("Expand All Children"),
+                              QStringLiteral("Collapse All Children"), QStringLiteral("-"),
+                              QStringLiteral("Edit Project…"), QStringLiteral("Move to Group ▸"), QStringLiteral("-"),
                               QStringLiteral("Delete Project…")}));
         QMenu *groups = submenuNamed(project, QStringLiteral("Move to Group"));
         QVERIFY(groups);
@@ -1960,6 +1963,28 @@ private slots:
         QCOMPARE(expansion.at(0).at(1).toBool(), true);
         QCOMPARE(expansion.at(1).at(0).toString(), loginId);
         QCOMPARE(expansion.at(1).at(1).toBool(), false);
+
+        // Expand and Collapse All Children name their row, and are disabled
+        // for a row without children.
+        QSignalSpy children(actions.get(), &EntityActions::childrenExpansionRequested);
+        QMenu group;
+        actions->fillMenu(&group, SidebarModel::Kind::Group, workId);
+        actionNamed(group, QStringLiteral("Expand All Children"))->trigger();
+        actionNamed(group, QStringLiteral("Collapse All Children"))->trigger();
+        QCOMPARE(children.size(), 2);
+        QCOMPARE(children.at(0).at(0).toString(), workId);
+        QCOMPARE(children.at(0).at(1).toBool(), true);
+        QCOMPARE(children.at(1).at(0).toString(), workId);
+        QCOMPARE(children.at(1).at(1).toBool(), false);
+        Group empty;
+        empty.id = QStringLiteral("g-empty");
+        empty.name = QStringLiteral("Empty");
+        model.setGroup(empty);
+        QMenu emptyGroup;
+        actions->fillMenu(&emptyGroup, SidebarModel::Kind::Group, empty.id);
+        QVERIFY(!actionNamed(emptyGroup, QStringLiteral("Expand All Children"))->isEnabled());
+        QVERIFY(!actionNamed(emptyGroup, QStringLiteral("Collapse All Children"))->isEnabled());
+
         actionNamed(*submenuNamed(task, QStringLiteral("State")), QStringLiteral("Archived"))->trigger();
         QCOMPARE(model.task(loginId)->state, TaskState::Archived);
         actionNamed(task, QStringLiteral("Delete Task…"))->trigger();
@@ -3280,7 +3305,9 @@ private slots:
 
         QMenu heading;
         actions->fillMenu(&heading, SidebarModel::Kind::Focus, kFocusId);
-        QCOMPARE(texts(heading), QStringList{QStringLiteral("New Focus Tab Group…")});
+        QCOMPARE(texts(heading), (QStringList{QStringLiteral("New Focus Tab Group…"), QStringLiteral("-"),
+                                              QStringLiteral("Expand All Children"),
+                                              QStringLiteral("Collapse All Children")}));
 
         QMenu group;
         actions->fillMenu(&group, SidebarModel::Kind::FocusGroup, focus1);

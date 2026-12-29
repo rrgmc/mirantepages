@@ -2128,6 +2128,13 @@ void addStateMenu(QMenu *menu, EntityActions *actions, const Model &model, const
     }
 }
 
+// Whether one of the projects or tasks is outside the trash.
+template <typename T>
+bool anyShown(const std::vector<const T *> &entities)
+{
+    return std::any_of(entities.begin(), entities.end(), [](const T *entity) { return !entity->isTrashed(); });
+}
+
 } // namespace
 
 void EntityActions::fillMenu(QMenu *menu, SidebarModel::Kind kind, const QString &id, const QString &focusGroupId)
@@ -2154,6 +2161,8 @@ void EntityActions::fillMenu(QMenu *menu, SidebarModel::Kind kind, const QString
         break;
     case SidebarModel::Kind::Focus:
         menu->addAction(tr("New Focus Tab Group…"), this, [this] { newFocusGroup(); });
+        menu->addSeparator();
+        addChildrenExpansionActions(menu, id, !model.focusGroups().empty());
         break;
     case SidebarModel::Kind::FocusGroup:
         if (!model.focusGroup(id))
@@ -2192,6 +2201,8 @@ void EntityActions::fillMenu(QMenu *menu, SidebarModel::Kind kind, const QString
             return;
         menu->addAction(tr("New Project…"), this, [this, id] { newProject(id); });
         menu->addSeparator();
+        addChildrenExpansionActions(menu, id, anyShown(model.projectsOfGroup(id)));
+        menu->addSeparator();
         menu->addAction(tr("Edit Group…"), this, [this, id] { editGroup(id); });
         menu->addSeparator();
         menu->addAction(tr("Delete Group…"), this, [this, id] { removeGroup(id); });
@@ -2201,6 +2212,8 @@ void EntityActions::fillMenu(QMenu *menu, SidebarModel::Kind kind, const QString
         if (!project)
             return;
         menu->addAction(tr("New Task…"), this, [this, id] { newTask(id); });
+        menu->addSeparator();
+        addChildrenExpansionActions(menu, id, anyShown(model.tasksOfProject(id)));
         menu->addSeparator();
         menu->addAction(tr("Edit Project…"), this, [this, id] { editProject(id); });
         QMenu *groups = menu->addMenu(tr("Move to Group"));
@@ -2268,6 +2281,14 @@ void EntityActions::fillMenu(QMenu *menu, SidebarModel::Kind kind, const QString
         break;
     }
     }
+}
+
+void EntityActions::addChildrenExpansionActions(QMenu *menu, const QString &id, bool enabled)
+{
+    menu->addAction(tr("Expand All Children"), this, [this, id] { emit childrenExpansionRequested(id, true); })
+        ->setEnabled(enabled);
+    menu->addAction(tr("Collapse All Children"), this, [this, id] { emit childrenExpansionRequested(id, false); })
+        ->setEnabled(enabled);
 }
 
 void EntityActions::addItemPageActions(QMenu *menu, const QStringList &ids)

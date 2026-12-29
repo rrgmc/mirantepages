@@ -389,6 +389,24 @@ struct Sidebar::Private {
         }
     }
 
+    // Every row under parent, at all levels, that has rows of its own.
+    // Parents come before their children.
+    std::vector<QModelIndex> parentsUnder(const QModelIndex &parent) const
+    {
+        std::vector<QModelIndex> found;
+        const std::function<void(const QModelIndex &)> collect = [&](const QModelIndex &up) {
+            for (int row = 0; row < sidebarModel->rowCount(up); ++row) {
+                const QModelIndex index = sidebarModel->index(row, 0, up);
+                if (sidebarModel->rowCount(index) > 0) {
+                    found.push_back(index);
+                    collect(index);
+                }
+            }
+        };
+        collect(parent);
+        return found;
+    }
+
     // The row F5 and F6 act on: the current row, else the open row.
     QModelIndex focusedRow() const
     {
@@ -822,17 +840,7 @@ void Sidebar::setFocusedSubtreeExpanded(bool expand)
     const QModelIndex focused = d->focusedRow();
     if (!focused.isValid())
         return;
-    std::vector<QModelIndex> under;
-    const std::function<void(const QModelIndex &)> collect = [&](const QModelIndex &parent) {
-        for (int row = 0; row < d->sidebarModel->rowCount(parent); ++row) {
-            const QModelIndex index = d->sidebarModel->index(row, 0, parent);
-            if (d->sidebarModel->rowCount(index) > 0) {
-                under.push_back(index);
-                collect(index);
-            }
-        }
-    };
-    collect(focused);
+    const std::vector<QModelIndex> under = d->parentsUnder(focused);
     if (expand) {
         for (QModelIndex up = focused.parent(); up.isValid(); up = up.parent())
             d->tree->expand(up);
@@ -914,6 +922,22 @@ void Sidebar::setTabGroupsExpanded(const QString &taskId, bool expanded)
     d->forEach(Kind::TabGroup, task, [this, expanded](const QModelIndex &tabGroup) {
         d->tree->setExpanded(tabGroup, expanded);
     });
+}
+
+void Sidebar::setChildrenExpanded(const QString &id, bool expanded)
+{
+    const QModelIndex row = d->sidebarModel->indexOf(id);
+    if (!row.isValid())
+        return;
+    const std::vector<QModelIndex> under = d->parentsUnder(row);
+    if (expanded) {
+        d->tree->expand(row);
+        for (const QModelIndex &index : under)
+            d->tree->expand(index);
+    } else {
+        for (auto it = under.rbegin(); it != under.rend(); ++it)
+            d->tree->collapse(*it);
+    }
 }
 
 SidebarState Sidebar::state() const
