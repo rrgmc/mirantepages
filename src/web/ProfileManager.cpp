@@ -1,6 +1,7 @@
 // Adapted from mirante-core src/web/ProfileManager.cpp.
 #include "web/ProfileManager.h"
 
+#include "web/EngineIdentity.h"
 #include "web/WebPage.h"
 
 #include "core/WorkspaceKey.h"
@@ -120,7 +121,8 @@ struct ProfileManager::Private {
     // Sets what every profile of the manager shares.
     void setUp(QWebEngineProfile *profile)
     {
-        profile->setHttpUserAgent(cleanUserAgent(profile->httpUserAgent()));
+        const QString engineAgent = profile->httpUserAgent();
+        setEngineIdentity(profile, engineAgent, cleanUserAgent(engineAgent));
         profile->setDownloadPath(systemDownloadFolder());
         // Chromium's PDF viewer is a plugin, so a PDF is shown in its tab
         // only when plugins are on; otherwise it becomes a download.

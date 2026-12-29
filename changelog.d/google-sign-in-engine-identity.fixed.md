@@ -1,0 +1,1 @@
+- Google's sign-in pages no longer refuse the app with "This browser or app may not be secure": they now see that it uses Qt WebEngine. On macOS, choose "Try another way" when Google asks for a passkey.

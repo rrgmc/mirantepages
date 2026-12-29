@@ -7,7 +7,7 @@ Web pages use Qt WebEngine, which embeds Chromium. Most rules here are copied fr
 Each [profile](data-model.md#profile) of the open workspace has its own `QWebEngineProfile`, with storage name `<workspace id>_p-<profile id>`. Pages in different profiles cannot see each other's logins. See [decision 0008](decisions/0008-profiles-as-in-mirante.md).
 
 - **Persistent.** Cookies, local storage and site permissions are kept on disk, with `ForcePersistentCookies`, so logins survive restarts.
-- **User agent.** Chromium's user agent without the `QtWebEngine/<version>` part, so sites see an ordinary Chromium.
+- **User agent.** Chromium's user agent without the `QtWebEngine/<version>` part, so sites see an ordinary Chromium. Google's sign-in pages see [the engine's own](#engine-identity).
 - **Location.** `profiles/<workspace id>/p-<profile id>` in the app's local data folder. Never synced: the user logs in once per profile on each computer.
 - **One process per web data folder.** A `.lock` file in the `profiles` folder stops a second instance. A second start hands its request, such as a workspace to open or links to add, to the running instance and exits. A start with `--quit` asks the running instance to save and quit, and waits until it has ended; the Windows uninstaller uses it ([decision 0053](decisions/0053-the-windows-setup-closes-the-running-app.md)). `--web-data <folder>` chooses another web data folder, so two instances on one computer can open one workspace, with `--settings` for separate settings, to check sync.
 - **Deleting or clearing a profile** removes its logins on this computer, as in Mirante. Views hear of it first: clearing unloads the pages of that profile and loads them again after, and deleting closes the temporary tabs and Inbox previews in it. A released profile stays until its last page closes; then its folder is removed. Meanwhile pages that ask for it get a temporary profile that keeps nothing.
@@ -24,19 +24,31 @@ A web page item can report a newer Chrome version than the engine's, for sites t
 - **Switching** reloads the page at its current address, bypassing the cache. An unloaded page takes it when it loads.
 - **Limits.** The request that follows a redirect gets its client hints from Chromium after the interceptor, so its `Sec-CH-UA` names the engine's version; its user agent, and what the page's JavaScript sees, name the newer one. Workers keep the engine's values. Temporary tabs and sign-in windows report the engine's version. A site that believes the newer version may use a feature that the engine lacks, so the setting is for the sites that need it.
 
+### Engine identity
+
+On `https://accounts.google.com` and `https://accounts.youtube.com`, every page reports Qt WebEngine's own user agent, with `QtWebEngine/<version>`. Google refuses to sign in a browser that looks like Chrome and is not. See [decision 0114](decisions/0114-google-sign-in-pages-see-the-real-engine.md).
+
+- **Requests.** The profile's request interceptor (`EngineIdentityInterceptor`) sets the user agent on requests to these origins.
+- **Redirects.** Qt [ignores the headers](external-bugs.md#qt-webengine-headers-set-on-a-request-after-a-redirect-are-ignored) that the app sets on a request that follows a redirect. So the first request of a sign-in that a redirect starts has the usual user agent, which Google accepted, and the first request after Google sends the user back to a site names the engine. The requests after it do not.
+- **JavaScript.** A script in the profile shows the same user agent in `navigator.userAgent` and `appVersion` on these origins, in every frame. Workers keep the usual one.
+- **With a page's own identity**, the [mobile version](#mobile-version) and the [newer Chrome version](#reported-chrome-version) do not change what these origins are told. The mobile version's column width stays.
+- **Plugin pages** have profiles of their own and are not affected.
+
 ### Known risk: sign-in in an embedded browser
 
 Some identity providers, Google in particular, refuse to sign in inside an embedded browser. Workarounds: sign in with email and password or an email code, or use [Open in Browser](#opening-pages-in-the-browser) for that site. The pages are set up as Mirante's, so the sites whose sign-in works in Mirante work here too. M3 checks this by hand before more is built.
 
-**Google.** Google has blocked sign-in from embedded browser frameworks on purpose since January 2021. Its page says "Couldn't sign you in. This browser or app may not be secure." What was seen and tried:
+**Google.** Google has blocked sign-in from embedded browser frameworks on purpose since January 2021. Its page says "Couldn't sign you in. This browser or app may not be secure." Since 2026-12-29 the app reports its [real engine](#engine-identity) on Google's sign-in pages, and Google's check accepts it: a personal account signed in on macOS that day, with "Try another way" at the passkey step. Google can change the check at any time. To test it without an account, enter an address that does not exist: "Couldn't find this account" means that the browser was accepted.
+
+What was seen and tried before that:
 
 - The account decides, not the site. With Qt 6.10.3 (Chromium 134), on 2026-12-12, a personal Google account was refused both on the Google Cloud console and in claude.ai's "Continue with Google" popup. A work account in another profile signed in to other Google sites and to claude.ai. Work accounts often sign in through their company's own sign-in service, which skips Google's password page.
 - Mirante's successful Google sign-ins, with Qt 6.8.3 on 2026-10-29, also used a work account.
-- The user agent has no `QtWebEngine/<version>`, and [Report Newer Chrome Version](#reported-chrome-version) did not help. The version is not what Google checks.
+- The user agent had no `QtWebEngine/<version>`, and [Report Newer Chrome Version](#reported-chrome-version) did not help. The version is not what Google checks.
 - On macOS, Google refuses right after the email is entered. Its page offers only "Try again", with no other way to sign in.
 - A passkey does not help. On Windows, on 2026-12-12, the app showed Windows' own passkey window; a passkey on a phone, through its QR code, was accepted, and Google still refused the personal account after it. On macOS, Qt WebEngine handles only physical security keys, through `QWebEngineWebAuthUxRequest`, which web pages do not handle; passkeys in iCloud Keychain or on a phone cannot be used.
 
-The workaround is Open in Browser for that page, or [Open Only in Browser](#pages-that-open-only-in-the-browser) for its item. The app does not pose as another browser on Google's pages, which Google's rules forbid ([decision 0086](decisions/0086-no-other-browser-identity-for-google-sign-in.md)).
+If Google refuses again, the workaround is Open in Browser for that page, or [Open Only in Browser](#pages-that-open-only-in-the-browser) for its item. The app does not pose as another browser on Google's pages, which Google's rules forbid ([decision 0086](decisions/0086-no-other-browser-identity-for-google-sign-in.md)).
 
 ### Known site problems
 

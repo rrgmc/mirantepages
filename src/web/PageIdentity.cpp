@@ -1,6 +1,7 @@
 #include "web/PageIdentity.h"
 
 #include "web/ChromeVersion.h"
+#include "web/EngineIdentity.h"
 #include "web/MobileMode.h"
 
 #include <QHash>
@@ -43,13 +44,16 @@ QString identityUserAgent(const QString &profileUserAgent, const PageIdentity &i
     return profileUserAgent;
 }
 
-QString identityScript(const QString &userAgent, const PageIdentity &identity)
+QString identityScript(const QString &userAgent, const PageIdentity &identity, const QStringList &engineOrigins)
 {
-    // The user agent as a JavaScript string literal.
-    const QString literal = QString::fromUtf8(QJsonDocument(QJsonArray{userAgent}).toJson(QJsonDocument::Compact));
+    // The user agent and the origins as JSON, which is also JavaScript.
+    const QString literal = QString::fromUtf8(
+        QJsonDocument(QJsonArray{userAgent, QJsonArray::fromStringList(engineOrigins)}).toJson(QJsonDocument::Compact));
     return QStringLiteral(R"JS((function () {
     'use strict';
-    const userAgent = %1[0];
+    const [userAgent, engineOrigins] = %1;
+    if (engineOrigins.includes(self.origin))
+        return;
     const mobile = %2;
     const major = %3;
     const define = (target, name, value) => {
@@ -137,15 +141,18 @@ QByteArray clientHintWithChromeMajor(const QByteArray &header, int major, bool f
 }
 
 IdentityRequestInterceptor::IdentityRequestInterceptor(const QString &userAgent, const PageIdentity &identity,
-                                                       QObject *parent)
+                                                       const QStringList &engineOrigins, QObject *parent)
     : QWebEngineUrlRequestInterceptor(parent)
     , userAgent(userAgent.toUtf8())
     , identity(identity)
+    , engineOrigins(engineOrigins)
 {
 }
 
 void IdentityRequestInterceptor::interceptRequest(QWebEngineUrlRequestInfo &info)
 {
+    if (engineOrigins.contains(originOf(info.requestUrl())))
+        return;
     info.setHttpHeader(QByteArrayLiteral("User-Agent"), userAgent);
     if (identity.mobile) {
         info.setHttpHeader(QByteArrayLiteral("Sec-CH-UA-Mobile"), QByteArrayLiteral("?1"));
