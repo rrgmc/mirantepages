@@ -93,7 +93,7 @@ Each file records one design decision: what was decided, what else was considere
 | [0083](0083-an-item-in-focus-keeps-its-home-page.md) | An item in focus keeps its page in its home tab group | Proposed |
 | [0084](0084-recent-changed-and-opened-items.md) | Recent lists changed and opened items in two tabs | Proposed |
 | [0085](0085-a-group-filter-in-the-toolbar.md) | A group filter in the toolbar | Proposed |
-| [0086](0086-no-other-browser-identity-for-google-sign-in.md) | No other browser's identity for Google sign-in | Proposed |
+| [0086](0086-no-other-browser-identity-for-google-sign-in.md) | No other browser's identity for Google sign-in | Proposed; signing in inside the app by 0114 |
 | [0087](0087-open-in-browser-and-open-in-chrome.md) | Open in Browser uses the default browser, and Open in Chrome the extension | Accepted |
 | [0088](0088-advanced-settings-on-their-own-tab.md) | Advanced settings of the item dialog on their own tab | Accepted |
 | [0089](0089-pages-that-open-only-in-the-browser.md) | Pages that open only in the browser | Proposed |
@@ -121,6 +121,7 @@ Each file records one design decision: what was decided, what else was considere
 | [0111](0111-settings-on-tabs.md) | The settings window has tabs | Accepted |
 | [0112](0112-dock-clicks-are-told-apart-by-idle-time.md) | Dock clicks are told apart by the app's idle time | Accepted |
 | [0113](0113-the-window-shows-before-its-unloaded-pages-load.md) | The window shows before its unloaded pages load | Accepted |
+| [0114](0114-google-sign-in-pages-see-the-real-engine.md) | Google's sign-in pages see the real engine | Accepted |
 
 ## Template
 

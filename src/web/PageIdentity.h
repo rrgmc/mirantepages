@@ -2,6 +2,7 @@
 
 #include <QByteArray>
 #include <QString>
+#include <QStringList>
 #include <QWebEngineUrlRequestInterceptor>
 
 namespace mirantepages {
@@ -32,8 +33,10 @@ QString identityUserAgent(const QString &profileUserAgent, const PageIdentity &i
 // the mobile version also navigator.platform, a phone-sized screen and a
 // mobile navigator.userAgentData; for a newer Chrome version the Chromium
 // and Google Chrome brands of navigator.userAgentData and of its high
-// entropy values. Touch values are left alone. Pure.
-QString identityScript(const QString &userAgent, const PageIdentity &identity);
+// entropy values. Touch values are left alone. It does nothing on
+// engineOrigins, which see the engine as it is (EngineIdentity.h). Pure.
+QString identityScript(const QString &userAgent, const PageIdentity &identity,
+                       const QStringList &engineOrigins = {});
 
 // A client hint header, such as Sec-CH-UA or Sec-CH-UA-Full-Version-List,
 // with the Chromium and Google Chrome brands at `major`, or at
@@ -45,17 +48,20 @@ QByteArray clientHintWithChromeMajor(const QByteArray &header, int major, bool f
 // client hints that the request already carries are rewritten; the others
 // are left out, as the site has not asked for them. The request that follows
 // a redirect carries none yet, so its client hints keep the engine's
-// version.
+// version. Requests to engineOrigins are left
+// alone.
 class IdentityRequestInterceptor : public QWebEngineUrlRequestInterceptor {
     Q_OBJECT
 public:
-    IdentityRequestInterceptor(const QString &userAgent, const PageIdentity &identity, QObject *parent = nullptr);
+    IdentityRequestInterceptor(const QString &userAgent, const PageIdentity &identity,
+                               const QStringList &engineOrigins, QObject *parent = nullptr);
 
     void interceptRequest(QWebEngineUrlRequestInfo &info) override;
 
 private:
     QByteArray userAgent;
     PageIdentity identity;
+    QStringList engineOrigins;
 };
 
 } // namespace mirantepages

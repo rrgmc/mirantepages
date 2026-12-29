@@ -18,6 +18,16 @@ Add a section under [Entries](#entries), newest first, with these parts:
 
 ## Entries
 
+### Qt WebEngine: headers set on a request after a redirect are ignored
+
+- **Found.** 2026-12-29, app 1.18.1, Qt 6.10.3, macOS 27.3. Not tried on Windows and Linux.
+- **Symptom.** None that the user sees. A server gets the user agent of the request before the redirect.
+- **Signature.** `QWebEngineUrlRequestInterceptor::interceptRequest()` runs for the request that follows a redirect, and `QWebEngineUrlRequestInfo::setHttpHeader()` has no effect on it. The request carries the headers that were set on the one before it.
+- **Cause.** Not looked up in Qt's source. A small program with two local servers showed it: the interceptor set `User-Agent` and a header of its own by server, and the second server got the first one's values. The page's next requests had the right ones.
+- **Upstream.** Not reported.
+- **In the app.** None. The [engine identity](web-views.md#engine-identity) and the [reported Chrome version](web-views.md#reported-chrome-version) document what it means for them.
+- **Remove when.** Nothing to remove. If an upgrade fixes it, make `EngineIdentityInterceptor` also set the usual user agent on a request that a redirect takes away from its origins, and correct both sections.
+
 ### Qt: a double-click in a QLineEdit selects only part of a word
 
 - **Found.** 2026-12-24, Mirante Pages 1.15.0, Qt 6.10.3, on macOS 27.3.

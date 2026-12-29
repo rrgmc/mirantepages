@@ -2,6 +2,7 @@
 #include "web/WebPage.h"
 
 #include "web/ChromeVersion.h"
+#include "web/EngineIdentity.h"
 #include "web/LoginDialog.h"
 
 #include <QGuiApplication>
@@ -165,11 +166,12 @@ void WebPage::applyIdentity()
         scripts().remove(script);
     if (!identity.isPlain()) {
         const QString userAgent = identityUserAgent(profile()->httpUserAgent(), identity);
-        identityInterceptor = new IdentityRequestInterceptor(userAgent, identity, this);
+        const QStringList engineOrigins = engineIdentityOrigins(profile());
+        identityInterceptor = new IdentityRequestInterceptor(userAgent, identity, engineOrigins, this);
         setUrlRequestInterceptor(identityInterceptor);
         QWebEngineScript script;
         script.setName(kIdentityScriptName);
-        script.setSourceCode(identityScript(userAgent, identity));
+        script.setSourceCode(identityScript(userAgent, identity, engineOrigins));
         script.setInjectionPoint(QWebEngineScript::DocumentCreation);
         script.setWorldId(QWebEngineScript::MainWorld);
         script.setRunsOnSubFrames(true);
