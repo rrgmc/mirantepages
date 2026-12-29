@@ -16,6 +16,7 @@
 #include <QItemSelectionModel>
 #include <QKeyEvent>
 #include <QMenu>
+#include <QScopeGuard>
 #include <QSet>
 #include <QSignalBlocker>
 #include <QToolButton>
@@ -190,6 +191,8 @@ struct Sidebar::Private {
     // The current and the selected rows survive a reset of the model too.
     RowKey current;
     std::vector<RowKey> selected;
+    // Whether every parent of the current row was expanded before the reset.
+    bool currentShown = true;
     // What the page area shows: see Sidebar::setOpen().
     QString openId;
     QString openItemId;
@@ -276,8 +279,14 @@ struct Sidebar::Private {
 
     // Puts the current row and the selection back after a reset, by id. The
     // tree's selection model leaves out the rows that are no longer shown.
+    // The view scrolls to a new current row, and QTreeView::scrollTo() expands
+    // the row's parents. A current row that was hidden before the reset must
+    // not reopen the parents the user closed, so it is set without scrolling.
     void restoreSelection()
     {
+        const bool autoScroll = tree->hasAutoScroll();
+        tree->setAutoScroll(autoScroll && currentShown);
+        const auto restoreAutoScroll = qScopeGuard([this, autoScroll] { tree->setAutoScroll(autoScroll); });
         const QModelIndex currentIndex = find(current);
         QItemSelection selection;
         for (const RowKey &row : std::as_const(selected)) {
@@ -387,6 +396,24 @@ struct Sidebar::Private {
             else
                 forEach(wanted, index, fn);
         }
+    }
+
+    // Every row under parent, at all levels, that has rows of its own.
+    // Parents come before their children.
+    std::vector<QModelIndex> parentsUnder(const QModelIndex &parent) const
+    {
+        std::vector<QModelIndex> found;
+        const std::function<void(const QModelIndex &)> collect = [&](const QModelIndex &up) {
+            for (int row = 0; row < sidebarModel->rowCount(up); ++row) {
+                const QModelIndex index = sidebarModel->index(row, 0, up);
+                if (sidebarModel->rowCount(index) > 0) {
+                    found.push_back(index);
+                    collect(index);
+                }
+            }
+        };
+        collect(parent);
+        return found;
     }
 
     // The row F5 and F6 act on: the current row, else the open row.
@@ -606,6 +633,7 @@ Sidebar::Sidebar(const Model &model, const KindRegistry &kinds, QWidget *parent)
     });
     connect(d->sidebarModel, &QAbstractItemModel::modelAboutToBeReset, this, [this] {
         d->current = d->key(d->tree->currentIndex());
+        d->currentShown = d->tree->isShown(d->tree->currentIndex());
         d->selected.clear();
         for (const QModelIndex &index : d->selectedRows())
             d->selected.push_back(d->key(index));
@@ -771,10 +799,13 @@ void Sidebar::expandAll()
 }
 
 // Collapsing works in two steps: while a task is open, the first press closes
-// the tasks; once they are all closed, it closes the projects.
+// the tasks; once they are all closed, it closes the projects. Both presses
+// also close every tab group of a task, seen or not, so a task opened later
+// shows its tab groups closed.
 void Sidebar::collapseAll()
 {
     using Kind = SidebarModel::Kind;
+    d->forEach(Kind::TabGroup, {}, [this](const QModelIndex &tabGroup) { d->tree->collapse(tabGroup); });
     if (d->anyExpanded(Kind::Task)) {
         d->forEach(Kind::Task, {}, [this](const QModelIndex &task) { d->tree->collapse(task); });
         return;
@@ -822,17 +853,7 @@ void Sidebar::setFocusedSubtreeExpanded(bool expand)
     const QModelIndex focused = d->focusedRow();
     if (!focused.isValid())
         return;
-    std::vector<QModelIndex> under;
-    const std::function<void(const QModelIndex &)> collect = [&](const QModelIndex &parent) {
-        for (int row = 0; row < d->sidebarModel->rowCount(parent); ++row) {
-            const QModelIndex index = d->sidebarModel->index(row, 0, parent);
-            if (d->sidebarModel->rowCount(index) > 0) {
-                under.push_back(index);
-                collect(index);
-            }
-        }
-    };
-    collect(focused);
+    const std::vector<QModelIndex> under = d->parentsUnder(focused);
     if (expand) {
         for (QModelIndex up = focused.parent(); up.isValid(); up = up.parent())
             d->tree->expand(up);
@@ -914,6 +935,22 @@ void Sidebar::setTabGroupsExpanded(const QString &taskId, bool expanded)
     d->forEach(Kind::TabGroup, task, [this, expanded](const QModelIndex &tabGroup) {
         d->tree->setExpanded(tabGroup, expanded);
     });
+}
+
+void Sidebar::setChildrenExpanded(const QString &id, bool expanded)
+{
+    const QModelIndex row = d->sidebarModel->indexOf(id);
+    if (!row.isValid())
+        return;
+    const std::vector<QModelIndex> under = d->parentsUnder(row);
+    if (expanded) {
+        d->tree->expand(row);
+        for (const QModelIndex &index : under)
+            d->tree->expand(index);
+    } else {
+        for (auto it = under.rbegin(); it != under.rend(); ++it)
+            d->tree->collapse(*it);
+    }
 }
 
 SidebarState Sidebar::state() const

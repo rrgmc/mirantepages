@@ -1,0 +1,1 @@
+- A tab group, task or project closed in the sidebar no longer opens again by itself after a change elsewhere in the workspace, when it holds the last selected row.

@@ -445,7 +445,8 @@ private slots:
     }
 
     // Expanding opens the projects first, then the tasks; collapsing closes
-    // the tasks first, then the projects. Groups are left as they are.
+    // the tasks and their tab groups first, then the projects. Groups are
+    // left as they are.
     void expandAndCollapseAll()
     {
         Fixture f;
@@ -465,13 +466,28 @@ private slots:
         QVERIFY(f.expanded(holidays));
         QVERIFY(!f.expanded(reviewMr));
 
+        f.tree()->expand(f.at(reviewMr));
+        f.tree()->expand(f.at(flights));
+        f.tree()->collapse(f.at(holidays));
         collapse->click();
         QVERIFY(!f.expanded(fixLogin));
         QVERIFY(!f.expanded(holidays));
         QVERIFY(f.expanded(backend));
+        // The tab groups too, also in a task that was closed already.
+        QVERIFY(!f.expanded(reviewMr));
+        QVERIFY(!f.expanded(flights));
+        QVERIFY(f.sidebar->state().expanded.isEmpty());
+        f.tree()->expand(f.at(fixLogin));
+        QVERIFY(!f.expanded(reviewMr));
+        f.tree()->collapse(f.at(fixLogin));
+
+        // With the tasks closed, a tab group left open in one closes with
+        // the projects.
+        f.tree()->expand(f.at(reviewMr));
         collapse->click();
         QVERIFY(!f.expanded(backend));
         QVERIFY(!f.expanded(home));
+        QVERIFY(!f.expanded(reviewMr));
         QVERIFY(f.expanded(work));
     }
 
@@ -547,6 +563,51 @@ private slots:
         f.sidebar->setTabGroupsExpanded(reviewMr, true);
         f.sidebar->setTabGroupsExpanded(QStringLiteral("unknown"), true);
         QVERIFY(!f.expanded(reviewMr));
+    }
+
+    // Expand All Children opens the row and every row under it; Collapse All
+    // Children closes the rows under it and leaves the row open. Rows
+    // elsewhere stay as they are.
+    void setChildrenExpanded()
+    {
+        Fixture f(focusData());
+        f.tree()->collapse(f.at(work));
+        f.tree()->collapse(f.at(backend));
+        QVERIFY(!f.expanded(fixLogin));
+        QVERIFY(!f.expanded(reviewMr));
+
+        f.sidebar->setChildrenExpanded(work, true);
+        for (const QString &id : {work, backend, fixLogin, reviewMr})
+            QVERIFY2(f.expanded(id), qPrintable(id));
+        QVERIFY(!f.expanded(holidays));
+
+        f.sidebar->setChildrenExpanded(personal, true);
+        f.sidebar->setChildrenExpanded(work, false);
+        QVERIFY(f.expanded(work));
+        for (const QString &id : {backend, fixLogin, reviewMr})
+            QVERIFY2(!f.expanded(id), qPrintable(id));
+        for (const QString &id : {personal, home, holidays, flights})
+            QVERIFY2(f.expanded(id), qPrintable(id));
+
+        // From a project, the group stays as it is.
+        f.sidebar->setChildrenExpanded(home, false);
+        QVERIFY(f.expanded(personal));
+        QVERIFY(f.expanded(home));
+        QVERIFY(!f.expanded(holidays));
+        QVERIFY(!f.expanded(flights));
+
+        // The Focus heading's focus tab groups.
+        f.sidebar->setChildrenExpanded(kFocusId, true);
+        QVERIFY(f.expanded(today));
+        QVERIFY(f.expanded(later));
+        f.sidebar->setChildrenExpanded(kFocusId, false);
+        QVERIFY(f.expanded(kFocusId));
+        QVERIFY(!f.expanded(today));
+        QVERIFY(!f.expanded(later));
+
+        // An unknown id does nothing.
+        f.sidebar->setChildrenExpanded(QStringLiteral("unknown"), true);
+        QVERIFY(!f.expanded(backend));
     }
 
     void reveal()
@@ -1395,6 +1456,39 @@ private slots:
         QVERIFY(f.expanded(reviewMr));
         QVERIFY(f.expanded(holidays));
         QVERIFY(f.expanded(home));
+    }
+
+    // Closing the parents of the current row leaves it current, out of sight.
+    // A later reset, such as a change from another computer, keeps them closed.
+    void closedParentsOfCurrentRowStayClosed()
+    {
+        Fixture f;
+        QVERIFY(QTest::qWaitForWindowExposed(f.sidebar.get()));
+        f.show(pipeline);
+        f.click(pipeline);
+        f.tree()->collapse(f.at(reviewMr));
+        QSignalSpy reset(f.sidebar->model(), &QAbstractItemModel::modelReset);
+
+        f.model.moveTabGroup(flights, fixLogin, 0);
+        QVERIFY(reset.count() > 0);
+        QVERIFY(!f.expanded(reviewMr));
+        QVERIFY(f.expanded(fixLogin));
+        QCOMPARE(f.sidebar->currentId(), pipeline);
+
+        f.tree()->collapse(f.at(fixLogin));
+        f.tree()->collapse(f.at(backend));
+        f.model.reset(sampleData());
+        QVERIFY(!f.expanded(reviewMr));
+        QVERIFY(!f.expanded(fixLogin));
+        QVERIFY(!f.expanded(backend));
+        QVERIFY(f.sidebar->state().expanded.isEmpty());
+        QCOMPARE(f.sidebar->currentId(), pipeline);
+        QCoreApplication::processEvents();
+        QVERIFY(!f.expanded(backend));
+
+        // A command that shows the row still opens its parents.
+        f.sidebar->revealFocused();
+        QVERIFY(f.expanded(reviewMr));
     }
 
     // A click on a focus tab group opens it; on a FocusItem row, opens it at

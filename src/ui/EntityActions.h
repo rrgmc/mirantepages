@@ -431,8 +431,13 @@ signals:
     void collapseOtherTasksRequested(const QString &taskId);
     // "Expand Tab Groups" (expanded true) or "Collapse Tab Groups" in a task's menu.
     void tabGroupsExpansionRequested(const QString &taskId, bool expanded);
+    // "Expand All Children" (expanded true) or "Collapse All Children" in the
+    // menu of a group, a project or the Focus heading.
+    void childrenExpansionRequested(const QString &id, bool expanded);
 
 private:
+    // "Expand All Children" and "Collapse All Children" for the row id.
+    void addChildrenExpansionActions(QMenu *menu, const QString &id, bool enabled);
     // Reload, Back to Saved, Copy Address or Addresses and Open in Browser,
     // for items in a sidebar menu.
     void addItemPageActions(QMenu *menu, const QStringList &ids);

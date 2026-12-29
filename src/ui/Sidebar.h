@@ -44,7 +44,7 @@ public:
     void setShowClosedTasks(bool show);   // also checks the filter button
     bool showClosedTasks() const;
     void expandAll();     // projects first, then tasks
-    void collapseAll();   // tasks first, then projects
+    void collapseAll();   // tasks and their tab groups first, then projects
     // Collapses all but the path to the focused row: the current row, else
     // the open row. Tasks first, with the tab groups of the focused row's
     // task, then projects. The focused row's parents are expanded.
@@ -70,6 +70,10 @@ public:
     // expands the task, so that its tab groups show; collapsing leaves the
     // task as it is.
     void setTabGroupsExpanded(const QString &taskId, bool expanded);
+    // Expands or collapses every row under the row with this id, at all
+    // levels. Expanding also expands the row itself; collapsing leaves it as
+    // it is, so that its direct children still show.
+    void setChildrenExpanded(const QString &id, bool expanded);
     // The window colour of Settings, behind the sidebar; invalid for the
     // system's. Without onTree only the header takes it.
     void setFrameColour(const QColor &colour, bool onTree = true);

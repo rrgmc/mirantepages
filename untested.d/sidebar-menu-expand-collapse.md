@@ -1,0 +1,1 @@
+- manual: the menu commands were only tested offscreen, the menu and the sidebar apart. Right-click a group, a project and the Focus heading, and choose Expand All Children, then Collapse All Children: every row under it opens, then closes, and the row itself stays open.

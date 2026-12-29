@@ -1,0 +1,1 @@
+- The right-click menu of a group, a project and the Focus heading in the sidebar has "Expand All Children" and "Collapse All Children", which open or close every row under it, at all levels.
