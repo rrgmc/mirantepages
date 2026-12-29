@@ -2,6 +2,12 @@
 
 All notable changes to Mirante Pages are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.19.0] - 2026-12-29
+
+### Fixed
+
+- Google's sign-in pages no longer refuse the app with "This browser or app may not be secure": they now see that it uses Qt WebEngine. On macOS, choose "Try another way" when Google asks for a passkey.
+
 ## [1.18.1] - 2026-12-28
 
 ### Fixed
