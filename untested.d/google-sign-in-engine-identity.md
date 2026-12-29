@@ -1,3 +1,3 @@
-- manual: a full Google sign-in was not tested, only the check of the browser with an address that does not exist, on macOS. Sign in with a personal account on a Google site, and through another site's "Sign in with Google" popup. Check that the login of that site stays after a restart.
+- manual: a personal account signed in to Google on macOS, but another site's "Sign in with Google" popup was not confirmed. Sign in to a site that way, and check that its login stays after a restart.
 - windows: Google's answer to the Windows user agent was not seen. Enter an address that does not exist at accounts.google.com/signin: "Couldn't find this account" is right.
 - linux: Google's answer to the Linux user agent was not seen. Try the same.

@@ -38,7 +38,7 @@ On `https://accounts.google.com` and `https://accounts.youtube.com`, every page 
 
 Some identity providers, Google in particular, refuse to sign in inside an embedded browser. Workarounds: sign in with email and password or an email code, or use [Open in Browser](#opening-pages-in-the-browser) for that site. The pages are set up as Mirante's, so the sites whose sign-in works in Mirante work here too. M3 checks this by hand before more is built.
 
-**Google.** Google has blocked sign-in from embedded browser frameworks on purpose since January 2021. Its page says "Couldn't sign you in. This browser or app may not be secure." Since 2026-12-29 the app reports its [real engine](#engine-identity) on Google's sign-in pages, and Google's check accepts it. Google can change the check at any time. To test it without an account, enter an address that does not exist: "Couldn't find this account" means that the browser was accepted.
+**Google.** Google has blocked sign-in from embedded browser frameworks on purpose since January 2021. Its page says "Couldn't sign you in. This browser or app may not be secure." Since 2026-12-29 the app reports its [real engine](#engine-identity) on Google's sign-in pages, and Google's check accepts it: a personal account signed in on macOS that day, with "Try another way" at the passkey step. Google can change the check at any time. To test it without an account, enter an address that does not exist: "Couldn't find this account" means that the browser was accepted.
 
 What was seen and tried before that:
 

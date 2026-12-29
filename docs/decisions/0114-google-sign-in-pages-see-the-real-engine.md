@@ -32,7 +32,7 @@ The app still does not pose as another browser on Google's sign-in pages. It now
 
 ## Consequences
 
-- Google's check of the browser accepts the app. A full sign-in with an account is still to be tried by hand. Google can change the check at any time.
+- Google's check of the browser accepts the app. With it, the user signed in to a personal account on macOS, past the passkey step with "Try another way". Google can change the check at any time.
 - Passkeys still work only as far as Qt WebEngine supports them. On macOS that is physical security keys, so the user chooses "Try another way" and signs in with a password.
 - When Google redirects the user back to a site, that one request still names the engine, because Qt ignores the headers set after a redirect. A site that ties a login to its first user agent could end it.
 - [Open Only in Browser](0089-pages-that-open-only-in-the-browser.md) stays, for sites that do not work in the app.
