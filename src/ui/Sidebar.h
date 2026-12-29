@@ -44,7 +44,7 @@ public:
     void setShowClosedTasks(bool show);   // also checks the filter button
     bool showClosedTasks() const;
     void expandAll();     // projects first, then tasks
-    void collapseAll();   // tasks first, then projects
+    void collapseAll();   // tasks and their tab groups first, then projects
     // Collapses all but the path to the focused row: the current row, else
     // the open row. Tasks first, with the tab groups of the focused row's
     // task, then projects. The focused row's parents are expanded.
