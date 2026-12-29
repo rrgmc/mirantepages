@@ -549,6 +549,51 @@ private slots:
         QVERIFY(!f.expanded(reviewMr));
     }
 
+    // Expand All Children opens the row and every row under it; Collapse All
+    // Children closes the rows under it and leaves the row open. Rows
+    // elsewhere stay as they are.
+    void setChildrenExpanded()
+    {
+        Fixture f(focusData());
+        f.tree()->collapse(f.at(work));
+        f.tree()->collapse(f.at(backend));
+        QVERIFY(!f.expanded(fixLogin));
+        QVERIFY(!f.expanded(reviewMr));
+
+        f.sidebar->setChildrenExpanded(work, true);
+        for (const QString &id : {work, backend, fixLogin, reviewMr})
+            QVERIFY2(f.expanded(id), qPrintable(id));
+        QVERIFY(!f.expanded(holidays));
+
+        f.sidebar->setChildrenExpanded(personal, true);
+        f.sidebar->setChildrenExpanded(work, false);
+        QVERIFY(f.expanded(work));
+        for (const QString &id : {backend, fixLogin, reviewMr})
+            QVERIFY2(!f.expanded(id), qPrintable(id));
+        for (const QString &id : {personal, home, holidays, flights})
+            QVERIFY2(f.expanded(id), qPrintable(id));
+
+        // From a project, the group stays as it is.
+        f.sidebar->setChildrenExpanded(home, false);
+        QVERIFY(f.expanded(personal));
+        QVERIFY(f.expanded(home));
+        QVERIFY(!f.expanded(holidays));
+        QVERIFY(!f.expanded(flights));
+
+        // The Focus heading's focus tab groups.
+        f.sidebar->setChildrenExpanded(kFocusId, true);
+        QVERIFY(f.expanded(today));
+        QVERIFY(f.expanded(later));
+        f.sidebar->setChildrenExpanded(kFocusId, false);
+        QVERIFY(f.expanded(kFocusId));
+        QVERIFY(!f.expanded(today));
+        QVERIFY(!f.expanded(later));
+
+        // An unknown id does nothing.
+        f.sidebar->setChildrenExpanded(QStringLiteral("unknown"), true);
+        QVERIFY(!f.expanded(backend));
+    }
+
     void reveal()
     {
         Fixture f;
