@@ -95,7 +95,7 @@ The popup's **Import Tab Groups…** link opens the extension's import page in a
 | `tabs` | To read the address and title of selected tabs and of a tab group's tabs, not only the active tab |
 | `tabGroups` | To read a Chrome tab group's name and colour, and to make a tab group when the app opens pages |
 | `contextMenus` | For the context menu entries |
-| `storage` | For the cached tree and the waiting pages |
+| `storage` | For the cached tree, the waiting pages and the version of the last reload |
 
 The `tabGroups` permission also lets the import page list all open Chrome tab groups.
 
@@ -153,9 +153,19 @@ Settings > **Install the Extension…** shows the steps, with a button that show
 1. Open `chrome://extensions` and turn on **Developer mode**.
 2. Choose **Load unpacked** and pick the folder.
 
-- Chrome loads an unpacked extension from that folder each time it starts, so an update of the app updates the extension too. Chrome may show a reminder that developer mode extensions are on.
+- Chrome loads an unpacked extension from that folder each time it starts. Chrome may show a reminder that developer mode extensions are on.
 - On macOS, Chrome reads the folder inside the app bundle. If the user moves the app, the extension must be loaded again, and the host manifest is rewritten at the next start.
-- When the app and the extension report different versions in `hello`, Settings and the popup say "Reload the extension at chrome://extensions".
+
+### Updating the extension
+
+An update of the app replaces the files in the extension's folder. Chrome uses the old ones until it starts again or the extension reloads, so the extension reloads itself. See [decision 0115](decisions/0115-the-extension-reloads-itself-after-an-update.md).
+
+- When the app's version in `hello` differs from the extension's, the extension calls `chrome.runtime.reload()`. Chrome then reads the files again. This is so with any protocol number.
+- It does so once for each version of the app, which it keeps in `chrome.storage.local` as `reloadedFor` until the versions match. Otherwise it would reload forever when Chrome loaded it from another folder than the app's.
+- It waits while pages are being sent or tabs opened, and while the popup or the import page is open, which a reload would close. It looks again every two seconds. Meanwhile the popup says "The extension updates itself once its popup and import page are closed."
+- Pages waiting for the app stay in `chrome.storage.local`. The cached tree in `chrome.storage.session` is lost, and the popup asks the app for it again.
+- When the versions still differ after the reload, the popup says "Reload the extension at chrome://extensions". Settings says from the start that the versions differ, that the extension updates itself when it is not in use, and to reload it if the message stays.
+- `VERSION` changes only with a release, so development builds of the app and the extension can have different files under the same version. The extension does not see that: reload it at `chrome://extensions`.
 
 ## Protocol
 
@@ -205,7 +215,7 @@ An error answer is `{"type": "error", "replyTo": id, "code": "…", "message": "
 
 ### Rules
 
-- The app answers `hello` with its own `protocol`. If the two differ in their major number, the popup says which side to update.
+- The app answers `hello` with its own `protocol`. If the two differ in their major number, the extension [reloads itself](#updating-the-extension) once; if they still differ, the popup says which side to update.
 - The app accepts only `http` and `https` addresses, at most 500 items per request, and cuts titles to 500 characters.
 - The protocol gives the extension names and ids only: no item addresses and no Markdown text. `findPages` answers only about addresses the extension sends. The extension cannot delete or change anything except by adding items.
 - `addItems` is saved like any other change. If no workspace is open, the app answers with the error `noWorkspace`.

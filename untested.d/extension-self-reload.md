@@ -1,0 +1,2 @@
+- manual: the extension's reload was tried in Chrome for Testing 157 on macOS, with a stand-in for the host and the app. Not tried: a real update of the installed app with the real `mirantepages-host`. Load the extension from an installed release that has this change, update the app to the next one, and look at the version that Settings > Extension shows.
+- manual: on Windows and Linux, the reload after the setup or the `.deb` replaced the extension's folder was not tried.

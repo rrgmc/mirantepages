@@ -35,7 +35,7 @@ The extension sends pages from Chrome to the app, and opens the app's pages in C
 2. In Chrome, open `chrome://extensions` and turn on **Developer mode**.
 3. Choose **Load unpacked** and pick that folder.
 
-Chrome loads the extension from the app's folder each time it starts, so updating the app updates the extension. On macOS, move the app to Applications before you load the extension. If you move the app later, load the extension again.
+Chrome loads the extension from the app's folder. After you update the app, the extension updates itself. On macOS, move the app to Applications before you load the extension. If you move the app later, load the extension again.
 
 The app registers the helper that Chrome uses to reach it when it starts. Settings shows whether the helper is registered and the extension is connected.
 

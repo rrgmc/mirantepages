@@ -36,6 +36,8 @@ export interface StatusInfo extends ConnectionStatus {
   extensionVersion: string;
   /** Pages waiting for the app. */
   waiting: number;
+  /** The extension will reload, to update itself, once its pages are closed and nothing is being sent. */
+  reloads: boolean;
 }
 
 export type Failure = { ok: false; code: string; message: string };
