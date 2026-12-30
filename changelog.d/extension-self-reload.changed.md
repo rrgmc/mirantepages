@@ -1,1 +1,0 @@
-- After an update of the app, the Chrome extension updates itself. You no longer have to reload it at `chrome://extensions`. The first update to this version still needs it, or a restart of Chrome.
