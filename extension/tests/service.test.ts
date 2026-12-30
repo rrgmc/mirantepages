@@ -236,7 +236,7 @@ describe("Service sending", () => {
     await settle();
     expect(await service.handle({ kind: "status" })).toEqual({
       ok: true,
-      status: { state: "appNotRunning", extensionVersion: "0.1.0", waiting: 1 },
+      status: { state: "appNotRunning", extensionVersion: "0.1.0", waiting: 1, reloads: false },
     });
     expect(fake.runtime.broadcasts.at(-1)).toMatchObject({ kind: "statusChanged", status: { state: "appNotRunning" } });
   });

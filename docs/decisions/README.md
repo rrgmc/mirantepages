@@ -25,7 +25,7 @@ Each file records one design decision: what was decided, what else was considere
 | [0015](0015-name-mirante-pages.md) | Name the app Mirante Pages | Accepted |
 | [0016](0016-closing-a-tab-removes-the-item-after-confirmation.md) | Closing a tab removes the item, after confirmation | Superseded by 0039 |
 | [0017](0017-extension-for-chrome-only.md) | The extension is for Chrome only | Accepted |
-| [0018](0018-extension-loaded-unpacked-from-the-app.md) | The extension is loaded unpacked from the app's folder | Accepted |
+| [0018](0018-extension-loaded-unpacked-from-the-app.md) | The extension is loaded unpacked from the app's folder | Accepted; it reloads itself after an update by 0115 |
 | [0019](0019-import-chrome-open-tab-groups.md) | Import Chrome's open tab groups through the extension | Accepted |
 | [0020](0020-no-priority-or-focus.md) | No priority and no Focus view | Accepted |
 | [0021](0021-load-all-tabs-a-few-at-a-time.md) | An opened tab group loads all its tabs, a few at a time | Accepted |
@@ -122,6 +122,7 @@ Each file records one design decision: what was decided, what else was considere
 | [0112](0112-dock-clicks-are-told-apart-by-idle-time.md) | Dock clicks are told apart by the app's idle time | Accepted |
 | [0113](0113-the-window-shows-before-its-unloaded-pages-load.md) | The window shows before its unloaded pages load | Accepted |
 | [0114](0114-google-sign-in-pages-see-the-real-engine.md) | Google's sign-in pages see the real engine | Accepted |
+| [0115](0115-the-extension-reloads-itself-after-an-update.md) | The extension reloads itself after an update of the app | Proposed |
 
 ## Template
 

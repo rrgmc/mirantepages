@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { StatusInfo } from "../src/lib/messages";
 import { errorText } from "../src/lib/protocol";
-import { moveIndex, sentMessage, statusProblem, versionNote } from "../src/lib/statusText";
+import { UPDATES_ITSELF, moveIndex, sentMessage, statusProblem, versionNote } from "../src/lib/statusText";
 
 const status = (fields: Partial<StatusInfo>): StatusInfo => ({
   state: "connected",
   extensionVersion: "0.1.0",
+  reloads: false,
   waiting: 0,
   ...fields,
 });
@@ -28,6 +29,13 @@ describe("what the pages say", () => {
     expect(versionNote(status({ appVersion: "0.1.0" }))).toBeNull();
     expect(versionNote(status({ appVersion: "0.2.0" }))).toBe("Reload the extension at chrome://extensions.");
     expect(versionNote(status({ state: "appNotRunning", appVersion: "0.2.0" }))).toBeNull();
+  });
+
+  it("says that the extension updates itself while its reload waits", () => {
+    expect(versionNote(status({ appVersion: "0.2.0", reloads: true }))).toBe(UPDATES_ITSELF);
+    const newer = statusProblem(status({ state: "mismatch", appProtocol: 2, reloads: true }))?.text;
+    expect(newer).toContain(UPDATES_ITSELF);
+    expect(newer).not.toContain("chrome://extensions");
   });
 
   it("says what was sent", () => {
