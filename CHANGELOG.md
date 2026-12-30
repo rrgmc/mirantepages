@@ -2,6 +2,12 @@
 
 All notable changes to Mirante Pages are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.20.1] - 2026-12-30
+
+### Changed
+
+- After an update of the app, the Chrome extension updates itself. You no longer have to reload it at `chrome://extensions`. The first update to this version still needs it, or a restart of Chrome.
+
 ## [1.20.0] - 2026-12-29
 
 ### Added
