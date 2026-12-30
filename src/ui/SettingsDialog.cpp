@@ -394,7 +394,10 @@ struct SettingsDialog::Private {
         hostError->hide();
 
         extensionState = stateLabel(QStringLiteral("extensionState"), box);
-        reloadExtension = help(SettingsDialog::tr("Reload the extension at chrome://extensions"), box);
+        reloadExtension = help(
+            SettingsDialog::tr("The extension has another version than the app. It updates itself when it is not in "
+                               "use. If this message stays, reload the extension at chrome://extensions."),
+            box);
         reloadExtension->setObjectName(QStringLiteral("reloadExtension"));
         otherServer = help(SettingsDialog::tr("Another Mirante Pages on this computer serves the extension. Register "
                                               "and Unregister in its Settings."),

@@ -5,6 +5,8 @@ import { pages } from "./choose";
 import { PROTOCOL_VERSION, protocolMajor, type AddItemsAnswer } from "./protocol";
 
 export const RELOAD_EXTENSION = "Reload the extension at chrome://extensions";
+/** While a reload waits; see selfUpdate.ts. */
+export const UPDATES_ITSELF = "The extension updates itself once its popup and import page are closed.";
 
 /**
  * The problem to show, or null when the app is connected and matches. For a
@@ -27,7 +29,10 @@ export function statusProblem(status: StatusInfo): { text: string; canStart: boo
       const app = protocolMajor(status.appProtocol ?? 0);
       const ours = protocolMajor(PROTOCOL_VERSION);
       return app > ours
-        ? { text: `Mirante Pages is newer than this extension. ${RELOAD_EXTENSION}.`, canStart: false }
+        ? {
+            text: `Mirante Pages is newer than this extension. ${status.reloads ? UPDATES_ITSELF : `${RELOAD_EXTENSION}.`}`,
+            canStart: false,
+          }
         : { text: "This extension is newer than Mirante Pages. Update Mirante Pages.", canStart: false };
     }
   }
@@ -37,7 +42,7 @@ export function statusProblem(status: StatusInfo): { text: string; canStart: boo
 export function versionNote(status: StatusInfo): string | null {
   if (status.state !== "connected") return null;
   if (!status.appVersion || status.appVersion === status.extensionVersion) return null;
-  return `${RELOAD_EXTENSION}.`;
+  return status.reloads ? UPDATES_ITSELF : `${RELOAD_EXTENSION}.`;
 }
 
 /** The index after moving by delta through count rows, kept inside them. */

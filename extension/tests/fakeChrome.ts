@@ -86,6 +86,10 @@ export class FakeRuntime {
   readonly onMessage = new FakeEvent();
   readonly onInstalled = new FakeEvent();
   manifest: Record<string, unknown> = { manifest_version: 3, name: "Mirante Pages", version: "0.1.0" };
+  /** The extension's open pages, as getContexts gives them. */
+  contexts: { contextType: string }[] = [];
+  /** How often the extension reloaded itself. */
+  reloads = 0;
   /** When set, connectNative throws this. */
   connectError: string | undefined;
   /** Answers to sendMessage, for the pages' tests. */
@@ -106,6 +110,14 @@ export class FakeRuntime {
 
   getManifest(): Record<string, unknown> {
     return this.manifest;
+  }
+
+  async getContexts(filter: { contextTypes?: string[] }): Promise<{ contextType: string }[]> {
+    return this.contexts.filter((context) => filter.contextTypes?.includes(context.contextType) ?? true);
+  }
+
+  reload(): void {
+    this.reloads++;
   }
 
   getURL(path: string): string {

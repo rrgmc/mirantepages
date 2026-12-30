@@ -1624,7 +1624,7 @@ void TestDialogs::settingsConnected()
     SettingsDialog dialog(fixture.settings, nullptr, registration.get(), &server);
     QLabel *reload = extensionLabel(dialog, QStringLiteral("reloadExtension"));
     QVERIFY(reload);
-    QCOMPARE(reload->text(), QStringLiteral("Reload the extension at chrome://extensions"));
+    QVERIFY(reload->text().contains(QStringLiteral("chrome://extensions")));
 
     // An older extension.
     {

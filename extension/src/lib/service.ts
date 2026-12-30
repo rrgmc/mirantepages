@@ -32,8 +32,9 @@ import {
   type Place,
   type Target,
 } from "./protocol";
-import { InboxQueue } from "./queue";
+import { InboxQueue, type QueuedSend } from "./queue";
 import { isPlaceLists } from "./saved";
+import { SelfUpdate } from "./selfUpdate";
 import { isDestinations } from "./tree";
 
 export const MENU_PAGE = "send-to-inbox-page";
@@ -44,7 +45,10 @@ const MENU_TITLE = "Send to Mirante Pages Inbox";
 
 /** The parts of the chrome object the service uses. */
 export interface ServiceApi {
-  runtime: Pick<typeof chrome.runtime, "connectNative" | "getManifest" | "sendMessage" | "lastError">;
+  runtime: Pick<
+    typeof chrome.runtime,
+    "connectNative" | "getContexts" | "getManifest" | "lastError" | "reload" | "sendMessage"
+  >;
   storage: { local: chrome.storage.StorageArea; session: chrome.storage.StorageArea };
   action: Pick<typeof chrome.action, "setBadgeText" | "setBadgeBackgroundColor">;
   tabs: Pick<typeof chrome.tabs, "query" | "create" | "group">;
@@ -72,6 +76,7 @@ function failure(error: unknown): Failure {
 export class Service {
   readonly connection: Connection;
   readonly queue: InboxQueue;
+  private readonly selfUpdate: SelfUpdate;
   private readonly api: ServiceApi;
   private readonly extensionVersion: string;
   /** The outcome of queued sends whose sender waits for it. */
@@ -82,11 +87,21 @@ export class Service {
     const manifest = api.runtime.getManifest();
     this.extensionVersion = manifest.version_name ?? manifest.version;
     this.queue = new InboxQueue({ storage: api.storage.local, action: api.action });
+    this.selfUpdate = new SelfUpdate({
+      runtime: api.runtime,
+      storage: api.storage.local,
+      extensionVersion: this.extensionVersion,
+    });
     this.connection = new Connection({
       connectNative: (application) => api.runtime.connectNative(application),
       lastErrorMessage: () => api.runtime.lastError?.message,
       extensionVersion: this.extensionVersion,
-      onStatus: () => void this.broadcastStatus(),
+      onStatus: (status) => {
+        const answered = status.state === "connected" || status.state === "mismatch";
+        if (answered) this.selfUpdate.appConnected(status.appVersion ?? "");
+        else this.selfUpdate.appGone();
+        void this.broadcastStatus();
+      },
       onHello: () => void this.flushQueue(),
       onRequest: (message) => this.appRequest(message),
       onEvent: (message) => this.appEvent(message),
@@ -104,11 +119,16 @@ export class Service {
       ...this.connection.status,
       extensionVersion: this.extensionVersion,
       waiting: await this.queue.pageCount(),
+      reloads: await this.selfUpdate.pending,
     };
   }
 
   /** Answers a request from the popup or the import page. */
-  async handle(request: PageRequest): Promise<Response> {
+  handle(request: PageRequest): Promise<Response> {
+    return this.selfUpdate.during(() => this.answerPage(request));
+  }
+
+  private async answerPage(request: PageRequest): Promise<Response> {
     try {
       switch (request.kind) {
         case "status":
@@ -143,7 +163,11 @@ export class Service {
    * Sends to the Inbox. While the app cannot be reached, or earlier sends
    * still wait, the send joins the waiting queue instead.
    */
-  async sendToInbox(items: Item[], suggestedName?: string): Promise<AddItemsResponse> {
+  sendToInbox(items: Item[], suggestedName?: string): Promise<AddItemsResponse> {
+    return this.selfUpdate.during(() => this.sendOrQueue(items, suggestedName));
+  }
+
+  private async sendOrQueue(items: Item[], suggestedName?: string): Promise<AddItemsResponse> {
     // The app takes at most 500 items per request: each chunk is a request of its own.
     const chunks = chunkItems(items);
     const sent: AddItemsAnswer = { inbox: true, added: 0, skipped: 0 };
@@ -192,17 +216,19 @@ export class Service {
 
   /** Sends the waiting queue, in order; gives the code that stopped it, or null. */
   flushQueue(): Promise<string | null> {
-    return this.queue.flush(async (entry) => {
-      const result = this.awaited.get(entry.key);
-      try {
-        const answer = await this.addItems(inboxTarget(entry.suggestedName), entry.items);
-        if (result) result.answer = answer;
-        return answer;
-      } catch (error) {
-        if (result) result.error = error;
-        throw error;
-      }
-    });
+    return this.selfUpdate.during(() => this.queue.flush((entry) => this.sendQueued(entry)));
+  }
+
+  private async sendQueued(entry: QueuedSend): Promise<AddItemsAnswer> {
+    const result = this.awaited.get(entry.key);
+    try {
+      const answer = await this.addItems(inboxTarget(entry.suggestedName), entry.items);
+      if (result) result.answer = answer;
+      return answer;
+    } catch (error) {
+      if (result) result.error = error;
+      throw error;
+    }
   }
 
   /**
@@ -266,7 +292,7 @@ export class Service {
   /** Answers a request of the app's. */
   async appRequest(message: IncomingMessage): Promise<Record<string, unknown>> {
     if (message.type === "openTabs") {
-      const opened = await openTabs(this.api, parseOpenTabs(message));
+      const opened = await this.selfUpdate.during(() => openTabs(this.api, parseOpenTabs(message)));
       return { opened };
     }
     throw new RequestError(ErrorCode.unknownType, `The extension does not know "${String(message.type)}".`);
@@ -314,6 +340,10 @@ export class Service {
   /** Runs a keyboard shortcut. */
   async command(command: string, tab?: chrome.tabs.Tab): Promise<AddItemsResponse | null> {
     if (command !== COMMAND_SEND_TO_INBOX) return null;
+    return this.selfUpdate.during(() => this.sendCurrentTab(tab));
+  }
+
+  private async sendCurrentTab(tab?: chrome.tabs.Tab): Promise<AddItemsResponse | null> {
     const current = tab ?? (await this.api.tabs.query({ active: true, lastFocusedWindow: true }))[0];
     if (!current) return null;
     const { items } = toItems([current]);
