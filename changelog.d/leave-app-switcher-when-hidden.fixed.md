@@ -1,0 +1,1 @@
+- On macOS, a click on the Dock icon brings a minimized window back. A maximized window that was minimized comes back maximized.

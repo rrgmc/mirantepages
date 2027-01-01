@@ -1716,6 +1716,33 @@ private slots:
         QVERIFY(!window->isInTray());
     }
 
+    // A Dock click or a start from the Finder brings back a window that is
+    // hidden or minimised, maximised if it was, and leaves a shown one alone.
+    void reopenBringsTheWindowBack()
+    {
+        window->setTrayPresent(true);
+        window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(window.get()));
+        QVERIFY(!window->reopen());
+
+        window->showMinimized();
+        QVERIFY(window->reopen());
+        QVERIFY(window->isVisible());
+        QVERIFY(!window->isMinimized());
+
+        window->setWindowState(Qt::WindowMaximized);
+        window->setWindowState(window->windowState() | Qt::WindowMinimized);
+        QVERIFY(window->isMinimized());
+        QVERIFY(window->reopen());
+        QVERIFY(!window->isMinimized());
+        QVERIFY(window->isMaximized());
+
+        window->hideToTray();
+        QVERIFY(window->reopen());
+        QVERIFY(window->isVisible());
+        QVERIFY(!window->isInTray());
+    }
+
     // Each workspace brings back the view it showed last, a tab group at its
     // current item. The other open tab groups are not restored.
     void openTabsSavedAndRestoredWithWorkspace()
