@@ -526,10 +526,9 @@ struct MainWindow::Private {
 
     static void raiseWindow(QWidget *window)
     {
-        if (window->isMinimized())
-            window->showNormal();
-        else
-            window->show();
+        // Not showNormal(), which would end the maximised state too.
+        window->setWindowState(window->windowState() & ~Qt::WindowMinimized);
+        window->show();
         window->raise();
         window->activateWindow();
     }
@@ -659,18 +658,11 @@ struct MainWindow::Private {
         tray = new platform::Tray(QApplication::windowIcon(), QIcon(QStringLiteral(":/app/mirantepages-tray.svg")),
                                   q->shownAppName(), menu, q);
         QObject::connect(tray, &platform::Tray::triggered, q, [this] { toggleFromTray(); });
-        QObject::connect(tray, &platform::Tray::reopened, q, [this] {
-            if (!q->isVisible())
-                q->bringToFront();
-        });
+        QObject::connect(tray, &platform::Tray::reopened, q, &MainWindow::reopen);
         // A click on the Dock icon of the app in front hides it, when the
         // setting is on. A modal dialog stays, as with the hotkey.
         QObject::connect(tray, &platform::Tray::dockClickedInFront, q, [this] {
-            if (!q->isVisible()) {
-                q->bringToFront();
-                return;
-            }
-            if (settings.dockClickHides() && !q->isMinimized() && !QApplication::activeModalWidget())
+            if (!q->reopen() && settings.dockClickHides() && !QApplication::activeModalWidget())
                 q->hideToTray();
         });
         q->setTrayPresent(true);
@@ -2487,6 +2479,16 @@ void MainWindow::toggleVisible()
         hideToTray();
     else
         bringToFront();
+}
+
+// The tray handles macOS's reopen event in place of AppKit, which would restore
+// a minimised window itself.
+bool MainWindow::reopen()
+{
+    if (isVisible() && !isMinimized())
+        return false;
+    bringToFront();
+    return true;
 }
 
 void MainWindow::closeEvent(QCloseEvent *event)

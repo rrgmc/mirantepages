@@ -183,6 +183,10 @@ public:
     // in front, else brings it back. On Windows a click on the tray icon
     // hides the app if its window shows on the current virtual desktop.
     void toggleVisible();
+    // macOS: the app was opened again, by a click on its Dock icon or from the
+    // Finder. Brings a window that is hidden or minimised back; false when it
+    // already shows.
+    bool reopen();
     bool isInTray() const;
     QString hotkeyError() const;   // empty when the hotkey registered, or has not started
 

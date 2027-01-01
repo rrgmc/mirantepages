@@ -41,7 +41,7 @@ Each file records one design decision: what was decided, what else was considere
 | [0031](0031-releases-from-a-version-tag.md) | Releases from a version tag, built and signed on GitHub Actions | Proposed |
 | [0032](0032-changelog-fragments.md) | Changelog fragments in `changelog.d` | Proposed; no fragment required by CI by 0077 |
 | [0033](0033-tiered-ci.md) | Tiered CI: Linux on a branch, every system on master | Superseded by 0108 |
-| [0034](0034-tray-global-hotkey-and-start-at-sign-in.md) | A tray icon, a global hotkey and starting at sign-in, as in Mirante | Proposed; the Dock while hidden by 0063 |
+| [0034](0034-tray-global-hotkey-and-start-at-sign-in.md) | A tray icon, a global hotkey and starting at sign-in, as in Mirante | Proposed |
 | [0035](0035-app-icon-monte-with-a-bookmark.md) | The app icon is Mirante's "Monte" with a bookmark, in teal | Proposed |
 | [0036](0036-macos-bin-folder-signed-ad-hoc.md) | The macOS copy in the bin folder is signed ad hoc | Proposed |
 | [0037](0037-select-several-tabs-as-in-chrome.md) | Select several tabs, as in Chrome | Proposed; several rows of any kind dragged by 0040 |
@@ -70,7 +70,7 @@ Each file records one design decision: what was decided, what else was considere
 | [0060](0060-notifications-denied-without-asking.md) | Notifications are denied without asking | Proposed |
 | [0061](0061-the-popup-says-where-pages-are-saved.md) | The popup says where the pages to send are saved | Proposed |
 | [0062](0062-no-workarounds-for-one-site.md) | No workarounds for one site | Proposed |
-| [0063](0063-a-pinned-app-stays-in-the-dock-while-hidden.md) | An app kept in the Dock stays there while hidden | Proposed |
+| [0063](0063-a-pinned-app-stays-in-the-dock-while-hidden.md) | An app kept in the Dock stays there while hidden | Superseded by 0116 |
 | [0064](0064-unload-every-page-while-the-app-stays-hidden.md) | Unload every page while the app stays hidden | Proposed |
 | [0065](0065-links-from-other-apps-start-at-the-inbox.md) | Links from other apps start at the Inbox | Proposed |
 | [0066](0066-guard-qt-accessibility-on-macos.md) | Guard Qt's accessibility on macOS | Proposed |
@@ -123,6 +123,7 @@ Each file records one design decision: what was decided, what else was considere
 | [0113](0113-the-window-shows-before-its-unloaded-pages-load.md) | The window shows before its unloaded pages load | Accepted |
 | [0114](0114-google-sign-in-pages-see-the-real-engine.md) | Google's sign-in pages see the real engine | Accepted |
 | [0115](0115-the-extension-reloads-itself-after-an-update.md) | The extension reloads itself after an update of the app | Proposed |
+| [0116](0116-a-hidden-app-leaves-command-tab.md) | A hidden app leaves Command-Tab, also when kept in the Dock | Accepted |
 
 ## Template
 

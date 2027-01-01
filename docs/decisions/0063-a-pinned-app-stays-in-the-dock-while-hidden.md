@@ -1,6 +1,6 @@
 # 0063. An app kept in the Dock stays there while hidden
 
-- Status: Proposed
+- Status: Superseded by 0116
 - Date: 2026-12-10
 - Amends: [0034](0034-tray-global-hotkey-and-start-at-sign-in.md), its sentence "While hidden, the app leaves the Dock"
 
