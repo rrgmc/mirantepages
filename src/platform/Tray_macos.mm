@@ -3,7 +3,6 @@
 #include "platform/Tray.h"
 
 #include "platform/DockClicks.h"
-#include "platform/DockPins.h"
 
 #include <QAction>
 #include <QGuiApplication>
@@ -11,7 +10,6 @@
 #include <QImage>
 #include <QMenu>
 #include <QPointer>
-#include <QVariantMap>
 
 #import <AppKit/AppKit.h>
 
@@ -195,46 +193,6 @@ struct Tray::Private
 
 namespace {
 
-// Turns a property list value from CFPreferences into a QVariant. Other types,
-// such as data and dates, become an invalid QVariant.
-QVariant toVariant(id value)
-{
-    if ([value isKindOfClass:NSString.class])
-        return QString::fromNSString(value);
-    if ([value isKindOfClass:NSNumber.class])
-        return QVariant::fromValue<qlonglong>([value longLongValue]);
-    if ([value isKindOfClass:NSArray.class]) {
-        QVariantList list;
-        for (id item in (NSArray *)value)
-            list << toVariant(item);
-        return list;
-    }
-    if ([value isKindOfClass:NSDictionary.class]) {
-        QVariantMap map;
-        NSDictionary *dictionary = value;
-        for (id key in dictionary) {
-            if ([key isKindOfClass:NSString.class])
-                map.insert(QString::fromNSString(key), toVariant(dictionary[key]));
-        }
-        return map;
-    }
-    return {};
-}
-
-// Whether the user keeps the app in the Dock. Read each time, so a change made
-// since the app started counts.
-bool keptInDock()
-{
-    NSBundle *bundle = NSBundle.mainBundle;
-    if (!bundle.bundleIdentifier || !bundle.bundlePath)
-        return false;
-    CFPreferencesAppSynchronize(CFSTR("com.apple.dock"));
-    id apps = CFBridgingRelease(CFPreferencesCopyAppValue(CFSTR("persistent-apps"), CFSTR("com.apple.dock")));
-    return mirantepages::platform::dockKeepsApp(toVariant(apps).toList(),
-                                                QString::fromNSString(bundle.bundleIdentifier),
-                                                QString::fromNSString(bundle.bundlePath));
-}
-
 void activateApp()
 {
     if (@available(macOS 14, *))
@@ -257,14 +215,13 @@ void showInDock()
         activateApp();
 }
 
+// Hidden, the app becomes an accessory, like a menu bar app. macOS keeps the
+// Dock's dot and the place in Command-Tab together, so an accessory has neither,
+// also when the user keeps its icon in the Dock. See
+// docs/decisions/0116-a-hidden-app-leaves-command-tab.md.
 void hideFromDock()
 {
-    // A kept app stays in the Dock with its dot, hidden as Command-H hides it.
-    // Otherwise it becomes an accessory, which has no Dock icon and no menu
-    // bar, like a menu bar app.
-    if (keptInDock())
-        [NSApp hide:nil];
-    else if (NSApp.activationPolicy != NSApplicationActivationPolicyAccessory)
+    if (NSApp.activationPolicy != NSApplicationActivationPolicyAccessory)
         [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
 }
 
@@ -373,8 +330,8 @@ Tray::Tray(const QIcon &icon, const QIcon &monochromeIcon, const QString &toolTi
                     }
                 }];
 
-    // Hidden in the Dock, the app is shown again by Command-Tab, which sends
-    // no reopen event, or by the Dock. Either brings the window back.
+    // Shown again after Command-H. A window hidden to the tray stays there: Show
+    // All, for example, unhides every app.
     d->unhideObserver = [NSNotificationCenter.defaultCenter
         addObserverForName:NSApplicationDidUnhideNotification
                     object:nil
@@ -384,9 +341,6 @@ Tray::Tray(const QIcon &icon, const QIcon &monochromeIcon, const QString &toolTi
                         tray->d->dockClicks.cameToFront();
                         tray->d->updateToolTip(false);
                     }
-                    if (tray && !tray->d->dockIconVisible)
-                        QMetaObject::invokeMethod(
-                            tray.data(), [tray] { emit tray->reopened(); }, Qt::QueuedConnection);
                 }];
 }
 

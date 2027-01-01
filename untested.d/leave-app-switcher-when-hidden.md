@@ -1,0 +1,1 @@
+- manual: on a Mac, with the installed app kept in the Dock, close the window to the menu bar: the Dock icon stays without its dot, and Command-Tab and AltTab do not list the app. A click on the Dock icon brings the window back.

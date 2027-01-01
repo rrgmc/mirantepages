@@ -25,7 +25,7 @@ src/
   ui/          AppStyle, SidebarDelegate, MainWindow, MainToolBar, DownloadsWindow, Sidebar, TabArea, Breadcrumb, TabGroupView, TabStrip, InboxView, FavoritesView, ItemShortcuts, RecentView, DuplicatesDialog, TabHistory, dialogs, Switcher, InstallExtensionDialog, OpenedAddresses, ItemIcons, ImageIcons, BrandIcons, LogoPicker, NewItemMenu, PluginsDialog, PluginInstallDialog, AccountsDialog, AccountDialog, PluginNoticeBar
   bridge/      BrowserOpener, ExtensionServer (QLocalServer) and ProtocolHandler
   host/        the native messaging host's code, as a library: framing, HostRelay, StdioChannel
-  platform/    code that differs per system: Show in Folder, attached dialogs, dialog screens, the window icon, the tray and whether the Dock keeps the app, the global hotkey, starting at sign-in, the guard against a crash in Qt's macOS accessibility
+  platform/    code that differs per system: Show in Folder, attached dialogs, dialog screens, the window icon, the tray, the global hotkey, starting at sign-in, the guard against a crash in Qt's macOS accessibility
     base/      the part that needs Qt Core only: host registration, starting the app, binary standard input and output, the packaged extension's folder
 host/          main.cpp of mirantepages-host (Qt Core and Qt Network only)
 third_party/
