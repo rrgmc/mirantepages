@@ -1,0 +1,1 @@
+- On macOS, Mirante Pages leaves Command-Tab while it is hidden in the menu bar, also when you keep it in the Dock. Its Dock icon then has no dot, and a click on it brings the window back.
