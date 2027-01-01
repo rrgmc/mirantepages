@@ -1,1 +1,3 @@
-- manual: on a Mac, with the installed app kept in the Dock, close the window to the menu bar: the Dock icon stays without its dot, and Command-Tab and AltTab do not list the app. A click on the Dock icon brings the window back.
+- manual: on a Mac, with the installed app kept in the Dock, close the window to the menu bar: the Dock icon stays without its dot, and Command-Tab and AltTab do not list the app. A click on the Dock icon brings the window back, also after the window was minimized.
+- windows: `MainWindow::Private::raiseWindow()` restores a minimized window with `setWindowState()` and `show()` in place of `showNormal()`. Look at `tst_main_window`, and at a minimized, maximized window brought back with the global hotkey.
+- linux: the same change of `raiseWindow()`. Look at `tst_main_window`.
