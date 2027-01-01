@@ -2,6 +2,16 @@
 
 All notable changes to Mirante Pages are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.20.2] - 2027-01-01
+
+### Changed
+
+- On macOS, Mirante Pages leaves Command-Tab while it is hidden in the menu bar, also when you keep it in the Dock. Its Dock icon then has no dot, and a click on it brings the window back.
+
+### Fixed
+
+- On macOS, a click on the Dock icon brings a minimized window back. A maximized window that was minimized comes back maximized.
+
 ## [1.20.1] - 2026-12-30
 
 ### Changed
